@@ -1,0 +1,29 @@
+<Project>
+  <!--
+    Publishes ag1s-probe with Native AOT, once per build. Tests that start contained processes need the probe as a
+    native executable: inside a container there is no .NET runtime to load a managed one from. Several test
+    projects need it, and they build in parallel; each asks for this project's target, and MSBuild runs a target of
+    one project only once per build, so the probe is never published twice at the same time. The Visual Studio
+    Installer directory is put on PATH for the publish because the AOT linker is found through vswhere.exe
+    (design spec §3.4 FE-4).
+  -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Ag1Root>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</Ag1Root>
+    <Ag1ProbeProject>$(Ag1Root)src\Ag1.Probe\Ag1.Probe.csproj</Ag1ProbeProject>
+    <Ag1ProbePublishDirectory>$(Ag1Root)artifacts\probe\$(Configuration)\</Ag1ProbePublishDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Ag1ProbeInput Include="$(Ag1Root)src\Ag1.Probe\**\*.cs;$(Ag1Root)src\Ag1.Probe\*.csproj;$(Ag1Root)src\Ag1.Probe\NativeMethods.*"
+                   Exclude="$(Ag1Root)src\Ag1.Probe\bin\**;$(Ag1Root)src\Ag1.Probe\obj\**" />
+    <Ag1ProbeInput Include="$(Ag1Root)src\Ag1.Security.Windows\**\*.cs;$(Ag1Root)src\Ag1.Security.Windows\NativeMethods.*"
+                   Exclude="$(Ag1Root)src\Ag1.Security.Windows\bin\**;$(Ag1Root)src\Ag1.Security.Windows\obj\**" />
+    <Ag1ProbeInput Include="$(Ag1Root)src\Ag1.Domain\**\*.cs"
+                   Exclude="$(Ag1Root)src\Ag1.Domain\bin\**;$(Ag1Root)src\Ag1.Domain\obj\**" />
+  </ItemGroup>
+
+  <Target Name="PublishProbe" Inputs="@(Ag1ProbeInput)" Outputs="$(Ag1ProbePublishDirectory)ag1s-probe.exe">
+    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1ProbeProject)&quot; -c $(Configuration) -r win-x64 -o &quot;$(Ag1ProbePublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
+  </Target>
+</Project>

@@ -1,0 +1,47 @@
+# P8.4 contract 1 (plan revision 127, design notes H5). Every action is pinned to a commit, its tag in a comment;
+# permissions are the least each job needs; no job of a pull request is given a secret.
+name: gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: run P8
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The only online step: fills the package cache. Everything after it runs offline.
+      - name: Bootstrap restore
+        run: |
+          dotnet restore Ag1.slnx
+          dotnet tool restore
+
+      - name: Run the P8 gate
+        run: dotnet run --project build/Ag1.Gate -c Release -- run P8
+
+      - name: Keep the gate's report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-P8
+          path: artifacts/gates/P8/gate-report.md

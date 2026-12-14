@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deterministic fakes and generators shared by every test project (design spec §10.4). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="FsCheck.Xunit.v3" />
+  </ItemGroup>
+</Project>

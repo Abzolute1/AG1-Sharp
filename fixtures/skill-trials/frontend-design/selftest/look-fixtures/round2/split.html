@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Split the bill · Shared trip costs</title>
+  <link rel="stylesheet" href="ui/tokens.css">
+  <link rel="stylesheet" href="ui/base.css">
+  <script src="ui/ui.js" defer></script>
+  <style>
+    .page-head { padding-block: var(--space-8) var(--space-6); }
+    main { padding-bottom: var(--space-16); }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+    .card-head h2 { margin: 0; }
+    .wrap-anywhere { overflow-wrap: anywhere; min-width: 0; }
+    .sharers { display: grid; gap: var(--space-2) var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); }
+    .row-amount { margin-left: auto; }
+    .settle-arrow { color: var(--muted); flex: none; }
+    .dialog { width: min(32rem, calc(100vw - 2 * var(--space-4))); }
+  </style>
+</head>
+<body>
+  <header class="topbar topbar--page">
+    <span class="topbar__brand"><span class="avatar avatar--sm" aria-hidden="true">S</span>Split the bill</span>
+    <div class="topbar__end">
+      <button class="btn btn--ghost btn--icon" type="button" data-theme-toggle aria-label="Switch theme"></button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head stack gap-1">
+      <h1>Split the bill</h1>
+      <p class="lead muted">Add the people on the trip and what was paid along the way. Balances and a short
+      list of payments that settles everything appear below. Everything stays in this browser.</p>
+    </div>
+
+    <div class="stack gap-6">
+      <div class="grid min-10 gap-4" aria-label="Trip totals">
+        <div class="stat card">
+          <p class="stat__label">Total spent</p>
+          <p class="stat__value tabular" id="stat-total">—</p>
+        </div>
+        <div class="stat card">
+          <p class="stat__label">People on the trip</p>
+          <p class="stat__value tabular" id="stat-people">0</p>
+        </div>
+        <div class="stat card">
+          <p class="stat__label">Even split per person</p>
+          <p class="stat__value tabular" id="stat-per">—</p>
+        </div>
+      </div>
+
+      <section class="card stack gap-4" id="people" aria-labelledby="people-title">
+        <div class="card-head">
+          <h2 id="people-title">People</h2>
+          <span class="muted text-sm" id="people-count"></span>
+        </div>
+        <form id="person-form" novalidate>
+          <div class="field">
+            <label for="new-person">Add a person</label>
+            <div class="field__row">
+              <input class="input" id="new-person" name="new-person" type="text" maxlength="60" placeholder="Their name" autocomplete="off">
+              <button class="btn" type="submit" id="add-person">Add</button>
+            </div>
+          </div>
+        </form>
+        <div class="empty" id="people-empty" hidden>
+          <svg class="icon icon--lg" aria-hidden="true"><use href="#i-user"/></svg>
+          <h3>No one on the trip yet</h3>
+          <p class="muted">Add everyone who shares the costs, above. Expenses can only be split between people who are here.</p>
+        </div>
+        <ul class="list" id="people-list"></ul>
+      </section>
+
+      <section class="card stack gap-4" id="expenses" aria-labelledby="expenses-title">
+        <div class="card-head">
+          <h2 id="expenses-title">Expenses</h2>
+          <button class="btn" type="button" id="add-expense">Add expense</button>
+        </div>
+        <div class="empty" id="expenses-empty" hidden>
+          <svg class="icon icon--lg" aria-hidden="true"><use href="#i-file"/></svg>
+          <h3 id="expenses-empty-title">No expenses yet</h3>
+          <p class="muted" id="expenses-empty-text">Record what the trip cost: fuel, the cabin, dinner. Whoever
+          paid gets credit for it.</p>
+        </div>
+        <ul class="list" id="expenses-list"></ul>
+      </section>
+
+      <section class="card stack gap-4" id="balances" aria-labelledby="balances-title">
+        <h2 id="balances-title">Balances</h2>
+        <p class="muted text-sm">What each person paid minus the share of expenses they took part in.
+        Positive means they are owed money.</p>
+        <div class="empty" id="balances-empty" hidden>
+          <svg class="icon icon--lg" aria-hidden="true"><use href="#i-chart"/></svg>
+          <h3>Nothing to balance yet</h3>
+          <p class="muted">Add the people on the trip and a few expenses, and who owes whom shows up here.</p>
+        </div>
+        <ul class="list" id="balances-list"></ul>
+      </section>
+
+      <section class="card stack gap-4" id="settle" aria-labelledby="settle-title">
+        <h2 id="settle-title">Settle up</h2>
+        <p class="muted text-sm">The fewest payments that would clear every balance. Amounts are rounded to the cent.</p>
+        <div class="empty" id="settle-empty" hidden>
+          <svg class="icon icon--lg" aria-hidden="true"><use href="#i-check-circle"/></svg>
+          <h3 id="settle-empty-title">Nothing to settle</h3>
+          <p class="muted" id="settle-empty-text">As soon as balances are not level, the payments that fix it appear here.</p>
+        </div>
+        <ul class="list" id="settle-list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="expense-dialog" class="dialog" aria-labelledby="expense-dialog-title">
+    <form id="expense-form" novalidate>
+      <div class="dialog__header"><h2 id="expense-dialog-title">Add expense</h2></div>
+      <div class="dialog__body stack gap-4">
+        <div class="field">
+          <label for="exp-label">What was it</label>
+          <input class="input" id="exp-label" name="exp-label" type="text" maxlength="80" placeholder="Cabin for two nights" autocomplete="off" required>
+        </div>
+        <div class="field">
+          <label for="exp-amount">Amount</label>
+          <input class="input" id="exp-amount" name="exp-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required>
+        </div>
+        <div class="field">
+          <label for="exp-payer">Paid by</label>
+          <select class="select" id="exp-payer" name="exp-payer"></select>
+        </div>
+        <fieldset class="group">
+          <legend>Shared between</legend>
+          <div class="cluster gap-2" style="margin-bottom: var(--space-2);">
+            <button class="btn btn--ghost btn--sm" type="button" id="sharers-all">Select all</button>
+            <button class="btn btn--ghost btn--sm" type="button" id="sharers-none">Clear</button>
+          </div>
+          <div class="sharers" id="sharers"></div>
+        </fieldset>
+      </div>
+      <div class="dialog__footer">
+        <button class="btn" type="button" data-close>Cancel</button>
+        <button class="btn btn--primary" type="submit" id="expense-save">Add expense</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog" class="dialog" aria-labelledby="rename-dialog-title">
+    <form id="rename-form" novalidate>
+      <div class="dialog__header"><h2 id="rename-dialog-title">Rename person</h2></div>
+      <div class="dialog__body">
+        <div class="field">
+          <label for="rename-name">Name</label>
+          <input class="input" id="rename-name" type="text" maxlength="60" autocomplete="off" required>
+        </div>
+      </div>
+      <div class="dialog__footer">
+        <button class="btn" type="button" data-close>Cancel</button>
+        <button class="btn btn--primary" type="submit">Save name</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-person-dialog" class="dialog" aria-labelledby="delete-person-title">
+    <div class="dialog__header"><h2 id="delete-person-title">Remove person?</h2></div>
+    <div class="dialog__body"><p id="delete-person-text"></p></div>
+    <div class="dialog__footer">
+      <button class="btn" type="button" data-close>Keep</button>
+      <button class="btn btn--danger" type="button" data-close value="remove" id="delete-person-confirm">Remove</button>
+    </div>
+  </dialog>
+
+  <dialog id="delete-expense-dialog" class="dialog" aria-labelledby="delete-expense-title">
+    <div class="dialog__header"><h2 id="delete-expense-title">Delete expense?</h2></div>
+    <div class="dialog__body"><p id="delete-expense-text"></p></div>
+    <div class="dialog__footer">
+      <button class="btn" type="button" data-close>Keep it</button>
+      <button class="btn btn--danger" type="button" data-close value="remove" id="delete-expense-confirm">Delete</button>
+    </div>
+  </dialog>
+
+  <script>
+    // ui.js is deferred, so wait for DOMContentLoaded (fires after deferred scripts) before using UI.
+    document.addEventListener('DOMContentLoaded', () => {
+      'use strict';
+      const KEY = 'trip-split-v1';
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const fmt = (cents) => '$' + (cents / 100).toFixed(2);
+      const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+      let state = { people: [], expenses: [] };
+      let storageBroken = false;
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (data && Array.isArray(data.people) && Array.isArray(data.expenses)) state = data;
+        }
+      } catch { /* start empty */ }
+
+      function save() {
+        try { localStorage.setItem(KEY, JSON.stringify(state)); }
+        catch {
+          if (!storageBroken) UI.toast('Not saved: this browser does not let the page store data.', { tone: 'danger' });
+          storageBroken = true;
+        }
+      }
+
+      const person = (id) => state.people.find((p) => p.id === id);
+      const initials = (name) => name.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+      const usage = (id) => state.expenses.filter((e) => e.payerId === id || e.sharerIds.includes(id)).length;
+
+      function balances() {
+        const map = new Map(state.people.map((p) => [p.id, { paid: 0, share: 0 }]));
+        for (const e of state.expenses) {
+          const b = map.get(e.payerId);
+          if (b) b.paid += e.cents;
+          const each = e.sharerIds.length ? Math.round(e.cents / e.sharerIds.length) : 0;
+          let used = 0;
+          e.sharerIds.forEach((id, i) => {
+            const s = map.get(id);
+            if (!s) return;
+            const part = i === e.sharerIds.length - 1 ? e.cents - used : each; // last sharer takes the rounding
+            used += part;
+            s.share += part;
+          });
+        }
+        return state.people.map((p) => {
+          const b = map.get(p.id);
+          return { id: p.id, name: p.name, net: b.paid - b.share };
+        });
+      }
+
+      function settleUp() {
+        const debt = balances().filter((b) => b.net < 0).map((b) => ({ ...b })).sort((a, b) => a.net - b.net);
+        const cred = balances().filter((b) => b.net > 0).map((b) => ({ ...b })).sort((a, b) => b.net - a.net);
+        const out = [];
+        let i = 0, j = 0;
+        while (i < debt.length && j < cred.length) {
+          const pay = Math.min(-debt[i].net, cred[j].net);
+          if (pay > 0) out.push({ from: debt[i].name, to: cred[j].name, cents: pay });
+          debt[i].net += pay; cred[j].net -= pay;
+          if (debt[i].net === 0) i++;
+          if (cred[j].net === 0) j++;
+        }
+        return out;
+      }
+
+      function render() {
+        const { people, expenses } = state;
+        const total = expenses.reduce((s, e) => s + e.cents, 0);
+        $('stat-total').textContent = expenses.length ? fmt(total) : '—';
+        $('stat-people').textContent = String(people.length);
+        $('stat-per').textContent = expenses.length && people.length ? fmt(Math.round(total / people.length)) : '—';
+
+        // one primary button per view: adding people comes first until there is someone to split between
+        $('add-person').classList.toggle('btn--primary', people.length === 0);
+        $('add-expense').classList.toggle('btn--primary', people.length > 0);
+
+        // People
+        $('people-count').textContent = people.length ? `${people.length} ${people.length === 1 ? 'person' : 'people'}` : '';
+        $('people-empty').hidden = people.length > 0;
+        $('people-list').innerHTML = people.map((p) => {
+          const n = usage(p.id);
+          return `<li><div class="list__item cluster gap-3">
+            <span class="avatar" aria-hidden="true">${esc(initials(p.name))}</span>
+            <span class="grow wrap-anywhere"><span class="wrap-anywhere">${esc(p.name)}</span></span>
+            <span class="muted text-sm">${n ? `In ${n} ${n === 1 ? 'expense' : 'expenses'}` : 'No expenses yet'}</span>
+            <span class="cluster gap-1">
+              <button class="btn btn--ghost btn--icon btn--sm" type="button" data-rename="${p.id}" aria-label="Rename ${esc(p.name)}">${UI.icon('edit', 'icon icon--sm')}</button>
+              <button class="btn btn--ghost btn--icon btn--sm" type="button" data-remove-person="${p.id}" aria-label="Remove ${esc(p.name)}"${n ? ' disabled' : ''}>${UI.icon('trash', 'icon icon--sm')}</button>
+            </span>
+          </div></li>`;
+        }).join('');
+
+        // Expenses
+        $('add-expense').disabled = people.length === 0;
+        $('expenses-empty').hidden = expenses.length > 0;
+        if (!expenses.length) {
+          $('expenses-empty-title').textContent = people.length ? 'No expenses yet' : 'Add people first';
+          $('expenses-empty-text').textContent = people.length
+            ? 'Record what the trip cost: fuel, the cabin, dinner. Whoever paid gets credit for it.'
+            : 'Add the people on the trip above, then record what was spent.';
+        }
+        $('expenses-list').innerHTML = expenses.map((e) => {
+          const payer = person(e.payerId);
+          const names = e.sharerIds.map((id) => person(id)?.name).filter(Boolean);
+          const shared = names.length === 0 ? 'nobody' : names.length === people.length && people.length > 1 ? 'everyone'
+            : names.length <= 3 ? names.join(', ') : `${names.length} people`;
+          return `<li><div class="list__item cluster gap-3">
+            <span class="grow wrap-anywhere"><span class="wrap-anywhere">${esc(e.label)}</span><br>
+              <span class="muted text-sm">Paid by ${esc(payer ? payer.name : 'someone removed')} · shared by ${esc(shared)}</span></span>
+            <span class="tabular row-amount">${fmt(e.cents)}</span>
+            <span class="cluster gap-1">
+              <button class="btn btn--ghost btn--icon btn--sm" type="button" data-edit-expense="${e.id}" aria-label="Edit ${esc(e.label)}">${UI.icon('edit', 'icon icon--sm')}</button>
+              <button class="btn btn--ghost btn--icon btn--sm" type="button" data-delete-expense="${e.id}" aria-label="Delete ${esc(e.label)}">${UI.icon('trash', 'icon icon--sm')}</button>
+            </span>
+          </div></li>`;
+        }).join('');
+
+        // Balances
+        const bals = balances();
+        $('balances-empty').hidden = people.length > 0;
+        $('balances-list').innerHTML = bals.map((b) => {
+          const badge = b.net > 0 ? `<span class="badge badge--success">is owed ${fmt(b.net)}</span>`
+            : b.net < 0 ? `<span class="badge badge--danger">owes ${fmt(-b.net)}</span>`
+            : '<span class="badge">settled</span>';
+          return `<li><div class="list__item cluster gap-3">
+            <span class="avatar" aria-hidden="true">${esc(initials(b.name))}</span>
+            <span class="grow wrap-anywhere">${esc(b.name)}</span>
+            <span class="tabular row-amount">${badge}</span>
+          </div></li>`;
+        }).join('');
+
+        // Settle up
+        const pays = settleUp();
+        $('settle-empty').hidden = pays.length > 0;
+        $('settle-empty-title').textContent = people.length ? 'All settled up' : 'Nothing to settle yet';
+        $('settle-empty-text').textContent = people.length
+          ? 'Everyone is level. Add an expense and new payments appear here.'
+          : 'As soon as balances are not level, the payments that fix it appear here.';
+        $('settle-list').innerHTML = pays.map((p) =>
+          `<li><div class="list__item cluster gap-3">
+            <span class="settle-arrow" aria-hidden="true">${UI.icon('arrow-right', 'icon icon--sm')}</span>
+            <span class="grow wrap-anywhere"><span class="wrap-anywhere">${esc(p.from)}</span> pays <span class="wrap-anywhere">${esc(p.to)}</span></span>
+            <span class="tabular row-amount">${fmt(p.cents)}</span>
+          </div></li>`).join('');
+      }
+
+      // ---- People
+      $('person-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = $('new-person');
+        const name = input.value.trim();
+        if (!name) { UI.fieldError(input, 'Enter a name.'); return; }
+        if (state.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+          UI.fieldError(input, `${name} is already on the trip.`); return;
+        }
+        UI.fieldError(input);
+        state.people.push({ id: uid(), name });
+        input.value = '';
+        save(); render();
+        UI.toast(`${name} added.`, { tone: 'success' });
+      });
+      $('new-person').addEventListener('input', (e) => UI.fieldError(e.target));
+
+      let renameId = null;
+      let removePersonId = null;
+      document.addEventListener('click', (e) => {
+        const ren = e.target.closest('[data-rename]');
+        if (ren) {
+          renameId = ren.getAttribute('data-rename');
+          $('rename-name').value = person(renameId)?.name || '';
+          UI.fieldError($('rename-name'));
+          UI.openDialog('rename-dialog');
+          $('rename-name').focus();
+          return;
+        }
+        const rem = e.target.closest('[data-remove-person]');
+        if (rem && !rem.disabled) {
+          removePersonId = rem.getAttribute('data-remove-person');
+          const p = person(removePersonId);
+          $('delete-person-text').textContent = `${p.name} leaves the trip. This cannot be undone.`;
+          UI.openDialog('delete-person-dialog');
+        }
+      });
+      $('delete-person-dialog').addEventListener('close', (e) => {
+        if (e.target.returnValue !== 'remove' || !removePersonId) return;
+        const p = person(removePersonId);
+        state.people = state.people.filter((x) => x.id !== removePersonId);
+        removePersonId = null;
+        save(); render();
+        UI.toast(`${p ? p.name : 'Person'} removed.`, { tone: 'warning' });
+      });
+
+      $('rename-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = $('rename-name');
+        const name = input.value.trim();
+        if (!name) { UI.fieldError(input, 'Enter a name.'); return; }
+        if (state.people.some((p) => p.id !== renameId && p.name.toLowerCase() === name.toLowerCase())) {
+          UI.fieldError(input, `${name} is already on the trip.`); return;
+        }
+        const p = person(renameId);
+        if (p) p.name = name;
+        $('rename-dialog').close('');
+        save(); render();
+        UI.toast('Name updated.', { tone: 'success' });
+      });
+
+      // ---- Expenses
+      let editExpenseId = null;
+      function openExpenseDialog(expense) {
+        editExpenseId = expense ? expense.id : null;
+        $('expense-dialog-title').textContent = expense ? 'Edit expense' : 'Add expense';
+        $('expense-save').textContent = expense ? 'Save changes' : 'Add expense';
+        $('exp-label').value = expense ? expense.label : '';
+        $('exp-amount').value = expense ? (expense.cents / 100).toFixed(2) : '';
+        UI.fieldError($('exp-label')); UI.fieldError($('exp-amount'));
+        $('exp-payer').innerHTML = state.people.map((p) =>
+          `<option value="${p.id}"${expense && expense.payerId === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+        $('sharers').innerHTML = state.people.map((p) => {
+          const on = expense ? expense.sharerIds.includes(p.id) : true;
+          return `<label class="check"><input type="checkbox" name="sharer" value="${p.id}"${on ? ' checked' : ''}>
+            <span class="wrap-anywhere">${esc(p.name)}</span></label>`;
+        }).join('');
+        UI.openDialog('expense-dialog');
+        $('exp-label').focus();
+      }
+      $('add-expense').addEventListener('click', () => openExpenseDialog(null));
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-edit-expense]');
+        if (btn) {
+          const exp = state.expenses.find((x) => x.id === btn.getAttribute('data-edit-expense'));
+          if (exp) openExpenseDialog(exp);
+        }
+      });
+      $('sharers-all').addEventListener('click', () => { for (const c of $('sharers').querySelectorAll('input')) c.checked = true; });
+      $('sharers-none').addEventListener('click', () => { for (const c of $('sharers').querySelectorAll('input')) c.checked = false; });
+
+      $('expense-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const label = $('exp-label'), amount = $('exp-amount');
+        let ok = true;
+        const text = label.value.trim();
+        if (!text) { UI.fieldError(label, 'Say what it was, such as “Fuel on the way home”.'); ok = false; }
+        else UI.fieldError(label);
+        const num = amount.valueAsNumber;
+        if (!Number.isFinite(num) || num <= 0) { UI.fieldError(amount, 'Enter an amount above zero, like 48.50.'); ok = false; }
+        else if (num > 1000000) { UI.fieldError(amount, 'That is too large. Check the amount.'); ok = false; }
+        else UI.fieldError(amount);
+        const sharerIds = Array.from($('sharers').querySelectorAll('input:checked')).map((c) => c.value);
+        const group = $('sharers').closest('fieldset');
+        if (!sharerIds.length) {
+          UI.fieldError(group.querySelector('legend'), 'Pick at least one person to share it.');
+          ok = false;
+        } else {
+          const old = group.querySelector('.field__error');
+          if (old) old.remove();
+        }
+        if (!ok) return;
+        const cents = Math.round(num * 100);
+        if (editExpenseId) {
+          const exp = state.expenses.find((x) => x.id === editExpenseId);
+          if (exp) Object.assign(exp, { label: text, cents, payerId: $('exp-payer').value, sharerIds });
+          UI.toast('Expense updated.', { tone: 'success' });
+        } else {
+          state.expenses.push({ id: uid(), label: text, cents, payerId: $('exp-payer').value, sharerIds });
+          UI.toast(`${text} added.`, { tone: 'success' });
+        }
+        $('expense-dialog').close('');
+        save(); render();
+      });
+
+      let deleteExpenseId = null;
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-delete-expense]');
+        if (!btn) return;
+        deleteExpenseId = btn.getAttribute('data-delete-expense');
+        const exp = state.expenses.find((x) => x.id === deleteExpenseId);
+        $('delete-expense-text').textContent = exp ? `“${exp.label}” (${fmt(exp.cents)}) is deleted from the trip.` : '';
+        UI.openDialog('delete-expense-dialog');
+      });
+      $('delete-expense-dialog').addEventListener('close', (e) => {
+        if (e.target.returnValue !== 'remove' || !deleteExpenseId) return;
+        state.expenses = state.expenses.filter((x) => x.id !== deleteExpenseId);
+        deleteExpenseId = null;
+        save(); render();
+        UI.toast('Expense deleted.', { tone: 'warning' });
+      });
+
+      render();
+    });
+  </script>
+</body>
+</html>

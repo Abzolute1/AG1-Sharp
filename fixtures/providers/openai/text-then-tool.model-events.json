@@ -1,0 +1,27 @@
+{
+ "events": [
+  {
+   "event": "text-delta",
+   "text": "Looking."
+  },
+  {
+   "event": "tool-call-start",
+   "id": "call_1",
+   "name": "ls"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "call_1",
+   "delta": "{}"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "call_1"
+  },
+  {
+   "event": "stop",
+   "reason": "ToolUse"
+  }
+ ],
+ "ignored": 0
+}

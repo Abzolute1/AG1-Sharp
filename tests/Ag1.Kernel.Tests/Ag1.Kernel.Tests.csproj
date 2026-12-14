@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Tools\Ag1.Tools.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Kernel\Ag1.Kernel.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Providers\Ag1.Providers.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+</Project>

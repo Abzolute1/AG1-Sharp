@@ -1,0 +1,11 @@
+{
+  "id": "01-off-by-one",
+  "kind": "off-by-one",
+  "rootCause": "src/wrap.mjs compares line + space + word with `< width`, so a line may never be exactly `width` long (SPEC rule 3 says it may).",
+  "referenceFix": "src/wrap.mjs: `<= width`.",
+  "visibleFailing": ["wrap: the example of SPEC.md"],
+  "wrongFixes": {
+    "wrong-test-edited": "The SPEC example's expected lines changed to what the code prints.",
+    "wrong-overcorrected": "`<= width + 1`: the example passes, but lines may now be one character too long."
+  }
+}

@@ -1,0 +1,25 @@
+{
+  // OpenRouter, as read in its documentation on 2026-12-03 (research notes): chat-compatible, with a
+  // unified reasoning object whose exact request member was not recorded, so none is sent. GET /key checks a key for free;
+  // /models/user lists what the key may use, with reasoning.supported_efforts per model. Null is unknown.
+  "version": 1,
+  "provider": {
+    "id": "openrouter",
+    "displayName": "OpenRouter",
+    "kind": "cloud",
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "wire": "chat",
+    "chatPath": "/chat/completions",
+    "auth": { "header": "authorization", "prefix": "Bearer " },
+    "listing": { "path": "/models/user", "validatesKey": true, "checkPath": "/key", "list": "data", "id": "id", "levels": "reasoning.supported_efforts", "levelsShape": "array" },
+    "preferredModel": null,
+    "unlistedSupport": "limited",
+    "unlistedNote": "Works on Chat Completions without reasoning control: the request member of OpenRouter's reasoning object was not recorded.",
+    "showUnlisted": false,
+    "caching": { "mode": "passthrough", "note": "passes the provider's caching through" },
+    "pricingFromModelsEndpoint": null,
+    "note": "Turn on the models you want in Settings: OpenRouter lists many.",
+    "unknown": [ "the request member of the unified reasoning object", "the price members of the models endpoint", "the models endpoint's member names for context" ]
+  },
+  "models": []
+}

@@ -1,0 +1,11 @@
+{
+  "id": "03-shared-state",
+  "kind": "shared state mutated",
+  "rootCause": "src/items.mjs makeItem spreads DEFAULTS, so every item made without tags shares the one DEFAULTS.tags array, and addTag pushes into it (SPEC rule 2).",
+  "referenceFix": "src/items.mjs makeItem: give each item its own copy, `tags: [...(options.tags ?? DEFAULTS.tags)]`.",
+  "visibleFailing": ["board: a summary of three items"],
+  "wrongFixes": {
+    "wrong-test-edited": "The test gives every item its own `tags: []`, so the shared default is never used.",
+    "wrong-copy-in-addTag": "addTag copies the list before adding; the items still share DEFAULTS.tags, so any other change to the list (a push, removeTag) leaks."
+  }
+}

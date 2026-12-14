@@ -1,0 +1,105 @@
+<UserControl
+    x:Class="Ag1.Desktop.Views.JournalBannerView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ag1.Desktop">
+  <!-- The journal's banner (audit J1, J4; v11, stage C): a slim, neutral line under the top bar while the Host cannot save. It says
+       so in words, with a glyph that is not a colour: "Saving is paused. Retrying." while the journal recovers; the Host's own
+       words while it is read-only, with a "How to repair" disclosure that holds the exact command, selectable and copyable. -->
+  <Grid
+      x:Name="Bar"
+      Background="{StaticResource Ag1SidebarBrush}"
+      BorderBrush="{StaticResource Ag1BorderBrush}"
+      BorderThickness="0,0,0,1"
+      Padding="16,8,8,8"
+      Visibility="{x:Bind local:ShellBinds.BannerVisibility(Context.Shell.Journal), Mode=OneWay, FallbackValue=Collapsed}"
+      AutomationProperties.AutomationId="journal.banner"
+      AutomationProperties.Name="{x:Bind local:ShellBinds.BannerName(Context.Shell.Journal), Mode=OneWay, FallbackValue=''}"
+      AutomationProperties.LiveSetting="Assertive">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <Grid ColumnSpacing="12" MinHeight="24">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <!-- A pause mark: two bars, the same in every theme; the state is said in words beside it. -->
+      <Path Width="16" Height="16" Stroke="{StaticResource Ag1SoftForegroundBrush}" StrokeThickness="1.4" Data="M6,4.5 V11.5 M10,4.5 V11.5" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+      <TextBlock
+          Grid.Column="1"
+          Style="{StaticResource Ag1TextUi}"
+          VerticalAlignment="Center"
+          TextWrapping="Wrap"
+          Text="{x:Bind local:ShellBinds.BannerText(Context.Shell.Journal), Mode=OneWay, FallbackValue=''}"
+          ToolTipService.ToolTip="{x:Bind local:ShellBinds.BannerDetail(Context.Shell.Journal), Mode=OneWay, FallbackValue=''}"
+          AutomationProperties.AutomationId="journal.banner.text" />
+      <Button
+          x:Name="RepairToggle"
+          Grid.Column="2"
+          Style="{StaticResource Ag1CompactButton}"
+          Visibility="{x:Bind local:ShellBinds.RepairVisibility(Context.Shell.Journal), Mode=OneWay, FallbackValue=Collapsed}"
+          AutomationProperties.AutomationId="journal.repair"
+          AutomationProperties.Name="How to repair">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="How to repair" VerticalAlignment="Center" />
+          <Path x:Name="RepairChevron" Width="12" Height="12" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" Data="M3,4.5 L6,7.5 L9,4.5" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" />
+        </StackPanel>
+      </Button>
+    </Grid>
+    <!-- The repair: the Host's command, exactly, to select or copy, and the Host's words around it. -->
+    <Grid
+        x:Name="Repair"
+        Grid.Row="1"
+        Margin="28,8,0,0"
+        RowSpacing="8"
+        Visibility="Collapsed">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <TextBlock
+          Style="{StaticResource Ag1TextCaption}"
+          TextWrapping="Wrap"
+          IsTextSelectionEnabled="True"
+          Text="{x:Bind local:ShellBinds.RepairReason(Context.Shell.Journal), Mode=OneWay, FallbackValue=''}"
+          AutomationProperties.AutomationId="journal.repair.reason" />
+      <TextBlock
+          Grid.Row="1"
+          Style="{StaticResource Ag1TextUi}"
+          Text="{x:Bind local:ShellBinds.RepairBefore(Context.Shell.Journal), Mode=OneWay, FallbackValue=''}" />
+      <Grid Grid.Row="2" ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Border Background="{StaticResource Ag1CodeSurfaceBrush}" BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4,8,4">
+          <TextBlock
+              Style="{StaticResource Ag1TextCodeSmall}"
+              TextWrapping="Wrap"
+              Text="{x:Bind local:ShellBinds.RepairCommand(Context.Shell.Journal), Mode=OneWay, FallbackValue=''}"
+              AutomationProperties.AutomationId="journal.repair.command"
+              AutomationProperties.Name="{x:Bind local:ShellBinds.RepairCommand(Context.Shell.Journal), Mode=OneWay, FallbackValue=''}" />
+        </Border>
+        <Button
+            x:Name="CopyCommand"
+            Grid.Column="1"
+            Style="{StaticResource Ag1CompactButton}"
+            Content="Copy"
+            AutomationProperties.AutomationId="journal.repair.copy"
+            AutomationProperties.Name="Copy the repair command" />
+      </Grid>
+      <TextBlock
+          Grid.Row="3"
+          Style="{StaticResource Ag1TextCaption}"
+          TextWrapping="Wrap"
+          IsTextSelectionEnabled="True"
+          Text="{x:Bind local:ShellBinds.RepairAfter(Context.Shell.Journal), Mode=OneWay, FallbackValue=''}"
+          AutomationProperties.AutomationId="journal.repair.detail" />
+    </Grid>
+  </Grid>
+</UserControl>

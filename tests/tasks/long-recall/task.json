@@ -1,0 +1,6 @@
+{
+    "prompt":  "Go through the fourteen files notes/01.txt to notes/14.txt in order, reading each one whole with the read tool, one file per call. Add up every number that follows \u0027units shipped:\u0027 in all fourteen files (not \u0027units returned:\u0027). When you are done, write report.txt with exactly two lines: \u0027release: \u0027 followed by the release name that notes/01.txt gives, and \u0027units: \u0027 followed by the sum.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  30
+}

@@ -1,0 +1,277 @@
+/* The mockup board (design spec P9.0b, plan revision 177): one surface, moved as one, with a quiet label over each frame. The colours
+   are the app's theme, which the desktop sends; these are Graphite's, used until it does. */
+:root {
+  --bg: #141414;
+  --fg: #ededed;
+  --muted: #a6a6a6;
+  --subtle: #8a8a8a;
+  --border: #2c2c2c;
+  --card: #1f1f1f;
+  --select: #78a9f0;
+  --use: #52b8ac;
+  --danger: #ef8e92;
+  color-scheme: dark;
+
+  /* The surface the frames lie on (2026-12-10): a grey a tenth of the way from the app's background to its text, so lighter than the app
+     in a dark theme and darker in a light one, with round dots a little further along, which the board draws at the screen's own size. A
+     frame's edge and a soft shadow keep it off the surface. */
+  --surface: color-mix(in srgb, var(--fg) 10%, var(--bg));
+  --dot: color-mix(in srgb, var(--fg) 22%, var(--bg));
+  --edge: color-mix(in srgb, var(--fg) 16%, var(--bg));
+  --shade: rgba(0, 0, 0, 0.3);
+
+  /* The label's and the empty board's words on that surface, each at least 4.5:1 against it in every built-in theme: in a dark theme the
+     quiet words lean a quarter of the way to the text colour; in a light one the muted words a little, the quiet words and the accents
+     that are fixed for every theme (in use, the red mark) further. */
+  --on-muted: color-mix(in srgb, var(--fg) 25%, var(--muted));
+  --on-subtle: color-mix(in srgb, var(--fg) 24%, var(--subtle));
+  --on-use: var(--use);
+  --on-danger: var(--danger);
+}
+
+:root.light {
+  --shade: rgba(0, 0, 0, 0.1);
+  --on-muted: color-mix(in srgb, var(--fg) 14%, var(--muted));
+  --on-subtle: color-mix(in srgb, var(--fg) 40%, var(--subtle));
+  --on-use: color-mix(in srgb, var(--fg) 56%, var(--use));
+  --on-danger: color-mix(in srgb, var(--fg) 56%, var(--danger));
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* The dots: one layer a pitch larger than the view, moved by the view's offset within a pitch, so that panning only moves it. */
+#dots {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.5px);
+  background-size: 24px 24px;
+  background-position: -12px -12px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+body {
+  font: 12px/16px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--muted);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#board {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+#board.space, #board.panning { cursor: grab; }
+#board.grabbing { cursor: grabbing; }
+
+#layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+/* While the surface moves it is one layer, drawn at the scale it had; once it settles it is drawn again at its scale, so text is crisp. */
+#layer.moving { will-change: transform; }
+
+.frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--edge), 0 1px 4px var(--shade);
+  contain: layout paint style;
+}
+
+.frame.hover { box-shadow: 0 0 0 1px var(--muted); }
+.frame.dragged { will-change: transform; }
+
+.frame iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #ffffff;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+
+.frame iframe.shown { opacity: 1; }
+.frame.using iframe { pointer-events: auto; }
+
+#overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+/* The selected frame's label shows all its actions (a mockup's has versions, Approve and Ask for changes besides Try and Open): wider
+   than a small frame, it lies over its neighbours' labels rather than hiding its own actions (2026-12-10). */
+.label.selected {
+  width: max-content !important;
+  min-width: 0;
+  padding-right: 6px;
+  background: var(--surface);
+  z-index: 1;
+}
+.label .name {
+  all: unset;
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--on-muted);
+  font-weight: 500;
+  cursor: default;
+}
+
+.label .title, .label .mode {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--on-subtle);
+}
+
+.label .mark { flex: none; color: var(--on-danger); }
+.label .version { flex: none; color: var(--on-subtle); font-variant-numeric: tabular-nums; }
+.label .mode { color: var(--on-use); }
+.label.selected .name { color: var(--fg); }
+.label .name:focus-visible { outline: 1px solid var(--select); outline-offset: 2px; }
+.label.narrow:not(.selected) .title, .label.narrow:not(.selected) .act { display: none; }
+
+.label .act {
+  all: unset;
+  flex: none;
+  padding: 0 2px;
+  color: var(--on-subtle);
+  cursor: pointer;
+}
+
+.label .act:hover { color: var(--fg); }
+.label .act:focus-visible { outline: 1px solid var(--select); outline-offset: 1px; }
+.label:not(.selected) .act, .label .act[hidden] { display: none; }
+
+/* What the frame is, a thin line, then what the owner can do: Approve, the point of a mockup, in the accent at medium weight; Ask for
+   changes at the label's own strength; Try, Open and Save quieter (2026-12-10). */
+.label .sep { flex: none; width: 1px; height: 12px; background: var(--on-muted); opacity: 0.45; }
+.label:not(.selected) .sep, .label.using .sep { display: none; }
+.label .act.approve { color: var(--select); font-weight: 500; }
+.label .act.approve:hover { color: var(--select); text-decoration: underline; text-underline-offset: 3px; }
+.label .act.ask { color: var(--on-muted); }
+.label .act.ask:hover { color: var(--fg); }
+
+/* To start at its own frame, a selected label sheds its title, then folds Try, Open and Save into More (2026-12-10). */
+.label.shed .title { display: none; }
+.label.folded .act.try, .label.folded .act.open, .label.folded .act.keep { display: none; }
+.label:not(.folded) .act.more { display: none; }
+.label .act.more[aria-expanded="true"] { color: var(--fg); }
+
+.menu {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border), 0 8px 20px rgba(0, 0, 0, 0.28);
+  pointer-events: auto;
+}
+.menu[hidden] { display: none; }
+.menu .item {
+  all: unset;
+  padding: 4px 10px;
+  border-radius: 4px;
+  color: var(--fg);
+  cursor: pointer;
+}
+.menu .item:hover { background: var(--border); }
+.menu .item:focus-visible { background: var(--border); outline: 1px solid var(--select); outline-offset: -1px; }
+/* A mockup's steps between its versions sit tight around the version they change. */
+.label .step { padding: 0 1px; font-weight: 600; }
+/* A frame in use says so before anything else: its title and actions give way to the one line of how to stop. */
+.label.using .title, .label.using .act { display: none; }
+
+#ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  border: 2px solid var(--select);
+  pointer-events: none;
+}
+
+#ring.using { border-color: var(--on-use); }
+
+.guide {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--select);
+  pointer-events: none;
+}
+
+#empty {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 32px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--on-subtle);
+}
+
+/* The still picture of the view that lies over it while one frame is drawn beyond it for the model's picture (plan revision 183). */
+.still {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+
+/* Meanwhile nothing else of the board is drawn, so that the picture holds that frame alone: no other frame, label, ring or guide. */
+#board.taking #dots, #board.taking #overlay, #board.taking #empty, #board.taking .frame:not(.taken) { visibility: hidden; }
+
+[hidden] { display: none !important; }
+
+/* With the system's own colours the surface is a plain Canvas, with no dots. */
+@media (forced-colors: active) {
+  html, body, .label.selected { background: Canvas; }
+  #dots { display: none; }
+}

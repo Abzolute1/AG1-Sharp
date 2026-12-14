@@ -1,0 +1,7 @@
+data: {"id":"chatcmpl-1",
+data: "choices":[{"index":0,"delta":{"content":"Two lines."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1763600000,"model":"qwen3.6-35b-a3b","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+

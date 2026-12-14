@@ -1,0 +1,20 @@
+<!-- The Light theme: exactly the token values of design spec P6.4 contract 9 (AC-6.11). The app copies these
+     colours into its shared brushes when the theme is chosen (plan revision 70, C5). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Color x:Key="Ag1BackgroundColor">#fafafa</Color>
+  <Color x:Key="Ag1ForegroundColor">#25262c</Color>
+  <Color x:Key="Ag1SidebarColor">#f0f1f3</Color>
+  <Color x:Key="Ag1CardColor">#ffffff</Color>
+  <Color x:Key="Ag1PopoverColor">#ffffff</Color>
+  <Color x:Key="Ag1MutedColor">#e8e9ed</Color>
+  <Color x:Key="Ag1AccentColor">#e8e9ed</Color>
+  <Color x:Key="Ag1MutedForegroundColor">#696b77</Color>
+  <Color x:Key="Ag1BorderColor">#dddfe5</Color>
+  <Color x:Key="Ag1PrimaryColor">#414756</Color>
+  <Color x:Key="Ag1OnPrimaryColor">#ffffff</Color>
+  <Color x:Key="Ag1RingColor">#6374aa</Color>
+  <Color x:Key="Ag1DestructiveColor">#ad3347</Color>
+  <Color x:Key="Ag1CodeSurfaceColor">#f0f1f4</Color>
+  <Color x:Key="Ag1LinkColor">#3e59a7</Color>
+  <Color x:Key="Ag1PlanAccentColor">#52b8ac</Color>
+</ResourceDictionary>

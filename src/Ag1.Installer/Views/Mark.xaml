@@ -1,0 +1,62 @@
+<UserControl
+    x:Class="Ag1.Installer.Views.Mark"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AccessibilityView="Raw">
+  <!-- AG1's mark, drawn from build/icon/icon-small.svg (the variant made for 32 px and below) as vector shapes, so it is sharp at
+       every scale: the dark tile, its faint rim, the three walls and the lit cube. The same file the program's icon is made from. -->
+  <Viewbox Stretch="Uniform">
+    <Canvas Width="256" Height="256">
+      <Rectangle Canvas.Left="4" Canvas.Top="4" Width="248" Height="248" RadiusX="56" RadiusY="56" Fill="#0a0a0b" />
+      <Rectangle Canvas.Left="8" Canvas.Top="8" Width="240" Height="240" RadiusX="52" RadiusY="52" Stroke="#14ffffff" StrokeThickness="8" />
+      <Polygon Points="128,128 128,24 37.933,76 37.933,180">
+        <Polygon.Fill>
+          <LinearGradientBrush MappingMode="Absolute" StartPoint="37.93,128" EndPoint="128,76">
+            <GradientStop Offset="0" Color="#66666b" />
+            <GradientStop Offset="1" Color="#343437" />
+          </LinearGradientBrush>
+        </Polygon.Fill>
+      </Polygon>
+      <Polygon Points="128,128 128,24 218.067,76 218.067,180">
+        <Polygon.Fill>
+          <LinearGradientBrush MappingMode="Absolute" StartPoint="218.07,128" EndPoint="128,76">
+            <GradientStop Offset="0" Color="#333336" />
+            <GradientStop Offset="1" Color="#18181a" />
+          </LinearGradientBrush>
+        </Polygon.Fill>
+      </Polygon>
+      <Polygon Points="128,128 37.933,180 128,232 218.067,180">
+        <Polygon.Fill>
+          <LinearGradientBrush MappingMode="Absolute" StartPoint="128,128" EndPoint="128,232">
+            <GradientStop Offset="0" Color="#343437" />
+            <GradientStop Offset="1" Color="#8e8e93" />
+          </LinearGradientBrush>
+        </Polygon.Fill>
+      </Polygon>
+      <Polygon Points="128,128 87.061,104.364 128,80.727 168.939,104.364">
+        <Polygon.Fill>
+          <LinearGradientBrush MappingMode="Absolute" StartPoint="128,80.727" EndPoint="128,128">
+            <GradientStop Offset="0" Color="#ffffff" />
+            <GradientStop Offset="1" Color="#eeeef0" />
+          </LinearGradientBrush>
+        </Polygon.Fill>
+      </Polygon>
+      <Polygon Points="128,128 87.061,104.364 87.061,151.636 128,175.273">
+        <Polygon.Fill>
+          <LinearGradientBrush MappingMode="Absolute" StartPoint="87.061,104.364" EndPoint="128,175.273">
+            <GradientStop Offset="0" Color="#d4d4d8" />
+            <GradientStop Offset="1" Color="#b0b0b5" />
+          </LinearGradientBrush>
+        </Polygon.Fill>
+      </Polygon>
+      <Polygon Points="128,128 168.939,104.364 168.939,151.636 128,175.273">
+        <Polygon.Fill>
+          <LinearGradientBrush MappingMode="Absolute" StartPoint="168.939,104.364" EndPoint="128,175.273">
+            <GradientStop Offset="0" Color="#a0a0a6" />
+            <GradientStop Offset="1" Color="#77777d" />
+          </LinearGradientBrush>
+        </Polygon.Fill>
+      </Polygon>
+    </Canvas>
+  </Viewbox>
+</UserControl>

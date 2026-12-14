@@ -1,0 +1,19 @@
+<!-- The application's resources, merged as an App.xaml would merge them, so that each dictionary is parsed with the ones
+     before it in scope: the WinUI controls' resources, Graphite's colours as the starting palette, the shared brushes, the
+     design tokens, type, the stock controls' lightweight styling, then the app's own control styles (plan revision 70, C5;
+     v11). The app is defined in code and adds this one dictionary at launch. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.MergedDictionaries>
+    <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+    <ResourceDictionary Source="ms-appx:///Themes/Graphite.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Brushes.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Tokens.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Styles.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Controls.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Buttons.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Choices.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Lists.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Menus.xaml" />
+    <ResourceDictionary Source="ms-appx:///Themes/Settings.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

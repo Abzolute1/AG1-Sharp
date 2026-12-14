@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-setup: the setup program, a window over ag1s setup install's own code (Ag1.Setup). WinUI 3 on the Windows App SDK, built
+       exactly as the desktop is: unpackaged and self-contained, the .NET runtime and the Windows App SDK runtime carried beside it,
+       so it starts on a clean Windows 11 with nothing installed. In a release it sits beside ag1s-desktop.exe and shares those runtime
+       files with it, byte for byte (the same pinned packages). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.22631.0</TargetPlatformMinVersion>
+    <AssemblyName>ag1s-setup</AssemblyName>
+    <RootNamespace>Ag1.Installer</RootNamespace>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- AG1's own mark (build/icon), the desktop's file: the executable's, the window's, the taskbar's and Alt+Tab's. -->
+    <ApplicationIcon>..\Ag1.Desktop\Assets\AppIcon.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <!-- The art the window shows: Threads, Contours, Ridges or Lattice, in the order they were ranked (artifacts/installer/art has each,
+         dark and light, and the commit that chose Threads gives the reasons). The one setting that swaps it. -->
+    <Ag1SetupArt>Threads</Ag1SetupArt>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="Ag1SetupArt" Value="$(Ag1SetupArt)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Setup\Ag1.Setup.csproj" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" />
+    <!-- The desktop's loader of the Windows App SDK runtime, with its pinned DLL search path (batch C10). -->
+    <Compile Include="..\Ag1.Desktop\Hosting\WindowsAppRuntimeLoader.cs" Link="Hosting\WindowsAppRuntimeLoader.cs" />
+  </ItemGroup>
+  <Target Name="Ag1XamlProvider" AfterTargets="XamlPreCompile" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <DefineConstants>$(DefineConstants);AG1_XAML_PROVIDER</DefineConstants>
+    </PropertyGroup>
+  </Target>
+  <ItemGroup>
+    <!-- The desktop's type (Geist, SIL OFL 1.1) and icon, the same files. -->
+    <Content Include="..\Ag1.Desktop\Fonts\Geist-Regular.ttf;..\Ag1.Desktop\Fonts\Geist-Medium.ttf;..\Ag1.Desktop\Fonts\Geist-SemiBold.ttf;..\Ag1.Desktop\Fonts\GeistMono-Regular.ttf;..\Ag1.Desktop\Fonts\OFL.txt" Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Ag1.Desktop\Assets\AppIcon.ico" Link="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What "Open the guide" opens once installed. -->
+    <Content Include="..\..\docs\user-guide.md" Link="Guide\user-guide.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

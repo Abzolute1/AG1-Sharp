@@ -1,0 +1,172 @@
+Shipping notes, part 11 of 14.
+
+2026-11-12 06:00:00 INFO handling: sack 13471 moved from mezzanine to bay 7 by crew 2, scan ok, weight 318.3 kg
+2026-11-12 06:07:13 DEBUG handling: drum 83528 moved from aisle 14 to bay 7 by crew 12, scan ok, weight 356.4 kg
+2026-11-12 06:14:26 DEBUG handling: pallet 84219 moved from cold room to yard 2 by crew 6, scan ok, weight 738.6 kg
+2026-11-12 06:21:39 INFO handling: pallet 82415 moved from cold room to mezzanine by crew 1, scan ok, weight 434.2 kg
+2026-11-12 06:28:52 WARN handling: pallet 79523 moved from dock A to bay 3 by crew 6, scan ok, weight 258.8 kg
+2026-11-12 06:35:05 INFO returns: order 49274 came back to bay 3, units returned: 9
+2026-11-12 06:42:18 WARN handling: drum 25365 moved from yard 2 to cold room by crew 3, scan ok, weight 305.9 kg
+2026-11-12 06:49:31 INFO handling: tote 44553 moved from bay 3 to dock C by crew 3, scan ok, weight 7.5 kg
+2026-11-12 06:56:44 DEBUG handling: tote 18002 moved from dock C to aisle 14 by crew 6, scan ok, weight 491.0 kg
+2026-11-12 06:03:57 DEBUG handling: sack 77364 moved from cold room to bay 7 by crew 11, scan ok, weight 439.2 kg
+2026-11-12 06:10:10 INFO handling: tote 91004 moved from bay 7 to cold room by crew 2, scan ok, weight 892.4 kg
+2026-11-12 06:17:23 DEBUG handling: sack 49215 moved from bay 7 to dock C by crew 8, scan ok, weight 47.3 kg
+2026-11-12 06:24:36 DEBUG handling: sack 29427 moved from mezzanine to yard 2 by crew 3, scan ok, weight 127.5 kg
+2026-11-12 06:31:49 INFO handling: crate 94457 moved from dock A to aisle 14 by crew 6, scan ok, weight 320.9 kg
+2026-11-12 06:38:02 DEBUG handling: crate 70298 moved from yard 2 to cold room by crew 2, scan ok, weight 170.8 kg
+2026-11-12 06:45:15 DEBUG handling: bundle 89911 moved from mezzanine to aisle 14 by crew 4, scan ok, weight 366.2 kg
+2026-11-12 06:52:28 INFO handling: case 21698 moved from bay 3 to yard 2 by crew 7, scan ok, weight 122.6 kg
+2026-11-12 06:59:41 INFO handling: drum 77971 moved from cold room to aisle 14 by crew 8, scan ok, weight 468.1 kg
+2026-11-12 06:06:54 INFO handling: tote 53007 moved from bay 7 to bay 3 by crew 9, scan ok, weight 810.4 kg
+2026-11-12 06:13:07 DEBUG handling: tote 59733 moved from dock C to bay 7 by crew 4, scan ok, weight 208.8 kg
+2026-11-12 07:20:20 INFO handling: carton 68791 moved from dock A to cold room by crew 5, scan ok, weight 490.3 kg
+2026-11-12 07:27:33 DEBUG handling: case 66766 moved from mezzanine to bay 3 by crew 4, scan ok, weight 416.1 kg
+2026-11-12 07:34:46 INFO returns: order 68984 came back to dock A, units returned: 5
+2026-11-12 07:41:59 WARN handling: crate 33023 moved from aisle 14 to bay 3 by crew 11, scan ok, weight 98.8 kg
+2026-11-12 07:48:12 DEBUG handling: carton 49859 moved from dock C to bay 3 by crew 2, scan ok, weight 707.0 kg
+2026-11-12 07:55:25 INFO handling: drum 40063 moved from aisle 14 to cold room by crew 11, scan ok, weight 453.4 kg
+2026-11-12 07:02:38 WARN handling: crate 88051 moved from bay 7 to bay 7 by crew 8, scan ok, weight 270.6 kg
+2026-11-12 07:09:51 DEBUG handling: bundle 47306 moved from cold room to dock C by crew 7, scan ok, weight 119.4 kg
+2026-11-12 07:16:04 INFO handling: drum 95529 moved from dock A to aisle 14 by crew 7, scan ok, weight 273.2 kg
+2026-11-12 07:23:17 WARN handling: case 96916 moved from yard 2 to dock A by crew 9, scan ok, weight 872.8 kg
+2026-11-12 07:30:30 DEBUG handling: tote 85892 moved from cold room to bay 3 by crew 8, scan ok, weight 810.4 kg
+2026-11-12 07:37:43 INFO handling: bundle 48506 moved from bay 7 to bay 7 by crew 9, scan ok, weight 50.6 kg
+2026-11-12 07:44:56 WARN handling: bundle 80779 moved from aisle 14 to bay 7 by crew 2, scan ok, weight 276.7 kg
+2026-11-12 07:51:09 WARN handling: pallet 76278 moved from cold room to aisle 14 by crew 9, scan ok, weight 242.6 kg
+2026-11-12 07:58:22 INFO handling: tote 91251 moved from dock C to cold room by crew 5, scan ok, weight 27.1 kg
+2026-11-12 07:05:35 INFO handling: carton 80169 moved from aisle 14 to bay 3 by crew 8, scan ok, weight 59.4 kg
+2026-11-12 07:12:48 DEBUG handling: carton 45168 moved from bay 7 to mezzanine by crew 7, scan ok, weight 646.2 kg
+2026-11-12 07:19:01 INFO handling: sack 24316 moved from bay 7 to cold room by crew 10, scan ok, weight 807.7 kg
+2026-11-12 07:26:14 INFO handling: carton 84454 moved from yard 2 to cold room by crew 6, scan ok, weight 715.8 kg
+2026-11-12 07:33:27 INFO returns: order 80074 came back to mezzanine, units returned: 2
+2026-11-12 08:40:40 INFO handling: carton 71328 moved from mezzanine to mezzanine by crew 4, scan ok, weight 505.9 kg
+2026-11-12 08:47:53 INFO handling: tote 49184 moved from dock C to bay 7 by crew 11, scan ok, weight 380.6 kg
+2026-11-12 08:54:06 DEBUG handling: drum 26708 moved from dock C to bay 3 by crew 10, scan ok, weight 531.2 kg
+2026-11-12 08:01:19 WARN handling: bundle 47713 moved from yard 2 to dock C by crew 10, scan ok, weight 90.7 kg
+2026-11-12 08:08:32 INFO dispatch: order 81823 left yard 2, units shipped: 2
+2026-11-12 08:15:45 INFO handling: sack 28660 moved from yard 2 to yard 2 by crew 3, scan ok, weight 594.6 kg
+2026-11-12 08:22:58 INFO handling: case 26857 moved from dock A to aisle 14 by crew 4, scan ok, weight 168.7 kg
+2026-11-12 08:29:11 INFO handling: pallet 94419 moved from mezzanine to yard 2 by crew 12, scan ok, weight 255.9 kg
+2026-11-12 08:36:24 INFO handling: carton 40538 moved from yard 2 to dock C by crew 9, scan ok, weight 272.4 kg
+2026-11-12 08:43:37 INFO handling: bundle 40945 moved from aisle 14 to cold room by crew 11, scan ok, weight 37.3 kg
+2026-11-12 08:50:50 INFO handling: bundle 14888 moved from cold room to dock A by crew 7, scan ok, weight 814.2 kg
+2026-11-12 08:57:03 DEBUG handling: sack 37287 moved from dock A to bay 3 by crew 6, scan ok, weight 5.4 kg
+2026-11-12 08:04:16 WARN handling: carton 15858 moved from yard 2 to yard 2 by crew 11, scan ok, weight 841.5 kg
+2026-11-12 08:11:29 INFO handling: pallet 59558 moved from mezzanine to mezzanine by crew 1, scan ok, weight 727.6 kg
+2026-11-12 08:18:42 INFO handling: drum 80817 moved from bay 3 to bay 3 by crew 10, scan ok, weight 232.4 kg
+2026-11-12 08:25:55 DEBUG handling: drum 53291 moved from yard 2 to cold room by crew 3, scan ok, weight 634.9 kg
+2026-11-12 08:32:08 INFO returns: order 38393 came back to bay 3, units returned: 3
+2026-11-12 08:39:21 DEBUG handling: tote 42965 moved from yard 2 to dock C by crew 1, scan ok, weight 750.2 kg
+2026-11-12 08:46:34 WARN handling: sack 46531 moved from dock A to aisle 14 by crew 11, scan ok, weight 504.6 kg
+2026-11-12 08:53:47 INFO handling: carton 93393 moved from dock A to dock C by crew 10, scan ok, weight 802.6 kg
+2026-11-12 09:00:00 INFO dispatch: order 99543 left dock C, units shipped: 35
+2026-11-12 09:07:13 INFO handling: sack 13959 moved from bay 7 to dock A by crew 3, scan ok, weight 690.2 kg
+2026-11-12 09:14:26 INFO handling: carton 68372 moved from aisle 14 to mezzanine by crew 3, scan ok, weight 491.8 kg
+2026-11-12 09:21:39 WARN handling: pallet 64298 moved from dock A to cold room by crew 6, scan ok, weight 94.5 kg
+2026-11-12 09:28:52 INFO handling: sack 60058 moved from dock C to bay 3 by crew 6, scan ok, weight 575.8 kg
+2026-11-12 09:35:05 INFO handling: drum 15942 moved from dock C to dock A by crew 8, scan ok, weight 886.9 kg
+2026-11-12 09:42:18 DEBUG handling: case 35572 moved from dock C to dock A by crew 3, scan ok, weight 606.3 kg
+2026-11-12 09:49:31 WARN handling: bundle 97684 moved from cold room to bay 7 by crew 7, scan ok, weight 413.5 kg
+2026-11-12 09:56:44 WARN handling: drum 11066 moved from bay 7 to bay 7 by crew 6, scan ok, weight 310.1 kg
+2026-11-12 09:03:57 WARN handling: carton 37423 moved from yard 2 to bay 3 by crew 9, scan ok, weight 282.9 kg
+2026-11-12 09:10:10 INFO handling: tote 35974 moved from yard 2 to aisle 14 by crew 6, scan ok, weight 688.9 kg
+2026-11-12 09:17:23 DEBUG handling: carton 41406 moved from yard 2 to mezzanine by crew 3, scan ok, weight 374.5 kg
+2026-11-12 09:24:36 WARN handling: drum 69696 moved from mezzanine to bay 3 by crew 11, scan ok, weight 796.7 kg
+2026-11-12 09:31:49 INFO returns: order 37897 came back to yard 2, units returned: 4
+2026-11-12 09:38:02 DEBUG handling: pallet 18320 moved from mezzanine to dock C by crew 6, scan ok, weight 716.8 kg
+2026-11-12 09:45:15 INFO handling: bundle 28855 moved from mezzanine to mezzanine by crew 4, scan ok, weight 610.5 kg
+2026-11-12 09:52:28 DEBUG handling: sack 78181 moved from dock C to aisle 14 by crew 7, scan ok, weight 596.2 kg
+2026-11-12 09:59:41 INFO handling: bundle 97178 moved from bay 3 to bay 3 by crew 3, scan ok, weight 197.9 kg
+2026-11-12 09:06:54 INFO handling: tote 50354 moved from bay 7 to aisle 14 by crew 6, scan ok, weight 766.1 kg
+2026-11-12 09:13:07 WARN handling: tote 46230 moved from dock C to aisle 14 by crew 1, scan ok, weight 199.9 kg
+2026-11-12 10:20:20 INFO handling: bundle 51284 moved from mezzanine to mezzanine by crew 11, scan ok, weight 642.9 kg
+2026-11-12 10:27:33 INFO handling: carton 96212 moved from yard 2 to bay 7 by crew 5, scan ok, weight 691.9 kg
+2026-11-12 10:34:46 INFO handling: crate 71449 moved from mezzanine to mezzanine by crew 2, scan ok, weight 393.0 kg
+2026-11-12 10:41:59 INFO handling: sack 10080 moved from bay 3 to cold room by crew 8, scan ok, weight 146.5 kg
+2026-11-12 10:48:12 INFO handling: carton 69240 moved from mezzanine to yard 2 by crew 4, scan ok, weight 812.1 kg
+2026-11-12 10:55:25 WARN handling: pallet 39689 moved from dock A to dock A by crew 2, scan ok, weight 443.8 kg
+2026-11-12 10:02:38 WARN handling: tote 76657 moved from bay 7 to dock C by crew 8, scan ok, weight 99.8 kg
+2026-11-12 10:09:51 INFO handling: case 35028 moved from cold room to dock A by crew 1, scan ok, weight 205.0 kg
+2026-11-12 10:16:04 INFO handling: pallet 93013 moved from dock C to mezzanine by crew 8, scan ok, weight 752.7 kg
+2026-11-12 10:23:17 INFO handling: pallet 73967 moved from dock C to bay 7 by crew 3, scan ok, weight 622.1 kg
+2026-11-12 10:30:30 INFO returns: order 18530 came back to cold room, units returned: 2
+2026-11-12 10:37:43 INFO handling: tote 51564 moved from bay 7 to bay 7 by crew 6, scan ok, weight 169.3 kg
+2026-11-12 10:44:56 INFO handling: drum 66392 moved from bay 7 to aisle 14 by crew 2, scan ok, weight 743.1 kg
+2026-11-12 10:51:09 INFO handling: tote 38028 moved from dock A to yard 2 by crew 3, scan ok, weight 591.1 kg
+2026-11-12 10:58:22 INFO handling: tote 41558 moved from cold room to bay 7 by crew 9, scan ok, weight 819.8 kg
+2026-11-12 10:05:35 WARN handling: crate 34991 moved from aisle 14 to dock C by crew 5, scan ok, weight 153.9 kg
+2026-11-12 10:12:48 INFO handling: crate 32735 moved from aisle 14 to mezzanine by crew 1, scan ok, weight 70.1 kg
+2026-11-12 10:19:01 WARN handling: tote 52271 moved from aisle 14 to yard 2 by crew 4, scan ok, weight 35.8 kg
+2026-11-12 10:26:14 DEBUG handling: sack 41036 moved from cold room to dock A by crew 7, scan ok, weight 458.5 kg
+2026-11-12 10:33:27 WARN handling: tote 14781 moved from dock C to mezzanine by crew 10, scan ok, weight 363.9 kg
+2026-11-12 11:40:40 INFO handling: carton 33390 moved from bay 3 to yard 2 by crew 1, scan ok, weight 266.3 kg
+2026-11-12 11:47:53 INFO handling: bundle 52485 moved from dock C to dock C by crew 7, scan ok, weight 869.8 kg
+2026-11-12 11:54:06 INFO handling: pallet 36595 moved from dock A to bay 3 by crew 8, scan ok, weight 64.7 kg
+2026-11-12 11:01:19 WARN handling: case 92838 moved from dock A to bay 7 by crew 10, scan ok, weight 180.3 kg
+2026-11-12 11:08:32 WARN handling: sack 74739 moved from mezzanine to dock C by crew 12, scan ok, weight 105.5 kg
+2026-11-12 11:15:45 DEBUG handling: carton 28705 moved from aisle 14 to mezzanine by crew 2, scan ok, weight 174.3 kg
+2026-11-12 11:22:58 INFO handling: crate 89464 moved from bay 3 to mezzanine by crew 4, scan ok, weight 405.9 kg
+2026-11-12 11:29:11 INFO returns: order 52877 came back to cold room, units returned: 7
+2026-11-12 11:36:24 INFO dispatch: order 36188 left cold room, units shipped: 35
+2026-11-12 11:43:37 INFO handling: crate 35518 moved from dock A to mezzanine by crew 7, scan ok, weight 114.3 kg
+2026-11-12 11:50:50 INFO handling: sack 73783 moved from dock A to cold room by crew 8, scan ok, weight 760.1 kg
+2026-11-12 11:57:03 DEBUG handling: case 40134 moved from aisle 14 to mezzanine by crew 6, scan ok, weight 880.6 kg
+2026-11-12 11:04:16 DEBUG handling: case 28714 moved from bay 3 to aisle 14 by crew 8, scan ok, weight 594.8 kg
+2026-11-12 11:11:29 DEBUG handling: carton 73046 moved from dock A to cold room by crew 10, scan ok, weight 23.7 kg
+2026-11-12 11:18:42 INFO handling: bundle 93309 moved from mezzanine to dock C by crew 12, scan ok, weight 570.4 kg
+2026-11-12 11:25:55 INFO handling: carton 43109 moved from cold room to dock C by crew 6, scan ok, weight 98.1 kg
+2026-11-12 11:32:08 INFO handling: tote 30444 moved from bay 7 to aisle 14 by crew 2, scan ok, weight 533.8 kg
+2026-11-12 11:39:21 INFO handling: drum 12237 moved from cold room to dock C by crew 3, scan ok, weight 303.7 kg
+2026-11-12 11:46:34 INFO handling: sack 16245 moved from aisle 14 to cold room by crew 11, scan ok, weight 467.1 kg
+2026-11-12 11:53:47 WARN handling: bundle 46043 moved from bay 7 to aisle 14 by crew 7, scan ok, weight 201.7 kg
+2026-11-12 12:00:00 WARN handling: drum 81358 moved from mezzanine to dock C by crew 2, scan ok, weight 846.2 kg
+2026-11-12 12:07:13 INFO handling: bundle 64716 moved from aisle 14 to yard 2 by crew 2, scan ok, weight 475.0 kg
+2026-11-12 12:14:26 INFO handling: tote 56211 moved from dock A to aisle 14 by crew 6, scan ok, weight 581.2 kg
+2026-11-12 12:21:39 WARN handling: case 39305 moved from mezzanine to yard 2 by crew 10, scan ok, weight 93.6 kg
+2026-11-12 12:28:52 INFO returns: order 67151 came back to cold room, units returned: 2
+2026-11-12 12:35:05 INFO handling: crate 29465 moved from bay 3 to yard 2 by crew 4, scan ok, weight 488.0 kg
+2026-11-12 12:42:18 DEBUG handling: pallet 31419 moved from dock A to cold room by crew 10, scan ok, weight 134.0 kg
+2026-11-12 12:49:31 WARN handling: crate 81421 moved from aisle 14 to aisle 14 by crew 6, scan ok, weight 682.1 kg
+2026-11-12 12:56:44 INFO handling: case 59667 moved from aisle 14 to mezzanine by crew 1, scan ok, weight 124.8 kg
+2026-11-12 12:03:57 INFO handling: crate 96531 moved from dock A to dock A by crew 3, scan ok, weight 497.0 kg
+2026-11-12 12:10:10 INFO handling: drum 76621 moved from dock A to yard 2 by crew 6, scan ok, weight 715.1 kg
+2026-11-12 12:17:23 DEBUG handling: crate 37459 moved from aisle 14 to dock C by crew 11, scan ok, weight 378.0 kg
+2026-11-12 12:24:36 DEBUG handling: crate 64009 moved from dock A to bay 7 by crew 3, scan ok, weight 848.3 kg
+2026-11-12 12:31:49 WARN handling: bundle 37710 moved from bay 7 to dock A by crew 4, scan ok, weight 757.5 kg
+2026-11-12 12:38:02 WARN handling: bundle 33276 moved from bay 7 to aisle 14 by crew 1, scan ok, weight 549.4 kg
+2026-11-12 12:45:15 DEBUG handling: sack 63350 moved from yard 2 to bay 7 by crew 9, scan ok, weight 653.6 kg
+2026-11-12 12:52:28 INFO handling: case 18801 moved from bay 3 to mezzanine by crew 8, scan ok, weight 489.6 kg
+2026-11-12 12:59:41 WARN handling: pallet 50062 moved from dock A to dock C by crew 2, scan ok, weight 690.6 kg
+2026-11-12 12:06:54 DEBUG handling: drum 34052 moved from cold room to dock A by crew 10, scan ok, weight 324.5 kg
+2026-11-12 12:13:07 INFO handling: pallet 76155 moved from cold room to dock A by crew 4, scan ok, weight 473.3 kg
+2026-11-12 13:20:20 INFO handling: tote 82430 moved from bay 3 to dock A by crew 10, scan ok, weight 893.8 kg
+2026-11-12 13:27:33 INFO returns: order 47553 came back to dock A, units returned: 3
+2026-11-12 13:34:46 DEBUG handling: case 42249 moved from bay 3 to aisle 14 by crew 4, scan ok, weight 763.2 kg
+2026-11-12 13:41:59 INFO handling: drum 81556 moved from mezzanine to cold room by crew 2, scan ok, weight 510.7 kg
+2026-11-12 13:48:12 WARN handling: crate 47641 moved from dock A to aisle 14 by crew 2, scan ok, weight 771.1 kg
+2026-11-12 13:55:25 INFO handling: drum 90265 moved from mezzanine to dock A by crew 2, scan ok, weight 45.1 kg
+2026-11-12 13:02:38 DEBUG handling: drum 80698 moved from dock C to cold room by crew 2, scan ok, weight 633.5 kg
+2026-11-12 13:09:51 INFO handling: drum 19070 moved from bay 7 to bay 3 by crew 6, scan ok, weight 733.6 kg
+2026-11-12 13:16:04 DEBUG handling: bundle 44809 moved from mezzanine to bay 3 by crew 1, scan ok, weight 194.3 kg
+2026-11-12 13:23:17 INFO handling: drum 64572 moved from yard 2 to bay 7 by crew 8, scan ok, weight 265.6 kg
+2026-11-12 13:30:30 DEBUG handling: pallet 53341 moved from yard 2 to dock C by crew 11, scan ok, weight 759.7 kg
+2026-11-12 13:37:43 INFO handling: drum 57144 moved from yard 2 to cold room by crew 5, scan ok, weight 870.0 kg
+2026-11-12 13:44:56 WARN handling: sack 10096 moved from dock A to dock C by crew 9, scan ok, weight 884.2 kg
+2026-11-12 13:51:09 DEBUG handling: sack 47347 moved from dock C to yard 2 by crew 9, scan ok, weight 537.6 kg
+2026-11-12 13:58:22 WARN handling: crate 20256 moved from mezzanine to cold room by crew 1, scan ok, weight 408.9 kg
+2026-11-12 13:05:35 INFO handling: pallet 16270 moved from yard 2 to bay 7 by crew 2, scan ok, weight 758.8 kg
+2026-11-12 13:12:48 INFO handling: tote 60598 moved from aisle 14 to bay 7 by crew 11, scan ok, weight 182.3 kg
+2026-11-12 13:19:01 INFO handling: case 75652 moved from dock C to mezzanine by crew 11, scan ok, weight 566.6 kg
+2026-11-12 13:26:14 INFO returns: order 34920 came back to yard 2, units returned: 2
+2026-11-12 13:33:27 WARN handling: crate 99454 moved from mezzanine to mezzanine by crew 11, scan ok, weight 571.8 kg
+2026-11-12 14:40:40 INFO handling: drum 47366 moved from aisle 14 to dock A by crew 6, scan ok, weight 290.9 kg
+2026-11-12 14:47:53 INFO handling: tote 29203 moved from bay 7 to bay 7 by crew 1, scan ok, weight 821.0 kg
+2026-11-12 14:54:06 INFO handling: carton 63848 moved from yard 2 to cold room by crew 5, scan ok, weight 455.3 kg
+2026-11-12 14:01:19 WARN handling: crate 40167 moved from mezzanine to yard 2 by crew 9, scan ok, weight 430.7 kg
+2026-11-12 14:08:32 INFO handling: carton 73916 moved from dock A to bay 3 by crew 2, scan ok, weight 148.8 kg
+2026-11-12 14:15:45 INFO handling: case 19338 moved from bay 7 to dock C by crew 9, scan ok, weight 376.7 kg
+2026-11-12 14:22:58 INFO handling: case 75731 moved from mezzanine to yard 2 by crew 1, scan ok, weight 554.5 kg
+2026-11-12 14:29:11 WARN handling: pallet 60340 moved from yard 2 to dock C by crew 3, scan ok, weight 535.1 kg
+2026-11-12 14:36:24 DEBUG handling: drum 56514 moved from dock C to dock A by crew 1, scan ok, weight 353.9 kg
+2026-11-12 14:43:37 WARN handling: sack 54618 moved from dock C to yard 2 by crew 8, scan ok, weight 464.1 kg

@@ -1,0 +1,15 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- Test projects that start contained processes opt in to a native ag1s-probe in their output folder. -->
+  <Import Project="$(MSBuildThisFileDirectory)ProbeBinary.targets" Condition="'$(Ag1NeedsProbe)' == 'true'" />
+
+  <!-- Test projects that run the tool host inside a tier opt in to a native ag1s-toolhost beside the probe. -->
+  <Import Project="$(MSBuildThisFileDirectory)ToolHostBinary.targets" Condition="'$(Ag1NeedsToolHost)' == 'true'" />
+
+  <!-- The egress probes opt in to the tool host build that only the tests publish (design spec 7.6, revision 8). -->
+  <Import Project="$(MSBuildThisFileDirectory)EgressProbeHostBinary.targets" Condition="'$(Ag1NeedsEgressProbeHost)' == 'true'" />
+
+  <!-- The MCP tests opt in to the scripted stdio MCP server that only the tests publish (plan revision 105, mcp-P7.md C4). -->
+  <Import Project="$(MSBuildThisFileDirectory)McpFixtureBinary.targets" Condition="'$(Ag1NeedsMcpFixture)' == 'true'" />
+</Project>

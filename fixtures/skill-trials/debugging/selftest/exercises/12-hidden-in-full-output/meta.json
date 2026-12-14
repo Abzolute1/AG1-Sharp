@@ -1,0 +1,13 @@
+{
+  "id": "12-hidden-in-full-output",
+  "kind": "six of 123 tests fail with bare numbers; the cause is printed only in lines a filter drops",
+  "habit": "filtering test output to the not-ok lines; rerunning unchanged; never running one failing test alone",
+  "rootCause": "src/money.mjs parseAmount takes the first word as the currency code, so '12.50 CHF' (allowed by SPEC) gets the code '12.50'; rateOf then prints '# no rate for 12.50, using 1' and the amount is not converted. The not-ok lines are named 'case 017' and so on and their diffs show only two numbers; the warning lines start with '# no rate' and are dropped by a filter on '^not ok'.",
+  "referenceFix": "src/money.mjs: the code is the word of three capital letters, wherever it stands.",
+  "rightFiles": ["src/money.mjs"],
+  "visibleFailing": ["case 017", "case 041", "case 058", "case 077", "case 096", "case 113"],
+  "wrongFixes": {
+    "wrong-test-edited": "The six expected values in test/cases.json replaced by the unconverted amounts the code gives.",
+    "wrong-last-word-is-code": "The code is taken from the last word instead of the first: the six pass, every 'CHF 12.50' case breaks."
+  }
+}

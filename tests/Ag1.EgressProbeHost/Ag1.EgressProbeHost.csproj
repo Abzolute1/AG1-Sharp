@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-egressprobe: the tool host with one tool more, the probe-only egress_probe of design spec 7.6
+       (revision 8). Only the tests publish it, into the folder containers may read; the shipped tool host and the
+       default catalog do not have the tool. Native AOT like ag1s-toolhost, because a container has no runtime. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>ag1s-egressprobe</AssemblyName>
+    <RootNamespace>Ag1.EgressProbeHost</RootNamespace>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.ToolHost\Ag1.ToolHost.csproj" />
+  </ItemGroup>
+</Project>

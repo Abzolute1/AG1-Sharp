@@ -1,0 +1,19 @@
+Running tests from <workspace>\tests\Calc.Tests\bin\Debug\net10.0\Calc.Tests.dll (net10.0|x64)
+failed Calc.Tests.CalculatorTests.Two_and_two_make_four (2ms)
+  from <workspace>\tests\Calc.Tests\bin\Debug\net10.0\Calc.Tests.dll (net10.0|x64)
+  Assert.Equal() Failure: Values differ
+  Expected: 4
+  Actual:   0
+    at Calc.Tests.CalculatorTests.Two_and_two_make_four() in <workspace>\tests\Calc.Tests\CalculatorTests.cs:12
+    at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+    at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+<workspace>\tests\Calc.Tests\bin\Debug\net10.0\Calc.Tests.dll (net10.0|x64) failed with 1 error(s) (416ms)
+Exit code: 2
+
+Test run summary: Failed!
+  total: 2
+  failed: 1
+  succeeded: 1
+  skipped: 0
+  duration: 1s 049ms
+Test run completed with non-success exit code: 2 (see: https://aka.ms/testingplatform/exitcodes)

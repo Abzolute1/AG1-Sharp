@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Phase gate runner (design spec §9.0): dotnet run -project build/Ag1.Gate -c Release - run P<n> -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ag1.Gate</RootNamespace>
+  </PropertyGroup>
+
+  <!-- A running gate builds the whole solution, this project included. Its children must not write over the
+       binaries the gate itself is running from, so under a gate this project builds into its own folders. -->
+  <PropertyGroup Condition="'$(AG1S_GATE_RUN)' == '1'">
+    <OutputPath>bin\under-gate\$(Configuration)\</OutputPath>
+    <IntermediateOutputPath>obj\under-gate\$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+    <InternalsVisibleTo Include="Ag1.Analyzers.Tests" />
+    <!-- The Host's pipe name, for the hostile run's targets (revision 19, S-P3-47). -->
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- What the gate grants, it records in the test manifest first (design spec P2.9, revision 19). -->
+  <ItemGroup>
+    <Compile Include="..\..\tests\Ag1.Testing\Manifest\TestManifest.cs" Link="Steps\TestManifest.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,70 @@
+{
+  // The model servers the Host looks for on this PC (research notes, "Local servers"): read-only GETs
+  // on loopback, at their documented default ports. What a server does not say is left unknown; the fallback window is this build's
+  // own choice for a server that names none, small enough that the context compiler never budgets past a real one.
+  "version": 1,
+  "fallbackContextWindow": 32768,
+  "fallbackMaxOutputTokens": 8192,
+  "servers": [
+    {
+      "kind": "llamacpp",
+      "displayName": "llama.cpp",
+      "ports": [ 8080, 9931 ],
+      "models": { "path": "/v1/models", "list": "data", "field": "id" },
+      "chatPath": "/v1/chat/completions",
+      "perServer": true,
+      "context": { "path": "/props", "field": "default_generation_settings.n_ctx" },
+      "levels": { "path": "/props", "field": "chat_template_caps.reasoning_effort_levels" },
+      "effortPath": "reasoning_effort",
+      // llama.cpp lists a template's efforts by trying six fixed words and never tries "off"; a template whose own effort test lists
+      // it (Qwen 4: xhigh, high, low and off) says so only in its text (D-P8-94).
+      "offInTemplate": { "path": "/props", "field": "chat_template", "member": "reasoning_effort", "word": "off" },
+      "modelFile": { "path": "/props", "field": "model_path" },
+      // Strata (engine 0.1.77, read 2026-12-10) answers llama.cpp's paths at llama.cpp's port and says who it is in build_info. It
+      // lists no efforts in chat_template_caps, though its template's own effort test does (xhigh, high, low and off) and it takes each
+      // of them in reasoning_effort. Its model_path names its own prepared file, no library model's, so the family is the word it
+      // says at /health.
+      "alike": [
+        {
+          "displayName": "Strata",
+          "is": { "path": "/props", "field": "build_info", "prefix": "Strata " },
+          "levelsInTemplate": { "path": "/props", "field": "chat_template", "member": "reasoning_effort" },
+          "family": { "path": "/health", "field": "family" }
+        }
+      ]
+    },
+    {
+      "kind": "ollama",
+      "displayName": "Ollama",
+      "ports": [ 11434 ],
+      "models": { "path": "/api/tags", "list": "models", "field": "name" },
+      "chatPath": "/v1/chat/completions",
+      "perServer": false,
+      "context": { "path": "/api/ps", "list": "models", "match": "name", "field": "context_length" },
+      "levels": null,
+      "effortPath": null
+    },
+    {
+      "kind": "lmstudio",
+      "displayName": "LM Studio",
+      "ports": [ 1234 ],
+      "models": { "path": "/v1/models", "list": "data", "field": "id" },
+      "chatPath": "/v1/chat/completions",
+      "perServer": false,
+      "context": null,
+      "levels": null,
+      "effortPath": null
+    },
+    {
+      "kind": "vllm",
+      "displayName": "vLLM",
+      "ports": [ 8000 ],
+      "models": { "path": "/v1/models", "list": "data", "field": "id" },
+      "chatPath": "/v1/chat/completions",
+      "perServer": false,
+      "context": null,
+      "levels": null,
+      "effortPath": null
+    }
+  ]
+}

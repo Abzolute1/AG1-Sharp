@@ -1,0 +1,602 @@
+[
+ {
+  "id": "001",
+  "line": "2026-03-02,Ek,Rent,GBP 456.20",
+  "cents": 53375
+ },
+ {
+  "id": "002",
+  "line": "2026-03-03,Ek,Food,CHF 158.28",
+  "cents": 16778
+ },
+ {
+  "id": "003",
+  "line": "2026-03-04,Dahl,Rent,CHF 381.00",
+  "cents": 40386
+ },
+ {
+  "id": "004",
+  "line": "2026-03-05,Sund,Tools,GBP 145.00",
+  "cents": 16965
+ },
+ {
+  "id": "005",
+  "line": "2026-03-06,Holm,Office,321.96",
+  "cents": 32196
+ },
+ {
+  "id": "006",
+  "line": "2026-03-07,Lund,Food,GBP 498.28",
+  "cents": 58299
+ },
+ {
+  "id": "007",
+  "line": "2026-03-08,Nord,Travel,GBP 149.00",
+  "cents": 17433
+ },
+ {
+  "id": "008",
+  "line": "2026-03-09,Holm,Rent,10.125",
+  "cents": 1012
+ },
+ {
+  "id": "009",
+  "line": "2026-03-10,Lund,Tools,NOK 90.92",
+  "cents": 773
+ },
+ {
+  "id": "010",
+  "line": "2026-03-11,Nord,Rent,313.16",
+  "cents": 31316
+ },
+ {
+  "id": "011",
+  "line": "2026-03-12,Berg,Rent,GBP 2.28",
+  "cents": 267
+ },
+ {
+  "id": "012",
+  "line": "2026-03-13,Dahl,Rent,GBP 329.80",
+  "cents": 38587
+ },
+ {
+  "id": "013",
+  "line": "2026-03-14,Sund,Rent,NOK 285.48",
+  "cents": 2427
+ },
+ {
+  "id": "014",
+  "line": "2026-03-15,Berg,Tools,290.28 NOK",
+  "cents": 29028
+ },
+ {
+  "id": "015",
+  "line": "2026-03-16,Lund,Office,2.68",
+  "cents": 268
+ },
+ {
+  "id": "016",
+  "line": "2026-03-17,Berg,Rent,GBP 40.04",
+  "cents": 4685
+ },
+ {
+  "id": "017",
+  "line": "2026-03-18,Lund,Tools,NOK 44.36",
+  "cents": 377
+ },
+ {
+  "id": "018",
+  "line": "2026-03-19,Sund,Travel,GBP 354.68",
+  "cents": 41498
+ },
+ {
+  "id": "019",
+  "line": "2026-03-20,Lund,Travel,NOK 225.00",
+  "cents": 1912
+ },
+ {
+  "id": "020",
+  "line": "2026-03-21,Holm,Rent,141.32",
+  "cents": 14132
+ },
+ {
+  "id": "021",
+  "line": "2026-03-22,Berg,Rent,CHF 50.92",
+  "cents": 5398
+ },
+ {
+  "id": "022",
+  "line": "2026-03-23,Dahl,Food,CHF 266.76",
+  "cents": 28277
+ },
+ {
+  "id": "023",
+  "line": "2026-03-24,Nord,Tools,NOK 465.48",
+  "cents": 3957
+ },
+ {
+  "id": "024",
+  "line": "2026-03-25,Dahl,Travel,NOK 362.60",
+  "cents": 3082
+ },
+ {
+  "id": "025",
+  "line": "2026-03-26,Sund,Travel,226.60",
+  "cents": 22660
+ },
+ {
+  "id": "026",
+  "line": "2026-03-27,Sund,Rent,CHF 257.24",
+  "cents": 27267
+ },
+ {
+  "id": "027",
+  "line": "2026-03-28,Nord,Travel,GBP 143.72",
+  "cents": 16815
+ },
+ {
+  "id": "028",
+  "line": "2026-03-01,Holm,Rent,GBP 445.32",
+  "cents": 52102
+ },
+ {
+  "id": "029",
+  "line": "2026-03-02,Lund,Office,3.625",
+  "cents": 362
+ },
+ {
+  "id": "030",
+  "line": "2026-03-03,Nord,Office,227.08",
+  "cents": 22708
+ },
+ {
+  "id": "031",
+  "line": "2026-03-04,Lund,Travel,CHF 266.60",
+  "cents": 28260
+ },
+ {
+  "id": "032",
+  "line": "2026-03-05,Sund,Travel,GBP 374.44",
+  "cents": 43809
+ },
+ {
+  "id": "033",
+  "line": "2026-03-06,Dahl,Travel,CHF 267.56",
+  "cents": 28361
+ },
+ {
+  "id": "034",
+  "line": "2026-03-07,Lund,Rent,CHF 256.52",
+  "cents": 27191
+ },
+ {
+  "id": "035",
+  "line": "2026-03-08,Dahl,Office,281.16",
+  "cents": 28116
+ },
+ {
+  "id": "036",
+  "line": "2026-03-09,Dahl,Travel,CHF 404.52",
+  "cents": 42879
+ },
+ {
+  "id": "037",
+  "line": "2026-03-10,Ek,Office,52.68 CHF",
+  "cents": 5268
+ },
+ {
+  "id": "038",
+  "line": "2026-03-11,Nord,Rent,CHF 113.80",
+  "cents": 12063
+ },
+ {
+  "id": "039",
+  "line": "2026-03-12,Ek,Food,NOK 77.00",
+  "cents": 655
+ },
+ {
+  "id": "040",
+  "line": "2026-03-13,Holm,Travel,353.16",
+  "cents": 35316
+ },
+ {
+  "id": "041",
+  "line": "2026-03-14,Sund,Travel,CHF 118.92",
+  "cents": 12606
+ },
+ {
+  "id": "042",
+  "line": "2026-03-15,Sund,Travel,NOK 367.24",
+  "cents": 3122
+ },
+ {
+  "id": "043",
+  "line": "2026-03-16,Nord,Rent,CHF 27.56",
+  "cents": 2921
+ },
+ {
+  "id": "044",
+  "line": "2026-03-17,Dahl,Rent,GBP 374.28",
+  "cents": 43791
+ },
+ {
+  "id": "045",
+  "line": "2026-03-18,Ek,Rent,0.125",
+  "cents": 12
+ },
+ {
+  "id": "046",
+  "line": "2026-03-19,Lund,Rent,CHF 450.76",
+  "cents": 47781
+ },
+ {
+  "id": "047",
+  "line": "2026-03-20,Nord,Tools,GBP 193.48",
+  "cents": 22637
+ },
+ {
+  "id": "048",
+  "line": "2026-03-21,Nord,Travel,CHF 315.08",
+  "cents": 33398
+ },
+ {
+  "id": "049",
+  "line": "2026-03-22,Lund,Tools,GBP 373.00",
+  "cents": 43641
+ },
+ {
+  "id": "050",
+  "line": "2026-03-23,Dahl,Rent,194.60",
+  "cents": 19460
+ },
+ {
+  "id": "051",
+  "line": "2026-03-24,Lund,Rent,CHF 347.08",
+  "cents": 36790
+ },
+ {
+  "id": "052",
+  "line": "2026-03-25,Berg,Office,117.64 GBP",
+  "cents": 11764
+ },
+ {
+  "id": "053",
+  "line": "2026-03-26,Ek,Travel,NOK 141.96",
+  "cents": 1207
+ },
+ {
+  "id": "054",
+  "line": "2026-03-27,Lund,Office,GBP 343.88",
+  "cents": 40234
+ },
+ {
+  "id": "055",
+  "line": "2026-03-28,Ek,Office,190.76",
+  "cents": 19076
+ },
+ {
+  "id": "056",
+  "line": "2026-03-01,Sund,Rent,GBP 414.60",
+  "cents": 48508
+ },
+ {
+  "id": "057",
+  "line": "2026-03-02,Nord,Travel,CHF 38.60",
+  "cents": 4092
+ },
+ {
+  "id": "058",
+  "line": "2026-03-03,Berg,Rent,CHF 495.96",
+  "cents": 52572
+ },
+ {
+  "id": "059",
+  "line": "2026-03-04,Dahl,Food,GBP 103.88",
+  "cents": 12154
+ },
+ {
+  "id": "060",
+  "line": "2026-03-05,Dahl,Office,198.92",
+  "cents": 19892
+ },
+ {
+  "id": "061",
+  "line": "2026-03-06,Lund,Travel,GBP 274.92",
+  "cents": 32166
+ },
+ {
+  "id": "062",
+  "line": "2026-03-07,Ek,Office,NOK 31.88",
+  "cents": 271
+ },
+ {
+  "id": "063",
+  "line": "2026-03-08,Holm,Food,47.625",
+  "cents": 4762
+ },
+ {
+  "id": "064",
+  "line": "2026-03-09,Nord,Tools,GBP 244.52",
+  "cents": 28609
+ },
+ {
+  "id": "065",
+  "line": "2026-03-10,Nord,Office,152.52",
+  "cents": 15252
+ },
+ {
+  "id": "066",
+  "line": "2026-03-11,Lund,Rent,GBP 203.88",
+  "cents": 23854
+ },
+ {
+  "id": "067",
+  "line": "2026-03-12,Berg,Office,GBP 463.56",
+  "cents": 54237
+ },
+ {
+  "id": "068",
+  "line": "2026-03-13,Berg,Tools,CHF 142.28",
+  "cents": 15082
+ },
+ {
+  "id": "069",
+  "line": "2026-03-14,Dahl,Food,CHF 131.56",
+  "cents": 13945
+ },
+ {
+  "id": "070",
+  "line": "2026-03-15,Lund,Rent,195.72",
+  "cents": 19572
+ },
+ {
+  "id": "071",
+  "line": "2026-03-16,Lund,Travel,150.44 GBP",
+  "cents": 15044
+ },
+ {
+  "id": "072",
+  "line": "2026-03-17,Sund,Food,GBP 303.08",
+  "cents": 35460
+ },
+ {
+  "id": "073",
+  "line": "2026-03-18,Lund,Rent,GBP 463.40",
+  "cents": 54218
+ },
+ {
+  "id": "074",
+  "line": "2026-03-19,Ek,Travel,GBP 91.24",
+  "cents": 10675
+ },
+ {
+  "id": "075",
+  "line": "2026-03-20,Berg,Food,27.40",
+  "cents": 2740
+ },
+ {
+  "id": "076",
+  "line": "2026-03-21,Dahl,Rent,GBP 379.56",
+  "cents": 44409
+ },
+ {
+  "id": "077",
+  "line": "2026-03-22,Berg,Tools,GBP 355.24",
+  "cents": 41563
+ },
+ {
+  "id": "078",
+  "line": "2026-03-23,Berg,Office,NOK 218.76",
+  "cents": 1859
+ },
+ {
+  "id": "079",
+  "line": "2026-03-24,Sund,Food,NOK 287.56",
+  "cents": 2444
+ },
+ {
+  "id": "080",
+  "line": "2026-03-25,Ek,Rent,371.56",
+  "cents": 37156
+ },
+ {
+  "id": "081",
+  "line": "2026-03-26,Ek,Rent,CHF 391.72",
+  "cents": 41522
+ },
+ {
+  "id": "082",
+  "line": "2026-03-27,Dahl,Office,GBP 430.92",
+  "cents": 50418
+ },
+ {
+  "id": "083",
+  "line": "2026-03-28,Holm,Rent,GBP 218.28",
+  "cents": 25539
+ },
+ {
+  "id": "084",
+  "line": "2026-03-01,Holm,Office,1.625",
+  "cents": 162
+ },
+ {
+  "id": "085",
+  "line": "2026-03-02,Sund,Food,421.96",
+  "cents": 42196
+ },
+ {
+  "id": "086",
+  "line": "2026-03-03,Ek,Food,NOK 279.24",
+  "cents": 2374
+ },
+ {
+  "id": "087",
+  "line": "2026-03-04,Berg,Travel,GBP 15.56",
+  "cents": 1821
+ },
+ {
+  "id": "088",
+  "line": "2026-03-05,Berg,Travel,GBP 165.80",
+  "cents": 19399
+ },
+ {
+  "id": "089",
+  "line": "2026-03-06,Dahl,Tools,GBP 61.48",
+  "cents": 7193
+ },
+ {
+  "id": "090",
+  "line": "2026-03-07,Sund,Rent,366.76 CHF",
+  "cents": 36676
+ },
+ {
+  "id": "091",
+  "line": "2026-03-08,Holm,Food,NOK 415.88",
+  "cents": 3535
+ },
+ {
+  "id": "092",
+  "line": "2026-03-09,Dahl,Food,NOK 469.96",
+  "cents": 3995
+ },
+ {
+  "id": "093",
+  "line": "2026-03-10,Lund,Office,GBP 164.84",
+  "cents": 19286
+ },
+ {
+  "id": "094",
+  "line": "2026-03-11,Berg,Food,CHF 302.44",
+  "cents": 32059
+ },
+ {
+  "id": "095",
+  "line": "2026-03-12,Holm,Food,4.36",
+  "cents": 436
+ },
+ {
+  "id": "096",
+  "line": "2026-03-13,Holm,Travel,CHF 197.32",
+  "cents": 20916
+ },
+ {
+  "id": "097",
+  "line": "2026-03-14,Nord,Travel,NOK 350.12",
+  "cents": 2976
+ },
+ {
+  "id": "098",
+  "line": "2026-03-15,Sund,Food,NOK 423.24",
+  "cents": 3598
+ },
+ {
+  "id": "099",
+  "line": "2026-03-16,Nord,Travel,CHF 456.20",
+  "cents": 48357
+ },
+ {
+  "id": "100",
+  "line": "2026-03-17,Lund,Travel,467.08",
+  "cents": 46708
+ },
+ {
+  "id": "101",
+  "line": "2026-03-18,Berg,Travel,CHF 441.16",
+  "cents": 46763
+ },
+ {
+  "id": "102",
+  "line": "2026-03-19,Holm,Tools,NOK 85.48",
+  "cents": 727
+ },
+ {
+  "id": "103",
+  "line": "2026-03-20,Dahl,Travel,NOK 106.60",
+  "cents": 906
+ },
+ {
+  "id": "104",
+  "line": "2026-03-21,Berg,Food,GBP 129.16",
+  "cents": 15112
+ },
+ {
+  "id": "105",
+  "line": "2026-03-22,Dahl,Food,93.48",
+  "cents": 9348
+ },
+ {
+  "id": "106",
+  "line": "2026-03-23,Holm,Travel,NOK 468.68",
+  "cents": 3984
+ },
+ {
+  "id": "107",
+  "line": "2026-03-24,Lund,Tools,CHF 332.84",
+  "cents": 35281
+ },
+ {
+  "id": "108",
+  "line": "2026-03-25,Sund,Tools,GBP 214.28",
+  "cents": 25071
+ },
+ {
+  "id": "109",
+  "line": "2026-03-26,Dahl,Tools,172.68 GBP",
+  "cents": 17268
+ },
+ {
+  "id": "110",
+  "line": "2026-03-27,Holm,Tools,407.72",
+  "cents": 40772
+ },
+ {
+  "id": "111",
+  "line": "2026-03-28,Sund,Food,NOK 114.60",
+  "cents": 974
+ },
+ {
+  "id": "112",
+  "line": "2026-03-01,Ek,Food,NOK 355.72",
+  "cents": 3024
+ },
+ {
+  "id": "113",
+  "line": "2026-03-02,Sund,Office,GBP 277.00",
+  "cents": 32409
+ },
+ {
+  "id": "114",
+  "line": "2026-03-03,Dahl,Office,NOK 101.32",
+  "cents": 861
+ },
+ {
+  "id": "115",
+  "line": "2026-03-04,Sund,Rent,238.28",
+  "cents": 23828
+ },
+ {
+  "id": "116",
+  "line": "2026-03-05,Berg,Tools,CHF 46.92",
+  "cents": 4974
+ },
+ {
+  "id": "117",
+  "line": "2026-03-06,Nord,Tools,22.625",
+  "cents": 2262
+ },
+ {
+  "id": "118",
+  "line": "2026-03-07,Lund,Tools,NOK 477.96",
+  "cents": 4063
+ },
+ {
+  "id": "119",
+  "line": "2026-03-08,Ek,Food,CHF 204.84",
+  "cents": 21713
+ },
+ {
+  "id": "120",
+  "line": "2026-03-09,Ek,Tools,283.40",
+  "cents": 28340
+ }
+]

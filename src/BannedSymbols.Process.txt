@@ -1,0 +1,7 @@
+M:System.Diagnostics.Process.Start(System.String);Use IContainmentLauncher (design spec §10.3)
+M:System.Diagnostics.Process.Start(System.Diagnostics.ProcessStartInfo);Use IContainmentLauncher (design spec §10.3)
+M:System.Diagnostics.Process.Start(System.String,System.String);Use IContainmentLauncher (design spec §10.3)
+M:System.Diagnostics.Process.Start(System.String,System.Collections.Generic.IEnumerable{System.String});Use IContainmentLauncher (design spec §10.3)
+M:System.Diagnostics.Process.Start(System.String,System.String,System.Security.SecureString,System.String);Use IContainmentLauncher (design spec §10.3)
+M:System.Diagnostics.Process.Start(System.String,System.String,System.String,System.Security.SecureString,System.String);Use IContainmentLauncher (design spec §10.3)
+M:System.Diagnostics.Process.Start;Use IContainmentLauncher (design spec §10.3)

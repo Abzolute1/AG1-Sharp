@@ -1,0 +1,14 @@
+CreateProcess
+CloseHandle
+GetStdHandle
+GetConsoleMode
+SetConsoleMode
+SendMessageTimeout
+WM_SETTINGCHANGE
+HWND_BROADCAST
+WaitForSingleObject
+GetExitCodeProcess
+INFINITE
+DeriveCapabilitySidsFromName
+OpenProcess
+QueryFullProcessImageName

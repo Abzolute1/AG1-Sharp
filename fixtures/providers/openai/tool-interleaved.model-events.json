@@ -1,0 +1,42 @@
+{
+ "events": [
+  {
+   "event": "tool-call-start",
+   "id": "call_1",
+   "name": "read"
+  },
+  {
+   "event": "tool-call-start",
+   "id": "call_2",
+   "name": "grep"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "call_2",
+   "delta": "{\"pattern\":"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "call_1",
+   "delta": "{\"path\":\"a.txt\"}"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "call_2",
+   "delta": "\"x\"}"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "call_1"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "call_2"
+  },
+  {
+   "event": "stop",
+   "reason": "ToolUse"
+  }
+ ],
+ "ignored": 0
+}

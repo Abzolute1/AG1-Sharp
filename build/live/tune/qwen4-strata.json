@@ -1,0 +1,22 @@
+{
+  "engine": "strata",
+  "root": "C:\\Users\\you\\Documents\\strata-bench",
+  "feed": "https://github.com/Niko1221/Strata/releases/download/v0.2.29",
+  "port": 8080,
+  "model": "qwen4-35b-a3b-ud-q4_k_xl",
+  "family": "qwen4",
+  "modelPath": "C:\\Users\\you\\Documents\\strata-bench\\model-links\\Qwen4-35B-A3B-UD-Q4_K_XL",
+  "launch": "--family qwen4-35b-a3b --model ud-q4_k_xl --context 128k --kv int8 --parallel 1 --effort high --tune skip --access local --drafting dflash2 --set prompt-cache-every=1024 --set prompt-cache=12 --set prompt-cache-spread=1 --set prompt-cache-tail=1 --set conversation-cache-rewind-keep=16384",
+  "requiredCommandFragments": [
+    "--kv int8",
+    "--max-context 131072",
+    "--prompt-cache-every 1024",
+    "--prompt-cache 12",
+    "--prompt-cache-spread",
+    "--prompt-cache-tail",
+    "--draft dflash2",
+    "--spec 6",
+    "--draft-conf 0.35",
+    "--conversation-cache-rewind-keep 16384"
+  ]
+}

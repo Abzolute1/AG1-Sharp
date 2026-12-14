@@ -1,0 +1,15 @@
+{
+ "events": [
+  {
+   "event": "text-delta",
+   "text": "Par"
+  },
+  {
+   "event": "error",
+   "class": "Transient",
+   "code": "AG1-PRV-017",
+   "message": "The server is busy."
+  }
+ ],
+ "ignored": 0
+}

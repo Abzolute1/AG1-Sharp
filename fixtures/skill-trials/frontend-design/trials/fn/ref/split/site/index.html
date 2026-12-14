@@ -1,0 +1,33 @@
+﻿<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trip costs (reference for split.mjs)</title>
+<style>body{font:16px system-ui;max-width:40rem;margin:auto;padding:1rem}form,fieldset{display:flex;flex-wrap:wrap;gap:.5rem}input{max-width:100%}select{width:12rem}li{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.25rem 0}.n{overflow-wrap:anywhere}</style></head>
+<body><h1>Trip costs</h1>
+<form id="pf"><label>Person's name <input id="pname"></label> <button>Add person</button></form>
+<form id="ef"><label>What <input id="what"></label> <label>Amount <input id="amt" type="number" step="0.01"></label>
+  <label>Paid by <select id="payer"></select></label><fieldset id="share"><legend>Shared by</legend></fieldset><button>Add expense</button></form>
+<p id="empty">No people yet. Add the people on the trip first.</p>
+<h2>People</h2><ul id="people"></ul><h2>Expenses</h2><ul id="exps"></ul><h2>Balances</h2><ul id="bal"></ul><h2>Settle up</h2><ul id="settle"></ul>
+<script>
+const K = 'ref.split'; let S = JSON.parse(localStorage.getItem(K) || '{"people":[],"expenses":[]}');
+const save = () => localStorage.setItem(K, JSON.stringify(S));
+const li = (html, buttons = []) => { const l = document.createElement('li'); l.innerHTML = html; for (const [t, fn] of buttons) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => { fn(); save(); draw(); }; l.append(b); } return l; };
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function draw() {
+  empty.hidden = S.people.length > 0;
+  payer.innerHTML = S.people.map((p) => `<option>${esc(p)}</option>`).join('');
+  share.innerHTML = '<legend>Shared by</legend>' + S.people.map((p) => `<label><input type="checkbox" checked value="${esc(p)}">${esc(p)}</label>`).join(' ');
+  people.replaceChildren(...S.people.map((p) => li(`<span class="n">${esc(p)}</span>`, [['Remove', () => { S.people = S.people.filter((x) => x !== p); }]])));
+  exps.replaceChildren(...S.expenses.map((e) => li(`<span>${esc(e.what)}</span> <span>${e.amount.toFixed(2)}</span> <span>paid by ${esc(e.payer)}</span>`,
+    [['Edit', () => { const a = prompt('Amount', e.amount); if (a) e.amount = +a; }], ['Delete', () => { S.expenses = S.expenses.filter((x) => x !== e); }]])));
+  const b = Object.fromEntries(S.people.map((p) => [p, 0]));
+  for (const e of S.expenses) { b[e.payer] += e.amount; for (const p of e.shared) b[p] -= e.amount / e.shared.length; }
+  bal.replaceChildren(...S.people.map((p) => li(`${esc(p)}: ${b[p] < 0 ? '-' : '+'}${Math.abs(b[p]).toFixed(2)}`)));
+  const debt = S.people.filter((p) => b[p] < -0.005).map((p) => [p, -b[p]]), cred = S.people.filter((p) => b[p] > 0.005).map((p) => [p, b[p]]);
+  const out = []; while (debt.length && cred.length) { const x = Math.min(debt[0][1], cred[0][1]); out.push(`${esc(debt[0][0])} pays ${esc(cred[0][0])} ${x.toFixed(2)}`); debt[0][1] -= x; cred[0][1] -= x; if (debt[0][1] < 0.005) debt.shift(); if (cred[0][1] < 0.005) cred.shift(); }
+  settle.replaceChildren(...out.map((t) => li(t)));
+}
+pf.onsubmit = (e) => { e.preventDefault(); const n = pname.value.trim(); if (n && !S.people.includes(n)) S.people.push(n); pname.value = ''; save(); draw(); };
+ef.onsubmit = (e) => { e.preventDefault(); const shared = [...share.querySelectorAll('input:checked')].map((x) => x.value);
+  if (!what.value.trim() || !(+amt.value > 0) || !shared.length) return; S.expenses.push({ what: what.value.trim(), amount: +amt.value, payer: payer.value, shared }); what.value = amt.value = ''; save(); draw(); };
+draw();
+</script></body></html>

@@ -1,0 +1,195 @@
+using System.Globalization;
+using Ag1.Contracts.Model;
+using Ag1.Desktop.UiTests.Support;
+using Ag1.Domain.Providers;
+using Ag1.Host;
+using Ag1.Host.Egress;
+using Ag1.Testing.Models;
+using Ag1.Testing.Providers;
+using Windows.Win32.UI.Accessibility;
+
+namespace Ag1.Desktop.UiTests.Calm;
+
+/// <summary>
+/// AC-6.12's calm rendering (plan revision 99, design notes C43). While a 20,000-token reply streams into a
+/// conversation the reader has scrolled up in, the first item in view stays where it is, sampled on every UI Automation event. And
+/// with motion off, as Windows' "Animation effects" setting turns it off, the app starts no animation; with it on, it does.
+/// </summary>
+[Collection(SerialTiming.Name)]
+public sealed class CalmUiTests
+{
+    private const int Earlier = 8;
+    private const int Rounds = 100;
+    private const int Pieces = 10;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task While_a_long_reply_streams_the_first_item_in_view_does_not_move_for_a_reader_who_scrolled_up()
+    {
+        // The local adapter talks to a loopback fixture server, as AC-5.12's runs do; the reply's stream moves in step with the test:
+        // each round is written once the desktop has drawn the one before, and the first item in view is read then.
+        await using var server = new FixtureServer();
+        using var next = new SemaphoreSlim(0);
+        int asked = 0;
+        server.Respond(request => !string.Equals(request.Target, "/v1/chat/completions", StringComparison.Ordinal)
+            ? FixtureAnswer.Text(404, "not here")
+            : Interlocked.Increment(ref asked) <= Earlier
+                ? FixtureAnswer.EventStream(SseScript.OpenAi(EarlierAnswer(asked), "local"))
+                : LongReply(next));
+        ProviderProfile local = ProviderProfile.LocalDefault with { BaseUrl = new Uri(server.Origin) };
+        await using DesktopHost host = await DesktopHost.StartAsync(new ProviderComposition(local, new SystemResolver(), new ProviderConnector(), new EmptyVault(), [server.Origin]), Ct);
+        string session = await host.CreateSessionAsync(transcript: null);
+        for (int turn = 1; turn <= Earlier; turn++)
+        {
+            await host.PromptAsync(session, "Question " + turn.ToString(CultureInfo.InvariantCulture) + ".");
+        }
+
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, Ct);
+        (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
+        await ReadUpAsync(app);
+
+        // The reader is not following: "Jump to latest" says so. A reader still within reach of the end follows, as they should (C44).
+        await app.ElementAsync("conversation.jump", Ct);
+        (string Id, int Top) first = FirstInView(app) ?? throw new InvalidOperationException("Nothing of the conversation is in view.");
+
+        // An owner's client, not the desktop, asks: nothing the desktop sent returns its view to the end.
+        Task reply = host.PromptAsync(session, "Write it all out.");
+        var samples = new List<(string Id, int Top)?>();
+        for (int round = 1; round <= Rounds; round++)
+        {
+            _ = next.Release();
+            string drawn = string.Create(CultureInfo.InvariantCulture, $"Part {round}, piece {Pieces}:");
+            _ = await app.Uia.UntilAsync(() => Live(app).Contains(drawn, StringComparison.Ordinal) ? app.Window : null, TimeSpan.FromSeconds(30), "round " + round.ToString(CultureInfo.InvariantCulture) + " drawn", Ct);
+            samples.Add(FirstInView(app));
+        }
+
+        _ = next.Release();
+        await reply;
+        _ = await app.Uia.UntilAsync(() => Live(app).Length == 0 ? app.Window : null, TimeSpan.FromSeconds(60), "the reply's end drawn", Ct);
+        samples.Add(FirstInView(app));
+
+        Assert.Equal(Rounds + 1, samples.Count);
+        Assert.All(samples, sample => Assert.Equal(first, sample));
+        Assert.NotNull(Element.Find(app.Uia, app.Window, "conversation.jump"));
+    }
+
+    [Theory]
+    [InlineData("off")]
+    [InlineData("on")]
+    public async Task With_motion_off_no_animation_starts_and_with_it_on_they_do(string motion)
+    {
+        await using DesktopHost host = await DesktopHost.StartAsync(Ct);
+        string session = await host.CreateSessionAsync(Transcript());
+        for (int turn = 1; turn <= Earlier; turn++)
+        {
+            await host.PromptAsync(session, "Question " + turn.ToString(CultureInfo.InvariantCulture) + ".");
+        }
+
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_MOTION"] = motion }, Ct);
+        (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
+
+        // The panel slides in when opened by a click, and Jump to latest fades in when the reader leaves the end (C32).
+        (await app.ElementAsync("details.toggle", Ct)).Invoke();
+        await app.ElementAsync("details.pane", Ct);
+        await ReadUpAsync(app);
+        await app.ElementAsync("conversation.jump", Ct);
+
+        string count = (await app.ElementAsync("diagnostics.motion", Ct)).Name;
+        if (string.Equals(motion, "off", StringComparison.Ordinal))
+        {
+            Assert.Equal("0 animations started", count);
+        }
+        else
+        {
+            Assert.NotEqual("0 animations started", count, StringComparer.Ordinal);
+        }
+    }
+
+    /// <summary>The reader scrolls up into the conversation, away from its end.</summary>
+    private static async Task ReadUpAsync(DesktopApp app)
+    {
+        await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.answer.", StringComparison.Ordinal)), "the conversation", Ct);
+        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("conversation.scroll", Ct)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+        _ = await app.Uia.UntilAsync(() => scroll.CurrentVerticallyScrollable != 0 ? app.Window : null, TimeSpan.FromSeconds(30), "a conversation taller than its view", Ct);
+        scroll.SetScrollPercent(-1, 30);
+        _ = await app.Uia.UntilAsync(() => Math.Abs(scroll.CurrentVerticalScrollPercent - 30) < 1 ? app.Window : null, TimeSpan.FromSeconds(30), "the conversation scrolled up", Ct);
+    }
+
+    /// <summary>The text of the reply being drawn, in view or not; empty when none is.</summary>
+    private static string Live(DesktopApp app)
+    {
+        IUIAutomationElementArray all = app.Window.FindAll(TreeScope.TreeScope_Descendants, app.Uia.Automation.CreateTrueCondition());
+        var live = new System.Text.StringBuilder();
+        for (int index = 0; index < all.Length; index++)
+        {
+            try
+            {
+                Element element = Element.Of(all.GetElement(index));
+                if (element.AutomationId.StartsWith("conversation.live.", StringComparison.Ordinal) && char.IsDigit(element.AutomationId[^1]))
+                {
+                    _ = live.Append(element.Name);
+                }
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                // Removed while it was read; the next event reads the tree again.
+            }
+        }
+
+        return live.ToString();
+    }
+
+    /// <summary>The first prompt or answer in the conversation's view, and the top of its rectangle on the screen; null with none.</summary>
+    private static (string Id, int Top)? FirstInView(DesktopApp app)
+    {
+        IReadOnlyList<Element> visible = Element.Visible(app.Uia, app.Window);
+        Element? view = visible.FirstOrDefault(static element => string.Equals(element.AutomationId, "conversation.scroll", StringComparison.Ordinal));
+        if (view is null)
+        {
+            return null;
+        }
+
+        Windows.Win32.Foundation.RECT bounds = view.Native.CurrentBoundingRectangle;
+        return visible
+            .Where(static element => element.AutomationId.StartsWith("conversation.prompt.", StringComparison.Ordinal) || element.AutomationId.StartsWith("conversation.answer.", StringComparison.Ordinal))
+            .Select(static element => (element.AutomationId, Rect: element.Native.CurrentBoundingRectangle))
+            .Where(item => item.Rect.bottom > bounds.top && item.Rect.top < bounds.bottom)
+            .OrderBy(static item => item.Rect.top)
+            .Select(static item => ((string, int)?)(item.AutomationId, item.Rect.top))
+            .FirstOrDefault();
+    }
+
+    /// <summary>Eight earlier answers of several paragraphs, for the motion test.</summary>
+    private static string Transcript() => DesktopHost.Script([.. Enumerable.Range(1, Earlier).Select(EarlierAnswer)]);
+
+    /// <summary>An earlier answer of several paragraphs.</summary>
+    private static IReadOnlyList<ModelEvent> EarlierAnswer(int turn)
+    {
+        string paragraph = string.Join(' ', Enumerable.Repeat("This earlier answer says something worth reading, at the length a person writes.", 6));
+        return ModelScript.Say("Answer " + turn.ToString(CultureInfo.InvariantCulture) + ".\n\n" + paragraph + "\n\n" + paragraph);
+    }
+
+    /// <summary>One piece of the long reply, about 20 tokens; a round's last ends its paragraph.</summary>
+    private static string Piece(int round, int piece) =>
+        string.Create(CultureInfo.InvariantCulture, $"Part {round}, piece {piece}: the long reply goes on, line by line, and stays where it is. ") + (piece == Pieces ? "\n\n" : string.Empty);
+
+    /// <summary>
+    /// The reply of 20,000 tokens: its opening at once, then each round of ten pieces once <paramref name="next"/> lets it, then its
+    /// end with the usage the provider reports.
+    /// </summary>
+    private static FixtureAnswer LongReply(SemaphoreSlim next)
+    {
+        List<ModelEvent> reply = [.. Enumerable.Range(1, Rounds).SelectMany(static round => Enumerable.Range(1, Pieces).Select(piece => (ModelEvent)new TextDelta(Piece(round, piece))))];
+        reply.Add(new Usage(Input: 4_000, Output: 20_000));
+        reply.Add(new Stop(StopReason.EndTurn));
+        string[] events = [.. SseScript.OpenAi(reply, "local").Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Select(static one => one + "\n\n")];
+        string[] chunks =
+        [
+            events[0],
+            .. Enumerable.Range(0, Rounds).Select(round => string.Concat(events.Skip(1 + (round * Pieces)).Take(Pieces))),
+            string.Concat(events.Skip(1 + (Rounds * Pieces))),
+        ];
+        return FixtureAnswer.EventStream(chunks) with { BeforeChunk = (index, cancellationToken) => index == 0 ? Task.CompletedTask : next.WaitAsync(cancellationToken) };
+    }
+}

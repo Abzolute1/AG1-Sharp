@@ -1,0 +1,2 @@
+{"format":"ag1s-transcript","version":1,"seed":1}
+{"expectRequestDigest":"sha256:57a9c720b45f3de85c654accd3859e65415e5d396764074498698dfce11f6001","respond":[{"event":"text-delta","text":"It begins with a calculator and"},{"event":"stop","reason":"MaxTokens"}]}

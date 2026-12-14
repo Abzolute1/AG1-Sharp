@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the containment adapter. They create real AppContainer profiles, jobs and processes, never elevated,
+       and touch only directories they create themselves. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <Ag1NeedsProbe>true</Ag1NeedsProbe>
+    <!-- For the calls OtherUser declares by hand (revision 19, S-P3-46). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,56 @@
+<Solution>
+  <Folder Name="/build/">
+    <Project Path="build/Ag1.Gate/Ag1.Gate.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Ag1.Analyzers/Ag1.Analyzers.csproj" />
+    <Project Path="src/Ag1.Cli/Ag1.Cli.csproj" />
+    <Project Path="src/Ag1.Contracts/Ag1.Contracts.csproj" />
+    <Project Path="src/Ag1.Desktop/Ag1.Desktop.csproj" />
+    <Project Path="src/Ag1.Desktop.Presentation/Ag1.Desktop.Presentation.csproj" />
+    <Project Path="src/Ag1.Domain/Ag1.Domain.csproj" />
+    <Project Path="src/Ag1.Journal/Ag1.Journal.csproj" />
+    <Project Path="src/Ag1.Host/Ag1.Host.csproj" />
+    <Project Path="src/Ag1.Kernel/Ag1.Kernel.csproj" />
+    <Project Path="src/Ag1.JournalTool/Ag1.JournalTool.csproj" />
+    <Project Path="src/Ag1.Probe/Ag1.Probe.csproj" />
+    <Project Path="src/Ag1.Mcp/Ag1.Mcp.csproj" />
+    <Project Path="src/Ag1.Providers/Ag1.Providers.csproj" />
+    <Project Path="src/Ag1.Security.Windows/Ag1.Security.Windows.csproj" />
+    <Project Path="src/Ag1.Setup/Ag1.Setup.csproj" />
+    <Project Path="src/Ag1.Installer/Ag1.Installer.csproj" />
+    <Project Path="src/Ag1.ToolHost/Ag1.ToolHost.csproj" />
+    <Project Path="src/Ag1.Tools/Ag1.Tools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ag1.Analyzers.Tests/Ag1.Analyzers.Tests.csproj" />
+    <Project Path="tests/Ag1.Cli.Tests/Ag1.Cli.Tests.csproj" />
+    <Project Path="tests/Ag1.Desktop.Tests/Ag1.Desktop.Tests.csproj" />
+    <Project Path="tests/Ag1.Desktop.UiTests/Ag1.Desktop.UiTests.csproj" />
+    <Project Path="tests/Ag1.ConsoleRunner/Ag1.ConsoleRunner.csproj" />
+    <Project Path="tests/Ag1.Contracts.Tests/Ag1.Contracts.Tests.csproj" />
+    <Project Path="tests/Ag1.CrashWriter/Ag1.CrashWriter.csproj" />
+    <Project Path="tests/Ag1.Domain.Tests/Ag1.Domain.Tests.csproj" />
+    <Project Path="tests/Ag1.Fuzz/Ag1.Fuzz.csproj" />
+    <Project Path="tests/Ag1.Fuzz.Runner/Ag1.Fuzz.Runner.csproj" />
+    <Project Path="tests/Ag1.EgressProbeHost/Ag1.EgressProbeHost.csproj" />
+    <Project Path="tests/Ag1.Journal.CrashTests/Ag1.Journal.CrashTests.csproj" />
+    <Project Path="tests/Ag1.Journal.Tests/Ag1.Journal.Tests.csproj" />
+    <Project Path="tests/Ag1.Host.Tests/Ag1.Host.Tests.csproj" />
+    <Project Path="tests/Ag1.Kernel.Tests/Ag1.Kernel.Tests.csproj" />
+    <Project Path="tests/Ag1.LiveSmoke/Ag1.LiveSmoke.csproj" />
+    <Project Path="tests/Ag1.Scenarios.Tests/Ag1.Scenarios.Tests.csproj" />
+    <Project Path="tests/Ag1.Probe.Tests/Ag1.Probe.Tests.csproj" />
+    <Project Path="tests/Ag1.Mcp.Tests/Ag1.Mcp.Tests.csproj" />
+    <Project Path="tests/Ag1.McpFixtureServer/Ag1.McpFixtureServer.csproj" />
+    <Project Path="tests/Ag1.Providers.Tests/Ag1.Providers.Tests.csproj" />
+    <Project Path="tests/Ag1.Security.Windows.Tests/Ag1.Security.Windows.Tests.csproj" />
+    <Project Path="tests/Ag1.Setup.Tests/Ag1.Setup.Tests.csproj" />
+    <Project Path="tests/Ag1.Setup.UiTests/Ag1.Setup.UiTests.csproj" />
+    <Project Path="tests/Ag1.Testing/Ag1.Testing.csproj" />
+    <Project Path="tests/Ag1.ToolHost.Tests/Ag1.ToolHost.Tests.csproj" />
+    <Project Path="tests/Ag1.Tools.Tests/Ag1.Tools.Tests.csproj" />
+    <Project Path="tests/Ag1.TwoBuild/Later/Ag1.TwoBuild.Later.csproj" />
+    <Project Path="tests/Ag1.TwoBuild/This/Ag1.TwoBuild.This.csproj" />
+  </Folder>
+</Solution>

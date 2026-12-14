@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the desktop's view models, pipe client and design system (design spec P6.5; plan revision 70,
+       design notes C2). The view models run against a real Host in this process, the one the Host's own
+       tests run; a test that uses a fake connector says so in its name. The theme and XAML tests read the desktop's
+       source files and the plan's table. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <Ag1NeedsProbe>true</Ag1NeedsProbe>
+    <Ag1NeedsToolHost>true</Ag1NeedsToolHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Kernel\Ag1.Kernel.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Host\Ag1.Host.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Desktop.Presentation\Ag1.Desktop.Presentation.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+  <!-- The Host under the desktop is the one the Host's own tests run. -->
+  <ItemGroup>
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\ProbeToolchain.cs" Link="Support\Shared\ProbeToolchain.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\HostBench.cs" Link="Support\Shared\HostBench.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\TestClient.cs" Link="Support\Shared\TestClient.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\FixedVerifier.cs" Link="Support\Shared\FixedVerifier.cs" />
+  </ItemGroup>
+</Project>

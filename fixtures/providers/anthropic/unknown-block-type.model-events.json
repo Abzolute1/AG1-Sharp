@@ -1,0 +1,27 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "opaque",
+   "json": "{\"type\":\"redacted_thinking\",\"data\":\"EmwKAhgB\"}"
+  },
+  {
+   "event": "text-delta",
+   "text": "After."
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 14
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

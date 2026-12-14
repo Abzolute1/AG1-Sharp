@@ -1,0 +1,303 @@
+<!-- The buttons (v11, with the depth research of 2026-12-03, research notes, 2.6). Three kinds of surface:
+     - Quiet, icon, row, compact and caption buttons lay no surface of their own: hover and press lay a faint white overlay over what is
+       under them (0x0F, then 0x0A: pressed sits between rest and hover), so they read the same on every surface.
+     - The secondary button rises above the page: the control fill, a 1 px control edge and a 1 px light along its top. Hover lifts it a
+       step and strengthens the edge; press sinks it below rest and puts the light out; disabled is said by colour, never by opacity.
+     - The primary button is the light fill with dark text; one per region at most.
+     Every one is 32 px tall with a 6 px radius, except compact chrome at 28 and less. Focus is the system's ring, drawn only for the
+     keyboard, 2 px in the focus colour set 2 px off the control. Fills fade through Motion: none when Windows' animation effects are
+     off. No storyboards: the states are setters. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ag1.Desktop">
+  <ControlTemplate x:Key="Ag1ButtonTemplate" TargetType="Button">
+    <Grid
+        x:Name="Root"
+        Background="{TemplateBinding Background}"
+        BorderBrush="{TemplateBinding BorderBrush}"
+        BorderThickness="{TemplateBinding BorderThickness}"
+        CornerRadius="{TemplateBinding CornerRadius}"
+        Control.IsTemplateFocusTarget="True">
+      <local:HoverLayer x:Name="Overlay" Background="{StaticResource Ag1TransparentBrush}" CornerRadius="{TemplateBinding CornerRadius}" />
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          ContentTemplate="{TemplateBinding ContentTemplate}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{TemplateBinding Foreground}"
+          FontFamily="{TemplateBinding FontFamily}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Overlay.Background" Value="{StaticResource Ag1QuietHoverBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Overlay.Background" Value="{StaticResource Ag1QuietPressedBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <!-- An icon's own stroke does not follow the foreground: the whole button dims, the one place opacity says it. -->
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+              <Setter Target="Root.Opacity" Value="0.6" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </Grid>
+  </ControlTemplate>
+
+  <!-- A quiet text button ("Cancel", "Reset to suggested"): the overlay on hover and press, disabled in the disabled text's colour. -->
+  <ControlTemplate x:Key="Ag1QuietButtonTemplate" TargetType="Button">
+    <Grid
+        x:Name="Root"
+        Background="{TemplateBinding Background}"
+        BorderBrush="{TemplateBinding BorderBrush}"
+        BorderThickness="{TemplateBinding BorderThickness}"
+        CornerRadius="{TemplateBinding CornerRadius}"
+        Control.IsTemplateFocusTarget="True">
+      <local:HoverLayer x:Name="Overlay" Background="{StaticResource Ag1TransparentBrush}" CornerRadius="{TemplateBinding CornerRadius}" />
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          ContentTemplate="{TemplateBinding ContentTemplate}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{TemplateBinding Foreground}"
+          FontFamily="{TemplateBinding FontFamily}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Overlay.Background" Value="{StaticResource Ag1QuietHoverBrush}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Overlay.Background" Value="{StaticResource Ag1QuietPressedBrush}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </Grid>
+  </ControlTemplate>
+
+  <!-- The secondary button: raised, edged, lit along its top. -->
+  <ControlTemplate x:Key="Ag1SecondaryButtonTemplate" TargetType="Button">
+    <local:FadeSurface
+        x:Name="Root"
+        Background="{TemplateBinding Background}"
+        BorderBrush="{TemplateBinding BorderBrush}"
+        BorderThickness="{TemplateBinding BorderThickness}"
+        CornerRadius="{TemplateBinding CornerRadius}"
+        Control.IsTemplateFocusTarget="True">
+      <Border x:Name="Highlight" Height="1" Margin="4,0,4,0" VerticalAlignment="Top" Background="{StaticResource Ag1HighlightBrush}" IsHitTestVisible="False" />
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          ContentTemplate="{TemplateBinding ContentTemplate}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{TemplateBinding Foreground}"
+          FontFamily="{TemplateBinding FontFamily}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1ControlHoverBrush}" />
+              <Setter Target="Root.BorderBrush" Value="{StaticResource Ag1ControlBorderHoverBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1RowPressedBrush}" />
+              <Setter Target="Highlight.Visibility" Value="Collapsed" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1ControlDisabledBrush}" />
+              <Setter Target="Root.BorderBrush" Value="{StaticResource Ag1FaintBorderBrush}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+              <Setter Target="Highlight.Visibility" Value="Collapsed" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </local:FadeSurface>
+  </ControlTemplate>
+
+  <!-- The primary button: the light fill, lighter on hover, darker while pressed; disabled is the border's grey with quiet text. -->
+  <ControlTemplate x:Key="Ag1PrimaryButtonTemplate" TargetType="Button">
+    <local:FadeSurface
+        x:Name="Root"
+        Background="{TemplateBinding Background}"
+        BorderBrush="{TemplateBinding BorderBrush}"
+        BorderThickness="{TemplateBinding BorderThickness}"
+        CornerRadius="{TemplateBinding CornerRadius}"
+        Control.IsTemplateFocusTarget="True">
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          ContentTemplate="{TemplateBinding ContentTemplate}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{TemplateBinding Foreground}"
+          FontFamily="{TemplateBinding FontFamily}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1PrimaryHoverBrush}" />
+              <Setter Target="Root.BorderBrush" Value="{StaticResource Ag1PrimaryHoverBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1PrimaryPressedBrush}" />
+              <Setter Target="Root.BorderBrush" Value="{StaticResource Ag1PrimaryPressedBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1BorderBrush}" />
+              <Setter Target="Root.BorderBrush" Value="{StaticResource Ag1BorderBrush}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1SubtleForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </local:FadeSurface>
+  </ControlTemplate>
+
+  <Style x:Key="Ag1ButtonBase" TargetType="Button">
+    <Setter Property="Template" Value="{StaticResource Ag1ButtonTemplate}" />
+    <Setter Property="Background" Value="{StaticResource Ag1TransparentBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1TransparentBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,0,12,0" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="FocusVisualMargin" Value="-4" />
+    <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+    <Setter Property="FocusVisualSecondaryThickness" Value="2" />
+  </Style>
+
+  <!-- A quiet button: text or an icon with words, no surface until hovered. Stretches by default, its content to the left. -->
+  <Style x:Key="Ag1QuietButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Padding" Value="8,4,8,4" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+
+  <!-- A quiet text button beside a secondary or a primary one: 32 px, the secondary text, the foreground under the pointer. -->
+  <Style x:Key="Ag1TextButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Template" Value="{StaticResource Ag1QuietButtonTemplate}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="Padding" Value="12,0,12,0" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+
+  <!-- A 28 px square icon button, in the secondary colour. -->
+  <Style x:Key="Ag1IconButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+
+  <!-- A 24 px square icon button, for a row's options. -->
+  <Style x:Key="Ag1SmallIconButton" TargetType="Button" BasedOn="{StaticResource Ag1IconButton}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1SubtleForegroundBrush}" />
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+
+  <!-- A 30 px row of the sidebar: an icon, words, and a hint at the end. -->
+  <Style x:Key="Ag1RowButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Padding" Value="8,0,8,0" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <!-- A compact 24 px text button in the meta size, for actions on a block's header. -->
+  <Style x:Key="Ag1CompactButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="8,0,8,0" />
+    <Setter Property="MinHeight" Value="24" />
+  </Style>
+
+  <!-- The secondary button (the research's first priority): the control fill, the control edge, the top light; Geist Medium 13/20. -->
+  <Style x:Key="Ag1SecondaryButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Template" Value="{StaticResource Ag1SecondaryButtonTemplate}" />
+    <Setter Property="Background" Value="{StaticResource Ag1ControlBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1ControlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFontMedium}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+
+  <!-- The older outline button's key: the secondary button now. -->
+  <Style x:Key="Ag1Button" TargetType="Button" BasedOn="{StaticResource Ag1SecondaryButton}" />
+
+  <!-- The primary button: the theme's primary fill, Geist Medium, 16 px either side (the research's 14, on the scale). -->
+  <Style x:Key="Ag1PrimaryButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Template" Value="{StaticResource Ag1PrimaryButtonTemplate}" />
+    <Setter Property="Background" Value="{StaticResource Ag1PrimaryBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1OnPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1PrimaryBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFontMedium}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Padding" Value="16,0,16,0" />
+  </Style>
+
+  <!-- Windows' minimise, maximise and close, drawn by the app at 46 by 40 px; close turns the destructive colour's text. -->
+  <Style x:Key="Ag1CaptionButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="46" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="IsTabStop" Value="False" />
+  </Style>
+</ResourceDictionary>

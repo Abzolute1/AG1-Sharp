@@ -1,0 +1,8 @@
+T:System.IO.File;Pure assembly: perform I/O through a port (design spec §5.1)
+T:System.IO.Directory;Pure assembly: perform I/O through a port (design spec §5.1)
+T:System.IO.FileStream;Pure assembly: perform I/O through a port (design spec §5.1)
+T:System.IO.FileInfo;Pure assembly: perform I/O through a port (design spec §5.1)
+T:System.IO.DirectoryInfo;Pure assembly: perform I/O through a port (design spec §5.1)
+T:System.Environment;Pure assembly: no ambient process state (design spec §5.1)
+T:System.Threading.Thread;Pure assembly: no threads (design spec §5.1)
+T:System.Diagnostics.Process;Pure assembly: no processes (design spec §5.1)

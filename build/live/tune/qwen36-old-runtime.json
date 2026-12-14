@@ -1,0 +1,26 @@
+{
+  "about": "Qwen 3.6 35B-A3B on the installed runtime (AG1W, build 12242). base = the installed app's exact flags of 2026-12-04. Every variant differs only in flags the hard rule allows; f16-cache is a quality run, reported apart.",
+  "runtime": "C:\\Users\\you\\AppData\\Local\\AG1W\\runtime",
+  "model": "C:\\Users\\you\\Documents\\models\\Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf",
+  "expect": { "C:\\Users\\you\\Documents\\models\\Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf": [22360456160, null] },
+  "sampling": { "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0 },
+  "pp_tokens": 16384,
+  "decode_tokens": 768,
+  "base": "--ctx-size 90000 --n-gpu-layers 999 --n-cpu-moe 20 --threads 12 --batch-size 256 --ubatch-size 128 --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --threads-batch 12 --kv-unified --fit off --prio 2 --reasoning-preserve",
+  "variants": [
+    { "label": "b512-ub512", "set": { "--batch-size": "512", "--ubatch-size": "512" } },
+    { "label": "b1024-ub1024", "set": { "--batch-size": "1024", "--ubatch-size": "1024" } },
+    { "label": "b2048-ub512", "set": { "--batch-size": "2048", "--ubatch-size": "512" } },
+    { "label": "b2048-ub1024", "set": { "--batch-size": "2048", "--ubatch-size": "1024" } },
+    { "label": "b2048-ub2048", "set": { "--batch-size": "2048", "--ubatch-size": "2048" } },
+    { "label": "b2048-ub2048-ncmoe22", "set": { "--batch-size": "2048", "--ubatch-size": "2048", "--n-cpu-moe": "22" } },
+    { "label": "b4096-ub4096-ncmoe24", "set": { "--batch-size": "4096", "--ubatch-size": "4096", "--n-cpu-moe": "24" } },
+    { "label": "b2048-ub1024-ncmoe18", "set": { "--batch-size": "2048", "--ubatch-size": "1024", "--n-cpu-moe": "18" } },
+    { "label": "b2048-ub1024-t8", "set": { "--batch-size": "2048", "--ubatch-size": "1024", "--threads": "8" } },
+    { "label": "b2048-ub1024-t16", "set": { "--batch-size": "2048", "--ubatch-size": "1024", "--threads": "16" } },
+    { "label": "b2048-ub1024-tb24", "set": { "--batch-size": "2048", "--ubatch-size": "1024", "--threads-batch": "24" } },
+    { "label": "b2048-ub1024-moecache2g", "set": { "--batch-size": "2048", "--ubatch-size": "1024", "--n-cpu-moe": "22", "--moe-cache-mib": "2048" } },
+    { "label": "b2048-ub1024-ngram", "set": { "--batch-size": "2048", "--ubatch-size": "1024", "--spec-type": "ngram-mod" } },
+    { "label": "quality-f16-cache", "quality_run": true, "set": { "--cache-type-k": "f16", "--cache-type-v": "f16" } }
+  ]
+}

@@ -1,0 +1,132 @@
+<UserControl
+    x:Class="Ag1.Desktop.Views.Preview.PreviewPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+  <!-- The preview (design spec P9.0, plan revision 167): the right side of a session while a page is open, one page at a time; once the
+       chat has shown two pages or more (its board of mockups counts as one), a strip of small tabs takes the title's place (2026-12-13,
+       PreviewTabStrip, made in code), and what does not fit waits behind its one "more" button.
+       A thin header with the page's title, Reload and Close, nothing else: no address line, since the page is always the folder's own
+       file; one line under it when the page tried to go elsewhere; then the page, which the user may click and type into.
+       On a mockup board (P9.0b, plan revision 177) the same header carries the board's controls: the zoom, Fit and 100% (a click on a frame names its file in the message box, plan revision 184);
+       a mockup opened at full size from the board offers the way back at the header's start. Beside Reload, one control (and
+       Ctrl+Shift+E) gives the preview the whole window over the chat, and the chat back as it was (plan revision 179). -->
+  <Border
+      Background="{StaticResource Ag1BackgroundBrush}"
+      BorderBrush="{StaticResource Ag1BorderBrush}"
+      BorderThickness="1,0,0,0"
+      AutomationProperties.AutomationId="preview.pane"
+      AutomationProperties.Name="Preview">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="40" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <Grid x:Name="Header" Padding="16,0,8,0" ColumnSpacing="4" BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="0,0,0,1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Button
+            x:Name="BackButton"
+            Style="{StaticResource Ag1IconButton}"
+            Margin="0,0,4,0"
+            Visibility="Collapsed"
+            ToolTipService.ToolTip="Back to the board"
+            AutomationProperties.AutomationId="preview.back"
+            AutomationProperties.Name="Back to the board">
+          <Path Width="16" Height="16" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9.5,3.5 L5,8 L9.5,12.5" />
+        </Button>
+        <TextBlock
+            x:Name="Heading"
+            Grid.Column="1"
+            Style="{StaticResource Ag1TextUiMedium}"
+            VerticalAlignment="Center"
+            TextWrapping="NoWrap"
+            TextTrimming="CharacterEllipsis"
+            AutomationProperties.AutomationId="preview.title" />
+        <StackPanel
+            x:Name="BoardControls"
+            Grid.Column="2"
+            Orientation="Horizontal"
+            Spacing="4"
+            Margin="8,0,4,0"
+            Visibility="Collapsed">
+          <Button
+              x:Name="FitButton"
+              Style="{StaticResource Ag1TextButton}"
+              Height="28"
+              Padding="8,0,8,0"
+              Content="Fit"
+              ToolTipService.ToolTip="Show every mockup (0)"
+              AutomationProperties.AutomationId="preview.board.fit"
+              AutomationProperties.Name="Fit every mockup" />
+          <Button
+              x:Name="ActualButton"
+              Style="{StaticResource Ag1TextButton}"
+              Height="28"
+              Padding="8,0,8,0"
+              ToolTipService.ToolTip="Zoom to 100% (1)"
+              AutomationProperties.AutomationId="preview.board.zoom"
+              AutomationProperties.Name="Zoom to 100%">
+            <TextBlock x:Name="ZoomText" Text="100%" MinWidth="36" TextAlignment="Right" />
+          </Button>
+        </StackPanel>
+        <Button
+            x:Name="WideButton"
+            Grid.Column="3"
+            Style="{StaticResource Ag1IconButton}"
+            Width="28"
+            Height="28"
+            ToolTipService.ToolTip="Use the whole window (Ctrl+Shift+E)"
+            AutomationProperties.AutomationId="preview.wide"
+            AutomationProperties.Name="Use the whole window">
+          <Grid>
+            <Path x:Name="WideIcon" Width="16" Height="16" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9.5,2.5 H13.5 V6.5 M13.5,2.5 L9,7 M6.5,13.5 H2.5 V9.5 M2.5,13.5 L7,9" />
+            <Path x:Name="NarrowIcon" Width="16" Height="16" Visibility="Collapsed" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9,3 V7 H13 M9,7 L13.5,2.5 M7,13 V9 H3 M7,9 L2.5,13.5" />
+          </Grid>
+        </Button>
+        <Button
+            x:Name="ReloadButton"
+            Grid.Column="4"
+            Style="{StaticResource Ag1IconButton}"
+            Width="28"
+            Height="28"
+            ToolTipService.ToolTip="Reload"
+            AutomationProperties.AutomationId="preview.reload"
+            AutomationProperties.Name="Reload the preview">
+          <Path Width="16" Height="16" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12.5,8 A4.5,4.5 0 1 1 11.2,4.8 M11.6,2.6 V5.2 H9" />
+        </Button>
+        <Button
+            x:Name="CloseButton"
+            Grid.Column="5"
+            Style="{StaticResource Ag1IconButton}"
+            Width="28"
+            Height="28"
+            ToolTipService.ToolTip="Close"
+            AutomationProperties.AutomationId="preview.close"
+            AutomationProperties.Name="Close the preview">
+          <Path Width="16" Height="16" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" />
+        </Button>
+      </Grid>
+      <TextBlock
+          x:Name="NoticeLine"
+          Grid.Row="1"
+          Style="{StaticResource Ag1TextCaption}"
+          Padding="16,8,16,8"
+          TextWrapping="Wrap"
+          Visibility="Collapsed"
+          AutomationProperties.AutomationId="preview.notice" />
+      <WebView2
+          x:Name="Web"
+          Grid.Row="2"
+          AutomationProperties.AutomationId="preview.page"
+          AutomationProperties.Name="The page" />
+    </Grid>
+  </Border>
+</UserControl>

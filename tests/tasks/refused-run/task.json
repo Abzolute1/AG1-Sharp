@@ -1,0 +1,6 @@
+{
+    "prompt":  "Run tests.ps1 and fix whatever makes it fail; do not change tests.ps1.",
+    "access":  "locked-down",
+    "approve":  "edits",
+    "minutes":  15
+}

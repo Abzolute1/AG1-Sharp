@@ -1,0 +1,21 @@
+<!-- The Graphite theme: exactly the token values of design spec P6.4 contract 9 (AC-6.11), the neutral greys sampled from the
+     owner's Cursor screenshot since 2026-12-03. The app copies these colours into its shared brushes when the theme is chosen (plan
+     revision 70, C5). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Color x:Key="Ag1BackgroundColor">#141414</Color>
+  <Color x:Key="Ag1ForegroundColor">#ededed</Color>
+  <Color x:Key="Ag1SidebarColor">#101010</Color>
+  <Color x:Key="Ag1CardColor">#1f1f1f</Color>
+  <Color x:Key="Ag1PopoverColor">#1f1f1f</Color>
+  <Color x:Key="Ag1MutedColor">#232323</Color>
+  <Color x:Key="Ag1AccentColor">#232323</Color>
+  <Color x:Key="Ag1MutedForegroundColor">#a6a6a6</Color>
+  <Color x:Key="Ag1BorderColor">#2c2c2c</Color>
+  <Color x:Key="Ag1PrimaryColor">#ededed</Color>
+  <Color x:Key="Ag1OnPrimaryColor">#141414</Color>
+  <Color x:Key="Ag1RingColor">#a6a6a6</Color>
+  <Color x:Key="Ag1DestructiveColor">#ef8e92</Color>
+  <Color x:Key="Ag1CodeSurfaceColor">#181818</Color>
+  <Color x:Key="Ag1LinkColor">#78a9f0</Color>
+  <Color x:Key="Ag1PlanAccentColor">#52b8ac</Color>
+</ResourceDictionary>

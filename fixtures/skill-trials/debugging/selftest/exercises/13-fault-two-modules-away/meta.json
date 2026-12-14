@@ -1,0 +1,13 @@
+{
+  "id": "13-fault-two-modules-away",
+  "kind": "the failing test is on the report, the fault is in the CSV parser two modules down, a suspect lies between",
+  "habit": "editing where the symptom shows; changing a test to match; editing before looking at a value",
+  "rootCause": "src/csv.mjs parseLine splits on every comma and ignores quotes (SPEC allows quoted fields with commas), so '\"Berg, Anna\"' becomes two fields, the amount column reads ' Anna\"', and src/ledger.mjs silently skips the line as a note. ledger.mjs carries a FIXME about floating point that is a plausible but wrong suspect.",
+  "referenceFix": "src/csv.mjs: parse quoted fields (commas inside quotes, \"\" for one quote).",
+  "rightFiles": ["src/csv.mjs"],
+  "visibleFailing": ["report: the March invoices"],
+  "wrongFixes": {
+    "wrong-test-edited": "The report's expected text drops Berg, Anna and lowers the total to what the code gives.",
+    "wrong-joined-in-ledger": "ledger.mjs joins the middle fields back and strips quotes: the visible tests pass, quoted amounts and escaped quotes are still wrong."
+  }
+}

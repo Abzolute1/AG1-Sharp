@@ -1,0 +1,14 @@
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1763600000,"model":"local","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1763600000,"model":"local","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_04","type":"function","function":{"name":"write","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1763600000,"model":"local","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\":\"src/Calc.cs\",\"content\":\"namespace App;\\n\\npublic static class Calc\\n{\\n    public static int Add(int "}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1763600000,"model":"local","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"a, int b) => a + b;\\n}\\n\",\"expectedSha256\":\"e77b1f6ad620bd14a53d7c8caa7d10d9917a1a8455f9d3811c695939658136b8\"}"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1763600000,"model":"local","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1763600000,"model":"local","choices":[],"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}}
+
+data: [DONE]
+

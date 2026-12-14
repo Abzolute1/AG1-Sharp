@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the tool host: the seven tools run in-process on a real workspace handle, the channel protocol over
+       in-memory streams, and the native tool host inside real tiers. Never elevated; everything they create is
+       in directories of their own. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <Ag1NeedsProbe>true</Ag1NeedsProbe>
+    <Ag1NeedsToolHost>true</Ag1NeedsToolHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Tools\Ag1.Tools.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.ToolHost\Ag1.ToolHost.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+  <!-- The workspace and containment wiring is the same as in the adapter's own tests. -->
+  <ItemGroup>
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\ContainmentFixture.cs" Link="Support\Shared\ContainmentFixture.cs" />
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\ProbeToolchain.cs" Link="Support\Shared\ProbeToolchain.cs" />
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\RunResult.cs" Link="Support\Shared\RunResult.cs" />
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\TestWorkspace.cs" Link="Support\Shared\TestWorkspace.cs" />
+  </ItemGroup>
+  <!-- Real pages saved on 2026-12-03 as the web tools' test data: search results, articles, a challenge, a PDF. -->
+  <ItemGroup>
+    <None Update="Tools\Web\Pages\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The probe-only tool of plan 7.6, from the test-only tool host that the probes publish. -->
+  <ItemGroup>
+    <Compile Include="..\Ag1.EgressProbeHost\EgressProbeTool.cs" Link="Support\Shared\EgressProbeTool.cs" />
+  </ItemGroup>
+</Project>

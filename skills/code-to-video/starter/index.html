@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Film player</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0c0e; color: #c9ccd1; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #film { background: #000; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6); }
+  #bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px 14px; border-top: 1px solid #1d2024; }
+  #play { width: 72px; padding: 6px 0; border: 1px solid #2c3036; border-radius: 6px; background: #16181c; color: #e6e8eb; font: inherit; cursor: pointer; }
+  #play:hover { background: #1e2126; }
+  #scrub { flex: 1; accent-color: #8ab4f8; }
+  #scene { min-width: 160px; color: #e6e8eb; }
+  #time { min-width: 120px; text-align: right; font-variant-numeric: tabular-nums; color: #8b9096; }
+  #error { display: none; position: fixed; left: 16px; right: 16px; top: 16px; padding: 12px 14px; border-radius: 6px; background: #3a1214; color: #ffb4b4; white-space: pre-wrap; font: 12px/1.5 Consolas, monospace; }
+  body.still { background: #000; }
+  body.still #stage { padding: 0; align-items: flex-start; justify-content: flex-start; }
+  body.still #film { box-shadow: none; }
+  body.still #bar { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="film" width="1280" height="720"></canvas></div>
+<div id="bar">
+  <button id="play" type="button">Play</button>
+  <input id="scrub" type="range" min="0" max="0" value="0" step="1" aria-label="Frame">
+  <span id="scene"></span>
+  <span id="time"></span>
+</div>
+<div id="error"></div>
+<script type="module" src="./player.mjs"></script>
+</body>
+</html>

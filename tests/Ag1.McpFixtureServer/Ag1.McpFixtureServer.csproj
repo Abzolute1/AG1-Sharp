@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-mcpfixture: a scripted stdio MCP server with benign and malicious modes (design spec P7.5; plan revision 105,
+       design notes C4). Only the tests publish it, beside ag1s-probe, into the folder containers may read. Native
+       AOT, because a container has no runtime. It shares no code with Ag1.Mcp, so that a bug in the codec cannot hide
+       behind the same bug here. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>ag1s-mcpfixture</AssemblyName>
+    <RootNamespace>Ag1.McpFixtureServer</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+</Project>

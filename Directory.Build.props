@@ -1,0 +1,53 @@
+<Project>
+  <!-- Engineering standards for every project (design spec §10.1). Enforced by the gate, not by review. -->
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Required for unused-using detection (IDE0005); XML docs themselves are not mandated. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Supply chain">
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Every project names both supported runtimes, so a lock file is the same whether or not a publish passes -r.
+         Without this, publishing an executable with -r rewrites the lock files of the libraries it references. -->
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <!-- SDK 10.0.402 bundles runtime packs at 10.0.13, which carry a known advisory. Shipping binaries use this patch. -->
+    <Ag1RuntimePatch>10.0.15</Ag1RuntimePatch>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Product">
+    <Product>AG1 Sharp</Product>
+    <Version>0.1.0</Version>
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+  </PropertyGroup>
+
+  <!-- The banned symbols of design spec §10.3, in every project: the main list everywhere; the clock list
+       everywhere but the gate and the performance tests, which the table exempts. Blocking waits on tasks, which
+       §10.3 allows in Main methods, are AG1006's (revision 11), not this list's. -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Link="BannedSymbols.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Time.txt" Link="BannedSymbols.Time.txt"
+                     Condition="'$(MSBuildProjectName)' != 'Ag1.Gate' And '$(MSBuildProjectName)' != 'Ag1.Perf'" />
+  </ItemGroup>
+
+  <!-- AG1001-AG1005 apply to every project except the analyzer assembly itself. Its unit tests reference it
+       in their own project file, as a library and as an analyzer. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Ag1.Analyzers' And '$(MSBuildProjectName)' != 'Ag1.Analyzers.Tests'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src\Ag1.Analyzers\Ag1.Analyzers.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+  </ItemGroup>
+</Project>

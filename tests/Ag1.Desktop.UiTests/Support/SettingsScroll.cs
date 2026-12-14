@@ -1,0 +1,60 @@
+using Windows.Win32.UI.Accessibility;
+
+namespace Ag1.Desktop.UiTests.Support;
+
+/// <summary>
+/// Brings an element of the Settings column into the window (2026-12-11): Models holds the model menu, the choice of a model, its levels,
+/// Ultra and the plan offer above the providers since b5547f3a folded Defaults into it, so what a rig looks for may lie below the fold.
+/// </summary>
+internal static class SettingsScroll
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Scrolls the column from its top down, a tenth at a time, until the element <paramref name="automationId"/> is visible, and returns
+    /// it; one step further when <paramref name="whole"/>, so that the row under its top edge is drawn too.
+    /// </summary>
+    public static Task<Element> RevealAsync(DesktopApp app, string automationId, CancellationToken cancellationToken, bool whole = false) =>
+        RevealAsync(app, element => string.Equals(element.AutomationId, automationId, StringComparison.Ordinal), automationId, cancellationToken, whole);
+
+    /// <summary>
+    /// Scrolls the column from its top down, pass after pass, until a visible element meets <paramref name="match"/>, and returns it;
+    /// one step further when <paramref name="whole"/>. Throws when nothing meets it within 30 s.
+    /// </summary>
+    public static async Task<Element> RevealAsync(DesktopApp app, Func<Element, bool> match, string what, CancellationToken cancellationToken, bool whole = false)
+    {
+        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("settings.scroll", cancellationToken)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+        long start = TimeProvider.System.GetTimestamp();
+        while (TimeProvider.System.GetElapsedTime(start) < Patience)
+        {
+            Element? found = null;
+            for (int percent = 0; percent <= 100; percent += 10)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (scroll.CurrentVerticallyScrollable != 0)
+                {
+                    scroll.SetScrollPercent(-1, percent);
+                    _ = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(300));
+                }
+
+                if (found is not null)
+                {
+                    return found;
+                }
+
+                found = Element.Visible(app.Uia, app.Window).FirstOrDefault(match);
+                if (found is not null && (!whole || scroll.CurrentVerticallyScrollable == 0))
+                {
+                    return found;
+                }
+            }
+
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        throw new TimeoutException($"No scroll of Settings brought {what} into view within 30 s.");
+    }
+}

@@ -1,0 +1,191 @@
+{
+  // Anthropic, as read in its documentation on 2026-12-03 (research notes), with the Models API's
+  // field names from the claude-api reference. Null is unknown and is never sent.
+  // Prices, limits and levels checked on 2026-12-03 against platform.claude.com/docs/en/about-claude/pricing, the models overview and
+  // the effort page; each price names its page and the day it was read.
+  "version": 1,
+  "provider": {
+    "id": "anthropic",
+    "displayName": "Anthropic",
+    "kind": "cloud",
+    "baseUrl": "https://api.anthropic.com",
+    "wire": "anthropic",
+    "chatPath": null,
+    "auth": { "header": "x-api-key", "prefix": "", "headers": [ { "name": "anthropic-version", "value": "2026-10-21" } ] },
+    "listing": {
+      "path": "/v1/models",
+      "validatesKey": true,
+      "list": "data",
+      "id": "id",
+      "displayName": "display_name",
+      "contextWindow": "max_input_tokens",
+      "maxOutputTokens": "max_tokens",
+      "levels": "capabilities.effort",
+      "levelsShape": "supportedFlags",
+      "defaultLevel": null,
+      "hasMore": "has_more"
+    },
+    "preferredModel": "claude-sonnet-5-5",
+    "unlistedSupport": "ready",
+    "unlistedNote": null,
+    "showUnlisted": false,
+    "caching": {
+      "mode": "opt-in",
+      "readMultiplier": 0.1,
+      "write5mMultiplier": 1.25,
+      "write1hMultiplier": 2,
+      "minTokens": 512,
+      "note": "cache_control, 4 breakpoints; a read is 0.05x on Opus 5.5 and Sonnet 5.5 and 0.025x on Fable; the minimum is 512 tokens on 5.x models"
+    },
+    "pricingFromModelsEndpoint": null,
+    "note": null,
+    "unknown": [ "the models endpoint's default effort: capabilities.effort lists the levels a model has, not its default" ]
+  },
+  "models": [
+    {
+      "id": "claude-fable-5-2",
+      "displayName": "Claude Fable 5.2",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "reasoning": {
+        "kind": "effort",
+        "request": { "wire": "anthropic", "effort": "output_config.effort", "toggle": "thinking.type", "toggleOn": "adaptive", "toggleOff": null },
+        "levels": [ { "value": "low", "label": "Low" }, { "value": "medium", "label": "Medium" }, { "value": "high", "label": "High" }, { "value": "xhigh", "label": "Extra high" }, { "value": "max", "label": "Max" } ],
+        "default": "high",
+        "alwaysOn": true,
+        "rejected": null,
+        "constraints": [ "adaptive thinking only; it is always on" ],
+        "continuity": { "replay": "signedThinking", "signed": true, "prefixBound": true, "recovery": "beta thinking-binding-controls-2026-08-01 with thinking.block_binding.prefix_mismatch_behavior drop_block" }
+      },
+      "support": "ready",
+      "supportNote": null,
+      "shown": true,
+      "pricing": { "input": 8, "output": 40, "cacheRead": 0.20, "cacheWrite5m": 10, "cacheWrite1h": 16, "currency": "USD", "asOf": "2026-12-03", "source": "https://platform.claude.com/docs/en/about-claude/pricing" },
+      "caching": { "readMultiplier": 0.025 }
+    },
+    {
+      "id": "claude-opus-5-5",
+      "displayName": "Claude Opus 5.5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "reasoning": {
+        "kind": "effort",
+        "request": { "wire": "anthropic", "effort": "output_config.effort", "toggle": "thinking.type", "toggleOn": "adaptive", "toggleOff": null },
+        "levels": [ { "value": "low", "label": "Low" }, { "value": "medium", "label": "Medium" }, { "value": "high", "label": "High" }, { "value": "xhigh", "label": "Extra high" }, { "value": "max", "label": "Max" } ],
+        "default": "medium",
+        "alwaysOn": true,
+        "rejected": null,
+        "constraints": [ "adaptive thinking only; it is always on" ],
+        "continuity": { "replay": "signedThinking", "signed": true, "prefixBound": true, "recovery": "beta thinking-binding-controls-2026-08-01 with thinking.block_binding.prefix_mismatch_behavior drop_block" }
+      },
+      "support": "ready",
+      "supportNote": null,
+      "shown": true,
+      "pricing": { "input": 4, "output": 20, "cacheRead": 0.20, "cacheWrite5m": 5, "cacheWrite1h": 8, "currency": "USD", "asOf": "2026-12-03", "source": "https://platform.claude.com/docs/en/about-claude/pricing" },
+      "caching": { "readMultiplier": 0.05 }
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "displayName": "Claude Sonnet 5.5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "reasoning": {
+        "kind": "effort",
+        "request": { "wire": "anthropic", "effort": "output_config.effort", "toggle": "thinking.type", "toggleOn": "adaptive", "toggleOff": "between_tools" },
+        "levels": [ { "value": "low", "label": "Low" }, { "value": "medium", "label": "Medium" }, { "value": "high", "label": "High" }, { "value": "xhigh", "label": "Extra high" }, { "value": "max", "label": "Max" } ],
+        "default": "high",
+        "alwaysOn": false,
+        "rejected": null,
+        "constraints": [ "thinking.type between_tools only at high or below" ],
+        "continuity": { "replay": "signedThinking", "signed": true, "prefixBound": true, "recovery": "beta thinking-binding-controls-2026-08-01 with thinking.block_binding.prefix_mismatch_behavior drop_block" }
+      },
+      "support": "ready",
+      "supportNote": null,
+      "shown": true,
+      "pricing": { "input": 2, "output": 10, "cacheRead": 0.10, "cacheWrite5m": 2.50, "cacheWrite1h": 4, "currency": "USD", "asOf": "2026-12-03", "source": "https://platform.claude.com/docs/en/about-claude/pricing" },
+      "caching": { "readMultiplier": 0.05 }
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "displayName": "Claude Haiku 5.5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "reasoning": {
+        "kind": "effort",
+        "request": { "wire": "anthropic", "effort": "output_config.effort", "toggle": "thinking.type", "toggleOn": "adaptive", "toggleOff": "disabled" },
+        "levels": [ { "value": "low", "label": "Low" }, { "value": "medium", "label": "Medium" }, { "value": "high", "label": "High" }, { "value": "xhigh", "label": "Extra high" }, { "value": "max", "label": "Max" } ],
+        "default": "medium",
+        "alwaysOn": false,
+        "rejected": null,
+        "constraints": [ "thinking.type disabled only at high or below" ],
+        "continuity": { "replay": "signedThinking", "signed": true, "prefixBound": true, "recovery": "beta thinking-binding-controls-2026-08-01 with thinking.block_binding.prefix_mismatch_behavior drop_block" }
+      },
+      "support": "ready",
+      "supportNote": null,
+      "shown": true,
+      "pricing": { "input": 0.10, "output": 0.50, "cacheRead": 0.01, "cacheWrite5m": 0.125, "cacheWrite1h": 0.20, "currency": "USD", "asOf": "2026-12-03", "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+        "longContext": { "promptAbove": 100000, "input": 0.50, "output": 2.50, "cacheRead": 0.05, "cacheWrite5m": 0.625, "cacheWrite1h": 1 },
+        "note": "above 100,000 prompt tokens, cache reads and writes counted, every token of the request is billed at the higher rates" }
+    },
+    {
+      "id": "claude-fable-5-1",
+      "displayName": "Claude Fable 5.1",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "reasoning": { "kind": "unknown", "unknown": [ "its levels were not read on 2026-12-03; the models endpoint's capabilities.effort gives them" ] },
+      "support": "ready",
+      "supportNote": null,
+      "shown": false,
+      "pricing": { "input": 10, "output": 50, "cacheRead": 0.25, "cacheWrite5m": 12.50, "cacheWrite1h": 20, "currency": "USD", "asOf": "2026-12-03", "source": "https://platform.claude.com/docs/en/about-claude/pricing" }
+    },
+    {
+      "id": "claude-fable-5",
+      "displayName": "Claude Fable 5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "reasoning": { "kind": "unknown", "unknown": [ "its levels were not read on 2026-12-03; the models endpoint's capabilities.effort gives them" ] },
+      "support": "ready",
+      "supportNote": null,
+      "shown": false,
+      "pricing": { "input": 10, "output": 50, "cacheRead": 1, "cacheWrite5m": 12.50, "cacheWrite1h": 20, "currency": "USD", "asOf": "2026-12-03", "source": "https://platform.claude.com/docs/en/about-claude/pricing" }
+    },
+    {
+      "id": "claude-opus-5",
+      "displayName": "Claude Opus 5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "reasoning": { "kind": "unknown", "unknown": [ "its levels were not read on 2026-12-03; the models endpoint's capabilities.effort gives them" ] },
+      "support": "ready",
+      "supportNote": null,
+      "shown": false,
+      "pricing": { "input": 5, "output": 25, "cacheRead": 0.50, "cacheWrite5m": 6.25, "cacheWrite1h": 10, "currency": "USD", "asOf": "2026-12-03", "source": "https://platform.claude.com/docs/en/about-claude/pricing" }
+    },
+    {
+      "id": "claude-sonnet-5",
+      "displayName": "Claude Sonnet 5",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "reasoning": { "kind": "unknown", "unknown": [ "its levels were not read on 2026-12-03; the models endpoint's capabilities.effort gives them" ] },
+      "support": "ready",
+      "supportNote": null,
+      "shown": false,
+      "pricing": { "input": 2, "output": 10, "cacheRead": 0.20, "cacheWrite5m": 2.50, "cacheWrite1h": 4, "currency": "USD", "asOf": "2026-12-03", "source": "https://platform.claude.com/docs/en/about-claude/pricing" }
+    }
+  ]
+}

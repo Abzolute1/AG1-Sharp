@@ -1,0 +1,40 @@
+{
+  "about": "ISTA-DASLab Qwen4-35B-A3B GSQ-RCO IQ3_XXS with its separate Q8_0 n-gram table. This profile is the measured AG1-dev long-horizon coding configuration: 131072 context, Q8_0 KV, Flash Attention, 10 CPU-resident MoE layers, microbatch 1024, MTP-3, high reasoning and the linked BF16 vision projector. The external n-gram table is attached with --ple and remains memory-mapped in system RAM.",
+  "runtime": "C:\\Users\\you\\Documents\\llama.cpp\\b12973",
+  "port": 8080,
+  "alias": "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS",
+  "defaultVariant": "agent-ctx131072-mtp3-cpumoe10-b2048-u1024",
+  "model": "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
+  "mmproj": "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS\\mmproj-BF16.gguf",
+  "expect": {
+    "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf": [15537914144, "6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033"],
+    "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS\\ngram\\Qwen4-35B-A3B-ngram-Q8_0.gguf": [21760487616, "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"],
+    "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS\\mmproj-BF16.gguf": [902822144, "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"]
+  },
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0
+  },
+  "pp_tokens": 60035,
+  "decode_tokens": 768,
+  "load_timeout_s": 1200,
+  "base": "--ple C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS\\ngram\\Qwen4-35B-A3B-ngram-Q8_0.gguf --no-mmproj-offload --ctx-size 131072 --n-gpu-layers all --n-cpu-moe 10 --threads 12 --threads-batch 12 --batch-size 2048 --ubatch-size 1024 --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --override-tensor per_layer_token_embd=CPU --load-mode mmap --reasoning-effort high --spec-type draft-mtp --spec-draft-n-max 3",
+  "requiredCommandFragments": [
+    "--ple C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS\\ngram\\Qwen4-35B-A3B-ngram-Q8_0.gguf",
+    "--ctx-size 131072",
+    "--n-cpu-moe 10",
+    "--batch-size 2048",
+    "--ubatch-size 1024",
+    "--spec-type draft-mtp",
+    "--spec-draft-n-max 3",
+    "--reasoning-effort high"
+  ],
+  "variants": [
+    {
+      "label": "agent-ctx131072-mtp3-cpumoe10-b2048-u1024",
+      "set": {}
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Northside Bakery · Bread baked overnight on Harbour Street</title>
+  <link rel="stylesheet" href="ui/tokens.css">
+  <link rel="stylesheet" href="ui/base.css">
+  <script src="ui/ui.js"></script>
+  <style>
+    .hero { display: grid; gap: var(--space-10); align-items: center; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 960px) { .hero { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
+    .band { background: var(--surface); border-block: 1px solid var(--border); }
+    .price { font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
+    .plan-name { line-height: var(--leading); }
+    .plan--featured { border-color: var(--accent); box-shadow: var(--shadow-2); }
+    .steps { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 768px) { .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .hours { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-8); }
+    .hours dt { color: var(--muted); }
+    .footer { padding-block: var(--space-8); border-top: 1px solid var(--border); }
+    .footer a { display: inline-block; padding-block: var(--space-1); }
+  </style>
+</head>
+<body>
+  <a class="skip-link btn" href="#main">Skip to content</a>
+  <header class="topbar topbar--page">
+    <a class="topbar__brand" href="landing-page.html"><span class="avatar avatar--sm" aria-hidden="true">N</span>Northside Bakery</a>
+    <nav class="topbar__nav" aria-label="Main">
+      <a href="#bread">This week</a>
+      <a href="#how">How to order</a>
+      <a href="#visit">Visit</a>
+    </nav>
+    <div class="topbar__end">
+      <button class="btn btn--ghost btn--icon" type="button" data-theme-toggle aria-label="Switch theme"></button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section">
+      <div class="container hero">
+        <div class="stack gap-6">
+          <p class="eyebrow">Harbour Street 14 · open Tuesday to Sunday from 7:00</p>
+          <h1 class="display">Bread baked overnight, ready when you wake up.</h1>
+          <p class="lead prose">Call before 20:00 and your order waits for you, still warm, from 7:00 the next morning. Sourdough, rye and pastries, made from scratch every night.</p>
+          <div class="cluster">
+            <a class="btn btn--primary btn--lg" href="tel:+49405550100">Call to order: 040 555 0100</a>
+            <a class="btn btn--lg" href="#bread">See this week's bread</a>
+          </div>
+        </div>
+        <aside class="card stack" aria-labelledby="tomorrow">
+          <div class="cluster cluster--between"><h2 id="tomorrow">Baked every night</h2><span class="badge badge--success"><span class="dot"></span>Order by 20:00</span></div>
+          <ul class="list" role="list">
+            <li class="list__item"><span class="grow">Sourdough loaf, 900 g</span><span class="price">€5.60</span></li>
+            <li class="list__item"><span class="grow">Rye loaf with seeds</span><span class="price">€7.20</span></li>
+            <li class="list__item"><span class="grow">Almond croissant</span><span class="price">€3.30</span></li>
+            <li class="list__item"><span class="grow">Cinnamon bun</span><span class="price">€3.20</span></li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section band" id="bread" aria-labelledby="bread-title">
+      <div class="container stack gap-8">
+        <div class="stack gap-2 prose">
+          <h2 id="bread-title" class="title">This week's bread</h2>
+          <p class="muted">Five bakes on every day we open, and focaccia on Saturdays.</p>
+        </div>
+        <div class="grid min-20">
+          <article class="card stack gap-2"><div class="cluster cluster--between"><h3>Sourdough</h3><span class="price">€5.60</span></div><p class="muted">Wheat and a little rye, 36 hours from mixing to oven. Keeps for four days.</p></article>
+          <article class="card stack gap-2"><div class="cluster cluster--between"><h3>Seeded rye</h3><span class="price">€7.20</span></div><p class="muted">Dense and dark, with sunflower and linseed. Slice it thin.</p></article>
+          <article class="card stack gap-2"><div class="cluster cluster--between"><h3>Spelt loaf</h3><span class="price">€6.40</span></div><p class="muted">Whole spelt and honey, baked in a tin. Soft enough for sandwiches.</p></article>
+          <article class="card stack gap-2"><div class="cluster cluster--between"><h3>Almond croissant</h3><span class="price">€3.30</span></div><p class="muted">Yesterday's croissants, filled with almond cream and baked again.</p></article>
+          <article class="card stack gap-2"><div class="cluster cluster--between"><h3>Cinnamon bun</h3><span class="price">€3.20</span></div><p class="muted">Cardamom dough, cinnamon butter, a pearl-sugar crust.</p></article>
+          <article class="card stack gap-2"><div class="cluster cluster--between"><h3>Focaccia</h3><span class="badge badge--accent">Saturdays</span></div><p class="muted">Olive oil, rosemary and sea salt, €4.80 a slab. Gone by noon.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="container stack gap-8">
+        <h2 id="how-title" class="title">Order by 20:00, collect from 7:00</h2>
+        <ol class="steps" role="list">
+          <li class="stack gap-2"><span class="avatar" aria-hidden="true">1</span><h3>Call us</h3><p class="muted">Ring 040 555 0100 between 7:00 and 20:00 and tell us what you would like.</p></li>
+          <li class="stack gap-2"><span class="avatar" aria-hidden="true">2</span><h3>We bake overnight</h3><p class="muted">Your order goes in the oven with the rest of the night's bread.</p></li>
+          <li class="stack gap-2"><span class="avatar" aria-hidden="true">3</span><h3>Collect and pay</h3><p class="muted">Give your name at the counter from 7:00. Pay by card or cash.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section band" aria-labelledby="box-title">
+      <div class="container stack gap-8">
+        <div class="stack gap-2 prose">
+          <h2 id="box-title" class="title">A bread box, every week or every two</h2>
+          <p class="muted">The same order on the same day, without calling. Stop or pause it whenever you like.</p>
+        </div>
+        <div class="grid min-20">
+          <article class="card stack">
+            <h3 class="plan-name">Every two weeks</h3>
+            <p><span class="display">€11</span> <span class="muted">a box</span></p>
+            <ul class="stack gap-2" role="list">
+              <li class="with-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>1 sourdough loaf</li>
+              <li class="with-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>2 almond croissants</li>
+            </ul>
+            <p class="text-sm muted">€12.20 bought separately.</p>
+          </article>
+          <article class="card stack plan--featured">
+            <div class="cluster cluster--between"><h3 class="plan-name">Every week</h3><span class="badge badge--accent">Saves €4.40</span></div>
+            <p><span class="display">€20</span> <span class="muted">a box</span></p>
+            <ul class="stack gap-2" role="list">
+              <li class="with-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>2 sourdough loaves</li>
+              <li class="with-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>4 almond croissants</li>
+            </ul>
+            <p class="text-sm muted">€24.40 bought separately.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="visit" aria-labelledby="visit-title">
+      <div class="container grid min-20 gap-12">
+        <div class="stack">
+          <h2 id="visit-title" class="title">Visit</h2>
+          <p>Harbour Street 14, next to the ferry steps. The counter is inside on the left; there is a ramp at the side door.</p>
+          <dl class="hours">
+            <dt>Tuesday to Friday</dt><dd>7:00 to 18:00</dd>
+            <dt>Saturday</dt><dd>7:00 to 14:00</dd>
+            <dt>Sunday</dt><dd>7:00 to 13:00</dd>
+            <dt>Monday</dt><dd>Closed, we bake</dd>
+          </dl>
+        </div>
+        <div class="stack gap-1">
+          <h2 class="title">Questions</h2>
+          <details class="disclosure"><summary>Can I order on the day?<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary><p>Yes, at the counter, while it lasts. Orders by phone are for the next morning.</p></details>
+          <details class="disclosure"><summary>Do you bake without gluten?<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary><p>No. Everything is made in one kitchen with wheat, rye and spelt flour.</p></details>
+          <details class="disclosure"><summary>Can I bring my own bag?<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary><p>Please do. Paper bags are free if you forget.</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container cluster cluster--between text-sm muted">
+      <span>Northside Bakery, Harbour Street 14</span>
+      <a href="mailto:hello@northside.example">hello@northside.example</a>
+    </div>
+  </footer>
+</body>
+</html>

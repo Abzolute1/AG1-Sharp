@@ -1,0 +1,233 @@
+<!-- Choices (v11, with the depth research of 2026-12-03, 2.6).
+     A segmented choice: a frame in the well's dark with the border's edge (Ag1SegmentFrame), its segments quiet until chosen; the chosen
+     one rises as a secondary button at rest does (control fill, control edge, the top light) and its words take the foreground in
+     Geist Medium. Hover brightens a segment's words; press sinks it; disabled is the disabled text's colour.
+     The switch (the v13 boards, Cursor's): 30 by 18 with a 14 px light knob 2 px in. Off, the track is a mid grey; on, it is the one
+     switch colour (Ag1SwitchOnBrush). Under the pointer the knob grows by 2 px; disabled is the disabled control fill with a dim knob. Colour, never opacity, says disabled. The states are setters. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ag1.Desktop">
+  <Style x:Key="Ag1SegmentFrame" TargetType="Border">
+    <Setter Property="Background" Value="{StaticResource Ag1SidebarBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+
+  <Style x:Key="Ag1ChoiceRadio" TargetType="RadioButton">
+    <Setter Property="Background" Value="{StaticResource Ag1TransparentBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1TransparentBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="12,0,12,0" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="FocusVisualMargin" Value="-2" />
+    <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+    <Setter Property="FocusVisualSecondaryThickness" Value="2" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <local:FadeSurface
+              x:Name="Root"
+              Background="{TemplateBinding Background}"
+              BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}"
+              CornerRadius="{TemplateBinding CornerRadius}"
+              Control.IsTemplateFocusTarget="True">
+            <Border x:Name="Highlight" Height="1" Margin="4,0,4,0" VerticalAlignment="Top" Background="{StaticResource Ag1HighlightBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
+            <ContentPresenter
+                x:Name="ContentPresenter"
+                Content="{TemplateBinding Content}"
+                ContentTemplate="{TemplateBinding ContentTemplate}"
+                Padding="{TemplateBinding Padding}"
+                Foreground="{TemplateBinding Foreground}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                TextWrapping="NoWrap"
+                AutomationProperties.AccessibilityView="Raw" />
+            <!-- The words of a disabled segment, in the disabled text's colour. The two groups of states never set the same property:
+                 Disabled swaps the words for these, Checked raises the segment and sets both words' weight. So a disabled chosen segment
+                 stays raised with medium words in the disabled colour (chosen, not available), distinct from an enabled segment not
+                 chosen (flat, muted words) and from a disabled one not chosen (flat, disabled words). -->
+            <TextBlock
+                x:Name="DisabledWords"
+                Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                Foreground="{StaticResource Ag1DisabledForegroundBrush}"
+                FontFamily="{TemplateBinding FontFamily}"
+                FontSize="{TemplateBinding FontSize}"
+                Margin="{TemplateBinding Padding}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                TextWrapping="NoWrap"
+                Visibility="Collapsed"
+                AutomationProperties.AccessibilityView="Raw" />
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualState x:Name="Normal" />
+                <VisualState x:Name="PointerOver">
+                  <VisualState.Setters>
+                    <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <VisualState.Setters>
+                    <Setter Target="Root.Background" Value="{StaticResource Ag1RowPressedBrush}" />
+                    <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Disabled">
+                  <VisualState.Setters>
+                    <Setter Target="ContentPresenter.Visibility" Value="Collapsed" />
+                    <Setter Target="DisabledWords.Visibility" Value="Visible" />
+                  </VisualState.Setters>
+                </VisualState>
+              </VisualStateGroup>
+              <VisualStateGroup x:Name="CheckStates">
+                <VisualState x:Name="Checked">
+                  <VisualState.Setters>
+                    <Setter Target="Root.Background" Value="{StaticResource Ag1ControlBrush}" />
+                    <Setter Target="Root.BorderBrush" Value="{StaticResource Ag1ControlBorderBrush}" />
+                    <Setter Target="Highlight.Visibility" Value="Visible" />
+                    <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+                    <Setter Target="ContentPresenter.FontFamily" Value="{StaticResource Ag1InterfaceFontMedium}" />
+                    <Setter Target="ContentPresenter.FontWeight" Value="Medium" />
+                    <Setter Target="DisabledWords.FontFamily" Value="{StaticResource Ag1InterfaceFontMedium}" />
+                    <Setter Target="DisabledWords.FontWeight" Value="Medium" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Unchecked" />
+                <VisualState x:Name="Indeterminate" />
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+          </local:FadeSurface>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Ag1Switch" TargetType="ToggleSwitch">
+    <Setter Property="Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MinWidth" Value="0" />
+    <!-- The space between the track and its words: none, as a switch in a row has no words and its track must end on the row's edge
+         like every other control there (it ended 12 px short, the empty words' column spacing); Ag1SwitchWithWords gives 12. -->
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="FocusVisualMargin" Value="-4" />
+    <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+    <Setter Property="FocusVisualSecondaryThickness" Value="2" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleSwitch">
+          <Grid x:Name="Root" RowSpacing="8">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <ContentPresenter
+                x:Name="HeaderContentPresenter"
+                Content="{TemplateBinding Header}"
+                ContentTemplate="{TemplateBinding HeaderTemplate}"
+                Foreground="{StaticResource Ag1ForegroundBrush}"
+                FontFamily="{StaticResource Ag1InterfaceFontMedium}"
+                FontWeight="Medium"
+                TextWrapping="Wrap"
+                IsHitTestVisible="False"
+                AutomationProperties.AccessibilityView="Raw" />
+            <Grid x:Name="SwitchArea" Grid.Row="1" HorizontalAlignment="Left" Background="{StaticResource Ag1TransparentBrush}" Control.IsTemplateFocusTarget="True">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <!-- The off track, the on track over it, and the knob. On and Disabled never set the same property (the switch enters
+                   its toggle state after its common state, so a shared one would always be On's): On shows the on track and dresses
+                   the knob; Disabled greys both tracks and veils the knob. The knob's place is a shift, not a padding. -->
+              <Grid Width="30" Height="18" VerticalAlignment="Center">
+                <Border x:Name="Track" CornerRadius="9" Background="{StaticResource Ag1ControlBorderHoverBrush}" BorderBrush="{StaticResource Ag1ControlBorderHoverBrush}" BorderThickness="1" />
+                <Border x:Name="OnTrack" CornerRadius="9" Background="{StaticResource Ag1SwitchOnBrush}" BorderBrush="{StaticResource Ag1SwitchOnBrush}" BorderThickness="1" Visibility="Collapsed" />
+                <Border x:Name="Knob" Width="14" Height="14" CornerRadius="7" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{StaticResource Ag1SwitchKnobBrush}" RenderTransformOrigin="0.5,0.5">
+                  <Border.RenderTransform>
+                    <TransformGroup>
+                      <ScaleTransform x:Name="KnobScale" ScaleX="1" ScaleY="1" />
+                      <TranslateTransform x:Name="KnobShift" X="2" />
+                    </TransformGroup>
+                  </Border.RenderTransform>
+                  <Border x:Name="KnobVeil" CornerRadius="7" Background="{StaticResource Ag1ControlBorderHoverBrush}" Visibility="Collapsed" />
+                </Border>
+              </Grid>
+              <ContentPresenter x:Name="OffContentPresenter" Grid.Column="1" Margin="{TemplateBinding Padding}" Content="{TemplateBinding OffContent}" ContentTemplate="{TemplateBinding OffContentTemplate}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+              <ContentPresenter x:Name="OnContentPresenter" Grid.Column="1" Margin="{TemplateBinding Padding}" Content="{TemplateBinding OnContent}" ContentTemplate="{TemplateBinding OnContentTemplate}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+            </Grid>
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualState x:Name="Normal" />
+                <!-- Hover grows the knob by about 2 px, press stretches it sideways: a scale, so the on and off sizes stay the toggle's. -->
+                <VisualState x:Name="PointerOver">
+                  <VisualState.Setters>
+                    <Setter Target="KnobScale.ScaleX" Value="1.16" />
+                    <Setter Target="KnobScale.ScaleY" Value="1.16" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <VisualState.Setters>
+                    <Setter Target="KnobScale.ScaleX" Value="1.4" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Disabled">
+                  <VisualState.Setters>
+                    <!-- The track's edge and the knob in the subtle text colour: at least 3:1 against a Settings panel in every theme
+                         (it is held to 4.5:1 as text), so a switch that cannot be used is still seen, and its place says on or off. The
+                         faint edge it had all but vanished on Graphite's panel (the craft audit of 2026-12-11). -->
+                    <Setter Target="Track.Background" Value="{StaticResource Ag1ControlDisabledBrush}" />
+                    <Setter Target="Track.BorderBrush" Value="{StaticResource Ag1SubtleForegroundBrush}" />
+                    <Setter Target="OnTrack.Background" Value="{StaticResource Ag1ControlDisabledBrush}" />
+                    <Setter Target="OnTrack.BorderBrush" Value="{StaticResource Ag1SubtleForegroundBrush}" />
+                    <Setter Target="KnobVeil.Background" Value="{StaticResource Ag1SubtleForegroundBrush}" />
+                    <Setter Target="KnobVeil.Visibility" Value="Visible" />
+                    <Setter Target="OffContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+                    <Setter Target="OnContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+              </VisualStateGroup>
+              <VisualStateGroup x:Name="ToggleStates">
+                <VisualState x:Name="Dragging" />
+                <VisualState x:Name="Off" />
+                <VisualState x:Name="On">
+                  <VisualState.Setters>
+                    <Setter Target="OnTrack.Visibility" Value="Visible" />
+                    <Setter Target="Knob.HorizontalAlignment" Value="Right" />
+                    <Setter Target="KnobShift.X" Value="-2" />
+                  </VisualState.Setters>
+                </VisualState>
+              </VisualStateGroup>
+              <VisualStateGroup x:Name="ContentStates">
+                <VisualState x:Name="OffContent" />
+                <VisualState x:Name="OnContent">
+                  <VisualState.Setters>
+                    <Setter Target="OffContentPresenter.Visibility" Value="Collapsed" />
+                    <Setter Target="OnContentPresenter.Visibility" Value="Visible" />
+                  </VisualState.Setters>
+                </VisualState>
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- A switch that says On or Off after its track: 12 px between them. -->
+  <Style x:Key="Ag1SwitchWithWords" TargetType="ToggleSwitch" BasedOn="{StaticResource Ag1Switch}">
+    <Setter Property="Padding" Value="12,0,0,0" />
+  </Style>
+</ResourceDictionary>

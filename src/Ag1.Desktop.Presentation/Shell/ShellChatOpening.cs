@@ -1,0 +1,62 @@
+using System.ComponentModel;
+using Ag1.Desktop.Presentation.Conversation;
+
+namespace Ag1.Desktop.Presentation.Shell;
+
+/// <summary>
+/// The start's chat, through the shell (<see cref="IChatOpening"/>): opened as New session opens one, a blank chat again when there is one,
+/// and its first message sent by its conversation once the shell has opened it, as a message from the composer is: its bubble is in the
+/// chat as the shell opens it (2026-12-13), before the Host is asked to take it. With no folder given,
+/// <paramref name="defaultFolder"/> names the one New session would use (the folder chosen for new sessions), or none.
+/// </summary>
+public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, Task<string?>> defaultFolder) : IChatOpening
+{
+    /// <inheritdoc />
+    public async Task<(string? SessionId, string? Notice)> OpenAsync(string? workspaceId, CancellationToken cancellationToken)
+    {
+        string? folder = workspaceId ?? await defaultFolder(cancellationToken).ConfigureAwait(false);
+        string? id = await shell.NewSessionAsync(folder, cancellationToken).ConfigureAwait(false);
+        return (id, id is null ? shell.Notice : null);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> SendAsync(string sessionId, string text, CancellationToken cancellationToken) =>
+        await ConversationOfAsync(sessionId, text, cancellationToken).ConfigureAwait(false) is { } conversation
+        && await conversation.SendAsync(text).ConfigureAwait(false);
+
+    /// <summary>
+    /// The conversation of <paramref name="sessionId"/> once the shell has opened it, showing <paramref name="text"/> as the owner's bubble
+    /// when the shell's change on the UI thread opened it; null when another session is opened first.
+    /// </summary>
+    private Task<ConversationViewModel?> ConversationOfAsync(string sessionId, string text, CancellationToken cancellationToken)
+    {
+        var opened = new TaskCompletionSource<ConversationViewModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Check(object? sender, PropertyChangedEventArgs args)
+        {
+            if (shell.Conversation is { } conversation && string.Equals(conversation.SessionId, sessionId, StringComparison.Ordinal))
+            {
+                // Raised by the shell, on the UI thread: the chat opens with the message in it.
+                _ = sender is not null && !opened.Task.IsCompleted && conversation.Pend(text);
+                opened.TrySetResult(conversation);
+            }
+            else if (string.Equals(args.PropertyName, nameof(IChatShell.SelectedSession), StringComparison.Ordinal) && shell.SelectedSession is { } other && !string.Equals(other.SessionId, sessionId, StringComparison.Ordinal))
+            {
+                opened.TrySetResult(null);
+            }
+        }
+
+        shell.PropertyChanged += Check;
+        CancellationTokenRegistration cancelled = cancellationToken.Register(() => opened.TrySetCanceled(cancellationToken));
+        Check(null, new PropertyChangedEventArgs(nameof(IChatShell.Conversation)));
+        _ = opened.Task.ContinueWith(
+            _ =>
+            {
+                shell.PropertyChanged -= Check;
+                cancelled.Dispose();
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return opened.Task;
+    }
+}

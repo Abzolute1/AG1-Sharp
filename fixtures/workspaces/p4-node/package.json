@@ -1,0 +1,10 @@
+{
+  "name": "calc",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node --check src/calc.js",
+    "test": "node --test"
+  }
+}

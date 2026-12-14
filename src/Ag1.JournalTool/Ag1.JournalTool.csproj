@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-journal: verify, dump, stats, selftest and salvage for a journal directory. Native AOT. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>ag1s-journal</AssemblyName>
+    <RootNamespace>Ag1.JournalTool</RootNamespace>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Journal\Ag1.Journal.csproj" />
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Its self-test and salvage are tested in the Host's tests, a test project of this target framework (audit J1, J12). -->
+    <InternalsVisibleTo Include="Ag1.Host.Tests" />
+  </ItemGroup>
+</Project>

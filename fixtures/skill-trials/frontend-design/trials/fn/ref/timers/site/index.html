@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Timers (reference for timers.mjs)</title>
+<style>body{font:16px system-ui;max-width:40rem;margin:auto;padding:1rem}li{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.5rem 0}.n{flex:1 1 12rem;overflow-wrap:anywhere}</style></head>
+<body><h1>Timers</h1>
+<form id="f"><label>Name <input id="tname"></label> <label>Minutes <input id="min" type="number" value="5"></label> <label>Seconds <input id="sec" type="number" value="0"></label> <button>Add timer</button></form>
+<p id="empty">No timers yet. Add one above.</p><ul id="list"></ul>
+<script>
+const K = 'ref.timers'; let T = JSON.parse(localStorage.getItem(K) || '[]');
+const save = () => localStorage.setItem(K, JSON.stringify(T));
+const left = (t) => Math.max(0, t.endsAt ? Math.ceil((t.endsAt - Date.now()) / 1000) : t.left);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function draw() {
+  empty.hidden = T.length > 0;
+  list.replaceChildren(...T.map((t) => { const li = document.createElement('li'); const s = left(t);
+    li.innerHTML = `<span class="n"></span><span>${fmt(s)}</span><span>${s === 0 ? 'Done' : t.endsAt ? 'Running' : ''}</span>`;
+    li.querySelector('.n').textContent = t.name;
+    const b = (label, fn) => { const x = document.createElement('button'); x.textContent = label; x.onclick = () => { fn(); save(); draw(); }; li.append(x); };
+    if (t.endsAt && s > 0) b('Pause', () => { t.left = left(t); t.endsAt = null; }); else if (s > 0) b('Start', () => { t.endsAt = Date.now() + t.left * 1000; });
+    b('Reset', () => { t.endsAt = null; t.left = t.total; });
+    b('Rename', () => { const n = prompt('New name', t.name); if (n) t.name = n; });
+    b('Delete', () => { if (confirm('Delete?')) T = T.filter((x) => x !== t); });
+    return li; }));
+}
+f.onsubmit = (e) => { e.preventDefault(); const total = (+min.value) * 60 + (+sec.value); if (!tname.value.trim() || !total) return; T.push({ name: tname.value.trim(), total, left: total, endsAt: null }); tname.value = ''; save(); draw(); };
+draw(); setInterval(draw, 250);
+</script></body></html>

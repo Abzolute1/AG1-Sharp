@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- For maintainers, not shipped to workspaces: every kit part animating, one tile each.
+     Serve the repository root over http (modules do not load from file://), open fixtures/skill-trials/code-to-video/selftest/gallery.html.
+     window.showAt(t) freezes every tile at time t (seconds of a 4 s loop) for a still picture; window.play() resumes. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>code-to-video kit gallery</title>
+<style>
+  body { margin: 0; padding: 16px; background: #050608; color: #c9d1d9; font: 14px "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 12px; }
+  figure { margin: 0; }
+  canvas { width: 100%; aspect-ratio: 16 / 9; display: block; border: 1px solid #222; }
+  figcaption { padding: 4px 0; color: #8b94a3; }
+  #err { color: #f0555a; white-space: pre-wrap; }
+  /* ?sheet=0,1,2,3: those tiles only, 2 x 2 at 640 x 360, for one 1280 x 720 picture. */
+  body.sheet { padding: 0; } body.sheet h1, body.sheet #err:empty { display: none; }
+  body.sheet main { grid-template-columns: 640px 640px; gap: 0; }
+  body.sheet figure { position: relative; } body.sheet canvas { width: 640px; border: 0; outline: 1px solid #333; }
+  body.sheet figcaption { position: absolute; left: 6px; top: 2px; font-size: 12px; color: #ff6; padding: 0; }
+</style>
+</head>
+<body>
+<h1>Kit gallery <span id="clock"></span></h1>
+<div id="err"></div>
+<main id="tiles"></main>
+<script type="module">
+import * as k from '../../../../skills/code-to-video/starter/film/kit/index.mjs';
+
+const pal = k.usePalette(new URLSearchParams(location.search).get('pal') || 'dark');   // ?pal=light|contrast
+const L = 4;                                    // every tile loops over 4 s
+const P = (t, s = 0.3, d = 2.4) => k.progress(t, s, d, k.ease.linear);
+const bg = (ctx, p = pal) => k.background(ctx, p, { t: 0 });
+const B = k.box(160, 140, 960, 440);
+const sceneA = (ctx) => { bg(ctx); k.text(ctx, 'Scene A', 640, 360, { role: 'title' }); };
+const sceneB = (ctx) => { k.background(ctx, pal, { pattern: 'dots' }); k.panel(ctx, k.centre(600, 240), { fill: pal.surface, stroke: pal.accent }); k.text(ctx, 'Scene B', 640, 360, { role: 'title', color: pal.accent }); };
+
+const TILES = {
+  'palettes: dark / light / contrast': (ctx, t) => {
+    const names = Object.keys(k.PALETTES);
+    const i = Math.floor(t / (L / names.length)) % names.length;
+    const p = k.PALETTES[names[i]];
+    k.background(ctx, p, { pattern: 'grid', t });
+    k.row(Object.keys(p).length, k.box(100, 420, 1080, 80), { gap: 12 }).forEach((b, j) => k.panel(ctx, b, { fill: Object.values(p)[j], stroke: p.line }));
+    k.text(ctx, names[i], 640, 200, { role: 'title', color: p.text });
+    k.text(ctx, 'heading 44', 640, 290, { role: 'heading', color: p.accent });
+    k.text(ctx, 'body 30, label 22, mono 24', 640, 350, { role: 'body', color: p.muted });
+  },
+  'background dots + grid': (ctx, t) => k.background(ctx, pal, { pattern: t < 2 ? 'dots' : 'grid', t }),
+  'easings': (ctx, t) => { bg(ctx); Object.entries(k.ease).forEach(([n, f], i) => { const y = 140 + i * 80; k.text(ctx, n, 200, y, { role: 'label', align: 'right' }); k.panel(ctx, k.box(240 + 760 * f(k.clamp(t / 3)), y - 20, 40, 40), { fill: pal.accent }); }); },
+  'text: fadeRise + typeOn': (ctx, t) => { bg(ctx); k.fadeRise(ctx, 'Rises into place', 640, 260, P(t, 0.2, 1)); k.typeOn(ctx, 'npm test --silent', 400, 420, P(t, 1, 2), { role: 'mono' }); },
+  'text: countUp + highlight': (ctx, t) => { bg(ctx); k.countUp(ctx, 0, k.computed(1280, 'gallery'), P(t), 640, 250, { role: 'title', suffix: ' ms' }); k.highlight(ctx, 'Only the middle one matters', 'middle', 640, 430, P(t, 1.5, 1)); },
+  'textBox (wrapped)': (ctx) => { bg(ctx); const b = k.box(390, 200, 500, 320); k.panel(ctx, b, { stroke: pal.line }); k.textBox(ctx, 'A long sentence wraps inside its box and stays centred in it, line by line.', k.inset(b, 24)); },
+  'layout: row / stack / grid / centre': (ctx) => { bg(ctx); k.row(4, k.box(64, 64, 560, 120)).forEach((b) => k.panel(ctx, b, { fill: pal.surface })); k.stack(3, k.box(656, 64, 560, 280)).forEach((b) => k.panel(ctx, b, { fill: pal.surface })); k.grid(4, 2, k.box(64, 380, 560, 276)).forEach((b) => k.panel(ctx, b, { fill: pal.surface })); k.panel(ctx, k.centre(200, 120, k.box(656, 380, 560, 276)), { stroke: pal.accent }); },
+  'marks: tick / cross / warning': (ctx, t) => { bg(ctx); k.tick(ctx, 340, 360, 140, { p: P(t, 0.2, 0.8) }); k.cross(ctx, 640, 360, 120, { p: P(t, 1, 0.8) }); k.warning(ctx, 940, 360, 140); },
+  'arrow + drawOn + ring': (ctx, t) => { bg(ctx); k.arrow(ctx, [[160, 520], [400, 200], [640, 520]], { p: P(t), color: pal.accent }); k.drawOn(ctx, [[700, 520], [800, 300], [900, 450], [1000, 200]], P(t), { color: pal.accent2, width: 4 }); k.ring(ctx, 1100, 520, 70, P(t)); },
+  'badge + callout': (ctx, t) => { bg(ctx); k.badge(ctx, 'mid = 3', 400, 300); k.panel(ctx, k.box(700, 420, 120, 80), { fill: pal.surface, stroke: pal.line }); k.callout(ctx, 'this box', [760, 420], [920, 220], { p: P(t) }); },
+  'icons': (ctx) => { bg(ctx); k.ICON_NAMES.forEach((n, i) => { const x = 200 + (i % 4) * 290, y = 230 + Math.floor(i / 4) * 260; k.icon(ctx, n, x, y, 110, { color: pal.text, width: 4 }); k.text(ctx, n, x, y + 100, { role: 'label', color: pal.muted }); }); },
+  'codeWindow': (ctx, t) => { bg(ctx); k.codeWindow(ctx, B, ['function find(list, x) {', '  let lo = 0, hi = list.length - 1;', '  while (lo <= hi) {', '    const mid = (lo + hi) >> 1;', '  }', '}'], { p: P(t), mark: t > 3 ? 3 : -1 }); },
+  'terminal': (ctx, t) => { bg(ctx); k.terminal(ctx, k.box(160, 200, 960, 300), 'npm test', { p: P(t, 0.2, 1.2), output: ['# pass 15', '# fail 0', 'ok'], q: P(t, 1.6, 1.2) }); },
+  'statusList': (ctx, t) => { bg(ctx); k.statusList(ctx, k.box(290, 140, 700, 440), [{ label: 'contract', state: 'pass' }, { label: 'pure in t', state: 'pass' }, { label: 'safe area', state: 'fail' }, { label: 'reading time', state: 'run' }, { label: 'flashing', state: 'wait' }], { shown: P(t) * 5, t }); },
+  'cells + pointers': (ctx, t) => { bg(ctx); k.cells(ctx, k.box(64, 220, 1152, 120), [2, 5, 8, 12, 16, 23, 38, 41], { showIndex: true, state: (i) => (i === 5 ? 'hit' : i < 3 ? 'dim' : 'normal'), pointers: [{ label: 'low', at: 3 * k.ease.inOut(P(t)) }, { label: 'mid', at: 5, side: 'above', color: pal.accent }] }); },
+  'diagram + path': (ctx, t) => { bg(ctx); k.diagram(ctx, [{ id: 'a', label: 'Browser', x: 260, y: 260 }, { id: 'b', label: 'DNS', x: 640, y: 160 }, { id: 'c', label: 'Server', x: 1020, y: 260 }, { id: 'd', label: 'Database', x: 1020, y: 520 }], [['a', 'b'], ['a', 'c'], ['c', 'd']], { appear: P(t, 0, 1) * 4, path: ['a', 'c', 'd'], p: P(t, 1.4, 2) }); },
+  'barChart': (ctx, t) => { bg(ctx); k.barChart(ctx, B, [{ label: 'DNS', value: k.example(20) }, { label: 'TCP', value: k.example(35) }, { label: 'TLS', value: k.example(50) }, { label: 'HTML', value: k.example(120) }, { label: 'Paint', value: k.example(60) }], { p: P(t), unit: ' ms', mark: 3 }); },
+  'lineChart': (ctx, t) => { bg(ctx); k.lineChart(ctx, B, [7, 12, 9, 15, 4].map(k.example), { p: P(t), labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] }); },
+  'progressBar': (ctx, t) => { bg(ctx); k.progressBar(ctx, k.box(240, 340, 800, 28), P(t), { label: 'Loading the page' }); },
+  'titleCard': (ctx, t) => { bg(ctx); k.titleCard(ctx, 'Binary search', 'Half the list, every step', { p: P(t, 0.2, 2) }); },
+  'lowerThird': (ctx, t) => { bg(ctx); k.text(ctx, 'Scene behind', 640, 280, { role: 'title', color: pal.muted }); k.lowerThird(ctx, 'Step 2', 'compare with the middle', { p: P(t, 0.3, 1.2) }); },
+  'stamp': (ctx, t) => { bg(ctx); k.stamp(ctx, 'FOUND', 640, 360, { p: P(t, 0.8, 0.6) }); },
+};
+for (const kind of k.TRANSITION_NAMES) {
+  const f = k.timeline([{ name: 'A', dur: 1.5, draw: sceneA }, { name: 'B', dur: 2.5, draw: sceneB, enter: { kind, dur: 1.2 } }]);
+  TILES[`transition: ${kind}`] = (ctx, t) => f.render(ctx, Math.min(t, f.duration - 1e-6));
+}
+
+const sheet = new URLSearchParams(location.search).get('sheet');
+if (sheet) document.body.classList.add('sheet');
+const picked = sheet ? sheet.split(',').map(Number).map((i) => Object.entries(TILES)[i]).filter(Boolean) : Object.entries(TILES);
+const tiles = picked.map(([name, draw]) => {
+  const fig = document.createElement('figure');
+  const c = document.createElement('canvas');
+  c.width = 1280; c.height = 720;
+  const cap = document.createElement('figcaption');
+  cap.textContent = name;
+  fig.append(c, cap);
+  document.getElementById('tiles').append(fig);
+  return { name, draw, ctx: c.getContext('2d') };
+});
+const errors = new Set();
+function drawAll(t) {
+  for (const tile of tiles) {
+    try { tile.ctx.save(); tile.draw(tile.ctx, t); tile.ctx.restore(); } catch (e) { errors.add(`${tile.name}: ${e.message}`); }
+  }
+  document.getElementById('err').textContent = [...errors].join('\n');
+  document.getElementById('clock').textContent = `t = ${t.toFixed(2)} s`;
+}
+let frozen = null;
+const t0 = performance.now();
+function loop() { if (frozen === null) drawAll(((performance.now() - t0) / 1000) % L); requestAnimationFrame(loop); }
+window.showAt = (t) => { frozen = t; drawAll(t); return { tiles: tiles.length, errors: [...errors] }; };
+window.play = () => { frozen = null; };
+loop();
+</script>
+</body>
+</html>

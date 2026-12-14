@@ -1,0 +1,1 @@
+{"model":"claude-opus-5-5","messages":[{"role":"user","content":[{"type":"text","text":"\u003Charness-state\u003E\nmode: interactive\n\u003C/harness-state\u003E"}]}],"max_tokens":4096,"stream":true,"thinking":{"type":"adaptive","display":"summarized","block_binding":{"prefix_mismatch_behavior":"drop_block"}},"fallbacks":"default"}

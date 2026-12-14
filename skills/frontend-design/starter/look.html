@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Look at a page</title>
+  <!-- Given file: do not change it. Shows a page of your site and measures what a static check cannot see. In the
+       preview: open look.html, then run the script
+         return lookAll('site/index.html')
+       It looks at the page empty (?seed=0) and filled with its sample data (?seed=1), dark and light, at 375 (phone),
+       768 (tablet) and 1280 (laptop). look('site/index.html?seed=1', 'dark', 1280) shows one of those views. -->
+  <style>
+    html { color-scheme: dark; background: #111; color: #ddd; font: 13px/1.4 system-ui, "Segoe UI", sans-serif; }
+    body { margin: 0; padding: 8px; }
+    #bar { margin-bottom: 8px; display: flex; gap: 12px; flex-wrap: wrap; }
+    #bar b { color: #fff; }
+    #stage { position: relative; overflow: hidden; outline: 1px solid #444; }
+    #frame { border: 0; transform-origin: 0 0; background: #fff; display: block; }
+  </style>
+</head>
+<body>
+  <div id="bar">Run look('site/index.html', 'dark', 1280) in the preview's script.</div>
+  <div id="stage"><iframe id="frame" title="The page being looked at"></iframe></div>
+  <script>
+    const HEIGHTS = { 375: 812, 768: 1024 };
+    // An empty state is no taller than its card would be with three rows of a list (a row with an avatar is 64 px).
+    const EMPTY_STATE_MAX = 3 * 64;
+    // A page showing its empty states is at most this many windows tall.
+    const EMPTY_PAGE_WINDOWS = 2;
+    let lastText = '';
+    const frame = document.getElementById('frame');
+    const stage = document.getElementById('stage');
+    const bar = document.getElementById('bar');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    function load(src) {
+      return new Promise((resolve) => {
+        frame.addEventListener('load', resolve, { once: true });
+        frame.src = src;
+      });
+    }
+
+    // A short name for an element, such as main > section#bread > div.grid > article.card
+    function nameOf(el) {
+      const parts = [];
+      for (let n = el; n && n.nodeType === 1 && parts.length < 4; n = n.parentElement) {
+        let p = n.tagName.toLowerCase();
+        if (n.id) { parts.unshift(`${p}#${n.id}`); break; }
+        if (n.classList.length) p += `.${[...n.classList].slice(0, 2).join('.')}`;
+        parts.unshift(p);
+      }
+      const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      return parts.join(' > ') + (text ? ` "${text}"` : '');
+    }
+
+    function rgba(s) {
+      const m = /rgba?\(([^)]+)\)/.exec(s || '');
+      if (!m) return null;
+      const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      return [p[0], p[1], p[2], p[3] === undefined ? 1 : p[3]];
+    }
+    const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const mix = (fg, bg) => [0, 1, 2].map((k) => fg[k] * fg[3] + bg[k] * (1 - fg[3])).concat(1);
+
+    function measure(win, doc, width) {
+      const problems = [];
+      // Shown on the screen: not hidden by any ancestor (closed details, display, visibility, content-visibility).
+      const visible = (el) => {
+        if (el.checkVisibility && !el.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true })) return false;
+        const s = win.getComputedStyle(el); const r = el.getBoundingClientRect();
+        return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05 && r.width > 1 && r.height > 1;
+      };
+      const all = [...doc.body.querySelectorAll('*')].filter((el) => !el.closest('svg, script, style, template, dialog:not([open]), [hidden], .visually-hidden')
+        && !el.closest('details:not([open]) > :not(summary)'));
+
+      // Wider than the window.
+      if (doc.documentElement.scrollWidth > width + 1) {
+        const wide = all.filter((el) => visible(el) && el.getBoundingClientRect().right > width + 1
+          && !el.parentElement.closest('.table-wrap, [style*="overflow"], .tabs') && !(el.parentElement.getBoundingClientRect().right > width + 1));
+        problems.push(`The page is ${doc.documentElement.scrollWidth} px wide in a ${width} px window, so it scrolls sideways. Too wide: ${wide.slice(0, 4).map((el) => `${nameOf(el)} (right edge ${Math.round(el.getBoundingClientRect().right)})`).join('; ') || 'unknown'}`);
+      }
+
+      // Text, its box, its contrast.
+      const texts = all.filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && visible(el));
+      const boxes = texts.map((el) => ({ el, r: el.getBoundingClientRect(), parts: [...el.getClientRects()] }));
+      const layer = (el) => { for (let n = el; n && n !== doc.body; n = n.parentElement) { const p = win.getComputedStyle(n).position; if (p === 'sticky' || p === 'fixed') return n; } return null; };
+      for (const { el } of boxes) {
+        const s = win.getComputedStyle(el);
+        if (s.textOverflow !== 'ellipsis' && /hidden|clip/.test(s.overflowX + s.overflow) && el.scrollWidth > el.clientWidth + 1) problems.push(`Text is cut off: ${nameOf(el)}`);
+      }
+      const overlaps = [];
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], b = boxes[j];
+          if (a.el.contains(b.el) || b.el.contains(a.el) || layer(a.el) !== layer(b.el)) continue;
+          // Compare line by line: a wrapped inline element's outer box spans lines it does not cover.
+          const hit = a.parts.some((p) => b.parts.some((q) => { const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); return w > 2 && h > 2 && w * h > 0.2 * Math.min(p.width * p.height, q.width * q.height); }));
+          if (hit) overlaps.push(`${nameOf(a.el)} and ${nameOf(b.el)}`);
+        }
+      }
+      if (overlaps.length) problems.push(`Text on top of text (${overlaps.length}): ${overlaps.slice(0, 4).join('; ')}`);
+
+      const low = [];
+      for (const { el } of boxes) {
+        if (el.closest(':disabled, [aria-disabled="true"], [aria-busy="true"]') || el.closest('label')?.querySelector(':disabled')) continue;
+        const s = win.getComputedStyle(el);
+        let fg = rgba(s.color);
+        let bg = null;
+        for (let n = el; n; n = n.parentElement) {
+          const ns = win.getComputedStyle(n);
+          if (ns.backgroundImage !== 'none' && n !== doc.documentElement) { bg = 'image'; break; }
+          const c = rgba(ns.backgroundColor);
+          if (c && c[3] > 0) { bg = bg ? mix(bg, c) : c; if (c[3] >= 1) break; }
+        }
+        if (!fg || bg === 'image') continue;
+        bg = bg ? mix(bg, [255, 255, 255, 1]) : [255, 255, 255, 1];
+        fg = mix(fg, bg);
+        const ratio = (Math.max(lum(fg), lum(bg)) + 0.05) / (Math.min(lum(fg), lum(bg)) + 0.05);
+        const size = parseFloat(s.fontSize), bold = Number(s.fontWeight) >= 700;
+        const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
+        if (ratio < need) low.push([ratio, `${nameOf(el)} ${ratio.toFixed(2)}:1 (needs ${need})`]);
+      }
+      if (low.length) problems.push(`Low contrast (${low.length}): ${low.sort((a, b) => a[0] - b[0]).slice(0, 5).map((x) => x[1]).join('; ')}`);
+
+      // Things too small to tap on a phone.
+      if (width <= 480) {
+        const small = all.filter((el) => el.matches('a, button, input, select, textarea, summary, [role="tab"], [role="button"]') && visible(el)
+          && !(el.tagName === 'A' && el.parentElement.closest('p, li, dd, td, span') && el.parentElement.textContent.trim() !== el.textContent.trim()))
+          .filter((el) => { const r = (el.matches('input') && el.closest('label')) ? el.closest('label').getBoundingClientRect() : el.getBoundingClientRect(); return r.width < 24 || r.height < 24; });
+        if (small.length) problems.push(`Too small to tap (under 24 x 24 px): ${small.slice(0, 5).map(nameOf).join('; ')}`);
+      }
+
+      problems.push(...layout(win, doc, all, visible));
+
+      for (const img of doc.images) if (img.complete && img.naturalWidth === 0) problems.push(`Image did not load: ${img.getAttribute('src')}`);
+      for (const use of doc.querySelectorAll('use')) {
+        const href = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
+        if (href.startsWith('#') && !doc.getElementById(href.slice(1))) problems.push(`Icon not found: ${href} (is ui/ui.js loaded?)`);
+      }
+      if (doc.querySelector('script[src$="ui/ui.js"]') && !win.UI) problems.push('ui/ui.js did not run: check its path, and the console (open the page itself in the preview, then read console)');
+      return [...new Set(problems)].slice(0, 20);
+    }
+
+    // Layout faults a picture shows but a model tends not to see.
+    function layout(win, doc, all, visible) {
+      const out = [];
+      const css = (el) => win.getComputedStyle(el);
+      const rect = (el) => el.getBoundingClientRect();
+      const px = (v) => parseFloat(v) || 0;
+      const shown = all.filter(visible);
+      // A box: a visible block with a border on three or more sides, or a filled, rounded background unlike its parent's.
+      const bgOf = (el) => { for (let n = el.parentElement; n; n = n.parentElement) { const c = css(n).backgroundColor; if (rgba(c)?.[3] > 0) return c; } return 'rgb(255, 255, 255)'; };
+      const isBox = (el) => {
+        const s = css(el), r = rect(el);
+        if (s.display.startsWith('inline') && !el.matches('input, select, textarea, button, .btn')) return false;
+        if (r.width < 40 || r.height < 24 || s.position === 'fixed' || s.position === 'absolute') return false;
+        const sides = ['Top', 'Right', 'Bottom', 'Left'].filter((k) => px(s[`border${k}Width`]) >= 1 && s[`border${k}Style`] !== 'none').length;
+        if (sides >= 3) return true;
+        return rgba(s.backgroundColor)?.[3] > 0 && s.backgroundColor !== bgOf(el) && px(s.borderTopLeftRadius) > 0;
+      };
+      const boxes = shown.filter((el) => !el.closest('table, [role="tablist"], .pagination, .input-group') && isBox(el));
+      const controls = (el) => el.matches('input, select, textarea, button, .btn, a');
+      const top = boxes.filter((b) => !controls(b) && !boxes.some((o) => o !== b && !controls(o) && o.contains(b)));
+
+      // 1. Boxes that touch: two boxes, neither inside the other, less than 2 px apart where they face each other.
+      const touch = [];
+      for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) {
+        const a = rect(top[i]), b = rect(top[j]);
+        const xOver = Math.min(a.right, b.right) - Math.max(a.left, b.left), yOver = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        const yGap = Math.max(b.top - a.bottom, a.top - b.bottom), xGap = Math.max(b.left - a.right, a.left - b.right);
+        if ((xOver > 0.3 * Math.min(a.width, b.width) && yGap > -2 && yGap < 2) || (yOver > 0.3 * Math.min(a.height, b.height) && xGap > -2 && xGap < 2)) touch.push(`${nameOf(top[i])} and ${nameOf(top[j])}`);
+      }
+      if (touch.length) out.push(`Boxes touch, with no gap between them (${touch.length}): ${touch.slice(0, 3).join('; ')}. Put them in a .stack or a list with a gap.`);
+
+      // 2. Wider than its parent: a block that sticks out of its parent's content box (padding included) by more than
+      //    2 px, unless it bleeds on purpose (a negative margin) or the parent scrolls.
+      const wide = [];
+      for (const el of shown) {
+        const s = css(el), p = el.parentElement;
+        if (!p || p === doc.body || s.position === 'absolute' || s.position === 'fixed' || s.display.startsWith('inline') || el.closest('svg')) continue;
+        if (px(s.marginLeft) < 0 || px(s.marginRight) < 0) continue;
+        const ps = css(p);
+        if (/auto|scroll|hidden|clip/.test(ps.overflowX) || ps.display === 'contents') continue;
+        const pr = rect(p), r = rect(el);
+        const left = pr.left + px(ps.borderLeftWidth), right = pr.right - px(ps.borderRightWidth);
+        if (r.left < left - 2 || r.right > right + 2) {
+          if (!wide.some((w) => w.contains(el))) wide.push(el);
+        }
+      }
+      const wideTop = wide.filter((el) => !wide.some((o) => o !== el && o.contains(el)));
+      if (wideTop.length) out.push(`Wider than the box it is in (${wideTop.length}): ${wideTop.slice(0, 3).map((el) => `${nameOf(el)} (${Math.round(rect(el).width)} px in ${Math.round(rect(el.parentElement).width)} px)`).join('; ')}. Let it shrink (min-width: 0, wrapping) or give it room.`);
+
+      // 3. One column, uneven edges: rows of boxes one under the other (from different parents, less than 64 px apart)
+      //    that share one edge but not the other, by more than 8 px.
+      const rows = [];
+      for (const b of top.filter((x) => rect(x).width >= 160).sort((x, y) => rect(x).top - rect(y).top)) {
+        const r = rect(b), row = rows.find((w) => r.top < w.bottom - 2 && r.bottom > w.top + 2);
+        if (row) { row.els.push(b); row.top = Math.min(row.top, r.top); row.bottom = Math.max(row.bottom, r.bottom); row.left = Math.min(row.left, r.left); row.right = Math.max(row.right, r.right); }
+        else rows.push({ els: [b], top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+      }
+      const ragged = [];
+      for (let i = 0; i + 1 < rows.length; i++) {
+        const a = rows[i], b = rows[i + 1];
+        if (b.top - a.bottom > 64 || b.top - a.bottom < 0 || a.els.some((x) => b.els.some((y) => x.parentElement === y.parentElement))) continue;
+        const dl = Math.abs(a.left - b.left), dr = Math.abs(a.right - b.right);
+        if ((dl <= 2 && dr > 8) || (dr <= 2 && dl > 8) || (dl > 8 && dr > 8 && Math.abs((a.left + a.right) - (b.left + b.right)) > 4 && Math.min(a.right, b.right) > Math.max(a.left, b.left))) ragged.push(`${nameOf(a.els[0])} (${Math.round(a.left)} to ${Math.round(a.right)}) over ${nameOf(b.els[0])} (${Math.round(b.left)} to ${Math.round(b.right)})`);
+      }
+      if (ragged.length) out.push(`Boxes in one column end at different edges (${ragged.length}): ${ragged.slice(0, 3).join('; ')}. Give them the same width.`);
+
+      // 4. A field and its button side by side but not on one line: their middles differ by more than 3 px.
+      const fieldBtn = [];
+      for (const f of shown.filter((el) => el.matches('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea') && !el.matches('textarea'))) {
+        const fr = rect(f);
+        let scope = f.parentElement;
+        for (let k = 0; k < 3 && scope && !scope.matches('form'); k++) scope = scope.parentElement;
+        for (const b of [...(scope || f.parentElement).querySelectorAll('button, .btn, input[type=submit]')].filter(visible)) {
+          const br = rect(b);
+          if (br.left < fr.right - 2 || br.left - fr.right > 32 || br.bottom < fr.top - 40 || br.top > fr.bottom + 40) continue;
+          const d = Math.abs((br.top + br.bottom) / 2 - (fr.top + fr.bottom) / 2);
+          if (d > 3) fieldBtn.push(`${nameOf(b)} is ${Math.round(d)} px off ${nameOf(f)}`);
+        }
+      }
+      if (fieldBtn.length) out.push(`A button beside a field is not on the field's line (${fieldBtn.length}): ${fieldBtn.slice(0, 3).join('; ')}. Use .field__row.`);
+
+      // 5. Two primary buttons in one view (both inside one window height of each other). Primary: .btn--primary, or a
+      //    labelled button filled with a strong colour.
+      const strong = (c) => { const v = rgba(c); if (!v || v[3] < 1) return false; const [r, g, b] = v.map((x) => x / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; return mx - mn > 0.3 && l > 0.2 && l < 0.85; };
+      const primaries = shown.filter((el) => !el.closest('[data-look="specimen"]') && (el.matches('.btn--primary') || (el.matches('button, a, input[type=submit]') && !el.closest('.btn--primary')
+        && /\p{L}{2}/u.test(el.textContent || el.value || '') && rect(el).width >= 48 && rect(el).height >= 28 && strong(css(el).backgroundColor))));
+      const viewH = win.innerHeight;
+      const pairs = [];
+      for (let i = 0; i < primaries.length; i++) for (let j = i + 1; j < primaries.length; j++) {
+        if (Math.abs(rect(primaries[i]).top - rect(primaries[j]).top) < viewH * 0.9) pairs.push(`${nameOf(primaries[i])} and ${nameOf(primaries[j])}`);
+      }
+      if (pairs.length) out.push(`Two primary buttons in one view (${pairs.length}): ${pairs.slice(0, 2).join('; ')}. Keep one primary; make the other a plain button.`);
+
+      // 6. An icon alone on a row above its text: in a row (a wrapping flex row or a block) the icon ends above where
+      //    the text next to it begins. Stacks (flex columns) put icons above text on purpose and are left alone.
+      const lone = [];
+      for (const svg of [...doc.querySelectorAll('svg')].filter((s) => visible(s) && rect(s).width <= 32)) {
+        const p = svg.parentElement, ps = css(p);
+        if (!p || (ps.display.includes('flex') && ps.flexDirection.startsWith('column')) || ps.display.includes('grid')) continue;
+        const others = [...p.childNodes].filter((n) => n !== svg && (n.nodeType === 3 ? n.textContent.trim() : n.nodeType === 1 && visible(n) && n.textContent.trim()));
+        if (!others.length) continue;
+        const range = doc.createRange(); range.setStartBefore(others[0]); range.setEndAfter(others[others.length - 1]);
+        const t = range.getClientRects()[0];
+        if (t && t.top >= rect(svg).bottom - 2) lone.push(nameOf(p));
+      }
+      if (lone.length) out.push(`An icon sits on a row of its own above its text (${lone.length}): ${lone.slice(0, 3).join('; ')}. Use .with-icon.`);
+
+      // 7. An empty state taller than its card would be with three rows.
+      const tall = shown.filter((el) => el.matches('.empty, .empty-state') && !el.parentElement.closest('.empty, .empty-state') && rect(el).height > EMPTY_STATE_MAX + 2);
+      if (tall.length) out.push(`An empty state is taller than its card would be with three rows (${EMPTY_STATE_MAX} px) (${tall.length}): ${tall.slice(0, 3).map((el) => `${nameOf(el)} (${Math.round(rect(el).height)} px)`).join('; ')}. Use the kit's .empty as it is: no padding or min-height of your own, one or two short lines, one button at most.`);
+
+      // 8. One column in a wide window: from 1024 px, the page's boxes (two or more, each 120 px tall or more) sit one
+      //    under the other, and the column is narrow (under 55% of the window) or mostly empty (under 30% of the boxes'
+      //    area holds text, a field, a button or a picture).
+      const W = win.innerWidth;
+      const column = { sections: 0 };
+      if (W >= 1024) {
+        const chrome = (el) => el.closest('header, footer, nav, aside, dialog, .topbar, .shell__side');
+        const sections = top.filter((b) => !chrome(b) && rect(b).height >= 120 && rect(b).width >= 200 && !['sticky', 'fixed'].includes(css(b).position));
+        const beside = (a, b) => a !== b && Math.min(rect(a).bottom, rect(b).bottom) - Math.max(rect(a).top, rect(b).top) > 24;
+        // Something sits beside the column: another box, or a side navigation 120 px tall or more (a settings page's).
+        const navs = shown.filter((el) => el.matches('nav, aside') && !el.closest('header, footer, .topbar, dialog') && rect(el).height >= 120);
+        const side = sections.some((a) => sections.some((b) => beside(a, b)) || navs.some((v) => beside(a, v) && (rect(v).right <= rect(a).left || rect(v).left >= rect(a).right)));
+        column.sections = sections.length;
+        if (sections.length >= 2 && !side) {
+          const left = Math.min(...sections.map((b) => rect(b).left)), right = Math.max(...sections.map((b) => rect(b).right));
+          let area = 0, ink = 0;
+          for (const b of sections) {
+            const r = rect(b);
+            area += r.width * r.height;
+            for (const i of inkIn(b)) {
+              const w = Math.min(i.right, r.right) - Math.max(i.left, r.left), h = Math.min(i.bottom, r.bottom) - Math.max(i.top, r.top);
+              if (w > 0 && h > 0) ink += w * h;
+            }
+          }
+          Object.assign(column, { width: Math.round(right - left), share: Math.min(1, ink / area) });
+          if (right - left < 0.55 * W || column.share < 0.3) out.push(`At ${W} px the page is one column of ${sections.length} boxes, ${Math.round(right - left)} px wide (${Math.round((100 * (right - left)) / W)}% of the window), and ${Math.round(column.share * 100)}% of their area holds anything: most of the width is unused. From 960 px put the boxes side by side, the form beside what it makes (.split), as recipes/small-tool.html does.`);
+        }
+      }
+      window.lookMeasures = { column };
+      return out;
+
+      // What a box shows: its lines of text, fields, buttons and pictures, as rectangles.
+      function inkIn(root) {
+        const rs = [];
+        const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!n.textContent.trim() || !visible(n.parentElement) || n.parentElement.closest('button, .btn, select, textarea, svg')) continue;
+          const range = doc.createRange(); range.selectNodeContents(n);
+          rs.push(...range.getClientRects());
+        }
+        for (const el of root.querySelectorAll('input:not([type=hidden]), select, textarea, button, .btn, img, svg, canvas, video, progress, meter, .bars, .skeleton')) {
+          if (visible(el) && !el.parentElement.closest('button, .btn, svg')) rs.push(rect(el));
+        }
+        return rs;
+      }
+    }
+
+    window.look = async function look(page = 'site/index.html', theme = 'dark', width = 1280) {
+      if (theme !== 'dark' && theme !== 'light') return { error: 'theme must be "dark" or "light"' };
+      width = Number(width);
+      if (!(width >= 320 && width <= 1920)) return { error: 'width must be 320 to 1920; use 375, 768 and 1280' };
+      try {
+        const r = await fetch(page, { cache: 'no-store' });
+        if (!r.ok) return { error: `${page} was not found (HTTP ${r.status}); give its path from this folder, such as site/index.html` };
+      } catch (e) { return { error: `${page} could not be read: ${e.message}` }; }
+
+      const viewH = HEIGHTS[width] || 800;
+      frame.style.width = `${width}px`;
+      frame.style.height = `${viewH}px`;
+      frame.style.transform = 'none';
+      await load(`${page}${page.includes('?') ? '&' : '?'}look=${Date.now()}`);
+      const win = frame.contentWindow, doc = frame.contentDocument;
+      const errors = [];
+      win.addEventListener('error', (e) => errors.push(e.message));
+      doc.documentElement.dataset.theme = theme;
+      if (doc.fonts) await doc.fonts.ready;
+      await frames();
+      await wait(400);
+
+      const problems = measure(win, doc, width);
+      for (const e of win.UI?.errors || []) if (!errors.includes(e)) errors.push(e);
+      const data = win.UI?.keys ? { keys: [...win.UI.keys], seed: win.UI.seed } : null;
+      lastText = (doc.body.innerText || '').replace(/\s+/g, ' ').trim()
+        + [...doc.querySelectorAll('input, select, textarea')].map((f) => (f.type === 'checkbox' || f.type === 'radio' ? f.checked : f.value)).join('|');
+      let height = viewH, note = 'whole page';
+      const full = doc.documentElement.scrollHeight;
+      if (full > viewH) {
+        frame.style.height = `${Math.min(full, 8000)}px`;
+        await frames();
+        const again = doc.documentElement.scrollHeight;
+        if (again > full + 40) { frame.style.height = `${viewH}px`; note = 'first screen only: the page grows with the window height (vh units)'; }
+        else { height = Math.min(again, 8000); if (again > 8000) note = 'first 8000 px'; }
+      }
+      // 9. Several windows tall while empty: the page keeps data (UI.load), is not filled with its sample data, and
+      //    shows an empty state.
+      const empty = data?.keys.length && data.seed !== 'filled' && [...doc.querySelectorAll('.empty, .empty-state')].some((el) => el.checkVisibility?.() !== false && el.getBoundingClientRect().height > 1);
+      if (empty && height > EMPTY_PAGE_WINDOWS * viewH) {
+        problems.push(`Empty, the page is ${height} px tall: ${(height / viewH).toFixed(1)} windows of ${viewH} px, more than ${EMPTY_PAGE_WINDOWS}. A first visitor scrolls past empty boxes. Keep empty states short (.empty), show a list's empty state once, not in every section, and from 960 px put the form beside the list (.split).`);
+      }
+      const scale = Math.min(1, (document.documentElement.clientWidth - 16) / width);
+      frame.style.transform = `scale(${scale})`;
+      stage.style.width = `${Math.ceil(width * scale)}px`;
+      stage.style.height = `${Math.ceil(height * scale)}px`;
+      bar.innerHTML = '';
+      for (const t of [page, `${theme} theme`, `${width} px wide`, `${height} px tall`, `shown at ${Math.round(scale * 100)}%`, note]) {
+        const b = document.createElement(t === page ? 'b' : 'span'); b.textContent = t; bar.append(b);
+      }
+      await frames();
+      return { page, theme, width, height, scale: Number(scale.toFixed(2)), shown: note, problems: problems.length ? problems : ['none found'], errors, data,
+        next: 'Now take a picture with full: true.' };
+    };
+
+    // Every look in one call: the page empty (?seed=0) and filled with its sample data (?seed=1), each in both themes at
+    // 1280, 768 and 375. A page that keeps no data (no UI.load) is looked at once per view. Returns what the looks found,
+    // and leaves the filled page shown in the dark theme at 375 for a picture.
+    window.lookAll = async function lookAll(page = 'site/index.html') {
+      const base = String(page).replace(/[?#].*$/, '');
+      const views = [['light', 1280], ['light', 768], ['light', 375], ['dark', 1280], ['dark', 768], ['dark', 375]];
+      const found = [];
+      const states = [['empty', `${base}?seed=0`]];
+      let keys = [], texts = {};
+      for (let s = 0; s < states.length; s++) {
+        const [state, url] = states[s];
+        for (const [theme, width] of views) {
+          const r = await window.look(url, theme, width);
+          if (r.error) return r;
+          if (s === 0 && theme === 'light' && width === 1280) {
+            keys = r.data?.keys || [];
+            if (keys.length) states.push(['filled', `${base}?seed=1`]);
+          }
+          if (theme === 'dark' && width === 1280) texts[state] = lastText;
+          if (r.problems[0] !== 'none found' || r.errors.length) found.push({ page: url, state: keys.length ? state : 'as it is', theme, width, problems: r.problems, errors: r.errors });
+        }
+      }
+      if (keys.length && texts.empty === texts.filled) found.push({ page: `${base}?seed=1`, state: 'filled', problems: [`${base}?seed=1 shows the same words as ${base}?seed=0: the sample data filled nothing. Put it in <script type="application/json" id="seed">{${keys.map((k) => `"${k}": [...]`).join(", ")}}<\/script> before the page's script, and draw the page from what UI.load returns.`], errors: [] });
+      const looked = keys.length
+        ? `${base}?seed=0 (empty) and ${base}?seed=1 (filled with its sample data), each dark and light at 1280, 768 and 375: 12 looks`
+        : `${base} (it keeps no data with UI.load, so there is no empty or filled state), dark and light at 1280, 768 and 375: 6 looks`;
+      return found.length ? { page: base, looked, found, next: 'Fix these, then call lookAll again. Call it again after your last change, too.' }
+        : { page: base, looked, found: 'nothing', next: `Take a picture with full: true (${keys.length ? 'filled, ' : ''}dark, 375), then look('${keys.length ? `${base}?seed=1` : base}', 'dark', 1280) and another picture.` };
+    };
+  </script>
+</body>
+</html>

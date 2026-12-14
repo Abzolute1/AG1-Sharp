@@ -1,0 +1,90 @@
+/* The base of a mockup drawn as a fragment (the mockup tool, 2026-12-10): the desktop's design tokens as CSS variables, light and dark
+   (Light and Graphite of ThemeTokens; the desktop sets the preview's colour scheme to the app's), and quiet, finished defaults for bare
+   elements, with four utility classes. Inlined into the document, so a saved mockup stands alone. */
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --subtle: #e8e9ed;
+  --text: #25262c;
+  --muted: #696b77;
+  --accent: #414756;
+  --accent-text: #ffffff;
+  --border: #dddfe5;
+  --link: #3e59a7;
+  --danger: #ad3347;
+  --code: #f0f1f4;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 14px rgb(0 0 0 / 0.05);
+  --font: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Geist Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141414;
+    --surface: #1f1f1f;
+    --subtle: #232323;
+    --text: #ededed;
+    --muted: #a6a6a6;
+    --accent: #ededed;
+    --accent-text: #141414;
+    --border: #2c2c2c;
+    --link: #78a9f0;
+    --danger: #ef8e92;
+    --code: #181818;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px rgb(0 0 0 / 0.25);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4 { margin: 0 0 0.5em; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: 26px; }
+h2 { font-size: 20px; }
+h3 { font-size: 16px; }
+h4 { font-size: 14px; }
+p { margin: 0 0 1em; }
+small, .muted { color: var(--muted); }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+ul, ol { margin: 0 0 1em; padding-left: 1.25em; }
+hr { margin: 16px 0; border: 0; border-top: 1px solid var(--border); }
+img, svg, video, canvas { max-width: 100%; }
+
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
+  font: 500 13px/1 var(--font); cursor: pointer; transition: background-color 0.12s, border-color 0.12s, filter 0.12s;
+}
+button:hover, .button:hover { background: var(--subtle); text-decoration: none; }
+button.primary, .button.primary, button[type="submit"] { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+button.primary:hover, .button.primary:hover, button[type="submit"]:hover { filter: brightness(1.1); }
+button:disabled { opacity: 0.5; cursor: default; }
+
+input, select, textarea {
+  height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg); color: var(--text); font: 13px var(--font);
+}
+textarea { height: auto; min-height: 80px; padding: 8px 10px; line-height: 1.5; }
+input[type="checkbox"], input[type="radio"], input[type="range"] { height: auto; accent-color: var(--accent); }
+input:focus, select:focus, textarea:focus, button:focus-visible, .button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px;
+}
+label { display: block; margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+th { color: var(--muted); font-size: 12px; font-weight: 500; }
+
+code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
+code { padding: 1px 5px; border-radius: 4px; background: var(--code); }
+pre { padding: 12px 14px; overflow: auto; border-radius: var(--radius); background: var(--code); }
+pre code { padding: 0; background: none; }
+
+.card { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }

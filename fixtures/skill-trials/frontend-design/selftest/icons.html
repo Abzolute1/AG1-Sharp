@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Icons at 16, 20 and 48 px · frontend-design</title>
+  <!-- For maintainers: every kit icon at the sizes it is used at, next to a word, to judge whether it reads. -->
+  <link rel="stylesheet" href="../starter/site/ui/tokens.css">
+  <link rel="stylesheet" href="../starter/site/ui/base.css">
+  <script src="../starter/site/ui/ui.js"></script>
+  <style>
+    .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-6); }
+    .row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) 0; border-bottom: 1px solid var(--border); }
+    .s16 { width: 16px; height: 16px; } .s20 { width: 20px; height: 20px; } .s48 { width: 48px; height: 48px; }
+  </style>
+</head>
+<body>
+  <main class="container section stack">
+    <h1>Icons</h1>
+    <div class="rows" id="rows"></div>
+  </main>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('rows').innerHTML = UI.ICONS.map((n) => `<div class="row">${UI.icon(n, 'icon s16')}${UI.icon(n, 'icon s20')}${UI.icon(n, 'icon s48')}<span>${n}</span></div>`).join('');
+    });
+  </script>
+</body>
+</html>

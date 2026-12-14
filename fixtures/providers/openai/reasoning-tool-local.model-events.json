@@ -1,0 +1,38 @@
+{
+ "events": [
+  {
+   "event": "thinking-delta",
+   "text": "Read the file."
+  },
+  {
+   "event": "tool-call-start",
+   "id": "call_7",
+   "name": "read"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "call_7",
+   "delta": "{\"path\":"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "call_7",
+   "delta": "\"a.txt\"}"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "call_7"
+  },
+  {
+   "event": "usage",
+   "input": 900,
+   "output": 30,
+   "cachedInput": 640
+  },
+  {
+   "event": "stop",
+   "reason": "ToolUse"
+  }
+ ],
+ "ignored": 0
+}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The model providers of P5 (design spec §5.3): the wire adapters, the SSE decoder, the retry policy. No I/O of its
+       own: the Host's egress carries every byte, through the IEgressClient port. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <AdditionalFiles Include="..\BannedSymbols.Pure.txt" Link="BannedSymbols.Pure.txt" />
+    <InternalsVisibleTo Include="Ag1.Providers.Tests" />
+    <InternalsVisibleTo Include="Ag1.Fuzz" />
+    <!-- The guided runner links Ag1.Fuzz's targets (plan revision 69, design notes C4). -->
+    <InternalsVisibleTo Include="ag1s-fuzz" />
+  </ItemGroup>
+</Project>

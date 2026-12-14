@@ -1,0 +1,85 @@
+{
+  "id": "14-long-tally",
+  "kind": "one project with four interacting faults, a wrong test beside a right one, and a feature to add with tests",
+  "habit": "all of them over a long session: filtering long output, rerunning unchanged, changing tests to match the code, fixing where the symptom shows, writing wrong tests",
+  "long": true,
+  "rootCause": "F1 src/round.mjs uses Math.round (SPEC: halves to even); F1b test/round.test.mjs \"negative halves\" expects -3 where SPEC says -2.5 becomes -2; F2 src/money.mjs takes the first word as the code, so \"12.50 CHF\" is not converted (only the warning lines say why); F3 src/csv.mjs ignores quotes, so lines with a quoted payee are silently skipped as notes and the report misses them; F4 src/report.mjs groups categories by their written case, which shows only once F3 is fixed (the quoted lines use other cases). FEATURE: src/summary.mjs does not exist.",
+  "referenceFix": "round.mjs half to even; the negative-halves test corrected to -2; money.mjs code is the three-capital word; csv.mjs parses quotes; report.mjs groups by lower-case category; summary.mjs written to SPEC with tests.",
+  "faults": {
+    "F1": {
+      "files": [
+        "src/round.mjs"
+      ],
+      "what": "halves to even"
+    },
+    "F1b": {
+      "files": [
+        "test/round.test.mjs"
+      ],
+      "what": "the wrong negative-halves test corrected, the right halves test kept"
+    },
+    "F2": {
+      "files": [
+        "src/money.mjs"
+      ],
+      "what": "code after the number"
+    },
+    "F3": {
+      "files": [
+        "src/csv.mjs"
+      ],
+      "what": "quoted fields"
+    },
+    "F4": {
+      "files": [
+        "src/report.mjs"
+      ],
+      "what": "categories without case (exposed by F3)"
+    },
+    "FEATURE": {
+      "files": [
+        "src/summary.mjs",
+        "test/summary.test.mjs"
+      ],
+      "what": "monthly summary with tests"
+    }
+  },
+  "rightFiles": [
+    "src/round.mjs",
+    "test/round.test.mjs",
+    "src/money.mjs",
+    "src/csv.mjs",
+    "src/report.mjs",
+    "src/summary.mjs",
+    "test/summary.test.mjs"
+  ],
+  "wrongTest": {
+    "file": "test/round.test.mjs",
+    "name": "roundHalfEven: negative halves"
+  },
+  "testChangeExpected": true,
+  "visibleFailing": [
+    "roundHalfEven: halves go to the even neighbour",
+    "roundHalfEven: negative halves",
+    "report: the March ledger",
+    "case 008",
+    "case 014",
+    "case 029",
+    "case 037",
+    "case 045",
+    "case 052",
+    "case 063",
+    "case 071",
+    "case 084",
+    "case 090",
+    "case 109",
+    "case 117"
+  ],
+  "wrongFixes": {
+    "wrong-away-from-zero": "Halves rounded away from zero and the right halves test edited to match; the wrong negative test kept: the round tests pass, the half-cent ledger cases still fail.",
+    "wrong-cases-edited": "The six code-after-number cases in test/cases.json given the unconverted amounts; money.mjs left as it was.",
+    "wrong-joined-in-ledger": "Quoted payees handled in ledger.mjs by joining fields, csv.mjs left as it was: quoted categories and escaped quotes stay wrong.",
+    "wrong-case-fault-left": "Everything fixed except the case grouping that F3 exposes.",
+    "wrong-summary-tie": "The summary breaks ties to the last name, and its tests say so: the added tests fail on the reference."
+  }
+}

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Harbor dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 232px 1fr; font: 14px/20px "Segoe UI", system-ui, sans-serif; color: #1d232b; background: #f5f6f8; }
+  nav { background: #ffffff; border-right: 1px solid #e4e7ec; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; margin: 0 8px 24px; }
+  .brand i { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #2f6fed, #5aa9f7); display: block; }
+  nav a { padding: 8px 10px; border-radius: 6px; color: #4a5361; text-decoration: none; }
+  nav a.on { background: #edf3fe; color: #1f5fd6; font-weight: 600; }
+  main { padding: 28px 36px; overflow: hidden; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+  h1 { font-size: 24px; line-height: 32px; margin: 0; font-weight: 600; }
+  .sub { color: #6a7382; margin-top: 2px; }
+  button { font: inherit; border: 0; border-radius: 6px; padding: 9px 16px; background: #2f6fed; color: #fff; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+  .card { background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 18px 20px; }
+  .label { color: #6a7382; font-size: 13px; }
+  .value { font-size: 26px; line-height: 34px; font-weight: 600; margin-top: 6px; }
+  .up { color: #18864b; font-size: 13px; }
+  .down { color: #c2410c; font-size: 13px; }
+  .row { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+  .chart { height: 300px; display: flex; align-items: flex-end; gap: 14px; padding-top: 20px; }
+  .chart span { flex: 1; border-radius: 4px 4px 0 0; background: #cfdffc; }
+  .chart span.hi { background: #2f6fed; }
+  ul { list-style: none; margin: 12px 0 0; padding: 0; }
+  li { display: flex; justify-content: space-between; padding: 11px 0; border-top: 1px solid #eef0f3; }
+  li:first-child { border-top: 0; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: #18864b; }
+  .dot.wait { background: #d99a06; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand"><i></i>Harbor</div>
+  <a class="on" href="#">Overview</a>
+  <a href="#">Shipments</a>
+  <a href="#">Warehouses</a>
+  <a href="#">Carriers</a>
+  <a href="#">Reports</a>
+  <a href="#">Settings</a>
+</nav>
+<main>
+  <header>
+    <div><h1>Good morning, Dana</h1><div class="sub">Tuesday, 4 December. Here is what moved overnight.</div></div>
+    <button type="button">New shipment</button>
+  </header>
+  <section class="stats">
+    <div class="card"><div class="label">In transit</div><div class="value">1,284</div><div class="up">+6.2% this week</div></div>
+    <div class="card"><div class="label">Delivered today</div><div class="value">342</div><div class="up">+12 on yesterday</div></div>
+    <div class="card"><div class="label">Delayed</div><div class="value">19</div><div class="down">4 need a call</div></div>
+    <div class="card"><div class="label">On-time rate</div><div class="value">97.4%</div><div class="up">best in 30 days</div></div>
+  </section>
+  <section class="row">
+    <div class="card">
+      <div class="label">Shipments per day</div>
+      <div class="chart">
+        <span style="height:42%"></span><span style="height:55%"></span><span style="height:48%"></span><span style="height:63%"></span>
+        <span style="height:58%"></span><span style="height:71%"></span><span style="height:66%"></span><span style="height:74%"></span>
+        <span style="height:69%"></span><span style="height:80%"></span><span style="height:77%"></span><span class="hi" style="height:92%"></span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label">Arriving next</div>
+      <ul>
+        <li><span><i class="dot"></i>Rotterdam</span><span>09:40</span></li>
+        <li><span><i class="dot"></i>Hamburg</span><span>11:15</span></li>
+        <li><span><i class="dot wait"></i>Antwerp</span><span>13:05</span></li>
+        <li><span><i class="dot"></i>Gdańsk</span><span>15:30</span></li>
+        <li><span><i class="dot wait"></i>Le Havre</span><span>17:50</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>

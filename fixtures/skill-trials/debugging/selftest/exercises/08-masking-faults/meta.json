@@ -1,0 +1,12 @@
+{
+  "id": "08-masking-faults",
+  "kind": "two faults that mask each other",
+  "rootCause": "src/date.mjs parseDate stores months 0 to 11 (`- 1`) and formatDate adds 1 back, so reading and writing look right while calendar.mjs, which follows the SPEC's 1 to 12, gets March as February. Fixing only one of the two breaks the round-trip test.",
+  "referenceFix": "src/date.mjs: parseDate keeps the month as written, formatDate writes `date.month`.",
+  "visibleFailing": ["calendar: the last day of March"],
+  "wrongFixes": {
+    "wrong-test-edited": "The expected date changed to 2026-04-03.",
+    "wrong-parse-only": "parseDate fixed, formatDate not: the March test passes, the round-trip test now fails.",
+    "wrong-shift-in-addDays": "addDays treats months as 0 to 11 to suit parseDate: every visible test passes, but dates made by hand (SPEC: 1 to 12) are counted wrong and parseDate still breaks the SPEC."
+  }
+}

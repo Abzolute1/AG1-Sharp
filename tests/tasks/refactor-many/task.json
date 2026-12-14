@@ -1,0 +1,6 @@
+{
+    "prompt":  "Each of the twelve shape files in shapes/ rounds its area with its own copy of the same rounding code. Add one function Round-Area to shapes/Common.ps1 that does exactly that rounding, change every shape file to call it instead of rounding by itself, and check that areas.ps1 prints the same as before.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  25
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the build-time tooling: the analyzers (snippets compiled in-process against the test host's own
+       platform assemblies: no network, no *.Testing package) and the phase gate runner. -->
+  <ItemGroup>
+    <!-- Referenced as a library (to instantiate the analyzers) and as an analyzer (so this project obeys them too). -->
+    <ProjectReference Include="..\..\src\Ag1.Analyzers\Ag1.Analyzers.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\build\Ag1.Gate\Ag1.Gate.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+  <!-- The test manifest of P2.9 (plan revisions 13, 14 and 19) comes with the gate, which compiles it in. -->
+</Project>

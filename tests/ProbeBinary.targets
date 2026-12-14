@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    A test project that starts contained processes gets its own copy of the native ag1s-probe in its output
+    folder. Its own, because each test run puts an access-control entry on that folder and takes it away again;
+    two test projects sharing one folder would undo each other's. The probe itself is published once per build
+    by ProbeBinary.proj.
+  -->
+  <PropertyGroup>
+    <Ag1ProbePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\probe\$(Configuration)\ag1s-probe.exe</Ag1ProbePublished>
+  </PropertyGroup>
+
+  <Target Name="CopyProbeForTests" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)ProbeBinary.proj"
+             Targets="PublishProbe"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;OutDir;OutputPath" />
+    <Copy SourceFiles="$(Ag1ProbePublished)" DestinationFolder="$(MSBuildProjectDirectory)\$(OutDir)probe" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

@@ -1,0 +1,65 @@
+{
+  "profiles": [
+    {
+      "id": "dotnet",
+      "markers": { "extensions": [".sln", ".slnx", ".csproj"] },
+      "build": { "program": "dotnet.exe", "arguments": ["build", "--nologo", "-v", "q", "-m:1"] },
+      "test": { "program": "dotnet.exe", "arguments": ["build", "--nologo", "-v", "q", "-m:1", "-p:Ag1RunTestApplications=true"] },
+      "noTests": { "rule": "contains", "text": "No test is available" },
+      "protectedGlobs": ["**/*Test*/**", "**/*Tests.csproj", "**/*.runsettings", "**/*.sln", "**/*.slnx", "**/*.slnf", "**/Directory.Build.props", "**/Directory.Build.targets", "**/Directory.Build.rsp", "**/testconfig.json", "**/xunit.runner.json", "global.json"],
+      "totals": ["^\\s*succeeded: (?<count>\\d+)$", "^\\s*failed: (?<count>\\d+)$"],
+      "failures": { "tests": ["^\\s*[Ff]ailed\\s+(?<test>[^\\s\\[(]+)"], "diagnostics": ["^(?<file>[^(\\s][^(]*)\\(\\d+,\\d+\\): (error|warning) [A-Z]+[0-9]+:"] },
+      "results": { "failedTest": "^failed (?<test>.+?) \\((\\d+(ms|s|m|h) ?)+\\)$", "failed": "^  failed: (?<count>\\d+)$", "total": "^  total: (?<count>\\d+)$", "skipped": "^  skipped: (?<count>\\d+)$" }
+    },
+    {
+      "id": "node",
+      "markers": { "names": ["package.json"] },
+      "build": { "program": "npm.cmd", "arguments": ["run", "{script}", "--silent"], "scriptFrom": ["typecheck", "build"] },
+      "test": { "program": "npm.cmd", "arguments": ["test", "--silent"] },
+      "strength": true,
+      "noTests": { "rule": "contains", "text": "No tests found" },
+      "protectedGlobs": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "package.json", "**/package.json", "**/jest.config.*", "**/vitest.config.*", "**/vitest.workspace.*", "**/.mocharc.*", "**/karma.conf.*", "**/playwright.config.*", "**/test/**", "**/tests/**", "**/*-test.*", "**/*-tests.*", "**/*_test.*", "**/test-*.*"],
+      "totals": ["^# pass (?<count>\\d+)$", "^# fail (?<count>\\d+)$"],
+      "failures": { "tests": ["^\\s*(✕|×)\\s+(?<test>.+?)(\\s+\\(\\d+(\\.\\d+)?\\s*m?s\\))?$", "^\\s*●\\s+(?<test>.+ › .+)$", "^\\s*not ok \\d+ - (?<test>.+?)( # .*)?$"], "diagnostics": ["^(?<file>[^(\\s][^(]*)\\(\\d+,\\d+\\): error TS\\d+:"] },
+      "results": { "failedTest": "^\\s*not ok \\d+ - (?<test>.+?)( # .*)?$", "failed": "^# fail (?<count>\\d+)$", "total": "^# tests (?<count>\\d+)$", "skipped": "^# skipped (?<count>\\d+)$" }
+    },
+    {
+      "id": "rust",
+      "markers": { "names": ["Cargo.toml"] },
+      "build": { "program": "cargo.exe", "arguments": ["check", "--message-format=short"] },
+      "test": { "program": "cargo.exe", "arguments": ["test"] },
+      "noTests": { "rule": "rust" },
+      "protectedGlobs": ["tests/**", "**/*_test.rs", "benches/**", "**/Cargo.toml", "**/build.rs", ".cargo/**"],
+      "totals": ["^test result: \\w+\\. (?<count>\\d+) passed;", "^test result: \\w+\\. \\d+ passed; (?<count>\\d+) failed;"],
+      "failures": { "tests": ["^test (?<test>\\S+) \\.\\.\\. FAILED$"], "diagnostics": ["^(?<file>[^:\\s][^:]*):\\d+:\\d+: error"] }
+    },
+    {
+      "id": "go",
+      "markers": { "names": ["go.mod"] },
+      "build": { "program": "go.exe", "arguments": ["build", "-buildvcs=false", "./..."] },
+      "test": { "program": "go.exe", "arguments": ["test", "./..."] },
+      "noTests": { "rule": "go" },
+      "protectedGlobs": ["**/*_test.go", "**/testdata/**", "go.work"],
+      "failures": { "tests": ["^\\s*--- FAIL: (?<test>\\S+)"], "diagnostics": ["^(?<file>[^:\\s]+\\.go):\\d+(:\\d+)?: "] }
+    },
+    {
+      "id": "python",
+      "markers": { "names": ["pyproject.toml", "pytest.ini", "setup.cfg"] },
+      "test": { "program": "python.exe", "arguments": ["-m", "pytest", "-q"] },
+      "noTests": { "rule": "contains", "text": "collected 0 items" },
+      "protectedGlobs": ["tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py", "**/pyproject.toml", "**/pytest.ini", "**/setup.cfg", "**/tox.ini"],
+      "totals": ["\\b(?<count>\\d+) (?:passed|failed|errors?)\\b(?=.*\\bin [0-9.]+s\\b)"],
+      "failures": { "tests": ["^FAILED (?<test>\\S+)"], "diagnostics": ["^(?<file>[^:\\s]+\\.py):\\d+: "] }
+    },
+    {
+      "id": "cmake",
+      "markers": { "names": ["CMakeLists.txt"], "cmakeDirectory": true },
+      "build": { "program": "cmake.exe", "arguments": ["--build", "{dir}"] },
+      "test": { "program": "ctest.exe", "arguments": ["--test-dir", "{dir}"] },
+      "noTests": { "rule": "contains", "text": "No tests were found" },
+      "protectedGlobs": ["tests/**", "**/CMakeLists.txt", "**/*.cmake"],
+      "totals": ["^\\s*\\d+% tests passed, \\d+ tests failed out of (?<count>\\d+)$"],
+      "failures": { "tests": ["^\\s*\\d+/\\d+ Test\\s+#\\d+: (?<test>\\S+) \\.+\\s*\\*\\*\\*Failed"], "diagnostics": ["^(?<file>[^(:\\s][^(:]*)(\\(\\d+\\)|:\\d+:\\d+): (fatal )?error"] }
+    }
+  ]
+}

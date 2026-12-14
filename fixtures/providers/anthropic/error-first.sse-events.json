@@ -1,0 +1,9 @@
+{
+ "events": [
+  {
+   "event": "error",
+   "data": "{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Slow down\"}}"
+  }
+ ],
+ "end": "complete"
+}

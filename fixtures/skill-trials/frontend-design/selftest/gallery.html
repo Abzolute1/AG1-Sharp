@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kit gallery · frontend-design</title>
+  <!-- For maintainers: every component and icon, dark on the left, light on the right. Serve the skill folder over
+       http and open selftest/gallery.html. The light column is a copy of the dark one, made by the script below. -->
+  <link rel="stylesheet" href="../starter/site/ui/tokens.css">
+  <link rel="stylesheet" href="../starter/site/ui/base.css">
+  <script src="../starter/site/ui/ui.js"></script>
+  <style>
+    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(36rem, 100%), 1fr)); }
+    .column { background: var(--bg); color: var(--text); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); }
+    .tile { display: flex; flex-direction: column; gap: var(--space-3); }
+    .tile > h3 { font-size: var(--text-sm); color: var(--muted); font-weight: var(--weight-medium); }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: var(--space-2); }
+    .swatch { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); }
+    .swatch::before { content: ""; height: 2.5rem; border-radius: var(--radius); background: var(--c); border: 1px solid var(--border); }
+    .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--space-2); }
+    .icon-cell { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) var(--space-1); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); }
+    .icon-cell .icon { color: var(--text); }
+    .tip-shown::after { opacity: 1; translate: -50% 0; }
+    .tile dialog[open] { position: static; margin: 0; width: 100%; }
+    .mini-shell { display: grid; grid-template-columns: 12rem minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .mini-shell .topbar { position: static; grid-column: 1 / -1; }
+    .mini-shell .shell__side { position: static; transform: none; visibility: visible; box-shadow: none; width: auto; }
+  </style>
+</head>
+<body data-look="specimen">
+  <header class="container section stack gap-2">
+    <h1>Kit gallery</h1>
+    <p class="muted">Every token, component and icon of the frontend-design kit. Dark on the left, light on the right.</p>
+  </header>
+  <main class="gallery">
+    <section class="column" id="dark" data-theme="dark" aria-label="Dark theme">
+      <h2>Dark</h2>
+
+      <div class="tile"><h3>Type</h3>
+        <p class="display">Display, one per page</p>
+        <p class="title">Title, the page's name</p>
+        <p class="lead">Lead: one or two sentences that say what the page is for.</p>
+        <p class="text-lg">Large text for card titles</p>
+        <p>Body text at the base size, with a <a href="#dark">link</a>, <code>inline code</code> and <kbd>Ctrl</kbd> + <kbd>K</kbd>.</p>
+        <p class="text-sm muted">Small, muted: help and meta. <span class="mono">mono 1,234.50</span></p>
+        <p class="eyebrow">Eyebrow above a heading</p>
+      </div>
+
+      <div class="tile"><h3>Colours</h3>
+        <div class="swatches">
+          <span class="swatch" style="--c: var(--bg)">bg</span><span class="swatch" style="--c: var(--surface)">surface</span>
+          <span class="swatch" style="--c: var(--surface-2)">surface-2</span><span class="swatch" style="--c: var(--field)">field</span>
+          <span class="swatch" style="--c: var(--border)">border</span><span class="swatch" style="--c: var(--border-strong)">border-strong</span>
+          <span class="swatch" style="--c: var(--text)">text</span><span class="swatch" style="--c: var(--muted)">muted</span>
+          <span class="swatch" style="--c: var(--faint)">faint</span><span class="swatch" style="--c: var(--accent)">accent</span>
+          <span class="swatch" style="--c: var(--accent-hover)">accent-hover</span><span class="swatch" style="--c: var(--accent-soft)">accent-soft</span>
+          <span class="swatch" style="--c: var(--link)">link</span><span class="swatch" style="--c: var(--success)">success</span>
+          <span class="swatch" style="--c: var(--warning)">warning</span><span class="swatch" style="--c: var(--danger)">danger</span>
+          <span class="swatch" style="--c: var(--info)">info</span><span class="swatch" style="--c: var(--success-soft)">success-soft</span>
+          <span class="swatch" style="--c: var(--warning-soft)">warning-soft</span><span class="swatch" style="--c: var(--danger-soft)">danger-soft</span>
+          <span class="swatch" style="--c: var(--info-soft)">info-soft</span>
+        </div>
+      </div>
+
+      <div class="tile"><h3>Buttons</h3>
+        <div class="cluster">
+          <button class="btn btn--primary" type="button">Save changes</button>
+          <button class="btn" type="button">Cancel</button>
+          <button class="btn btn--ghost" type="button">Ghost</button>
+          <button class="btn btn--danger" type="button">Delete</button>
+        </div>
+        <div class="cluster">
+          <button class="btn btn--primary btn--sm" type="button">Small</button>
+          <button class="btn btn--lg" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Large with icon</button>
+          <button class="btn btn--icon" type="button" aria-label="Edit"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+          <button class="btn btn--ghost btn--icon btn--sm" type="button" aria-label="More"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="cluster">
+          <button class="btn btn--primary" type="button" data-force="hover">Hover</button>
+          <button class="btn" type="button" data-force="hover">Hover</button>
+          <button class="btn btn--primary" type="button" data-force="focus-visible">Focus</button>
+          <button class="btn" type="button" data-force="focus-visible">Focus</button>
+          <button class="btn btn--danger" type="button" data-force="hover">Hover</button>
+        </div>
+        <div class="cluster">
+          <button class="btn btn--primary" type="button" disabled>Disabled</button>
+          <button class="btn" type="button" disabled>Disabled</button>
+          <button class="btn btn--primary" type="button" aria-busy="true">Saving</button>
+          <button class="btn" type="button" aria-busy="true">Loading</button>
+          <span class="spinner" role="img" aria-label="Loading"></span>
+        </div>
+      </div>
+
+      <div class="tile"><h3>Fields</h3>
+        <div class="field"><label for="g-name">Project name</label><input class="input" id="g-name" value="Harbour Street site" aria-describedby="g-name-help"><p class="field__help" id="g-name-help">Shown in the sidebar.</p></div>
+        <div class="field"><label for="g-mail">Email</label><input class="input" id="g-mail" type="email" value="mira@" aria-invalid="true" aria-describedby="g-mail-error"><p class="field__error" id="g-mail-error"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-alert"/></svg>Enter an email address, such as mira@northside.example.</p></div>
+        <div class="field"><label for="g-off">Workspace</label><input class="input" id="g-off" value="Fixed for this plan" disabled></div>
+        <div class="field"><label for="g-empty">Placeholder, focused</label><input class="input" id="g-empty" placeholder="Name or order number" data-force="focus-visible"></div>
+        <div class="field"><label for="g-sel">Time zone</label><select class="select" id="g-sel"><option>Europe/Berlin</option><option>Europe/London</option></select></div>
+        <div class="field"><label for="g-area">About</label><textarea class="textarea" id="g-area">A longer text that wraps onto a second line to show the line height of the text area at its base size.</textarea></div>
+        <div class="input-group"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input class="input" type="search" aria-label="Search" placeholder="Search"></div>
+        <fieldset class="group"><legend>Checkboxes</legend>
+          <label class="check"><input type="checkbox" checked> <span>Checked</span></label>
+          <label class="check"><input type="checkbox" data-force="focus-visible"> <span class="check__text">Unchecked, focused<small>With a line of help under it.</small></span></label>
+          <label class="check"><input type="checkbox" disabled> <span>Disabled</span></label>
+        </fieldset>
+        <fieldset class="group"><legend>Radios</legend>
+          <label class="check"><input type="radio" name="g-r" checked> <span>Every morning</span></label>
+          <label class="check"><input type="radio" name="g-r"> <span>Never</span></label>
+        </fieldset>
+        <label class="switch"><input type="checkbox" role="switch" checked> <span>Switch on</span></label>
+        <label class="switch"><input type="checkbox" role="switch"> <span>Switch off</span></label>
+      </div>
+
+      <div class="tile"><h3>Badges and avatars</h3>
+        <div class="cluster">
+          <span class="badge">Draft</span><span class="badge badge--accent">New</span><span class="badge badge--success"><span class="dot"></span>Paid</span>
+          <span class="badge badge--warning">Unpaid</span><span class="badge badge--danger">Refunded</span><span class="badge badge--info">Ready</span>
+        </div>
+        <div class="cluster"><span class="avatar avatar--sm" aria-hidden="true">S</span><span class="avatar" aria-hidden="true">MO</span><span class="avatar avatar--lg" aria-hidden="true">JW</span></div>
+      </div>
+
+      <div class="tile"><h3>Alerts</h3>
+        <div class="alert alert--info"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><div><p class="alert__title">Pre-orders open on 15 December</p><p>They appear on the dashboard with their pick-up day.</p></div></div>
+        <div class="alert alert--success"><svg class="icon" aria-hidden="true"><use href="#i-check-circle"/></svg><p>Settings saved in this browser.</p></div>
+        <div class="alert alert--warning"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><p>Rye flour runs out on Thursday.</p></div>
+        <div class="alert alert--danger"><svg class="icon" aria-hidden="true"><use href="#i-x-circle"/></svg><p>The orders could not be loaded. Check the file and try again.</p></div>
+      </div>
+
+      <div class="tile"><h3>Card, stat, list</h3>
+        <div class="grid min-10">
+          <div class="card stat"><span class="stat__label">Orders</span><span class="stat__value">214</span><span class="stat__delta stat__delta--up">+12% on 191</span></div>
+          <div class="card stat"><span class="stat__label">Average order</span><span class="stat__value">€32.30</span><span class="stat__delta stat__delta--down">−1% on €32.67</span></div>
+        </div>
+        <section class="card card--flush" aria-labelledby="g-card">
+          <div class="card__header"><h4 id="g-card">Card with header and footer</h4><span class="badge">3</span></div>
+          <ul class="list">
+            <li><a class="list__item" href="#dark" aria-current="true"><span class="avatar" aria-hidden="true">LF</span><span class="grow truncate">Selected item with a long name that is cut with an ellipsis at the edge</span></a></li>
+            <li><a class="list__item" href="#dark"><span class="avatar" aria-hidden="true">JW</span><span class="grow">Hover me</span><svg class="icon muted" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li>
+          </ul>
+          <div class="card__footer"><button class="btn btn--sm" type="button">Cancel</button><button class="btn btn--primary btn--sm" type="button">Save</button></div>
+        </section>
+      </div>
+
+      <div class="tile"><h3>Table, and its empty state</h3>
+        <div class="card card--flush"><div class="table-wrap"><table class="table">
+          <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col" class="num">Total</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">#1214</td><td>Jonas Weber</td><td class="num">€18.40</td><td><span class="badge badge--info">Ready</span></td></tr>
+            <tr><td class="mono">#1211</td><td>Lena Fischer</td><td class="num">€145.00</td><td><span class="badge badge--warning">Unpaid</span></td></tr>
+          </tbody></table></div></div>
+        <div class="card card--flush"><div class="table-wrap"><table class="table">
+          <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col" class="num">Total</th></tr></thead>
+          <tbody><tr><td class="empty-cell" colspan="3"><div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><h4>No orders yet</h4><p>Orders appear here as soon as a customer places one.</p></div></td></tr></tbody>
+        </table></div></div>
+      </div>
+
+      <div class="tile"><h3>Tabs</h3>
+        <div class="tabs" role="tablist" aria-label="Example tabs">
+          <button role="tab" type="button" id="g-t1" aria-controls="g-p1" aria-selected="true">Items</button>
+          <button role="tab" type="button" id="g-t2" aria-controls="g-p2" aria-selected="false">Customer</button>
+          <button role="tab" type="button" id="g-t3" aria-controls="g-p3" aria-selected="false">History</button>
+        </div>
+        <div role="tabpanel" id="g-p1" aria-labelledby="g-t1" tabindex="0"><p>The first panel. Arrow keys move between tabs.</p></div>
+        <div role="tabpanel" id="g-p2" aria-labelledby="g-t2" tabindex="0" hidden><p>The second panel.</p></div>
+        <div role="tabpanel" id="g-p3" aria-labelledby="g-t3" tabindex="0" hidden><p>The third panel.</p></div>
+      </div>
+
+      <div class="tile"><h3>Top bar and side navigation</h3>
+        <div class="mini-shell">
+          <div class="topbar"><span class="topbar__brand"><span class="avatar avatar--sm" aria-hidden="true">N</span>Northside</span><div class="topbar__end"><button class="btn btn--ghost btn--icon" type="button" data-theme-toggle aria-label="Switch theme"></button></div></div>
+          <div class="shell__side"><nav class="sidenav" aria-label="Example">
+            <a href="#dark" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
+            <a href="#dark"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Orders<span class="badge">3</span></a>
+            <span class="sidenav__label">Account</span>
+            <a href="#dark"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
+          </nav></div>
+          <div class="shell__main"><p class="muted">Main area</p></div>
+        </div>
+      </div>
+
+      <div class="tile"><h3>Dialog (shown in place), toast, tooltip</h3>
+        <dialog class="dialog" open aria-labelledby="g-dlg">
+          <div class="dialog__header"><h4 id="g-dlg">Cancel this order?</h4><button class="btn btn--ghost btn--icon btn--sm" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+          <div class="dialog__body"><p>Order #1211 leaves the pick-up list. This cannot be undone.</p></div>
+          <div class="dialog__footer"><button class="btn" type="button">Keep order</button><button class="btn btn--danger" type="button">Cancel order</button></div>
+        </dialog>
+        <div class="toast toast--success"><svg class="icon" aria-hidden="true"><use href="#i-check-circle"/></svg><span class="grow">Settings saved in this browser.</span></div>
+        <div class="toast toast--danger"><svg class="icon" aria-hidden="true"><use href="#i-x-circle"/></svg><span class="grow">Not saved: this browser does not let the page store settings.</span></div>
+        <div class="cluster gap-8"><span></span><button class="btn btn--icon tip-shown" type="button" data-tip="Copy link" aria-label="Copy link"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
+          <button class="btn btn--sm" type="button" onclick="UI.toast('A toast from UI.toast()', { tone: 'info' })">Show a toast</button></div>
+      </div>
+
+      <div class="tile"><h3>Loading, empty and error states</h3>
+        <div class="card stack gap-3"><span class="skeleton skeleton--title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton--block"></span></div>
+        <div class="card empty"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><h4>No projects yet</h4><p>Create one to start tracking orders.</p><button class="btn btn--primary" type="button">New project</button></div>
+        <div class="card empty empty--error"><svg class="icon" aria-hidden="true"><use href="#i-x-circle"/></svg><h4>The orders could not be loaded</h4><p>orders.json is missing from the site folder.</p><button class="btn" type="button">Try again</button></div>
+      </div>
+
+      <div class="tile"><h3>Layout parts: icon with text, field with button, cards, equal neighbours</h3>
+        <ul class="stack gap-2" role="list">
+          <li class="with-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Short line</li>
+          <li class="with-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>A longer line that wraps onto a second line and keeps its icon beside the first line, never above it.</li>
+        </ul>
+        <form class="field" onsubmit="return false">
+          <label for="g-new">New item</label>
+          <div class="field__row"><input class="input" id="g-new" placeholder="Name"><button class="btn btn--primary" type="submit">Add</button></div>
+          <p class="field__help">The button lines up with the field, not the label.</p>
+        </form>
+        <ul class="cards" role="list">
+          <li><article class="card">First card in a list: a gap, no rule.</article></li>
+          <li><article class="card">Second card.</article></li>
+        </ul>
+        <div class="grid">
+          <article class="card fill stack gap-2"><h4>Short</h4><p class="muted">One line.</p><a class="btn btn--sm push" href="#dark">Action</a></article>
+          <article class="card fill stack gap-2"><h4>Longer</h4><p class="muted">Several lines of text make this card taller than its neighbour, whose action still sits at the bottom.</p><a class="btn btn--sm push" href="#dark">Action</a></article>
+        </div>
+      </div>
+
+      <div class="tile"><h3>Pagination, disclosure</h3>
+        <nav class="pagination" aria-label="Example pages"><span>21 to 40 of 214</span><ol>
+          <li><a href="#dark" aria-label="Previous page"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-chevron-left"/></svg></a></li>
+          <li><a href="#dark">1</a></li><li><span aria-current="page">2</span></li><li><a href="#dark">3</a></li>
+          <li><a href="#dark" aria-label="Next page"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></a></li></ol></nav>
+        <details class="disclosure" open><summary>Open question<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary><p>The answer, in muted text.</p></details>
+        <details class="disclosure"><summary>Closed question<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary><p>Hidden answer.</p></details>
+      </div>
+
+      <div class="tile"><h3>Charts</h3>
+        <div class="bars" role="img" aria-label="Orders: Monday 24, Tuesday 27, Wednesday 45">
+          <div class="bars__col" style="--v: 53%"><div class="bars__track"><span class="bars__value">24</span><span class="bars__bar"></span></div><span class="bars__label">Mon</span></div>
+          <div class="bars__col" style="--v: 60%"><div class="bars__track"><span class="bars__value">27</span><span class="bars__bar"></span></div><span class="bars__label">Tue</span></div>
+          <div class="bars__col bars__col--mark" style="--v: 100%"><div class="bars__track"><span class="bars__value">45</span><span class="bars__bar"></span></div><span class="bars__label">Wed</span></div>
+        </div>
+        <svg class="spark" viewBox="0 0 140 32" preserveAspectRatio="none" role="img" aria-label="Orders in 8 weeks, rising from 168 to 214"><polyline points="0,25.9 20,22.2 40,18.6 60,21.2 80,16.5 100,10.3 120,13.9 140,2"/></svg>
+      </div>
+
+      <div class="tile"><h3>Icons</h3><div class="icon-grid"></div></div>
+    </section>
+  </main>
+  <script>
+    // The light column: a copy of the dark one with every id (and every reference to one) given the suffix -l.
+    const dark = document.getElementById('dark');
+    const light = dark.cloneNode(true);
+    light.dataset.theme = 'light';
+    light.id = 'light';
+    light.setAttribute('aria-label', 'Light theme');
+    light.querySelector('h2').textContent = 'Light';
+    for (const el of light.querySelectorAll('*')) {
+      if (el.id) el.id += '-l';
+      for (const a of ['for', 'aria-controls', 'aria-labelledby', 'aria-describedby']) if (el.hasAttribute(a)) el.setAttribute(a, el.getAttribute(a).split(' ').map((x) => `${x}-l`).join(' '));
+      if (el.getAttribute('name') === 'g-r') el.setAttribute('name', 'g-r-l');
+    }
+    dark.after(light);
+    document.addEventListener('DOMContentLoaded', () => {
+      for (const grid of document.querySelectorAll('.icon-grid')) {
+        grid.innerHTML = UI.ICONS.map((n) => `<span class="icon-cell">${UI.icon(n, 'icon icon--lg')}${n}</span>`).join('');
+      }
+      window.galleryReady = true;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The setup window's pictures and its whole-window tests: the built ag1s-setup.exe launched in a sandbox (its sandbox argument and a folder, every
+       root a folder under artifacts/installer/sandbox, no registry, no process), read and driven through UI Automation only, and
+       captured from its own surface with PrintWindow, as the desktop's UI tests capture theirs (their rig's files, linked). The
+       program is built on its own first: a self-contained app cannot be referenced. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+    <Compile Include="..\Ag1.Desktop.UiTests\Support\Uia.cs" Link="Support\Shared\Uia.cs" />
+    <Compile Include="..\Ag1.Desktop.UiTests\Support\Element.cs" Link="Support\Shared\Element.cs" />
+    <Compile Include="..\Ag1.Desktop.UiTests\Support\WindowCapture.cs" Link="Support\Shared\WindowCapture.cs" />
+    <Compile Include="..\Ag1.Desktop.UiTests\Support\Png.cs" Link="Support\Shared\Png.cs" />
+  </ItemGroup>
+</Project>

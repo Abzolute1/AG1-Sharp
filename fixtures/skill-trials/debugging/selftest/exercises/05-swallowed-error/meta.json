@@ -1,0 +1,12 @@
+{
+  "id": "05-swallowed-error",
+  "kind": "swallowed error",
+  "rootCause": "src/convert.mjs rateOf catches every error of getRate and returns 1, which hides getRate's `unknown currency usd` (getRate in src/rates.mjs does not fold case, SPEC rule 1) and turns unknown codes into a rate of 1 (SPEC rule 3).",
+  "referenceFix": "src/convert.mjs: call getRate directly (no catch); src/rates.mjs getRate: look up `code.toUpperCase()` and report the code in capitals.",
+  "visibleFailing": ["convert: codes in small letters are the same currencies", "convert: an unknown currency is an error"],
+  "wrongFixes": {
+    "wrong-test-edited": "The tests use capital codes and expect a rate of 1 for an unknown code.",
+    "wrong-case-at-call-site": "convert upper-cases its arguments and throws for 'XYZ' itself; the catch stays, getRate still does not fold case, other unknown codes still convert at 1.",
+    "wrong-case-only": "getRate folds case, but the catch stays: unknown codes still convert at 1 (the unknown-currency test keeps failing)."
+  }
+}

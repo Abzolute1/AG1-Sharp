@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-toolhost: runs inside a containment tier and executes the tools there (design spec P3). Native AOT,
+       so it needs no runtime inside the container. It speaks framed JSON with the Host over its standard input
+       and output and holds no authority of its own: what it can touch is what its tier's token can touch. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>ag1s-toolhost</AssemblyName>
+    <RootNamespace>Ag1.ToolHost</RootNamespace>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Written into a container's temporary folder and required by every Node process there (NodeSandbox). -->
+    <EmbeddedResource Include="Tools\NodeSandbox.cjs" LogicalName="Ag1.ToolHost.NodeSandbox.cjs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Tools\Ag1.Tools.csproj" />
+    <ProjectReference Include="..\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <InternalsVisibleTo Include="Ag1.ToolHost.Tests" />
+    <!-- The build of the tool host that only the tests publish, with the probe-only tool of plan 7.6 added. -->
+    <InternalsVisibleTo Include="ag1s-egressprobe" />
+  </ItemGroup>
+</Project>

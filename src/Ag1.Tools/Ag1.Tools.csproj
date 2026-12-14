@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tool catalog as data, argument validation, result shaping, and the pure text algorithms the tools are
+       built from (design spec P3). No I/O: the tool host supplies the files and the processes. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <AdditionalFiles Include="..\BannedSymbols.Pure.txt" Link="BannedSymbols.Pure.txt" />
+    <InternalsVisibleTo Include="Ag1.Tools.Tests" />
+  </ItemGroup>
+</Project>

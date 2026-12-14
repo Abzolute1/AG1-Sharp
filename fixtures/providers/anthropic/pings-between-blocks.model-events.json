@@ -1,0 +1,37 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "text-delta",
+   "text": "One."
+  },
+  {
+   "event": "tool-call-start",
+   "id": "toolu_01",
+   "name": "ls"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "toolu_01",
+   "delta": "{}"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "toolu_01"
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 14
+  },
+  {
+   "event": "stop",
+   "reason": "ToolUse"
+  }
+ ],
+ "ignored": 0
+}

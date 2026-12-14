@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="ag1s-frame" content="width=1280,height=720">
+<title>Pricing</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; font: 15px/22px "Segoe UI", system-ui, sans-serif; color: #1d232b; background: #f7f8fa; text-align: center; padding: 56px 80px; }
+  h1 { font-size: 36px; line-height: 44px; margin: 0; font-weight: 600; letter-spacing: -0.5px; }
+  p.sub { color: #6a7382; margin: 10px 0 40px; font-size: 17px; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; text-align: left; }
+  .plan { background: #fff; border: 1px solid #e4e7ec; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; }
+  .plan.best { border: 2px solid #2f6fed; box-shadow: 0 12px 32px rgba(47, 111, 237, 0.12); }
+  .name { font-weight: 600; font-size: 17px; }
+  .tag { color: #2f6fed; font-size: 13px; font-weight: 600; height: 20px; }
+  .price { font-size: 40px; line-height: 50px; font-weight: 600; margin: 14px 0 4px; }
+  .price small { font-size: 15px; color: #6a7382; font-weight: 400; }
+  ul { list-style: none; padding: 0; margin: 18px 0 24px; color: #3a4350; }
+  li { padding: 6px 0 6px 24px; position: relative; }
+  li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 10px; height: 6px; border-left: 2px solid #18864b; border-bottom: 2px solid #18864b; transform: rotate(-45deg); }
+  button { margin-top: auto; font: inherit; font-weight: 600; border-radius: 8px; padding: 11px 0; border: 1px solid #cfd5de; background: #fff; }
+  .best button { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+</style>
+</head>
+<body>
+  <h1>Plans that grow with your fleet</h1>
+  <p class="sub">Every plan tracks every shipment. Pick the one that fits your team.</p>
+  <div class="plans">
+    <div class="plan"><div class="name">Starter</div><div class="tag"></div><div class="price">€0 <small>a month</small></div><ul><li>Up to 50 shipments</li><li>Email alerts</li><li>One warehouse</li></ul><button type="button">Start free</button></div>
+    <div class="plan best"><div class="name">Team</div><div class="tag">Most chosen</div><div class="price">€49 <small>a month</small></div><ul><li>Unlimited shipments</li><li>Phone and email alerts</li><li>Five warehouses</li><li>Carrier ratings</li></ul><button type="button">Try it for 14 days</button></div>
+    <div class="plan"><div class="name">Fleet</div><div class="tag"></div><div class="price">€199 <small>a month</small></div><ul><li>Everything in Team</li><li>Any number of warehouses</li><li>Single sign-on</li><li>A named contact</li></ul><button type="button">Talk to us</button></div>
+  </div>
+</body>
+</html>

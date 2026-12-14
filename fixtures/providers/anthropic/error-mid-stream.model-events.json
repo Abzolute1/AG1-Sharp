@@ -1,0 +1,20 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "text-delta",
+   "text": "Par"
+  },
+  {
+   "event": "error",
+   "class": "Transient",
+   "code": "AG1-PRV-017",
+   "message": "Overloaded"
+  }
+ ],
+ "ignored": 0
+}

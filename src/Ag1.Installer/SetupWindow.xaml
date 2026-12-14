@@ -1,0 +1,127 @@
+<Window
+    x:Class="Ag1.Installer.SetupWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Ag1.Installer.Views"
+    Title="AG1 Sharp Setup">
+  <!-- The setup window: the art on the left, a quiet column on the right with the page's title, its content and its buttons. The page
+       is the model's (SetupWindowModel); the code fills each part and shows the page's. Every control has an automation id and a name. -->
+  <views:ScaleRoot x:Name="Scaler">
+    <Grid x:Name="Root" Background="{ThemeResource SetupBackgroundBrush}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="300" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Grid x:Name="ArtPanel" Background="{ThemeResource SetupPanelBrush}" BorderBrush="{ThemeResource SetupFaintBorderBrush}" BorderThickness="0,0,1,0">
+        <views:ArtView x:Name="Art" />
+      </Grid>
+
+      <Grid Grid.Column="1">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="48" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="48,0,0,0" VerticalAlignment="Center">
+          <views:Mark Width="20" Height="20" VerticalAlignment="Center" />
+          <TextBlock Style="{StaticResource SetupName}" Text="AG1 Sharp" VerticalAlignment="Center" />
+          <TextBlock Style="{StaticResource SetupMeta}" Text="Setup" VerticalAlignment="Center" LineHeight="20" />
+        </StackPanel>
+
+        <ScrollViewer x:Name="Body" Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" IsTabStop="False" AutomationProperties.AutomationId="setup.body">
+          <StackPanel Padding="48,32,48,16">
+            <TextBlock x:Name="Heading" Style="{StaticResource SetupTitle}" AutomationProperties.AutomationId="setup.heading" AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock x:Name="Lead" Style="{StaticResource SetupLead}" Margin="0,8,0,0" AutomationProperties.AutomationId="setup.lead" />
+            <views:PathText x:Name="LeadPath" TextId="setup.leadpath" />
+
+            <!-- Welcome: what is installed, where, and how much room; or why it cannot be. -->
+            <StackPanel x:Name="WelcomePanel" Margin="0,32,0,0" Spacing="12" AutomationProperties.AutomationId="setup.welcome">
+              <Grid x:Name="BlockerRow" ColumnSpacing="12" Margin="0,0,0,8" Padding="12,10,12,10" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource SetupBorderBrush}" Background="{ThemeResource SetupCardBrush}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="16" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <views:StepMark x:Name="BlockerMark" VerticalAlignment="Top" Margin="0,2,0,0" />
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock x:Name="BlockerText" Style="{StaticResource SetupText}" AutomationProperties.AutomationId="setup.blocker" />
+                  <TextBlock x:Name="RunningText" Style="{StaticResource SetupMuted}" AutomationProperties.AutomationId="setup.running" />
+                </StackPanel>
+              </Grid>
+              <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="88" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource SetupLabel}" Text="VERSION" AutomationProperties.Name="Version" />
+                <TextBlock x:Name="VersionText" Grid.Column="1" Style="{StaticResource SetupText}" AutomationProperties.AutomationId="setup.version" />
+                <TextBlock Grid.Row="1" Style="{StaticResource SetupLabel}" Text="FOLDER" Margin="0,12,0,0" AutomationProperties.Name="Folder" />
+                <views:PathText x:Name="FolderPath" Grid.Row="1" Grid.Column="1" Margin="0,12,0,0" TextId="setup.folder" />
+                <TextBlock Grid.Row="2" Style="{StaticResource SetupLabel}" Text="ADDS" Margin="0,12,0,0" AutomationProperties.Name="Adds" />
+                <TextBlock x:Name="AddsText" Grid.Row="2" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.adds" />
+                <TextBlock Grid.Row="3" Style="{StaticResource SetupLabel}" Text="ROOM" Margin="0,12,0,0" AutomationProperties.Name="Room" />
+                <TextBlock x:Name="RoomText" Grid.Row="3" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.room" />
+                <TextBlock Grid.Row="4" Style="{StaticResource SetupLabel}" Text="YOUR DATA" Margin="0,12,0,0" AutomationProperties.Name="Your data" />
+                <TextBlock x:Name="DataText" Grid.Row="4" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.data" />
+              </Grid>
+            </StackPanel>
+
+            <!-- The install's real steps, as they happen; kept on the done page, so it says what was done. -->
+            <StackPanel x:Name="StepsPanel" Margin="0,28,0,0" AutomationProperties.AutomationId="setup.steps" />
+
+            <!-- Failed or cancelled: the plain reason, what was changed, what to do. -->
+            <StackPanel x:Name="EndPanel" Margin="0,24,0,0" Spacing="8" AutomationProperties.AutomationId="setup.end">
+              <TextBlock x:Name="ReasonLabel" Style="{StaticResource SetupLabel}" Text="WHAT WENT WRONG" AutomationProperties.Name="What went wrong" />
+              <!-- A long reason scrolls inside its card, at most five lines high, with its own thin bar beside it whenever there is more. -->
+              <Border x:Name="ReasonCard" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource SetupBorderBrush}" Background="{ThemeResource SetupCardBrush}">
+                <Grid>
+                  <ScrollViewer x:Name="ReasonScroll" MaxHeight="120" Padding="12,10,18,10" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Hidden" AutomationProperties.AutomationId="setup.reasonbox" AutomationProperties.Name="What went wrong">
+                    <TextBlock x:Name="ReasonText" Style="{StaticResource SetupText}" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="setup.reason" />
+                  </ScrollViewer>
+                  <Grid x:Name="ReasonBar" Width="3" HorizontalAlignment="Right" Margin="0,8,6,8" Visibility="Collapsed">
+                    <Rectangle Fill="{ThemeResource SetupFaintBorderBrush}" RadiusX="1.5" RadiusY="1.5" />
+                    <Rectangle x:Name="ReasonThumb" Fill="{ThemeResource SetupSubtleBrush}" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Top" />
+                  </Grid>
+                </Grid>
+              </Border>
+              <TextBlock Style="{StaticResource SetupLabel}" Text="WHAT WAS CHANGED" Margin="0,12,0,0" AutomationProperties.Name="What was changed" />
+              <StackPanel x:Name="ChangesList" Spacing="4" AutomationProperties.AutomationId="setup.changes" />
+              <TextBlock Style="{StaticResource SetupLabel}" Text="WHAT TO DO" Margin="0,12,0,0" AutomationProperties.Name="What to do" />
+              <TextBlock x:Name="AdviceText" Style="{StaticResource SetupMuted}" AutomationProperties.AutomationId="setup.advice" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" Padding="48,16,48,32" ColumnSpacing="24">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="NoteText" Style="{StaticResource SetupMeta}" VerticalAlignment="Center" AutomationProperties.AutomationId="setup.note" AutomationProperties.LiveSetting="Polite" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button x:Name="CloseButton" Style="{StaticResource SetupQuietButton}" Content="Close" AutomationProperties.AutomationId="setup.close" />
+            <Button x:Name="CancelButton" Style="{StaticResource SetupSecondaryButton}" Content="Cancel" AutomationProperties.AutomationId="setup.cancel" />
+            <Button x:Name="GuideButton" Style="{StaticResource SetupSecondaryButton}" Content="Open the guide" AutomationProperties.AutomationId="setup.guide" />
+            <Button x:Name="PrimaryButton" Style="{StaticResource SetupPrimaryButton}" Content="Install" AutomationProperties.AutomationId="setup.primary" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+
+      <!-- Where the window is dragged from: the whole top, over the art and the header, which hold nothing to press, up to two pixels short of the close button so rounding never covers it. -->
+      <Grid x:Name="DragBar" Grid.ColumnSpan="2" Height="48" Margin="0,0,48,0" VerticalAlignment="Top" Background="{ThemeResource SetupTransparentBrush}" />
+
+      <!-- The window's close, in its content rather than Windows' title bar, so that it is drawn at the window's scale like the rest. -->
+      <Button x:Name="WindowCloseButton" Grid.ColumnSpan="2" Style="{StaticResource SetupCaptionButton}" HorizontalAlignment="Right" VerticalAlignment="Top" IsTabStop="False" ToolTipService.ToolTip="Close" AutomationProperties.Name="Close the window" AutomationProperties.AutomationId="setup.windowclose">
+        <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{ThemeResource SetupForegroundBrush}" StrokeThickness="1" Width="10" Height="10" />
+      </Button>
+    </Grid>
+  </views:ScaleRoot>
+</Window>

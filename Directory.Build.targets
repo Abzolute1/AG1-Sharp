@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Select the patched runtime and ILCompiler packs for binaries that carry their own runtime
+    (design spec §3.4 FE-8). Framework-dependent test hosts keep the installed shared runtime.
+  -->
+  <ItemGroup Condition="'$(PublishAot)' == 'true' Or '$(SelfContained)' == 'true'">
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="$(Ag1RuntimePatch)" />
+    <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="$(Ag1RuntimePatch)" />
+  </ItemGroup>
+
+  <!-- Libraries never write to the console; executables own their output (design spec §10.3). -->
+  <ItemGroup Condition="'$(OutputType)' != 'Exe' And '$(OutputType)' != 'WinExe'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)src\BannedSymbols.Library.txt" Link="BannedSymbols.Library.txt" />
+  </ItemGroup>
+</Project>

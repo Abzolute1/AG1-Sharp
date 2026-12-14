@@ -1,0 +1,71 @@
+<!-- The design tokens of v11 (the owner's approval of 2026-12-02), the one place a measure is named: the spacing scale, the
+     three radii, the control heights and the column widths. Colours are not here: they are the theme's (Graphite.xaml and
+     its siblings) and the shades derived from them (Brushes.xaml). A view uses these keys, or a literal on the same scales,
+     which XamlScaleTests holds every XAML file to. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Spacing: 4, 8, 12, 16, 20, 24, 32, and the depth research's 40 between sections and 48 from a nav column to its content. -->
+  <x:Double x:Key="Ag1Space4">4</x:Double>
+  <x:Double x:Key="Ag1Space8">8</x:Double>
+  <x:Double x:Key="Ag1Space12">12</x:Double>
+  <x:Double x:Key="Ag1Space16">16</x:Double>
+  <x:Double x:Key="Ag1Space20">20</x:Double>
+  <x:Double x:Key="Ag1Space24">24</x:Double>
+  <x:Double x:Key="Ag1Space32">32</x:Double>
+  <x:Double x:Key="Ag1Space40">40</x:Double>
+  <x:Double x:Key="Ag1Space48">48</x:Double>
+
+  <!-- Radii, the softer scale of v11's stage D (the owner preferred the picker and settings mockups): 4 for inline code and
+       small chips; 6 for rows, icon buttons, blocks, buttons and fields (the depth research: radius 6 and height 32 for every
+       control); 8 for larger blocks; 10 for the composer, sheets, menus and the
+       palette. The switch alone is round, by design: 9 for its track and 7 for its knob. -->
+  <CornerRadius x:Key="Ag1RadiusSmall">4</CornerRadius>
+  <CornerRadius x:Key="Ag1RadiusRow">6</CornerRadius>
+  <CornerRadius x:Key="Ag1RadiusControl">6</CornerRadius>
+  <CornerRadius x:Key="Ag1RadiusSheet">10</CornerRadius>
+
+  <!-- Control heights. -->
+  <x:Double x:Key="Ag1TopBarHeight">40</x:Double>
+  <x:Double x:Key="Ag1RowHeight">30</x:Double>
+  <x:Double x:Key="Ag1GroupLabelHeight">24</x:Double>
+  <x:Double x:Key="Ag1IconButtonSize">28</x:Double>
+  <x:Double x:Key="Ag1SmallButtonSize">24</x:Double>
+  <x:Double x:Key="Ag1ButtonHeight">32</x:Double>
+  <x:Double x:Key="Ag1CaptionButtonWidth">46</x:Double>
+  <x:Double x:Key="Ag1IconSize">16</x:Double>
+  <x:Double x:Key="Ag1GlyphSize">12</x:Double>
+
+  <!-- Column widths. -->
+  <x:Double x:Key="Ag1SidebarWidth">256</x:Double>
+  <x:Double x:Key="Ag1ReadingWidth">760</x:Double>
+  <x:Double x:Key="Ag1PanelWidth">288</x:Double>
+  <x:Double x:Key="Ag1PanelLabelWidth">76</x:Double>
+  <x:Double x:Key="Ag1PageWidth">640</x:Double>
+  <!-- Settings (the depth research, 2.5): a 240 px nav column, 48 px to the content, content at most 720 px; under 880 px of
+       window the nav column folds into a menu. -->
+  <x:Double x:Key="Ag1SettingsNavWidth">240</x:Double>
+  <x:Double x:Key="Ag1SettingsContentWidth">720</x:Double>
+  <x:Double x:Key="Ag1SettingsTabHeight">44</x:Double>
+  <!-- Settings' controls (the craft audit of 2026-12-11): one height for every button, dropdown, choice and field, so a field and the
+       button beside it share their top and bottom edges; one width for a choice at a row's end, so the choices of a panel share their
+       left edge; one width for a field that takes a key or an address; and the indent of what opens under a row that starts with a
+       mark (16 px of row, the 32 px mark, 12 px to the name), so an opened field starts on the row's name. -->
+  <x:Double x:Key="Ag1SettingsControlHeight">28</x:Double>
+  <x:Double x:Key="Ag1SettingsChoiceWidth">200</x:Double>
+  <x:Double x:Key="Ag1SettingsFieldWidth">360</x:Double>
+  <!-- A quiet (words-only) button's inset: where it stands at a row's edge, it is drawn out by as much, so its words, not its unseen
+       box, meet the edge. -->
+  <Thickness x:Key="Ag1SettingsQuietPadding">8,0,8,0</Thickness>
+  <!-- A combo box's words are not inside its 1 px border as a button's are: 8 and the border's pixel start them where a dropdown's
+       start. The one measure off the 4 px scale here, by that pixel. -->
+  <Thickness x:Key="Ag1SettingsComboPadding">9,0,0,0</Thickness>
+  <Thickness x:Key="Ag1SettingsUnderMark">60,0,16,16</Thickness>
+  <Thickness x:Key="Ag1SettingsUnderMarkNote">60,0,16,12</Thickness>
+  <Thickness x:Key="Ag1SettingsUnderMarkForm">60,16,16,16</Thickness>
+
+  <!-- Hairlines. -->
+  <Thickness x:Key="Ag1Hairline">1</Thickness>
+  <Thickness x:Key="Ag1HairlineBottom">0,0,0,1</Thickness>
+  <Thickness x:Key="Ag1HairlineTop">0,1,0,0</Thickness>
+  <Thickness x:Key="Ag1HairlineLeft">1,0,0,0</Thickness>
+  <Thickness x:Key="Ag1HairlineRight">0,0,1,0</Thickness>
+</ResourceDictionary>

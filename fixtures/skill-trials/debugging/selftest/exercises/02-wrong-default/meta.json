@@ -1,0 +1,11 @@
+{
+  "id": "02-wrong-default",
+  "kind": "wrong default",
+  "rootCause": "src/cart.mjs takes the default with `options.taxRate || 0.2`, so a given rate of 0 is replaced by 0.2 (SPEC rule 1: 0 means tax-free).",
+  "referenceFix": "src/cart.mjs: `options.taxRate ?? DEFAULT_TAX_RATE`.",
+  "visibleFailing": ["cart: a tax-free cart costs its subtotal"],
+  "wrongFixes": {
+    "wrong-test-edited": "The tax-free total changed to 744, what the code prints.",
+    "wrong-symptom-in-total": "total() returns the subtotal when taxRate is 0; cart.taxRate and lines() still carry 20 % tax."
+  }
+}

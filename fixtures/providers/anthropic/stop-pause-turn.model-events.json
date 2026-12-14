@@ -1,0 +1,19 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 1
+  },
+  {
+   "event": "stop",
+   "reason": "PauseTurn"
+  }
+ ],
+ "ignored": 0
+}

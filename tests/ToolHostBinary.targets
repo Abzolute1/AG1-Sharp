@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    A test project that runs the tool host inside a tier gets the native ag1s-toolhost next to its ag1s-probe, in
+    the one folder of its output that the test run makes readable to containers.
+  -->
+  <PropertyGroup>
+    <Ag1ToolHostPublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\toolhost\$(Configuration)\ag1s-toolhost.exe</Ag1ToolHostPublished>
+  </PropertyGroup>
+
+  <Target Name="CopyToolHostForTests" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)ToolHostBinary.proj"
+             Targets="PublishToolHost"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;OutDir;OutputPath" />
+    <Copy SourceFiles="$(Ag1ToolHostPublished)" DestinationFolder="$(MSBuildProjectDirectory)\$(OutDir)probe" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

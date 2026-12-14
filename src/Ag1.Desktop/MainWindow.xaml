@@ -1,0 +1,81 @@
+<Window
+    x:Class="Ag1.Desktop.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Ag1.Desktop.Views"
+    xmlns:preview="using:Ag1.Desktop.Views.Preview"
+    xmlns:local="using:Ag1.Desktop"
+    xmlns:theming="using:Ag1.Desktop.Theming"
+    Title="AG1 Sharp">
+  <!-- The shell (P6.4 contract 3; v11): a 40 px top bar, a 256 px sidebar, and the main region, which holds the start states,
+       a page, the session record, or a session's conversation, composer and panel. Each part is a view of its own under
+       Views/; the pages are made the first time they are shown. Every interactive control has an automation id and a name
+       (contract 8). Everything shown comes from the Host (C3). -->
+  <!-- The interface size (Settings → Appearance): one scale at the root, text, rows, controls and spacing together. -->
+  <theming:ScaleHost x:Name="Scaler" Background="{StaticResource Ag1SidebarBrush}">
+  <Grid x:Name="Root" Background="{StaticResource Ag1BackgroundBrush}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <!-- Over Settings' layer: Settings takes the whole window, and the top bar keeps only the caption buttons over its content. -->
+    <views:TopBar x:Name="TopBar" Grid.Row="0" Canvas.ZIndex="2" />
+    <!-- While the Host cannot save (audit J1, J4): a slim banner under the top bar, collapsed otherwise. -->
+    <views:JournalBannerView x:Name="JournalBanner" Grid.Row="1" />
+    <!-- Below 760 px the sidebar folds behind the top bar's toggle (C5). The window applies it from the root's size: an
+         AdaptiveTrigger on a window's root content never fired (C10). -->
+    <SplitView x:Name="Split" Grid.Row="2" DisplayMode="Inline" IsPaneOpen="True" OpenPaneLength="256" PaneBackground="{StaticResource Ag1SidebarBrush}">
+      <SplitView.Pane>
+        <views:Sidebar x:Name="Sidebar" />
+      </SplitView.Pane>
+      <Grid x:Name="Main">
+        <views:StartView x:Name="Start" />
+
+        <ScrollViewer
+            x:Name="PageScroll"
+            Visibility="Collapsed"
+            AutomationProperties.AutomationId="page.scroll"
+            AutomationProperties.Name="Page"
+            HorizontalScrollMode="Disabled"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+          <!-- The pages (Views/*Page): each is made the first time it is shown, and kept. -->
+          <Grid x:Name="PageHost" MaxWidth="704" Padding="32,32,32,32" HorizontalAlignment="Stretch" />
+        </ScrollViewer>
+
+        <Grid x:Name="RecordHost" />
+
+        <!-- A session (plan revision 73, C13): its conversation, the composer under it, and the session panel beside both; while a
+             page is open, the preview takes the right side (plan revision 167). -->
+        <Grid x:Name="SessionView" Visibility="{x:Bind local:ShellBinds.ShowingSession(Shell.State, Shell.SelectedSession, Nav.ShowingPage), Mode=OneWay}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <views:ConversationView x:Name="Conversation" Grid.Row="0" />
+          <views:ComposerView x:Name="Composer" Grid.Row="1" />
+          <!-- The live decode speed (D-P8-114): over the composer's top edge at its right, taking no room. -->
+          <views:DecodeSpeedView x:Name="Speed" Grid.Row="1" />
+          <views:SessionPanelView x:Name="Panel" Grid.Column="1" Grid.RowSpan="2" Width="288" Visibility="Collapsed" />
+          <preview:PreviewPane x:Name="PreviewPane" Grid.Column="2" Grid.RowSpan="2" />
+        </Grid>
+
+        <!-- The first screen with no model at all (2026-12-03): over the main region until a model is ready or a page is opened. -->
+        <views:FirstRunView x:Name="FirstRunScreen" />
+        <!-- The start (2026-12-12): a greeting and a box over the main region while nothing is open and there is a model to chat with. -->
+        <views:ChatStartView x:Name="StartScreen" />
+      </Grid>
+    </SplitView>
+    <!-- Settings (the v13 boards, Cursor's layout): the whole window, its own list at the far left in place of the sessions. -->
+    <Grid x:Name="SettingsHost" Grid.RowSpan="3" Canvas.ZIndex="1" Visibility="Collapsed" />
+    <!-- The approval sheet's layer (v11, stage D): over everything the window holds, collapsed until a request waits. -->
+    <Grid x:Name="ApprovalLayer" Grid.RowSpan="3" Canvas.ZIndex="3" Visibility="Collapsed" />
+  </Grid>
+  </theming:ScaleHost>
+</Window>

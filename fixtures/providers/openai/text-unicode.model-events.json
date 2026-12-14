@@ -1,0 +1,13 @@
+{
+ "events": [
+  {
+   "event": "text-delta",
+   "text": "Grüße, 日本語 😀."
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

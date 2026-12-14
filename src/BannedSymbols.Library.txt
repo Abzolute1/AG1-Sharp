@@ -1,0 +1,1 @@
+T:System.Console;Libraries do not write to the console (design spec §10.3)

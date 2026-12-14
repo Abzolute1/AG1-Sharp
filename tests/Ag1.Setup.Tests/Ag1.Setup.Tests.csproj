@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the setup window's state (Ag1.Setup): every step of ag1s setup install's own code as the window shows it, a failure at
+       each real step, a cancel at each point and what it leaves; the sandbox the pictures are taken in; and the art's candidates. The
+       machine is the setup tests' fake, linked: real folders under a temporary root, the registry in memory. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Setup\Ag1.Setup.csproj" />
+    <Compile Include="..\Ag1.Cli.Tests\Support\FakeSetupMachine.cs" Link="Support\Shared\FakeSetupMachine.cs" />
+  </ItemGroup>
+</Project>

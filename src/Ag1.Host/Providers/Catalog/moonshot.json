@@ -1,0 +1,30 @@
+{
+  // Moonshot (Kimi), as read in its documentation on 2026-12-03 (research notes). The research recorded
+  // its levels but not the request member that sets them, so none is sent. Null is unknown.
+  "version": 1,
+  "provider": {
+    "id": "moonshot",
+    "displayName": "Moonshot (Kimi)",
+    "kind": "cloud",
+    "baseUrl": "https://api.moonshot.ai/v1",
+    "wire": "chat",
+    "chatPath": "/chat/completions",
+    "auth": { "header": "authorization", "prefix": "Bearer " },
+    "listing": { "path": "/models", "validatesKey": true, "list": "data", "id": "id" },
+    "preferredModel": "kimi-k3.1-pro",
+    "unlistedSupport": "limited",
+    "unlistedNote": "Not in the catalog: it runs at its own default reasoning, with no reasoning field sent.",
+    "showUnlisted": false,
+    "caching": { "mode": "automatic" },
+    "pricingFromModelsEndpoint": null,
+    "note": null,
+    "unknown": [ "the request member of the reasoning level", "the models endpoint's member names for context and supports_reasoning's place" ]
+  },
+  "models": [
+    { "id": "kimi-k3.1-pro", "displayName": "Kimi K3.1 Pro", "contextWindow": null, "maxOutputTokens": null, "tools": null, "vision": null,
+      "reasoning": { "kind": "effort", "request": null,
+        "levels": [ { "value": "low", "label": "Low" }, { "value": "high", "label": "High" }, { "value": "max", "label": "Max" } ],
+        "default": "max", "alwaysOn": true, "constraints": [ "K3 fixes temperature and top_p" ], "unknown": [ "the request member that sets the level" ] },
+      "support": "limited", "supportNote": "Works on Chat Completions at its default reasoning, max; the member that sets a level was not recorded.", "shown": true, "pricing": null }
+  ]
+}

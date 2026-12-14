@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    Publishes ag1s-egressprobe with Native AOT, once per build, for the egress probes (design spec P2.6,
+    revision 8): the tool host with the probe-only egress_probe added, which only the tests publish. Built like
+    ToolHostBinary.proj.
+  -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Ag1Root>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</Ag1Root>
+    <Ag1EgressProbeProject>$(Ag1Root)tests\Ag1.EgressProbeHost\Ag1.EgressProbeHost.csproj</Ag1EgressProbeProject>
+    <Ag1EgressProbePublishDirectory>$(Ag1Root)artifacts\egressprobe\$(Configuration)\</Ag1EgressProbePublishDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Ag1EgressProbeInput Include="$(Ag1Root)tests\Ag1.EgressProbeHost\**\*.cs;$(Ag1Root)tests\Ag1.EgressProbeHost\*.csproj"
+                         Exclude="$(Ag1Root)tests\Ag1.EgressProbeHost\bin\**;$(Ag1Root)tests\Ag1.EgressProbeHost\obj\**" />
+    <Ag1EgressProbeInput Include="$(Ag1Root)src\Ag1.ToolHost\**\*.cs;$(Ag1Root)src\Ag1.ToolHost\*.csproj"
+                         Exclude="$(Ag1Root)src\Ag1.ToolHost\bin\**;$(Ag1Root)src\Ag1.ToolHost\obj\**" />
+    <Ag1EgressProbeInput Include="$(Ag1Root)src\Ag1.Tools\**\*.cs"
+                         Exclude="$(Ag1Root)src\Ag1.Tools\bin\**;$(Ag1Root)src\Ag1.Tools\obj\**" />
+    <Ag1EgressProbeInput Include="$(Ag1Root)src\Ag1.Security.Windows\**\*.cs;$(Ag1Root)src\Ag1.Security.Windows\NativeMethods.*"
+                         Exclude="$(Ag1Root)src\Ag1.Security.Windows\bin\**;$(Ag1Root)src\Ag1.Security.Windows\obj\**" />
+    <Ag1EgressProbeInput Include="$(Ag1Root)src\Ag1.Contracts\**\*.cs"
+                         Exclude="$(Ag1Root)src\Ag1.Contracts\bin\**;$(Ag1Root)src\Ag1.Contracts\obj\**" />
+    <Ag1EgressProbeInput Include="$(Ag1Root)src\Ag1.Domain\**\*.cs"
+                         Exclude="$(Ag1Root)src\Ag1.Domain\bin\**;$(Ag1Root)src\Ag1.Domain\obj\**" />
+  </ItemGroup>
+
+  <Target Name="PublishEgressProbe" Inputs="@(Ag1EgressProbeInput)" Outputs="$(Ag1EgressProbePublishDirectory)ag1s-egressprobe.exe">
+    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1EgressProbeProject)&quot; -c $(Configuration) -r win-x64 -o &quot;$(Ag1EgressProbePublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
+  </Target>
+</Project>

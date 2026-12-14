@@ -1,0 +1,13 @@
+{
+ "events": [
+  {
+   "event": "text-delta",
+   "text": "Commented."
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

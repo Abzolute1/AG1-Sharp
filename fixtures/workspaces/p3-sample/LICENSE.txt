@@ -1,0 +1,2 @@
+Tally is sample content for the AG1 Sharp test suite.
+It may be used, copied and changed without restriction.

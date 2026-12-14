@@ -1,0 +1,20 @@
+<!-- The Tokyo theme: exactly the token values of design spec P6.4 contract 9 (AC-6.11). The app copies these
+     colours into its shared brushes when the theme is chosen (plan revision 70, C5). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Color x:Key="Ag1BackgroundColor">#1a1f35</Color>
+  <Color x:Key="Ag1ForegroundColor">#e6e9f5</Color>
+  <Color x:Key="Ag1SidebarColor">#171b2e</Color>
+  <Color x:Key="Ag1CardColor">#242a46</Color>
+  <Color x:Key="Ag1PopoverColor">#2a3051</Color>
+  <Color x:Key="Ag1MutedColor">#343d60</Color>
+  <Color x:Key="Ag1AccentColor">#2e385b</Color>
+  <Color x:Key="Ag1MutedForegroundColor">#bac6e2</Color>
+  <Color x:Key="Ag1BorderColor">#384363</Color>
+  <Color x:Key="Ag1PrimaryColor">#7285dc</Color>
+  <Color x:Key="Ag1OnPrimaryColor">#171b2e</Color>
+  <Color x:Key="Ag1RingColor">#7fa0dd</Color>
+  <Color x:Key="Ag1DestructiveColor">#e898ac</Color>
+  <Color x:Key="Ag1CodeSurfaceColor">#171c30</Color>
+  <Color x:Key="Ag1LinkColor">#7fa0dd</Color>
+  <Color x:Key="Ag1PlanAccentColor">#52b8ac</Color>
+</ResourceDictionary>

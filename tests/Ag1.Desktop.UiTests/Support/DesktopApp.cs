@@ -1,0 +1,181 @@
+using System.Diagnostics;
+using System.Reflection;
+using Ag1.Contracts.Ipc;
+using Ag1.Testing;
+using Windows.Win32.UI.Accessibility;
+
+namespace Ag1.Desktop.UiTests.Support;
+
+/// <summary>
+/// One fresh <c>ag1s-desktop.exe</c> for one test (P6.9: each test starts a fresh app instance), built with the solution
+/// in this test assembly's configuration, launched with <c>AG1S_DATA_DIR</c> set, and ended when the test is.
+/// </summary>
+internal sealed class DesktopApp : IAsyncDisposable
+{
+    private readonly Process _process;
+    private readonly string? _linked;
+
+    private DesktopApp(Process process, Uia uia, IUIAutomationElement window, TimeSpan startup, string? linked)
+    {
+        _process = process;
+        _linked = linked;
+        Uia = uia;
+        Window = window;
+        Startup = startup;
+    }
+
+    /// <summary>The automation client the test reads and drives the app with.</summary>
+    public Uia Uia { get; }
+
+    /// <summary>The app's main window.</summary>
+    public IUIAutomationElement Window { get; }
+
+    /// <summary>From <c>Process.Start</c> to the window's <c>Window_WindowOpened</c> event (batch C7).</summary>
+    public TimeSpan Startup { get; }
+
+    /// <summary>Whether the app's process has ended.</summary>
+    public bool HasExited => _process.HasExited;
+
+    /// <summary>The app's memory now: its working set and its private bytes.</summary>
+    public (long WorkingSet, long Private) Memory()
+    {
+        _process.Refresh();
+        return (_process.WorkingSet64, _process.PrivateMemorySize64);
+    }
+
+    /// <summary>The built app of this configuration.</summary>
+    /// <exception cref="InvalidOperationException">The solution has not been built in this configuration.</exception>
+    public static string Executable()
+    {
+        string configuration = typeof(DesktopApp).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
+        string path = RepositoryPaths.Source("Ag1.Desktop", "bin", configuration, "net10.0-windows10.0.26100.0", "win-x64", "ag1s-desktop.exe");
+        return File.Exists(path) ? path : throw new InvalidOperationException($"{path} is not built; build Ag1.slnx in {configuration} first.");
+    }
+
+    /// <summary>Launches the app on <paramref name="dataDirectory"/> and waits for its window.</summary>
+    public static Task<DesktopApp> LaunchAsync(string dataDirectory, CancellationToken cancellationToken) => LaunchAsync(dataDirectory, unseen: true, cancellationToken);
+
+    /// <summary>Launches the app on <paramref name="dataDirectory"/>, unseen or not (C26, C27), and waits for its window.</summary>
+    public static Task<DesktopApp> LaunchAsync(string dataDirectory, bool unseen, CancellationToken cancellationToken) =>
+        LaunchAsync(dataDirectory, unseen, environment: null, cancellationToken);
+
+    /// <summary>
+    /// Launches the app as <see cref="LaunchAsync(string, bool, CancellationToken)"/> does, with <paramref name="environment"/> set as well
+    /// (C43). The data directory counts as greeted, so that the start's three points (shown once on a new one) stand in no test's window
+    /// but its own; and the side panels stay as the test's preferences say (<c>AG1S_DESKTOP_PANELS=kept</c>), not closed as a fresh open
+    /// closes them, unless <paramref name="environment"/> says otherwise.
+    /// </summary>
+    public static Task<DesktopApp> LaunchAsync(string dataDirectory, bool unseen, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
+    {
+        Assert.True(Ag1.Desktop.Presentation.Shell.Greeting.Mark(Ag1.Desktop.Presentation.Shell.Greeting.FileIn(dataDirectory)));
+        var kept = new Dictionary<string, string>(environment ?? new Dictionary<string, string>(StringComparer.Ordinal), StringComparer.Ordinal);
+        kept.TryAdd("AG1S_DESKTOP_PANELS", "kept");
+        return LaunchUngreetedAsync(dataDirectory, unseen, kept, cancellationToken);
+    }
+
+    /// <summary>
+    /// Launches the app on a data directory left as it is, as a person's first open: a new one is greeted, and both side panels start
+    /// closed unless <paramref name="environment"/> keeps them.
+    /// </summary>
+    public static async Task<DesktopApp> LaunchUngreetedAsync(string dataDirectory, bool unseen, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
+    {
+        // Before anything starts: a game or a presentation in front is never disturbed (OwnersScreen).
+        OwnersScreen.MustBeFree();
+
+        // The app talks only to the Host beside it (audit 2026-12-02, P2): with this process's Host serving the data directory, it
+        // runs from a linked install whose ag1s-host.exe is this process's image (LinkedInstall).
+        (string? linked, string executable) = DesktopHost.Serves(dataDirectory) ? LinkedInstall.Create(Executable()) : (null, Executable());
+        var uia = new Uia();
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+        start.Environment[HostEnvironment.DataDirectoryVariable] = dataDirectory;
+        start.Environment.Remove(HostEnvironment.ProviderVariable);
+        foreach ((string name, string value) in environment ?? new Dictionary<string, string>(StringComparer.Ordinal))
+        {
+            start.Environment[name] = value;
+        }
+
+        // The supervised dev runner starts its unseen native pane with Windows'
+        // hidden startup state. A focused Preview regression test opts into that
+        // same launch state so a screenshot is tested through the real Host
+        // protocol, not merely through a visible test window.
+        if (environment is not null
+            && environment.TryGetValue("AG1S_DESKTOP_TEST_START_HIDDEN", out string? startHidden)
+            && string.Equals(startHidden, "1", StringComparison.Ordinal))
+        {
+            start.WindowStyle = ProcessWindowStyle.Hidden;
+        }
+
+        // Unseen by whoever sits at the machine (the owner's request; C26): transparent, click-through and not activated. A
+        // test that types still takes the keyboard focus, as it must, through UI Automation's SetFocus.
+        if (unseen)
+        {
+            start.Environment["AG1S_DESKTOP_UNSEEN"] = "1";
+        }
+        long started = TimeProvider.System.GetTimestamp();
+        Process process = Process.Start(start) ?? throw new InvalidOperationException("ag1s-desktop.exe did not start.");
+        try
+        {
+            IUIAutomationElement window = await uia.UntilAsync(() => WindowOf(uia, process.Id), TimeSpan.FromSeconds(30), "the desktop's window", cancellationToken);
+            TimeSpan startup = TimeProvider.System.GetElapsedTime(started);
+            uia.Watch(window);
+            return new DesktopApp(process, uia, window, startup, linked);
+        }
+        catch
+        {
+            End(process);
+            uia.Dispose();
+            if (linked is not null)
+            {
+                Ag1.Testing.Manifest.TestManifest.DeleteFolder(linked);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>The visible element with <paramref name="automationId"/>, once an event shows it.</summary>
+    public Task<Element> ElementAsync(string automationId, CancellationToken cancellationToken) =>
+        Uia.UntilAsync(() => Element.Find(Uia, Window, automationId), TimeSpan.FromSeconds(30), "'" + automationId + "'", cancellationToken);
+
+    /// <summary>Waits until <paramref name="holds"/> is true of the window's visible elements.</summary>
+    public Task<IReadOnlyList<Element>> UntilAsync(Func<IReadOnlyList<Element>, bool> holds, string what, CancellationToken cancellationToken) =>
+        Uia.UntilAsync(() => Element.Visible(Uia, Window) is { } visible && holds(visible) ? visible : null, TimeSpan.FromSeconds(30), what, cancellationToken);
+
+    public async ValueTask DisposeAsync()
+    {
+        Uia.Dispose();
+        _process.CloseMainWindow();
+        using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            await _process.WaitForExitAsync(bound.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            End(_process);
+        }
+
+        _process.Dispose();
+        if (_linked is not null)
+        {
+            Ag1.Testing.Manifest.TestManifest.DeleteFolder(_linked);
+        }
+    }
+
+    /// <summary>
+    /// The top-level window of <paramref name="processId"/>, or null. UI Automation matches the process itself, so no other
+    /// program's window is read: one that closed while it was read failed three launches of the gate at 3024dc0 (E_UNEXPECTED
+    /// and "element not available" from another process's window, with the owner's programs open).
+    /// </summary>
+    private static IUIAutomationElement? WindowOf(Uia uia, int processId) =>
+        uia.Root.FindFirst(TreeScope.TreeScope_Children, uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_ProcessIdPropertyId, processId));
+
+    private static void End(Process process)
+    {
+        if (!process.HasExited)
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(10_000);
+        }
+    }
+}

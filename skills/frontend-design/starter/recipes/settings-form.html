@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · Northside Bakery</title>
+  <link rel="stylesheet" href="ui/tokens.css">
+  <link rel="stylesheet" href="ui/base.css">
+  <script src="ui/ui.js"></script>
+  <style>
+    .page-head { padding-block: var(--space-8) var(--space-6); }
+    main { padding-bottom: var(--space-16); }
+    .section-nav { margin-left: calc(-1 * var(--space-3)); position: sticky; top: calc(var(--topbar-h) + var(--space-4)); align-self: start; padding: 0; }
+    .two-fields { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
+    .save-bar { position: sticky; bottom: 0; padding-block: var(--space-4); background: var(--bg); border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header class="topbar topbar--page">
+    <a class="topbar__brand" href="numbers-dashboard.html"><span class="avatar avatar--sm" aria-hidden="true">N</span>Northside Bakery</a>
+    <nav class="topbar__nav" aria-label="Main">
+      <a href="numbers-dashboard.html">Overview</a>
+      <a href="list-detail-app.html">Orders</a>
+      <a href="settings-form.html" aria-current="page">Settings</a>
+    </nav>
+    <div class="topbar__end">
+      <button class="btn btn--ghost btn--icon" type="button" data-theme-toggle aria-label="Switch theme"></button>
+      <span class="avatar" role="img" aria-label="Signed in as Mira Okafor">MO</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head stack gap-1">
+      <h1>Settings</h1>
+      <p class="muted">Your account and how the online shop takes orders.</p>
+    </div>
+
+    <div class="with-sidebar gap-8">
+      <nav class="sidenav section-nav hide-sm" aria-label="Settings sections">
+        <a href="#profile"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Profile</a>
+        <a href="#shop"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Pick-up</a>
+        <a href="#notices"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Notifications</a>
+        <a href="#close"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Close the shop</a>
+      </nav>
+
+      <div class="stack gap-6">
+        <form class="stack gap-6" id="settings" novalidate>
+          <section class="card stack" id="profile" aria-labelledby="profile-title">
+            <h2 id="profile-title">Profile</h2>
+            <div class="two-fields">
+              <div class="field">
+                <label for="name">Your name</label>
+                <input class="input" id="name" name="name" autocomplete="name" value="Mira Okafor" required>
+              </div>
+              <div class="field">
+                <label for="email">Email</label>
+                <input class="input" id="email" name="email" type="email" autocomplete="email" value="mira@northside.example" aria-describedby="email-help" required>
+                <p class="field__help" id="email-help">New orders and the daily summary go here.</p>
+              </div>
+            </div>
+            <div class="field">
+              <label for="about">About the shop</label>
+              <textarea class="textarea" id="about" name="about" maxlength="280" aria-describedby="about-help">Sourdough, rye and pastries, baked overnight on Harbour Street since 2019.</textarea>
+              <p class="field__help" id="about-help">Shown on the shop front. 280 characters at most.</p>
+            </div>
+          </section>
+
+          <section class="card stack" id="shop" aria-labelledby="shop-title">
+            <h2 id="shop-title">Pick-up</h2>
+            <div class="two-fields">
+              <div class="field">
+                <label for="opens">Earliest pick-up</label>
+                <select class="select" id="opens" name="opens">
+                  <option>6:30</option><option selected>7:00</option><option>7:30</option><option>8:00</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cutoff">Orders close the evening before at</label>
+                <select class="select" id="cutoff" name="cutoff">
+                  <option>18:00</option><option>19:00</option><option selected>20:00</option>
+                </select>
+              </div>
+            </div>
+            <fieldset class="group">
+              <legend>Days you open</legend>
+              <div class="cluster gap-4">
+                <label class="check"><input type="checkbox" name="days" value="tue" checked> <span>Tue</span></label>
+                <label class="check"><input type="checkbox" name="days" value="wed" checked> <span>Wed</span></label>
+                <label class="check"><input type="checkbox" name="days" value="thu" checked> <span>Thu</span></label>
+                <label class="check"><input type="checkbox" name="days" value="fri" checked> <span>Fri</span></label>
+                <label class="check"><input type="checkbox" name="days" value="sat" checked> <span>Sat</span></label>
+                <label class="check"><input type="checkbox" name="days" value="sun" checked> <span>Sun</span></label>
+                <label class="check"><input type="checkbox" name="days" value="mon" disabled> <span>Mon (baking day)</span></label>
+              </div>
+            </fieldset>
+          </section>
+
+          <section class="card stack" id="notices" aria-labelledby="notices-title">
+            <h2 id="notices-title">Notifications</h2>
+            <label class="switch"><input type="checkbox" role="switch" name="each" checked>
+              <span class="check__text">Email me each new order<small>One email per order, as it comes in.</small></span>
+            </label>
+            <fieldset class="group">
+              <legend>Daily summary</legend>
+              <label class="check"><input type="radio" name="summary" value="morning" checked> <span>At 6:00, before the shop opens</span></label>
+              <label class="check"><input type="radio" name="summary" value="evening"> <span>At 20:00, when orders close</span></label>
+              <label class="check"><input type="radio" name="summary" value="never"> <span>Never</span></label>
+            </fieldset>
+          </section>
+
+          <div class="save-bar cluster cluster--end">
+            <button class="btn" type="reset">Discard changes</button>
+            <button class="btn btn--primary" type="submit" id="save">Save settings</button>
+          </div>
+        </form>
+
+        <section class="card stack" id="close" aria-labelledby="close-title">
+          <h2 id="close-title">Close the online shop</h2>
+          <p class="muted" id="close-text">Customers can no longer order ahead. Orders already placed stay on the pick-up list.</p>
+          <div><button class="btn btn--danger" type="button" id="close-button" data-open="confirm-close">Close the online shop</button></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="confirm-close" class="dialog" aria-labelledby="confirm-title">
+    <div class="dialog__header"><h2 id="confirm-title">Close the online shop?</h2></div>
+    <div class="dialog__body"><p>The shop front shows your opening hours, without the order button.</p></div>
+    <div class="dialog__footer">
+      <button class="btn" type="button" data-close>Keep it open</button>
+      <button class="btn btn--danger" type="button" data-close value="close">Close the shop</button>
+    </div>
+  </dialog>
+
+  <!-- Sample data for page.html?seed=1: the settings as a shop in use has them. UI.load('settings', {}) returns it there. -->
+  <script type="application/json" id="seed">
+    {"settings": {"name": "Mira Okafor", "email": "mira@northside.example", "about": "Sourdough, rye and pastries, baked overnight on Harbour Street since 2019. Orders for the weekend close on Thursday evening.",
+      "opens": "6:30", "cutoff": "19:00", "days": ["wed", "thu", "fri", "sat"], "each": false, "summary": "evening"}}
+  </script>
+  <script>
+    const form = document.getElementById('settings');
+    const save = document.getElementById('save');
+    // Saved settings over the defaults written in the form; "Discard changes" goes back to them.
+    function apply(saved) {
+      for (const [key, value] of Object.entries(saved)) {
+        const field = form.elements[key];
+        if (!field) continue;
+        if (key === 'days') for (const box of form.querySelectorAll('[name="days"]')) box.checked = value.includes(box.value);
+        else if (field.type === 'checkbox') field.checked = value;
+        else field.value = value;
+      }
+    }
+    apply(UI.load('settings', {}));
+    form.addEventListener('reset', () => setTimeout(() => apply(UI.load('settings', {}))));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = form.elements.name, email = form.elements.email;
+      UI.fieldError(name, name.value.trim() ? '' : 'Enter your name.');
+      UI.fieldError(email, /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value) ? '' : 'Enter an email address, such as mira@northside.example.');
+      const bad = form.querySelector('[aria-invalid="true"]');
+      if (bad) { bad.focus(); return; }
+      UI.busy(save, true);
+      setTimeout(() => {
+        const data = Object.fromEntries(new FormData(form));
+        data.days = [...form.querySelectorAll('[name="days"]:checked')].map((box) => box.value);
+        data.each = form.elements.each.checked;
+        const kept = UI.save('settings', data);
+        UI.busy(save, false);
+        if (kept) UI.toast('Settings saved in this browser.', { tone: 'success' });
+        else UI.toast('Not saved: this browser does not let the page store settings.', { tone: 'danger' });
+      }, 600);
+    });
+    document.getElementById('confirm-close').addEventListener('close', (e) => {
+      if (e.target.returnValue !== 'close') return;
+      document.getElementById('close-text').textContent = 'The online shop is closed. The shop front shows your opening hours only.';
+      document.getElementById('close-button').disabled = true;
+      UI.toast('The online shop is closed.', { tone: 'warning' });
+    });
+  </script>
+</body>
+</html>

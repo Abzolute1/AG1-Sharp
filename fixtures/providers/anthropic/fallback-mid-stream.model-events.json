@@ -1,0 +1,50 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "thinking-delta",
+   "text": "Plan."
+  },
+  {
+   "event": "thinking-signature",
+   "signature": "sig-a"
+  },
+  {
+   "event": "tool-call-start",
+   "id": "toolu_01",
+   "name": "read"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "toolu_01",
+   "delta": "{\"path\":\"a.txt\"}"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "toolu_01"
+  },
+  {
+   "event": "opaque",
+   "json": "{\"type\":\"fallback\",\"from\":{\"model\":\"claude-opus-5-5\"},\"to\":{\"model\":\"claude-opus-5\"}}",
+   "boundary": true
+  },
+  {
+   "event": "text-delta",
+   "text": "Answer."
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 14
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

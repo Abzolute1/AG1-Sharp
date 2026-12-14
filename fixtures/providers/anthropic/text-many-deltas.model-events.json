@@ -1,0 +1,39 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "text-delta",
+   "text": "Hel"
+  },
+  {
+   "event": "text-delta",
+   "text": "lo, "
+  },
+  {
+   "event": "text-delta",
+   "text": "wor"
+  },
+  {
+   "event": "text-delta",
+   "text": "ld"
+  },
+  {
+   "event": "text-delta",
+   "text": "."
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 14
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

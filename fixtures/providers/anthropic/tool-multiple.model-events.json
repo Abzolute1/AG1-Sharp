@@ -1,0 +1,56 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "text-delta",
+   "text": "Reading both."
+  },
+  {
+   "event": "tool-call-start",
+   "id": "toolu_01",
+   "name": "read"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "toolu_01",
+   "delta": "{\"path\":\"a.txt\"}"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "toolu_01"
+  },
+  {
+   "event": "tool-call-start",
+   "id": "toolu_02",
+   "name": "read"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "toolu_02",
+   "delta": "{\"path\":"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "toolu_02",
+   "delta": "\"b.txt\"}"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "toolu_02"
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 14
+  },
+  {
+   "event": "stop",
+   "reason": "ToolUse"
+  }
+ ],
+ "ignored": 0
+}

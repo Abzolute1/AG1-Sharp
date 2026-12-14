@@ -1,0 +1,6 @@
+{
+    "prompt":  "Create a PowerShell module of string helpers with six functions: Get-Initials (the first letter of each word, upper case), ConvertTo-Slug (lower case; every run of characters that are not letters or digits becomes one hyphen; no hyphen at either end), Get-Reversed, Test-Palindrome (ignoring case), Get-VowelCount (a, e, i, o, u in either case) and Remove-Whitespace (removes all whitespace). Put each function in its own file under src/, a module file Helpers.psm1 that dot-sources them all, and a tests.ps1 that imports the module and tests every function. Run the tests until they pass.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  20
+}

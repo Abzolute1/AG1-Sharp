@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="ag1s-frame" content="width=880,height=620">
+<title>Notification settings</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; font: 14px/20px "Segoe UI", system-ui, sans-serif; color: #1d232b; background: #ffffff; padding: 32px 40px; }
+  h1 { font-size: 22px; line-height: 30px; margin: 0; font-weight: 600; }
+  p.sub { color: #6a7382; margin: 4px 0 24px; }
+  .group { border: 1px solid #e4e7ec; border-radius: 10px; margin-bottom: 18px; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-top: 1px solid #eef0f3; }
+  .row:first-child { border-top: 0; }
+  .row .d { color: #6a7382; font-size: 13px; }
+  .switch { width: 38px; height: 22px; border-radius: 11px; background: #cfd5de; position: relative; flex: none; cursor: pointer; transition: background 120ms; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 120ms; }
+  .switch.on { background: #2f6fed; }
+  .switch.on::after { left: 19px; }
+  select { font: inherit; padding: 6px 10px; border: 1px solid #cfd5de; border-radius: 6px; background: #fff; }
+  .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+  button { font: inherit; border-radius: 6px; padding: 8px 16px; border: 1px solid #cfd5de; background: #fff; }
+  button.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Notifications</h1>
+  <p class="sub">Choose what Harbor tells you, and where.</p>
+  <div class="group">
+    <div class="row"><div>Delays<div class="d">When a shipment will be more than an hour late.</div></div><div class="switch on"></div></div>
+    <div class="row"><div>Arrivals<div class="d">When a shipment reaches its warehouse.</div></div><div class="switch on"></div></div>
+    <div class="row"><div>Weekly summary<div class="d">Every Monday at eight.</div></div><div class="switch"></div></div>
+  </div>
+  <div class="group">
+    <div class="row"><div>Send to<div class="d">Where the alerts go.</div></div><select><option>Email and phone</option><option>Email only</option></select></div>
+    <div class="row"><div>Quiet hours<div class="d">Nothing between these times.</div></div><select><option>22:00 to 07:00</option><option>Never quiet</option></select></div>
+  </div>
+  <div class="foot"><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
+  <script>
+    for (const toggle of document.querySelectorAll('.switch')) toggle.addEventListener('click', () => toggle.classList.toggle('on'));
+  </script>
+</body>
+</html>

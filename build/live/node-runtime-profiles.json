@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "label": "stock",
+      "dataDirectory": "AG1-dev-data",
+      "toolchainRelativePath": "artifacts\\dev-toolchains\\nodejs",
+      "bootstrapFromProgramFiles": true
+    },
+    {
+      "label": "node-v22.17.1-libuv-localpipe",
+      "dataDirectory": "AG1-dev-data-node-v22.17.1-libuv-localpipe",
+      "toolchainRelativePath": "artifacts\\dev-toolchains\\node-v22.17.1-libuv-localpipe",
+      "bootstrapFromProgramFiles": false,
+      "expectedNodeVersion": "v22.17.1",
+      "expectedUvVersion": "1.51.0",
+      "expectedNodeSha256": "B4EFC9CC784BE906EE47BA1B5490CA856CCAB4765F7058A67339945EBD03F660",
+      "provenance": {
+        "nodeReleaseCommit": "1073ab06c8f80b6d7c995a1362502767cf498c0b",
+        "nodeReleaseTag": "v22.17.1",
+        "buildArguments": "release x64 openssl-no-asm",
+        "libuvBackportCommit": "2cadaa40167050baf7c6905ac897e6fb57afb2c6",
+        "purpose": "Test the upstream AppContainer LOCAL named-pipe fix under AG1-dev containment. This is not a production runtime."
+      }
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orders · Northside Bakery</title>
+  <link rel="stylesheet" href="ui/tokens.css">
+  <link rel="stylesheet" href="ui/base.css">
+  <script src="ui/ui.js"></script>
+  <style>
+    .panes { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 1024px) { .panes { grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr); } }
+    .order-line { display: flex; flex-direction: column; min-width: 0; }
+    .details { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-6); }
+    .details dt { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <button class="btn btn--ghost btn--icon nav-toggle" type="button" data-nav-toggle aria-label="Menu" aria-expanded="false" aria-controls="side"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <a class="topbar__brand" href="numbers-dashboard.html"><span class="avatar avatar--sm" aria-hidden="true">N</span>Northside Bakery</a>
+      <div class="topbar__end">
+        <button class="btn btn--ghost btn--icon" type="button" data-theme-toggle aria-label="Switch theme"></button>
+        <span class="avatar" role="img" aria-label="Signed in as Mira Okafor">MO</span>
+      </div>
+    </header>
+
+    <aside class="shell__side" id="side">
+      <nav class="sidenav" aria-label="Main">
+        <a href="numbers-dashboard.html"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
+        <a href="list-detail-app.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Orders</a>
+        <a href="landing-page.html"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Shop front</a>
+        <span class="sidenav__label">Account</span>
+        <a href="settings-form.html"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
+      </nav>
+    </aside>
+
+    <main class="shell__main">
+      <div class="stack gap-6">
+        <h1>Orders</h1>
+        <div class="panes">
+          <section class="card card--flush" aria-labelledby="open-title">
+            <div class="card__header"><h2 id="open-title">Open for pick-up</h2><span class="badge" id="open-count">0</span></div>
+            <ul class="list" id="order-list"></ul>
+          </section>
+
+          <section class="card card--flush" id="order" aria-labelledby="order-title">
+            <div class="card__header">
+              <div class="stack gap-1 grow">
+                <h2 id="order-title">Order</h2>
+                <span class="text-sm muted" id="order-when"></span>
+              </div>
+              <div class="cluster gap-2">
+                <button class="btn btn--danger" type="button" data-open="cancel">Cancel order</button>
+                <button class="btn btn--primary" type="button" id="mark-paid">Mark as paid</button>
+              </div>
+            </div>
+            <div class="card__body">
+              <div class="tabs" role="tablist" aria-label="Order details">
+                <button role="tab" type="button" id="tab-items" aria-controls="panel-items" aria-selected="true">Items</button>
+                <button role="tab" type="button" id="tab-customer" aria-controls="panel-customer" aria-selected="false">Customer</button>
+                <button role="tab" type="button" id="tab-history" aria-controls="panel-history" aria-selected="false">History</button>
+              </div>
+              <div role="tabpanel" id="panel-items" aria-labelledby="tab-items" tabindex="0">
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead><tr><th scope="col">Item</th><th scope="col" class="num">Qty</th><th scope="col" class="num hide-sm">Price</th><th scope="col" class="num">Total</th></tr></thead>
+                    <tbody id="order-items"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div role="tabpanel" id="panel-customer" aria-labelledby="tab-customer" tabindex="0" hidden>
+                <dl class="details" id="order-customer"></dl>
+              </div>
+              <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" tabindex="0" hidden>
+                <ol class="stack gap-3" role="list" id="order-history"></ol>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="card empty" id="none-open" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-check-circle"/></svg>
+          <h2>No open orders</h2>
+          <p>Every order for this week has been picked up or cancelled.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="cancel" class="dialog" aria-labelledby="cancel-title">
+    <div class="dialog__header"><h2 id="cancel-title">Cancel this order?</h2></div>
+    <div class="dialog__body"><p id="cancel-text">This order leaves the pick-up list. This cannot be undone.</p></div>
+    <div class="dialog__footer">
+      <button class="btn" type="button" data-close>Keep order</button>
+      <button class="btn btn--danger" type="button" data-close value="cancel">Cancel order</button>
+    </div>
+  </dialog>
+
+  <!-- Sample data for page.html?seed=1: the open orders of a busy week. UI.load('orders', []) returns it there. -->
+  <script type="application/json" id="seed">
+    {"orders": [
+      {"id": "1211", "name": "Lena Fischer", "when": "Friday 11 December, 11:30", "status": "Unpaid", "email": "lena@dockside.example", "phone": "+49 40 555 0142",
+        "items": [["Sandwich tray, mixed", 2, 48], ["Pastry tray, 20 pieces", 1, 41], ["Delivery to Dockside Studio", 1, 8]],
+        "history": ["Payment link sent · Tuesday 8 December, 16:05", "Order placed by phone · Tuesday 8 December, 15:52"]},
+      {"id": "1214", "name": "Jonas Weber", "when": "Thursday 10 December, 8:00", "status": "Ready", "email": "jonas.weber@mail.example", "phone": "+49 40 555 0178",
+        "items": [["Sourdough loaf", 2, 5.6], ["Rye loaf", 1, 7.2]], "history": ["Baked and packed · Thursday 10 December, 6:40", "Order placed online · Wednesday 9 December, 19:12"]},
+      {"id": "1213", "name": "Aisha Rahman", "when": "Saturday 12 December, 10:00", "status": "Paid", "email": "aisha.r@mail.example", "phone": "+49 40 555 0193",
+        "items": [["Birthday cake, chocolate", 1, 43], ["Candle", 12, 0.25]], "history": ["Paid online · Monday 7 December, 12:30", "Order placed online · Monday 7 December, 12:28"]}
+    ]}
+  </script>
+  <script>
+    let orders = UI.load('orders', []);
+    const TONE = { Unpaid: 'warning', Ready: 'info', Paid: 'success' };
+    const euro = (n) => `€${n.toFixed(2)}`;
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const initials = (name) => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+    const $ = (s) => document.querySelector(s);
+    let current = orders[0]?.id;
+
+    function render() {
+      $('#order-list').innerHTML = orders.map((o) => `<li><a class="list__item" href="#order" data-order="${o.id}" aria-current="${o.id === current}">
+        <span class="avatar" aria-hidden="true">${esc(initials(o.name))}</span>
+        <span class="order-line grow"><strong class="truncate">${esc(o.name)}</strong><span class="text-sm muted truncate">#${o.id} · ${esc(o.items[0]?.[0] || 'No items')}</span></span>
+        <span class="badge badge--${TONE[o.status]}">${o.status}</span>
+      </a></li>`).join('');
+      $('#open-count').textContent = orders.length;
+      $('.panes').hidden = orders.length === 0;
+      $('#none-open').hidden = orders.length > 0;
+      const o = orders.find((x) => x.id === current);
+      if (!o) return;
+      $('#order-title').textContent = `#${o.id} · ${o.name}`;
+      $('#order-when').textContent = `Pick-up ${o.when}`;
+      const total = o.items.reduce((sum, [, qty, price]) => sum + qty * price, 0);
+      $('#order-items').innerHTML = o.items.map(([item, qty, price]) => `<tr><td>${esc(item)}</td><td class="num">${qty}</td><td class="num hide-sm">${euro(price)}</td><td class="num">${euro(qty * price)}</td></tr>`).join('')
+        + `<tr><th scope="row" colspan="2">Total</th><td class="hide-sm"></td><td class="num"><strong>${euro(total)}</strong></td></tr>`;
+      $('#order-customer').innerHTML = `<dt>Email</dt><dd><a href="mailto:${esc(o.email)}">${esc(o.email)}</a></dd><dt>Phone</dt><dd>${esc(o.phone)}</dd>`;
+      $('#order-history').innerHTML = o.history.map((h) => `<li>${esc(h)}</li>`).join('');
+      $('#mark-paid').disabled = o.status !== 'Unpaid';
+      $('#cancel-text').textContent = `Order #${o.id} for ${o.name} leaves the pick-up list. This cannot be undone.`;
+    }
+    function keep() {
+      if (!UI.save('orders', orders)) UI.toast('Not saved: this browser does not let the page store orders.', { tone: 'danger' });
+      render();
+    }
+    $('#order-list').addEventListener('click', (e) => { const a = e.target.closest('[data-order]'); if (a) { current = a.dataset.order; render(); } });
+    $('#mark-paid').addEventListener('click', () => {
+      orders.find((o) => o.id === current).status = 'Paid';
+      keep();
+      UI.toast(`Order #${current} marked as paid`, { tone: 'success' });
+    });
+    $('#cancel').addEventListener('close', (e) => {
+      if (e.target.returnValue !== 'cancel') return;
+      const gone = current;
+      orders = orders.filter((o) => o.id !== gone);
+      current = orders[0]?.id;
+      keep();
+      UI.toast(`Order #${gone} cancelled`, { tone: 'info' });
+    });
+    render();
+  </script>
+</body>
+</html>

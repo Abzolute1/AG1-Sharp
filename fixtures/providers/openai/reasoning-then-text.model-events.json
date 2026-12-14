@@ -1,0 +1,21 @@
+{
+ "events": [
+  {
+   "event": "thinking-delta",
+   "text": "Think "
+  },
+  {
+   "event": "thinking-delta",
+   "text": "first."
+  },
+  {
+   "event": "text-delta",
+   "text": "Answer."
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

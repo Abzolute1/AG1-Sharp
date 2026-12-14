@@ -1,0 +1,47 @@
+{
+  // DeepSeek, as read in its documentation on 2026-12-03 (research notes): chat-compatible, with its
+  // documented thinking fields wired through the chat adapter. Prices were checked that day against
+  // api-docs.deepseek.com/quick_start/pricing: peak prices from 01:00 to 04:00 and from 06:00 to 10:00 UTC, Monday to Friday, half
+  // price at every other hour; Chinese public holidays are off-peak in full, which the meter cannot tell, so a request in a peak hour
+  // is counted at the peak price as at most what it cost. Reasoning tokens are part of completion_tokens (total_tokens is prompt plus
+  // completion) and billed as output. Null is unknown.
+  "version": 1,
+  "provider": {
+    "id": "deepseek",
+    "displayName": "DeepSeek",
+    "kind": "cloud",
+    "baseUrl": "https://api.deepseek.com",
+    "wire": "chat",
+    "chatPath": "/chat/completions",
+    "auth": { "header": "authorization", "prefix": "Bearer ", "inferred": true },
+    "listing": { "path": "/models", "validatesKey": true, "list": "data", "id": "id", "levels": "effort.supported_levels", "levelsShape": "array" },
+    "preferredModel": "deepseek-v4-pro",
+    "unlistedSupport": "limited",
+    "unlistedNote": "Not in the catalog: it runs at its own default reasoning, with no reasoning field sent, and its use is counted in tokens without a cost.",
+    "showUnlisted": true,
+    "caching": { "mode": "automatic", "note": "automatic; no cache-write price: a cache miss is ordinary input" },
+    "pricingFromModelsEndpoint": null,
+    "note": null,
+    "unknown": [ "Bearer authorisation was inferred", "the chat path /chat/completions under the base URL was inferred from chat compatibility", "the models endpoint's member names for the context window and output limit", "whether a request's start or end decides peak or off-peak" ]
+  },
+  "models": [
+    { "id": "deepseek-flash", "displayName": "DeepSeek Flash", "contextWindow": 1000000, "maxOutputTokens": 384000, "tools": true, "vision": true,
+      "reasoning": { "kind": "toggle+effort", "request": { "wire": "chat", "effort": "reasoning_effort", "toggle": "thinking.type", "toggleOn": "enabled", "toggleOff": "disabled" },
+        "levels": [ { "value": "low", "label": "Low" }, { "value": "high", "label": "High" }, { "value": "max", "label": "Max" } ],
+        "default": "high", "alwaysOn": false, "constraints": [ "thinking is enabled by default", "minimal and low become low; medium, high and xhigh become high; max and ultra become max" ],
+        "continuity": { "replay": "reasoningContentWithTools", "recovery": "with tools present, the reasoning_content of every earlier turn must be sent back or the request fails" } },
+      "support": "ready", "supportNote": null, "shown": true,
+      "pricing": { "input": 0.30, "output": 1.20, "cacheRead": 0.006, "currency": "USD", "asOf": "2026-12-03", "source": "https://api-docs.deepseek.com/quick_start/pricing",
+        "offPeak": { "peakHoursUtc": [ [ 1, 4 ], [ 6, 10 ] ], "weekdaysOnly": true, "input": 0.15, "output": 0.60, "cacheRead": 0.003 },
+        "note": "served by DeepSeek-V4.1-Flash-1017; the peak prices, halved off peak" } },
+    { "id": "deepseek-v4-pro", "displayName": "DeepSeek V4 Pro", "contextWindow": 1000000, "maxOutputTokens": 384000, "tools": true, "vision": false,
+      "reasoning": { "kind": "toggle+effort", "request": { "wire": "chat", "effort": "reasoning_effort", "toggle": "thinking.type", "toggleOn": "enabled", "toggleOff": "disabled" },
+        "levels": [ { "value": "low", "label": "Low" }, { "value": "high", "label": "High" }, { "value": "max", "label": "Max" } ],
+        "default": "high", "alwaysOn": false, "constraints": [ "thinking is enabled by default", "minimal and low become low; medium, high and xhigh become high; max and ultra become max" ],
+        "continuity": { "replay": "reasoningContentWithTools", "recovery": "with tools present, the reasoning_content of every earlier turn must be sent back or the request fails" } },
+      "support": "ready", "supportNote": null, "shown": true,
+      "pricing": { "input": 1.32, "output": 3.96, "cacheRead": 0.044, "currency": "USD", "asOf": "2026-12-03", "source": "https://api-docs.deepseek.com/quick_start/pricing",
+        "offPeak": { "peakHoursUtc": [ [ 1, 4 ], [ 6, 10 ] ], "weekdaysOnly": true, "input": 0.66, "output": 1.98, "cacheRead": 0.022 },
+        "note": "served by DeepSeek-V4-Pro-0813; the peak prices, halved off peak" } }
+  ]
+}

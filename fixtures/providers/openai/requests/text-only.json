@@ -1,0 +1,1 @@
+{"model":"local","messages":[{"role":"user","content":"\u003Charness-state\u003E\nmode: interactive\n\u003C/harness-state\u003E"}],"stream":true,"stream_options":{"include_usage":true},"max_tokens":4096,"cache_prompt":true,"timings_per_token":true,"return_progress":true}

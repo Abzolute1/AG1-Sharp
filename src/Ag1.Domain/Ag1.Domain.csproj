@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure domain: no package or project references, no I/O (design spec §5.1, AC-1.03). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="..\BannedSymbols.Pure.txt" Link="BannedSymbols.Pure.txt" />
+    <InternalsVisibleTo Include="Ag1.Domain.Tests" />
+  </ItemGroup>
+</Project>

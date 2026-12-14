@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-host: the trusted kernel process (design spec §5.2, P3). The composition root: it owns the journal's
+       single writer, runs the session actors, starts tool hosts inside containers, and serves UI clients over
+       a named pipe that only the current user can open. Native AOT. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>ag1s-host</AssemblyName>
+    <RootNamespace>Ag1.Host</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <!-- For the identity of a data directory, read through LibraryImport in the shared DevSwitch. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The app's icon, the desktop's file: Native AOT keeps the Win32 resources, so Task Manager and Explorer show it. -->
+    <ApplicationIcon>..\Ag1.Desktop\Assets\AppIcon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\Ag1.Kernel\Ag1.Kernel.csproj" />
+    <ProjectReference Include="..\Ag1.Providers\Ag1.Providers.csproj" />
+    <ProjectReference Include="..\Ag1.Tools\Ag1.Tools.csproj" />
+    <ProjectReference Include="..\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\Ag1.Mcp\Ag1.Mcp.csproj" />
+    <!-- Whether an AG1-dev switch is honoured, decided as ag1s and the desktop decide it. -->
+    <Compile Include="..\Shared\Hosting\DevSwitch.cs" Link="Hosting\Shared\DevSwitch.cs" />
+    <InternalsVisibleTo Include="Ag1.Host.Tests" />
+    <InternalsVisibleTo Include="Ag1.Cli.Tests" />
+    <InternalsVisibleTo Include="Ag1.Scenarios.Tests" />
+    <InternalsVisibleTo Include="Ag1.Desktop.Tests" />
+    <InternalsVisibleTo Include="Ag1.Desktop.UiTests" />
+    <!-- The live smoke gate composes the Host in its own process, as the Host's tests do (design spec §10.5). -->
+    <InternalsVisibleTo Include="Ag1.LiveSmoke" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The profiles this build ships, as data (audit 2026-12-02, P1). -->
+    <EmbeddedResource Include="Providers/BuiltInProfiles.json" LogicalName="Ag1.Host.Providers.BuiltInProfiles.json" />
+    <!-- The provider catalog, as data (provider setup of 2026-12-03): one file per provider and one of the servers on this PC. -->
+    <EmbeddedResource Include="Providers/Catalog/*.json" LogicalName="Ag1.Host.Providers.Catalog.%(Filename)%(Extension)" />
+    <!-- The tested llama.cpp build with its checksums, and the recommended models (local models, 2026-12-03). -->
+    <EmbeddedResource Include="LocalModels/Sources/*.json" LogicalName="Ag1.Host.LocalModels.Sources.%(Filename)%(Extension)" />
+    <!-- The MCP catalog's snapshot, so that Discover is never empty offline (2026-12-03): real registry records, read 2026-12-03. -->
+    <EmbeddedResource Include="Mcp/Catalog/McpCatalogSnapshot.json" LogicalName="Ag1.Host.Mcp.Catalog.McpCatalogSnapshot.json" />
+    <!-- The mockup board's own page, script and style (P9.0b, plan revision 177), served under the file server's reserved /.ag1s/. -->
+    <EmbeddedResource Include="Preview/Board/Page/*" LogicalName="Ag1.Host.Board.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,75 @@
+# P8.4 contract 1 (plan revision 127, design notes H5). Every action is pinned to a commit, its tag in a comment;
+# permissions are the least each job needs; no job of a pull request is given a secret.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: gate and package
+    runs-on: windows-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The only online step: fills the package cache. Everything after it runs offline.
+      - name: Bootstrap restore
+        run: |
+          dotnet restore Ag1.slnx
+          dotnet tool restore
+
+      # The release gate: every step, the release-only ones too (the timed fuzzing and G13's package).
+      - name: Run the P8 gate with its release-only steps
+        run: dotnet run --project build/Ag1.Gate -c Release -- run P8 --release
+
+      - name: Keep the package and the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            artifacts/release/*.zip
+            artifacts/gates/P8/sbom/bom.json
+
+  publish:
+    name: attest and publish
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Fetch the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Attest the build's provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/artifacts/release/*.zip
+
+      # Unsigned unless a certificate is supplied (contract 6); G13 refuses to package when signing is asked for and not built.
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "AG1 Sharp ${{ github.ref_name }}" --notes "Unsigned: the executables carry no Authenticode signature, so SmartScreen may warn. The SBOM and the build-provenance attestation are attached." (Get-ChildItem release/artifacts/release/*.zip).FullName release/artifacts/gates/P8/sbom/bom.json

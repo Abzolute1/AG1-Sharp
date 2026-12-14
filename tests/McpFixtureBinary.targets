@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    A test project that drives the MCP fixture server gets the native ag1s-mcpfixture in its output's probe folder, beside
+    ag1s-probe when it has one: the one folder of its output that a test run makes readable to containers (plan revision 105,
+    design notes C4).
+  -->
+  <PropertyGroup>
+    <Ag1McpFixturePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\mcpfixture\$(Configuration)\ag1s-mcpfixture.exe</Ag1McpFixturePublished>
+  </PropertyGroup>
+
+  <Target Name="CopyMcpFixtureForTests" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)McpFixtureBinary.proj"
+             Targets="PublishMcpFixture"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;OutDir;OutputPath" />
+    <Copy SourceFiles="$(Ag1McpFixturePublished)" DestinationFolder="$(MSBuildProjectDirectory)\$(OutDir)probe" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

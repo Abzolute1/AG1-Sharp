@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s: the command-line client (design spec P3.4 contract 10). It holds no secrets and no authority: it
+       speaks to the Host over the user's pipe and shows what the Host tells it. Native AOT. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>ag1s</AssemblyName>
+    <RootNamespace>Ag1.Cli</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The app's icon, the desktop's file: Native AOT keeps the Win32 resources, so Explorer and a console's title bar show it. -->
+    <ApplicationIcon>..\Ag1.Desktop\Assets\AppIcon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+    <!-- Who serves the Host's pipe, checked as the desktop checks it (audit 2026-12-02, P2). -->
+    <Compile Include="..\Shared\Hosting\*.cs" Link="Hosting\Shared\%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Ag1.Cli.Tests" />
+    <InternalsVisibleTo Include="Ag1.Desktop.UiTests" />
+  </ItemGroup>
+</Project>

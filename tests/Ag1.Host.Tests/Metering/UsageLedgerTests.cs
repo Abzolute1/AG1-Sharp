@@ -1,0 +1,172 @@
+using Ag1.Contracts.Ipc;
+using Ag1.Domain.Errors;
+using Ag1.Domain.Ids;
+using Ag1.Host.Metering;
+using Ag1.Journal.Rows;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Ag1.Host.Tests.Metering;
+
+/// <summary>
+/// The Host's cost meter (2026-12-03): <c>usage.read</c> puts the journal's sums together per session (its subagents within it), day and
+/// model, exactly, with requests of no known price counted apart and never at a cost of nothing; the spend limits hold a request back
+/// once a session, with its subagents, or the day has spent them, saying which limit, how much and how to raise it; and a limit is an
+/// amount above 0 with at most two decimals. None is set by default.
+/// </summary>
+public sealed class UsageLedgerTests : IDisposable
+{
+    private static readonly SessionId Root = new(1), Child = new(2), Other = new(3);
+    private static readonly DateTimeOffset Now = new(2026, 12, 3, 15, 0, 0, TimeSpan.Zero);
+    private readonly DirectoryInfo _data = Directory.CreateTempSubdirectory("ag1s-usage-");
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _data.Delete(recursive: true);
+
+    [Fact]
+    public async Task With_no_limit_set_nothing_is_held_back()
+    {
+        UsageLedger ledger = Ledger(Row("2026-12-03", Root, Root, "anthropic", "claude-opus-5-5", cost: 50 * UsageMoney.PicosPerUnit));
+
+        Assert.Null(await ledger.RefusalAsync(Root, Ct));
+        UsageLimitsBody limits = await ledger.LimitsAsync(Ct);
+        Assert.Equal(("USD", (string?)null, (string?)null, "50.00"), (limits.Currency, limits.Session, limits.Day, limits.SpentToday.Amount));
+    }
+
+    [Fact]
+    public async Task A_session_that_has_spent_its_limit_with_its_subagents_is_held_back_with_the_words_that_say_how_to_go_on()
+    {
+        UsageLedger ledger = Ledger(
+            Row("2026-12-02", Root, Root, "anthropic", "claude-opus-5-5", cost: 3 * UsageMoney.PicosPerUnit),
+            Row("2026-12-03", Child, Root, "anthropic", "claude-haiku-5-5", cost: 2 * UsageMoney.PicosPerUnit),
+            Row("2026-12-03", Other, Other, "openai", "gpt-6.2-sol", cost: UsageMoney.PicosPerUnit));
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(Session: "5"), Ct);
+
+        string? refusal = await ledger.RefusalAsync(Child, Ct);
+
+        Assert.NotNull(refusal);
+        Assert.Contains("This session has spent $5.00, which reaches its spend limit of $5.00 per session", refusal, StringComparison.Ordinal);
+        Assert.Contains("ag1s usage limit --session", refusal, StringComparison.Ordinal);
+        Assert.Equal(refusal, await ledger.RefusalAsync(Root, Ct));
+        Assert.Null(await ledger.RefusalAsync(Other, Ct));
+    }
+
+    [Fact]
+    public async Task The_day_s_limit_counts_today_s_priced_requests_of_every_session_and_nothing_else()
+    {
+        UsageLedger ledger = Ledger(
+            Row("2026-12-02", Root, Root, "anthropic", "claude-opus-5-5", cost: 9 * UsageMoney.PicosPerUnit),
+            Row("2026-12-03", Root, Root, "anthropic", "claude-opus-5-5", cost: 1 * UsageMoney.PicosPerUnit),
+            Row("2026-12-03", Other, Other, "yours", "some-model", cost: 0, priced: 0));
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(Day: "1.50"), Ct);
+
+        Assert.Null(await ledger.RefusalAsync(Other, Ct));
+        UsageLimitsBody limits = await ledger.LimitsAsync(Ct);
+        Assert.Equal(("1.50", "1.00", 1L), (limits.Day, limits.SpentToday.Amount, limits.UnpricedToday));
+
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(Day: "1"), Ct);
+        Assert.Contains("Today's requests have cost $1.00, which reaches the daily spend limit of $1.00", await ledger.RefusalAsync(Other, Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Usage_is_read_per_session_with_its_subagents_per_day_and_per_model_exactly_and_unpriced_requests_apart()
+    {
+        UsageLedger ledger = Ledger(
+            Row("2026-12-02", Root, Root, "anthropic", "claude-opus-5-5", cost: 7_050_000_000),
+            Row("2026-12-03", Child, Root, "anthropic", "claude-haiku-5-5", cost: 3),
+            Row("2026-12-03", Other, Other, "yours", "some-model", cost: 0, priced: 0),
+            Row("2026-12-03", Other, Other, "deepseek", "deepseek-flash", cost: 1_000_000, atMost: 1));
+
+        UsageBody all = await ledger.ReadAsync(new UsageReadBody(), Ct);
+
+        Assert.Equal(("2026-12-02", "2026-12-03", 4L, 1L, true), (all.Since, all.Until, all.Total.Requests, all.Total.Unpriced, all.Total.AtMost));
+        UsageCostBody total = Assert.Single(all.Total.Costs);
+        Assert.Equal(("USD", "0.007051000003", 7_051_000_003L), (total.Currency, total.Amount, total.Picos));
+        UsageSessionBody root = all.Sessions.Single(static session => session.SessionId == Root);
+        Assert.Equal(("0.007050000003", "0.00705"), (root.Total.Costs[0].Amount, root.Own.Costs[0].Amount));
+        Assert.Equal(Child, Assert.Single(root.Subagents).SessionId);
+        Assert.Equal(["2026-12-02", "2026-12-03"], all.Days.Select(static day => day.Day), StringComparer.Ordinal);
+        Assert.Equal("claude-opus-5-5", all.Models[0].Model);
+        UsageModelBody unpriced = all.Models.Single(static model => string.Equals(model.Model, "some-model", StringComparison.Ordinal));
+        Assert.Equal((0, 1L), (unpriced.Total.Costs.Count, unpriced.Total.Unpriced));
+
+        UsageBody child = await ledger.ReadAsync(new UsageReadBody(Child), Ct);
+        Assert.Equal((1L, "0.000000000003"), (child.Total.Requests, child.Total.Costs[0].Amount));
+
+        UsageBody day = await ledger.ReadAsync(new UsageReadBody(Since: "2026-12-03", Until: "2026-12-03"), Ct);
+        Assert.Equal(3L, day.Total.Requests);
+    }
+
+    [Fact]
+    public async Task Each_model_s_figures_carry_the_model_s_and_the_provider_s_names_from_the_catalog_else_their_ids()
+    {
+        UsageLedger ledger = Ledger(
+            Row("2026-12-03", Root, Root, "anthropic", "claude-opus-5-5", cost: 2),
+            Row("2026-12-03", Root, Root, "anthropic", "claude-unlisted", cost: 1),
+            Row("2026-12-03", Other, Other, "local", "qwen3.6-35b-a3b", cost: 0, priced: 0),
+            Row("2026-12-03", Other, Other, "yours", "some-model", cost: 0, priced: 0));
+
+        UsageBody all = await ledger.ReadAsync(new UsageReadBody(), Ct);
+
+        (string?, string?) Names(string model) => all.Models.Single(one => string.Equals(one.Model, model, StringComparison.Ordinal)) is { } found ? (found.ProviderName, found.ModelName) : default;
+        Assert.Equal(("Anthropic", "Claude Opus 5.5"), Names("claude-opus-5-5"));
+        Assert.Equal(("Anthropic", "claude-unlisted"), Names("claude-unlisted"));
+        Assert.Equal(("This PC", "qwen3.6-35b-a3b"), Names("qwen3.6-35b-a3b"));
+        Assert.Equal(("yours", "some-model"), Names("some-model"));
+    }
+
+    [Fact]
+    public void One_request_s_usage_event_carries_the_names_a_person_reads_beside_the_ids()
+    {
+        var usage = new Ag1.Contracts.Events.ModelUsageRecorded(new TurnId(4), 1, "deepseek", "deepseek-flash", "2026-12-03", 10, 0, 0, 0, 5, 0);
+
+        UsageChangedBody changed = UsageReport.Changed(Root, usage, names: null);
+
+        Assert.Equal((Root, "deepseek", "deepseek-flash", "DeepSeek", "DeepSeek Flash"), (changed.SessionId, changed.Provider, changed.Model, changed.ProviderName, changed.ModelName));
+        Assert.Equal(15L, changed.Request.FreshInput + changed.Request.Output);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("1.234")]
+    [InlineData("five")]
+    [InlineData("2000000")]
+    public async Task A_limit_that_is_not_an_amount_above_0_with_at_most_two_decimals_is_refused_and_the_limits_stay(string amount)
+    {
+        UsageLedger ledger = Ledger();
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(Session: "3"), Ct);
+
+        await Assert.ThrowsAsync<MalformedValueException>(() => ledger.SetLimitsAsync(new UsageLimitSetBody(Session: amount), Ct));
+
+        Assert.Equal("3.00", (await ledger.LimitsAsync(Ct)).Session);
+        Assert.Equal("3.00", (await new UsageLedger(new Rows([], new Dictionary<SessionId, SessionId?>()), new UsageLimitStore(_data.FullName), Clock()).LimitsAsync(Ct)).Session);
+    }
+
+    [Fact]
+    public async Task A_day_that_is_not_a_date_and_a_session_that_does_not_exist_are_named()
+    {
+        UsageLedger ledger = Ledger();
+
+        await Assert.ThrowsAsync<MalformedValueException>(() => ledger.ReadAsync(new UsageReadBody(Since: "03-12-2026"), Ct));
+        Ag1Exception missing = await Assert.ThrowsAsync<Ag1Exception>(() => ledger.ReadAsync(new UsageReadBody(new SessionId(99)), Ct));
+        Assert.Equal(ErrorCodes.EntityNotFound, missing.Code);
+    }
+
+    private static FakeTimeProvider Clock() => new(Now);
+
+    private static UsageDayRow Row(string day, SessionId session, SessionId root, string provider, string model, long cost, long priced = 1, long atMost = 0) =>
+        new(day, session, root, provider, model, priced > 0 ? "USD" : string.Empty, 1, 100, 10, 0, 20, 5, cost, priced, 0, atMost, Now);
+
+    private UsageLedger Ledger(params UsageDayRow[] rows) =>
+        new(new Rows(rows, new Dictionary<SessionId, SessionId?> { [Root] = null, [Child] = Root, [Other] = null }), new UsageLimitStore(_data.FullName), Clock());
+
+    private sealed class Rows(IReadOnlyList<UsageDayRow> rows, IReadOnlyDictionary<SessionId, SessionId?> sessions) : IUsageRows
+    {
+        public ValueTask<IReadOnlyList<UsageDayRow>> ListAsync(SessionId? root, string fromDay, string untilDay, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<UsageDayRow>>([.. rows.Where(row => (root is null || row.RootSessionId == root) && string.CompareOrdinal(row.Day, fromDay) >= 0 && string.CompareOrdinal(row.Day, untilDay) <= 0)]);
+
+        public ValueTask<(bool Exists, SessionId? Parent)> FindAsync(SessionId session, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(sessions.TryGetValue(session, out SessionId? parent) ? (true, parent) : (false, (SessionId?)null));
+    }
+}

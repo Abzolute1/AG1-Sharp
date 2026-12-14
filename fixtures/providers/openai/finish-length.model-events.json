@@ -1,0 +1,13 @@
+{
+ "events": [
+  {
+   "event": "text-delta",
+   "text": "Cut"
+  },
+  {
+   "event": "stop",
+   "reason": "MaxTokens"
+  }
+ ],
+ "ignored": 0
+}

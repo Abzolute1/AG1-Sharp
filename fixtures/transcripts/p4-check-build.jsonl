@@ -1,0 +1,3 @@
+{"format":"ag1s-transcript","version":1,"seed":1}
+{"expectRequestDigest":"sha256:545156e05fdeedac47136b20f5ef33fb14d489981626aea268648130d27761f7","respond":[{"event":"tool-call-start","id":"c1","name":"check"},{"event":"tool-call-args-delta","id":"c1","delta":"{\u0022kind\u0022:\u0022build\u0022,\u0022v"},{"event":"tool-call-args-delta","id":"c1","delta":"erifier\u0022:\u0022dotnet\u0022}"},{"event":"tool-call-end","id":"c1"},{"event":"usage","input":100,"output":20},{"event":"stop","reason":"ToolUse"}]}
+{"expectRequestDigest":"sha256:a19324c9bcb297c9ae14a9c7c59af574db09954e68ab14300b741ad19fb966e3","respond":[{"event":"text-delta","text":"It builds."},{"event":"usage","input":100,"output":10},{"event":"stop","reason":"EndTurn"}]}

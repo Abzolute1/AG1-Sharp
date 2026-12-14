@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The two-build replay test, build two (design spec AC-4.29): the same kernel sources, compiled with
+       another renderer in the place of the kernel's own (FormRenderer.cs in this folder) and a tool catalog
+       that shows every receipt differently. Nothing is swapped at run time: this is another binary. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ag1.TwoBuild</RootNamespace>
+    <!-- The kernel is a library; its public types are compiled into this executable as they are. -->
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+    <DefineConstants>$(DefineConstants);LATER_BUILD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Harness.cs" Link="Harness.cs" />
+    <Compile Include="..\Bench.cs" Link="Bench.cs" />
+    <Compile Include="..\Sent.cs" Link="Sent.cs" />
+    <Compile Include="..\..\Ag1.Kernel.Tests\Support\RequestBytes.cs" Link="Shared\RequestBytes.cs" />
+    <Compile Include="..\..\Ag1.Kernel.Tests\Support\MutatedCatalog.cs" Link="Shared\MutatedCatalog.cs" />
+    <Compile Include="..\..\..\src\Ag1.Kernel\**\*.cs" Exclude="..\..\..\src\Ag1.Kernel\obj\**;..\..\..\src\Ag1.Kernel\bin\**;..\..\..\src\Ag1.Kernel\Context\FormRenderer.cs" Link="Kernel\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\..\src\Ag1.Tools\Ag1.Tools.csproj" />
+    <ProjectReference Include="..\..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+</Project>

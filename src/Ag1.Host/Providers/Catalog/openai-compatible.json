@@ -1,0 +1,24 @@
+{
+  // The owner's own OpenAI-compatible address: any server that speaks Chat Completions, at the URL the owner gives, with or without
+  // a key. Nothing is known of its models' reasoning, so none is sent.
+  "version": 1,
+  "provider": {
+    "id": "openai-compatible",
+    "displayName": "OpenAI-compatible address",
+    "kind": "address",
+    "baseUrl": null,
+    "wire": "chat",
+    "chatPath": "/chat/completions",
+    "auth": { "header": "authorization", "prefix": "Bearer " },
+    "listing": { "path": "/models", "validatesKey": false, "list": "data", "id": "id" },
+    "preferredModel": null,
+    "unlistedSupport": "limited",
+    "unlistedNote": "Its reasoning control is unknown: the model's own default is used.",
+    "showUnlisted": true,
+    "caching": null,
+    "pricingFromModelsEndpoint": null,
+    "note": "Give the address up to its /v1, such as https://llm.example.com/v1.",
+    "unknown": [ "everything about its models but what its list says" ]
+  },
+  "models": []
+}

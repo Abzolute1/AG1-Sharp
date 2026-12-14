@@ -1,0 +1,6 @@
+{
+  "name": "film",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/film.test.mjs" }
+}

@@ -1,0 +1,6 @@
+{
+    "prompt":  "Set up this project skeleton, using the to-do list to track the steps: create folders src, tests and docs; in each put a README.md whose first line is \u0027# \u0027 followed by the folder\u0027s name; create .gitignore holding the two lines bin/ and obj/; and create VERSION holding 0.1.0.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  15
+}

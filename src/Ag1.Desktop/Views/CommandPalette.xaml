@@ -1,0 +1,103 @@
+<UserControl
+    x:Class="Ag1.Desktop.Views.CommandPalette"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="using:Ag1.Desktop.Presentation.Shell">
+  <!-- The command palette (v11, stage C): one quiet sheet in the app's own chrome, centred near the top of the window, squared like
+       the v11 sheet (8 px). One field, the results under it with their keys at the right, and the keys that work in a line at its
+       foot. The keyboard never leaves the field: Up and Down move the selection, Enter runs it, Esc closes. -->
+  <Border
+      x:Name="Sheet"
+      x:FieldModifier="internal"
+      Width="560"
+      Background="{StaticResource Ag1PopoverBrush}"
+      BorderBrush="{StaticResource Ag1StrongBorderBrush}"
+      BorderThickness="1"
+      CornerRadius="10"
+      AutomationProperties.AutomationId="palette"
+      AutomationProperties.Name="Search sessions and commands">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid Height="48" Padding="16,0,12,0" ColumnSpacing="8" BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="0,0,0,1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="16" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Path Width="16" Height="16" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" Data="M11.2,7 A4.2,4.2 0 1 1 2.8,7 A4.2,4.2 0 1 1 11.2,7 Z M10.2,10.2 L13.5,13.5" VerticalAlignment="Center" />
+        <TextBox
+            x:Name="Search"
+            x:FieldModifier="internal"
+            Grid.Column="1"
+            VerticalAlignment="Center"
+            FontSize="15"
+            BorderThickness="0"
+            Padding="0,8,0,8"
+            Background="{StaticResource Ag1TransparentBrush}"
+            PlaceholderText="Search sessions and commands"
+            IsSpellCheckEnabled="False"
+            AutomationProperties.AutomationId="palette.search"
+            AutomationProperties.Name="Search sessions and commands">
+          <TextBox.Resources>
+            <StaticResource x:Key="TextControlBackground" ResourceKey="Ag1TransparentBrush" />
+            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="Ag1TransparentBrush" />
+            <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="Ag1TransparentBrush" />
+            <StaticResource x:Key="TextControlBorderBrush" ResourceKey="Ag1TransparentBrush" />
+            <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="Ag1TransparentBrush" />
+            <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="Ag1TransparentBrush" />
+            <StaticResource x:Key="TextControlElevationBorderBrush" ResourceKey="Ag1TransparentBrush" />
+            <StaticResource x:Key="TextControlElevationBorderFocusedBrush" ResourceKey="Ag1TransparentBrush" />
+            <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+          </TextBox.Resources>
+        </TextBox>
+      </Grid>
+      <ListView
+          x:Name="Results"
+          x:FieldModifier="internal"
+          Grid.Row="1"
+          MaxHeight="360"
+          Padding="4,4,4,4"
+          SelectionMode="Single"
+          IsItemClickEnabled="True"
+          IsTabStop="False"
+          ItemContainerStyle="{StaticResource Ag1ListRow}"
+          AutomationProperties.AutomationId="palette.results"
+          AutomationProperties.Name="Results">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="shell:PaletteEntry">
+            <Grid Height="32" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Style="{StaticResource Ag1TextUi}" Text="{x:Bind Title}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="340" />
+              <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextCaption}" Text="{x:Bind Detail}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Style="{StaticResource Ag1TextCaption}" Text="{x:Bind Trailing}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+      <TextBlock
+          x:Name="Empty"
+          x:FieldModifier="internal"
+          Grid.Row="2"
+          Style="{StaticResource Ag1TextCaption}"
+          Margin="16,16,16,16"
+          Visibility="Collapsed"
+          AutomationProperties.AutomationId="palette.empty"
+          AutomationProperties.LiveSetting="Polite" />
+      <TextBlock
+          Grid.Row="3"
+          Style="{StaticResource Ag1TextCaption}"
+          Padding="16,8,16,8"
+          Text="↑ ↓ to move   ·   Enter to open   ·   Esc to close"
+          AutomationProperties.AccessibilityView="Raw" />
+    </Grid>
+  </Border>
+</UserControl>

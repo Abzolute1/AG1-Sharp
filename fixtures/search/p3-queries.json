@@ -1,0 +1,37 @@
+{
+  "description": "Thirty queries over fixtures/workspaces/p3-sample (design spec AC-3.10). For each, the tool host's grep or find must return exactly what the reference implementation in the tests returns.",
+  "grep": [
+    { "id": "g01", "pattern": "Calculator" },
+    { "id": "g02", "pattern": "calculator", "ignoreCase": true },
+    { "id": "g03", "pattern": "^using ", "glob": "*.cs" },
+    { "id": "g04", "pattern": "division by zero" },
+    { "id": "g05", "pattern": "\\bdecimal\\b", "path": "src/app" },
+    { "id": "g06", "pattern": "Hello", "path": "src" },
+    { "id": "g07", "pattern": "^\\s*return\\b", "glob": "src/**/*.cs" },
+    { "id": "g08", "pattern": "def \\w+\\(", "glob": "*.py" },
+    { "id": "g09", "pattern": "[0-9]+\\.[0-9]+\\.[0-9]+" },
+    { "id": "g10", "pattern": "é|ü" },
+    { "id": "g11", "pattern": "^$", "path": "docs/guide.md" },
+    { "id": "g12", "pattern": "no such text anywhere" },
+    { "id": "g13", "pattern": "\\|", "glob": "docs/*.md" },
+    { "id": "g14", "pattern": "operator", "ignoreCase": true, "glob": "*.md" },
+    { "id": "g15", "pattern": "^\\s+\\[InlineData", "path": "tests" }
+  ],
+  "find": [
+    { "id": "f01", "glob": "*.cs" },
+    { "id": "f02", "glob": "*.md" },
+    { "id": "f03", "glob": "*" },
+    { "id": "f04", "glob": "src/**" },
+    { "id": "f05", "glob": "src/*/*.cs" },
+    { "id": "f06", "glob": "**/*.json" },
+    { "id": "f07", "glob": "*.cs", "path": "tests" },
+    { "id": "f08", "glob": "docs/**/*.md" },
+    { "id": "f09", "glob": "README.*" },
+    { "id": "f10", "glob": "readme.md" },
+    { "id": "f11", "glob": "*.txt" },
+    { "id": "f12", "glob": "?alculator*.cs" },
+    { "id": "f13", "glob": "notes/*", "path": "docs" },
+    { "id": "f14", "glob": "*.none" },
+    { "id": "f15", "glob": "**/data/*" }
+  ]
+}

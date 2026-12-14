@@ -1,0 +1,13 @@
+# Build output
+bin/
+obj/
+artifacts/
+
+# IDE and user state
+.vs/
+.idea/
+*.user
+*.suo
+
+# Test output
+TestResults/

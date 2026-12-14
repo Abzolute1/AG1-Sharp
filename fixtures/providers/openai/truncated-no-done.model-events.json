@@ -1,0 +1,14 @@
+{
+ "events": [
+  {
+   "event": "text-delta",
+   "text": "No done."
+  },
+  {
+   "event": "error",
+   "class": "External",
+   "code": "AG1-PRV-010"
+  }
+ ],
+ "ignored": 0
+}

@@ -1,0 +1,46 @@
+# P8.4 contract 1 (plan revision 127, design notes H5). Every action is pinned to a commit, its tag in a comment;
+# permissions are the least each job needs; no job of a pull request is given a secret.
+name: arm64
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm64:
+    name: ARM64 build and probe matrix
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The only online step: fills the package cache. Everything after it runs offline.
+      - name: Bootstrap restore
+        run: |
+          dotnet restore Ag1.slnx
+          dotnet tool restore
+
+      # AC-8.02: the native executables published with 0 warnings, and the probe matrix, on ARM64. The install test of exam
+      # section D is not built yet (the exam report), so it is not run here.
+      - name: Publish the native executables
+        run: |
+          dotnet publish src/Ag1.Cli/Ag1.Cli.csproj -c Release -r win-arm64 -warnaserror
+          dotnet publish src/Ag1.Host/Ag1.Host.csproj -c Release -r win-arm64 -warnaserror
+          dotnet publish src/Ag1.ToolHost/Ag1.ToolHost.csproj -c Release -r win-arm64 -warnaserror
+          dotnet publish src/Ag1.Probe/Ag1.Probe.csproj -c Release -r win-arm64 -warnaserror
+          dotnet publish src/Ag1.JournalTool/Ag1.JournalTool.csproj -c Release -r win-arm64 -warnaserror
+
+      - name: Probe matrix
+        run: dotnet test --project tests/Ag1.Probe.Tests/Ag1.Probe.Tests.csproj -c Release -- --filter-namespace Ag1.Probe.Tests.Probe

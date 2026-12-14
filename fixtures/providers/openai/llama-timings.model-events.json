@@ -1,0 +1,19 @@
+{
+ "events": [
+  {
+   "event": "text-delta",
+   "text": "Local."
+  },
+  {
+   "event": "usage",
+   "input": 2048,
+   "output": 5,
+   "cachedInput": 1536
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

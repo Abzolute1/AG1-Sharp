@@ -1,0 +1,6 @@
+{
+    "prompt":  "Add a function Get-WordCount to Text.ps1 that returns how many words a string has: words are separated by any whitespace, and an empty or blank string has 0. Add tests for it to tests.ps1 and run them.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  15
+}

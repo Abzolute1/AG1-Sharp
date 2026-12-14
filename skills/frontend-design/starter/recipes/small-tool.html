@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flour order · Northside Bakery</title>
+  <link rel="stylesheet" href="ui/tokens.css">
+  <link rel="stylesheet" href="ui/base.css">
+  <script src="ui/ui.js"></script>
+  <style>
+    .page-head { padding-block: var(--space-8) var(--space-6); }
+    main { padding-bottom: var(--space-16); }
+    .two-fields { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); }
+    .totals { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
+    .item-line { display: flex; flex-direction: column; min-width: 0; }
+  </style>
+</head>
+<body>
+  <header class="topbar topbar--page">
+    <a class="topbar__brand" href="numbers-dashboard.html"><span class="avatar avatar--sm" aria-hidden="true">N</span>Northside Bakery</a>
+    <nav class="topbar__nav" aria-label="Main">
+      <a href="numbers-dashboard.html">Overview</a>
+      <a href="small-tool.html" aria-current="page">Flour order</a>
+      <a href="settings-form.html">Settings</a>
+    </nav>
+    <div class="topbar__end">
+      <button class="btn btn--ghost btn--icon" type="button" data-theme-toggle aria-label="Switch theme"></button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head stack gap-1">
+      <h1>Flour order</h1>
+      <p class="muted">What to order from the mill for next week. The list is kept in this browser.</p>
+    </div>
+
+    <div class="split">
+      <section class="card stack" aria-labelledby="add-title">
+        <h2 id="add-title">Add an ingredient</h2>
+        <form class="stack" id="add" novalidate>
+          <div class="field">
+            <label for="name">Ingredient</label>
+            <input class="input" id="name" name="name" autocomplete="off" aria-describedby="name-help" required>
+            <p class="field__help" id="name-help">As the mill's price list names it, such as Rye flour, coarse.</p>
+          </div>
+          <div class="two-fields">
+            <div class="field">
+              <label for="kg">Amount in kg</label>
+              <input class="input" id="kg" name="kg" type="number" inputmode="decimal" min="0.5" step="0.5" required>
+            </div>
+            <div class="field">
+              <label for="price">Price per kg in €</label>
+              <input class="input" id="price" name="price" type="number" inputmode="decimal" min="0" step="0.01" required>
+            </div>
+          </div>
+          <div><button class="btn btn--primary" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add to the order</button></div>
+        </form>
+      </section>
+
+      <div class="stack gap-6">
+        <section class="card" aria-label="Order totals">
+          <div class="totals">
+            <div class="stat"><span class="stat__label">Ingredients</span><span class="stat__value" id="count">0</span></div>
+            <div class="stat"><span class="stat__label">Weight</span><span class="stat__value" id="weight">0 kg</span></div>
+            <div class="stat"><span class="stat__label">Cost</span><span class="stat__value" id="cost">€0.00</span></div>
+          </div>
+        </section>
+
+        <section class="card card--flush" aria-labelledby="list-title">
+          <div class="card__header">
+            <h2 id="list-title">On the order</h2>
+            <button class="btn btn--sm" type="button" id="clear" data-open="confirm-clear">Clear the order</button>
+          </div>
+          <ul class="list" id="items"></ul>
+          <div class="empty" id="no-items" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>
+            <h3>Nothing on the order yet</h3>
+            <p>Add an ingredient with the form. It appears here with its cost.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="confirm-clear" class="dialog" aria-labelledby="clear-title">
+    <div class="dialog__header"><h2 id="clear-title">Clear the whole order?</h2></div>
+    <div class="dialog__body"><p>Every ingredient leaves the list. This cannot be undone.</p></div>
+    <div class="dialog__footer">
+      <button class="btn" type="button" data-close>Keep the order</button>
+      <button class="btn btn--danger" type="button" data-close value="clear">Clear the order</button>
+    </div>
+  </dialog>
+
+  <!-- Sample data for page.html?seed=1: what the page looks like in use. UI.load('order', []) returns it there. -->
+  <script type="application/json" id="seed">
+    {"order": [
+      {"id": 1, "name": "Strong white flour", "kg": 75, "price": 0.92},
+      {"id": 2, "name": "Rye flour, coarse", "kg": 25, "price": 1.18},
+      {"id": 3, "name": "Spelt flour, wholemeal", "kg": 12.5, "price": 1.64},
+      {"id": 4, "name": "Semolina for dusting", "kg": 5, "price": 1.3}
+    ]}
+  </script>
+  <script>
+    let order = UI.load('order', []);
+    const $ = (id) => document.getElementById(id);
+    const euro = (n) => `€${n.toFixed(2)}`;
+    const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+    function render() {
+      $('items').innerHTML = order.map((it) => `<li class="list__item">
+        <span class="item-line grow"><strong class="truncate">${esc(it.name)}</strong><span class="text-sm muted">${it.kg} kg at ${euro(it.price)} per kg</span></span>
+        <span class="num">${euro(it.kg * it.price)}</span>
+        <button class="btn btn--ghost btn--icon btn--sm" type="button" data-remove="${it.id}" aria-label="Remove ${esc(it.name)}">${UI.icon('trash')}</button>
+      </li>`).join('');
+      $('no-items').hidden = order.length > 0;
+      $('clear').disabled = order.length === 0;
+      $('count').textContent = order.length;
+      $('weight').textContent = `${order.reduce((s, it) => s + it.kg, 0)} kg`;
+      $('cost').textContent = euro(order.reduce((s, it) => s + it.kg * it.price, 0));
+    }
+    function keep() {
+      if (!UI.save('order', order)) UI.toast('Not saved: this browser does not let the page store the order.', { tone: 'danger' });
+      render();
+    }
+
+    $('add').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = e.target.elements, kg = Number(f.kg.value), price = Number(f.price.value);
+      UI.fieldError(f.name, f.name.value.trim() ? '' : 'Enter the ingredient, such as Rye flour, coarse.');
+      UI.fieldError(f.kg, kg >= 0.5 ? '' : 'Enter at least 0.5 kg.');
+      UI.fieldError(f.price, f.price.value !== '' && price >= 0 ? '' : 'Enter the price per kg, such as 1.18.');
+      const bad = e.target.querySelector('[aria-invalid="true"]');
+      if (bad) { bad.focus(); return; }
+      order.push({ id: Date.now(), name: f.name.value.trim(), kg, price });
+      keep();
+      e.target.reset();
+      f.name.focus();
+      UI.toast('Added to the order.', { tone: 'success' });
+    });
+    $('items').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-remove]');
+      if (!b) return;
+      order = order.filter((it) => String(it.id) !== b.dataset.remove);
+      keep();
+    });
+    $('confirm-clear').addEventListener('close', (e) => {
+      if (e.target.returnValue !== 'clear') return;
+      order = [];
+      keep();
+      UI.toast('The order is empty.', { tone: 'info' });
+    });
+    render();
+  </script>
+</body>
+</html>

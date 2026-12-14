@@ -1,0 +1,10 @@
+{
+  "name": "code-to-video-film",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A short film drawn frame by frame on a Canvas 2D context (code-to-video skill).",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/film.test.mjs test/film3d.test.mjs"
+  }
+}

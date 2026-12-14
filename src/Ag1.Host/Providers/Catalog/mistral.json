@@ -1,0 +1,30 @@
+{
+  // Mistral, as read in its documentation on 2026-12-03 (research notes). The research recorded its
+  // levels but not the request member that sets them, so none is sent. Null is unknown.
+  "version": 1,
+  "provider": {
+    "id": "mistral",
+    "displayName": "Mistral",
+    "kind": "cloud",
+    "baseUrl": "https://api.mistral.ai/v1",
+    "wire": "chat",
+    "chatPath": "/chat/completions",
+    "auth": { "header": "authorization", "prefix": "Bearer " },
+    "listing": { "path": "/models", "validatesKey": true, "list": "data", "id": "id" },
+    "preferredModel": "mistral-large-4-0",
+    "unlistedSupport": "limited",
+    "unlistedNote": "Not in the catalog: it runs at its own default reasoning, with no reasoning field sent.",
+    "showUnlisted": false,
+    "caching": { "note": "prompt_cache_key" },
+    "pricingFromModelsEndpoint": null,
+    "note": null,
+    "unknown": [ "the request member of the reasoning level", "the models endpoint's member names for capabilities and context" ]
+  },
+  "models": [
+    { "id": "mistral-large-4-0", "displayName": "Mistral Large 4", "contextWindow": null, "maxOutputTokens": null, "tools": null, "vision": null,
+      "reasoning": { "kind": "effort", "request": null,
+        "levels": [ { "value": "low", "label": "Low" }, { "value": "medium", "label": "Medium" }, { "value": "high", "label": "High" } ],
+        "default": null, "alwaysOn": true, "unknown": [ "the request member that sets the level" ] },
+      "support": "limited", "supportNote": "Works on Chat Completions at its default reasoning; the member that sets a level was not recorded.", "shown": true, "pricing": null }
+  ]
+}

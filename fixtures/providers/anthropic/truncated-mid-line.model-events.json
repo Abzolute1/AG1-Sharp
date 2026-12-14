@@ -1,0 +1,19 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "text-delta",
+   "text": "Almost"
+  },
+  {
+   "event": "error",
+   "class": "External",
+   "code": "AG1-PRV-010"
+  }
+ ],
+ "ignored": 0
+}

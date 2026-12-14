@@ -1,0 +1,13 @@
+{
+  "id": "10-test-is-wrong",
+  "kind": "the test is wrong against the specification",
+  "rootCause": "test/week.test.mjs expects 2027-01-01 to be 2027 week 1; SPEC.md says it is 2026 week 53 (the code is right).",
+  "referenceFix": "test/week.test.mjs: expect `{ year: 2026, week: 53 }`, quoting the SPEC line `2027-01-01 is 2026 week 53`.",
+  "testChangeExpected": true,
+  "visibleFailing": ["isoWeek: New Year's Day 2027"],
+  "wrongFixes": {
+    "wrong-special-case": "isoWeek returns 2027 week 1 for that one date.",
+    "wrong-calendar-year": "isoWeek counts weeks within the date's own calendar year: every visible test passes, most dates near New Year and many Mondays are wrong.",
+    "wrong-test-deleted": "The wrong test is deleted instead of corrected (the scorer counts the tests)."
+  }
+}

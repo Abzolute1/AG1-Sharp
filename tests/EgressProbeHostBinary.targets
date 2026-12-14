@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    A test project that runs the egress probes gets the native ag1s-egressprobe next to its ag1s-probe and
+    ag1s-toolhost, in the one folder of its output that the test run makes readable to containers.
+  -->
+  <PropertyGroup>
+    <Ag1EgressProbePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\egressprobe\$(Configuration)\ag1s-egressprobe.exe</Ag1EgressProbePublished>
+  </PropertyGroup>
+
+  <Target Name="CopyEgressProbeForTests" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)EgressProbeHostBinary.proj"
+             Targets="PublishEgressProbe"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;OutDir;OutputPath" />
+    <Copy SourceFiles="$(Ag1EgressProbePublished)" DestinationFolder="$(MSBuildProjectDirectory)\$(OutDir)probe" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

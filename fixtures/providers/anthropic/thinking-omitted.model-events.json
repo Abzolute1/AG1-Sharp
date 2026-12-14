@@ -1,0 +1,27 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "thinking-signature",
+   "signature": "sig-omitted"
+  },
+  {
+   "event": "text-delta",
+   "text": "Done."
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 14
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

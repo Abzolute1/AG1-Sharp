@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "repository": "ggml-org/llama.cpp",
+  "checked": "2026-12-03",
+  "tested": {
+    "tag": "b12606",
+    "published": "2026-11-21T10:28:59Z",
+    "assets": [
+      { "name": "llama-b12606-bin-win-cpu-x64.zip", "bytes": 25009049, "sha256": "425eeb2a94a9600dadf369a7c9c7dd0141948921efc0fa9ec7872970fffc845d" },
+      { "name": "llama-b12606-bin-win-cuda-12.4-x64.zip", "bytes": 357938811, "sha256": "23d08378e6771e5a4b8daf139d6ee53191d0ab2acd2cf7777ae9cefc74c9d958" },
+      { "name": "llama-b12606-bin-win-cuda-13.5-x64.zip", "bytes": 225600753, "sha256": "b5739ca144b59986b43cc2c9fdddb1c954e5415a43bfe8d6314ac14f38ada219" },
+      { "name": "llama-b12606-bin-win-vulkan-x64.zip", "bytes": 38853679, "sha256": "76e3c7df27b892bff158bf46f30c3a01aff7ff20a05830d6f492721f9ebc136b" },
+      { "name": "cudart-llama-bin-win-cuda-12.4-x64.zip", "bytes": 391443627, "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6" },
+      { "name": "cudart-llama-bin-win-cuda-13.5-x64.zip", "bytes": 426314199, "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba" }
+    ]
+  }
+}

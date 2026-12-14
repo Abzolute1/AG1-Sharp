@@ -1,0 +1,145 @@
+<!-- What the session view of 2026-12-03 adds to the shared theme (Session-v11, ModelPicker-v11, Approval-v11, Plan-v11): kept apart
+     from the theme's own files, which Settings' work owns, and merged after them by the app. Colours are the theme's shared brushes
+     (the context bar's three kinds among them, in Brushes.xaml). Hover and press follow the research of 2026-12-03 (ui-depth): a text
+     button brightens its words, a row lays the theme's faint overlay; no opacity for disabled. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ag1.Desktop">
+
+  <!-- A button that is only words: no surface; its words brighten on hover and press. The work list's line, the panel's rows. -->
+  <ControlTemplate x:Key="Ag1TextButtonTemplate" TargetType="Button">
+    <Grid x:Name="Root" Background="{StaticResource Ag1TransparentBrush}" CornerRadius="{TemplateBinding CornerRadius}" Control.IsTemplateFocusTarget="True">
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{TemplateBinding Foreground}"
+          FontFamily="{TemplateBinding FontFamily}"
+          FontSize="{TemplateBinding FontSize}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1SoftForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </Grid>
+  </ControlTemplate>
+
+  <!-- A row of the right panel (the depth research, 2.6): its words brighten, and a faint fill a step above the panel eases in under the
+       pointer (83 ms in, 167 ms out, a press at once, through Motion), bleeding 8 px past the words on each side. -->
+  <ControlTemplate x:Key="Ag1PanelRowTemplate" TargetType="Button">
+    <Grid x:Name="Root" Background="{StaticResource Ag1TransparentBrush}" Control.IsTemplateFocusTarget="True">
+      <local:BleedLayer x:Name="Overlay" Background="{StaticResource Ag1TransparentBrush}" />
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{TemplateBinding Foreground}"
+          FontFamily="{TemplateBinding FontFamily}"
+          FontSize="{TemplateBinding FontSize}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Overlay.Background" Value="{StaticResource Ag1QuietHoverBrush}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Overlay.Background" Value="{StaticResource Ag1QuietPressedBrush}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </Grid>
+  </ControlTemplate>
+
+  <Style x:Key="Ag1WorkLineButton" TargetType="Button">
+    <Setter Property="Template" Value="{StaticResource Ag1TextButtonTemplate}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1SubtleForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="FocusVisualMargin" Value="-4" />
+    <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+    <Setter Property="FocusVisualSecondaryThickness" Value="2" />
+  </Style>
+
+  <!-- A row of the work list and of the panel's lists: words in the muted grey, a faint overlay on hover, the row's full width. -->
+  <Style x:Key="Ag1ListRowButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1SubtleForegroundBrush}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="16,0,16,0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualMargin" Value="2" />
+  </Style>
+
+  <!-- The panel's section heading as a button that opens and closes it: words only, sentence case. -->
+  <Style x:Key="Ag1PanelHeadingButton" TargetType="Button" BasedOn="{StaticResource Ag1WorkLineButton}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <!-- A row inside a panel section that opens something: words in the secondary grey, brightening on hover, the section's width. -->
+  <Style x:Key="Ag1PanelRowButton" TargetType="Button" BasedOn="{StaticResource Ag1WorkLineButton}">
+    <Setter Property="Template" Value="{StaticResource Ag1PanelRowTemplate}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="FocusVisualMargin" Value="-10,-2,-10,-2" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <!-- The panel's 16 px outline icons (Session-v11): drawn on a 16 px grid in the secondary grey, 1.2 px, round ends. -->
+  <Style x:Key="Ag1PanelIcon" TargetType="Path">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="StrokeThickness" Value="1.2" />
+    <Setter Property="StrokeStartLineCap" Value="Round" />
+    <Setter Property="StrokeEndLineCap" Value="Round" />
+    <Setter Property="StrokeLineJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+</ResourceDictionary>

@@ -1,0 +1,22 @@
+<Project>
+  <!--
+    Publishes ag1s-mcpfixture with Native AOT, once per build, for the MCP tests (design spec P7.5; plan revision 105,
+    design notes C4): the scripted stdio MCP server, which only the tests publish. Built like
+    EgressProbeHostBinary.proj.
+  -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Ag1Root>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</Ag1Root>
+    <Ag1McpFixtureProject>$(Ag1Root)tests\Ag1.McpFixtureServer\Ag1.McpFixtureServer.csproj</Ag1McpFixtureProject>
+    <Ag1McpFixturePublishDirectory>$(Ag1Root)artifacts\mcpfixture\$(Configuration)\</Ag1McpFixturePublishDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Ag1McpFixtureInput Include="$(Ag1Root)tests\Ag1.McpFixtureServer\**\*.cs;$(Ag1Root)tests\Ag1.McpFixtureServer\*.csproj"
+                        Exclude="$(Ag1Root)tests\Ag1.McpFixtureServer\bin\**;$(Ag1Root)tests\Ag1.McpFixtureServer\obj\**" />
+  </ItemGroup>
+
+  <Target Name="PublishMcpFixture" Inputs="@(Ag1McpFixtureInput)" Outputs="$(Ag1McpFixturePublishDirectory)ag1s-mcpfixture.exe">
+    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1McpFixtureProject)&quot; -c $(Configuration) -r win-x64 -o &quot;$(Ag1McpFixturePublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
+  </Target>
+</Project>

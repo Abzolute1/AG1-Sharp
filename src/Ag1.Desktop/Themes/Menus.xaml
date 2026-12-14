@@ -1,0 +1,46 @@
+<!-- The app's small menus of v11, stage D (the model and access menus, the effort popover): one small column on the popover's
+     surface, one hairline, a 10 px radius and a 4 px inset; 32 px rows with a 6 px radius, the words at the left and a quiet
+     word, a number key, a check or a chevron at the right; a hairline between groups, grouped by spacing, never boxed. The rows
+     are the app's MenuRow, a button whose automation role is a menu item. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- The popover's surface is the control fill (Graphite's #262626, solid, never acrylic), its ring the border. -->
+  <Style x:Key="Ag1MenuPresenter" TargetType="FlyoutPresenter">
+    <Setter Property="Background" Value="{StaticResource Ag1ControlBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MaxWidth" Value="400" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+    <Setter Property="IsTabStop" Value="False" />
+  </Style>
+
+  <Style x:Key="Ag1MenuRow" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,0,12,0" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualMargin" Value="2" />
+  </Style>
+
+  <!-- A row of two lines: a level's name and one muted line of what it does (the access menu). -->
+  <Style x:Key="Ag1MenuRowTall" TargetType="Button" BasedOn="{StaticResource Ag1MenuRow}">
+    <Setter Property="Height" Value="48" />
+  </Style>
+
+  <!-- A composer chip: the access and model buttons under the input, quiet until hovered, the muted surface while their menu is open. -->
+  <Style x:Key="Ag1ChipButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,0,8,0" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+</ResourceDictionary>

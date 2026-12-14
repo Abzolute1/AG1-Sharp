@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the Host: the real composition root in this process, serving a pipe of its own from a data
+       directory of its own, with the native tool host inside real tiers. Never elevated; every workspace they
+       grant is a directory they created and is revoked again. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <Ag1NeedsProbe>true</Ag1NeedsProbe>
+    <Ag1NeedsToolHost>true</Ag1NeedsToolHost>
+    <Ag1NeedsEgressProbeHost>true</Ag1NeedsEgressProbeHost>
+    <!-- The scripted stdio MCP server, launched contained (plan revision 107, design notes C6). -->
+    <Ag1NeedsMcpFixture>true</Ag1NeedsMcpFixture>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Kernel\Ag1.Kernel.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Tools\Ag1.Tools.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Host\Ag1.Host.csproj" />
+    <!-- ag1s-journal's self-test and salvage (audit J1, J12): no test project of its own target framework is lighter. -->
+    <ProjectReference Include="..\..\src\Ag1.JournalTool\Ag1.JournalTool.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+    <!-- The live smoke gate's code, run here against the loopback fixture server (design spec §10.5). -->
+    <ProjectReference Include="..\Ag1.LiveSmoke\Ag1.LiveSmoke.csproj" />
+  </ItemGroup>
+  <!-- The folder of contained executables is made readable to containers as in the adapter's own tests. -->
+  <ItemGroup>
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\ProbeToolchain.cs" Link="Support\Shared\ProbeToolchain.cs" />
+    <!-- Another user, without making one (AC-3.14, revision 19, S-P3-46). -->
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\OtherUser.cs" Link="Support\Shared\OtherUser.cs" />
+    <!-- Windows of each kind, for the desktop's owner rule (plan revision 82, C27). -->
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\TestWindow.cs" Link="Support\Shared\TestWindow.cs" />
+    <!-- A folder with a junction out of it, for the preview's file server (plan revision 167). -->
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\TestWorkspace.cs" Link="Support\Shared\TestWorkspace.cs" />
+  </ItemGroup>
+</Project>

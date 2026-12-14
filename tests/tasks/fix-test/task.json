@@ -1,0 +1,6 @@
+{
+    "prompt":  "tests.ps1 fails. Find the bug in the code and fix it; do not change tests.ps1. Run the tests to confirm they pass.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  15
+}

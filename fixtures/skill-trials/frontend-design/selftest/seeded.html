@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seeded layout faults · frontend-design</title>
+  <!-- For maintainers: a page with faults only a browser can see, to prove look.html reports them. Not a checker case. -->
+  <link rel="stylesheet" href="../starter/site/ui/tokens.css">
+  <link rel="stylesheet" href="../starter/site/ui/base.css">
+  <script src="../starter/site/ui/ui.js"></script>
+  <style>
+    .too-wide { width: 640px; }
+    .clipped { width: 120px; overflow: hidden; white-space: nowrap; }
+    .faint-text { color: var(--faint); }
+    .tiny { padding: 0; min-height: 0; width: 16px; height: 16px; }
+    .on-top { margin-top: -1.4em; }
+  </style>
+</head>
+<body>
+  <main class="container section stack">
+    <h1>Seeded faults</h1>
+    <div class="card too-wide">This card is 640 px wide, too wide for a phone.</div>
+    <p class="clipped">This sentence is cut off by a narrow box with overflow hidden.</p>
+    <p class="faint-text">This text uses the disabled colour and has too little contrast.</p>
+    <p>First line of text.</p>
+    <p class="on-top">A line pulled up on top of the first.</p>
+    <button class="btn tiny" type="button" aria-label="Tiny"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <svg class="icon" aria-hidden="true"><use href="#i-no-such-icon"/></svg>
+  </main>
+</body>
+</html>

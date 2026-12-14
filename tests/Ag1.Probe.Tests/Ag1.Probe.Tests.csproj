@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The probe harness (design spec P2.7, G6-P2): grants a temporary workspace, runs ag1s-probe inside tiers
+       T1, T2 and T3, and compares every result with the probe matrix. Never elevated; everything it creates is in
+       directories of its own, and it removes its canaries, grants and profiles again. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <Ag1NeedsProbe>true</Ag1NeedsProbe>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Probe\Ag1.Probe.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+  <!-- The wiring of journal, launcher and grant store is the same as in the adapter's own tests. -->
+  <ItemGroup>
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\ContainmentFixture.cs" Link="Support\Shared\ContainmentFixture.cs" />
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\ProbeToolchain.cs" Link="Support\Shared\ProbeToolchain.cs" />
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\RunResult.cs" Link="Support\Shared\RunResult.cs" />
+  </ItemGroup>
+</Project>

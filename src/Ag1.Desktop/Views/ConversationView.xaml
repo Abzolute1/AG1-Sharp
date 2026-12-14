@@ -1,0 +1,76 @@
+<UserControl
+    x:Class="Ag1.Desktop.Views.ConversationView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ag1.Desktop">
+  <!-- The transcript (plan revision 73, C13; v11 stage B): the 760 px reading column, the turns' blocks in one virtualised
+       repeater whose views are made and recycled in code (Views/Transcript) and laid out by the transcript's own layout, which
+       remembers each block's height (plan revision 149), earlier turns on request, the follow rule and "Jump to latest". -->
+  <Grid>
+    <ScrollViewer
+        x:Name="ConversationScroll"
+        x:FieldModifier="internal"
+        AutomationProperties.AutomationId="conversation.scroll"
+        AutomationProperties.Name="Conversation"
+        HorizontalScrollMode="Disabled"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+      <Grid x:Name="ColumnHost">
+        <StackPanel x:Name="ConversationColumn" x:FieldModifier="internal" MaxWidth="824" Padding="32,8,32,72" Spacing="16">
+          <Button
+              x:Name="EarlierButton"
+              Style="{StaticResource Ag1Button}"
+              HorizontalAlignment="Center"
+              Margin="0,8,0,0"
+              Content="Show earlier turns"
+              Visibility="{x:Bind local:Binds.Shown(Context.Shell.Conversation.HasEarlier), Mode=OneWay, FallbackValue=Collapsed}"
+              AutomationProperties.AutomationId="conversation.earlier"
+              AutomationProperties.Name="Show earlier turns" />
+          <ItemsRepeater
+              x:Name="Repeater"
+              x:FieldModifier="internal"
+              ItemsSource="{x:Bind Context.Shell.Conversation.Transcript.Blocks, Mode=OneWay}"
+              AutomationProperties.AutomationId="conversation.transcript"
+              AutomationProperties.Name="Transcript" />
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+
+    <!-- A session with no turns yet, once its read came back (nothing while it loads): a small outline mark, a short heading in the
+         reading colour and one muted line that points at the composer, the one thing to do, centred on the reading column. -->
+    <StackPanel
+        MaxWidth="360"
+        Spacing="8"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Visibility="{x:Bind local:Binds.EmptyConversation(Context.Shell.Conversation.Transcript.Blocks.Count, Context.Shell.Conversation.IsRead), Mode=OneWay, FallbackValue=Collapsed}">
+      <Path Width="24" Height="24" HorizontalAlignment="Center" Stroke="{StaticResource Ag1SubtleForegroundBrush}" StrokeThickness="1.2" Data="M4.5,5.5 H19.5 A1.5,1.5 0 0 1 21,7 V15 A1.5,1.5 0 0 1 19.5,16.5 H10 L6,20 V16.5 H4.5 A1.5,1.5 0 0 1 3,15 V7 A1.5,1.5 0 0 1 4.5,5.5 Z" />
+      <TextBlock Style="{StaticResource Ag1TextUiMedium}" HorizontalAlignment="Center" Text="Nothing here yet" AutomationProperties.AutomationId="conversation.empty" />
+      <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1SubtleForegroundBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Text="Say below what you would like done. The steps it takes show here as it works." />
+    </StackPanel>
+
+    <!-- Jump to latest (C32): shown only while the reader is away from the end; it returns there and follows again. -->
+    <Button
+        x:Name="JumpToLatest"
+        x:FieldModifier="internal"
+        Visibility="Collapsed"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Bottom"
+        Margin="0,0,0,16"
+        Style="{StaticResource Ag1Button}"
+        Background="{StaticResource Ag1CardBrush}"
+        Translation="0,0,16"
+        AutomationProperties.AutomationId="conversation.jump"
+        AutomationProperties.Name="Jump to the latest message">
+      <!-- It floats over the transcript, so it has the floating things' shadow; the column ends 72 px below its last block, so at the
+           end it never covers a line (the polish list of 2026-12-03). -->
+      <Button.Shadow>
+        <ThemeShadow />
+      </Button.Shadow>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Jump to latest" />
+        <Path Width="12" Height="12" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" Data="M3,4.5 L6,7.5 L9,4.5" VerticalAlignment="Center" />
+      </StackPanel>
+    </Button>
+  </Grid>
+</UserControl>

@@ -1,0 +1,23 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "text-delta",
+   "text": "Cut off"
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 8191
+  },
+  {
+   "event": "stop",
+   "reason": "MaxTokens"
+  }
+ ],
+ "ignored": 0
+}

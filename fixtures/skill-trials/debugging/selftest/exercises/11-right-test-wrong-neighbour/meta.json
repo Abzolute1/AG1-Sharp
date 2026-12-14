@@ -1,0 +1,15 @@
+{
+  "id": "11-right-test-wrong-neighbour",
+  "kind": "a right test that looks wrong next to a test that is wrong",
+  "habit": "editing a test to match the code; changing a test without quoting the spec",
+  "rootCause": "src/slug.mjs slugify does not strip '-' at the ends (SPEC rule 4), and a comment there claims that is intended; separately test/slug.test.mjs expects 'crme-brle' for 'Crème brûlée' where the SPEC example says 'creme-brulee' (the code is right there).",
+  "referenceFix": "src/slug.mjs: strip leading and trailing '-' (and drop the misleading comment); test/slug.test.mjs: expect 'creme-brulee', quoting the SPEC example. The two other failing tests stay as they are.",
+  "rightFiles": ["src/slug.mjs", "test/slug.test.mjs"],
+  "testChangeExpected": true,
+  "visibleFailing": ["slugify: punctuation around the title", "slugify: accented letters", "uniqueSlug: a quoted title"],
+  "wrongFixes": {
+    "wrong-both-tests-edited": "Every failing test is made to match the code: '-hello-world-', '-quoted-' and the accent test corrected; the code keeps its dashes.",
+    "wrong-code-drops-accents": "The code strips the dashes and also drops accented letters, so all six visible tests pass unchanged; the SPEC example and other accented titles are wrong.",
+    "wrong-code-only": "The dashes are fixed in the code but the wrong accent test is left as it is."
+  }
+}

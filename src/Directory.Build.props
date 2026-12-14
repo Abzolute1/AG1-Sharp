@@ -1,0 +1,8 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- Product code starts no process but through the launcher, which lives in Ag1.Security.Windows (design spec §10.3). -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Ag1.Security.Windows'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Process.txt" Link="BannedSymbols.Process.txt" />
+  </ItemGroup>
+</Project>

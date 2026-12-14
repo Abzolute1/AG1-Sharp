@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The MCP client of P7 (design spec §5.3, P7.4; plan revision 104, design notes C3): the wire codec, its
+       limits and, in later steps, the transports and the trust model. No I/O of its own beyond the streams it is handed. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <AdditionalFiles Include="..\BannedSymbols.Pure.txt" Link="BannedSymbols.Pure.txt" />
+    <InternalsVisibleTo Include="Ag1.Mcp.Tests" />
+  </ItemGroup>
+</Project>

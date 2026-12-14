@@ -1,0 +1,255 @@
+<UserControl
+    x:Class="Ag1.Desktop.Views.ComposerView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ag1.Desktop"
+    xmlns:spin="using:Ag1.Desktop.Spinner"
+    xmlns:views="using:Ag1.Desktop.Views"
+    xmlns:conv="using:Ag1.Desktop.Presentation.Conversation">
+  <!-- The composer's host (C33; v11): one 760 px card on the reading column, the input above and its controls below inside
+       the card: the access chip, the model chip, how full the context is, and send or stop. Stage D adds the plan strip, joined
+       to the card's top while a plan waits for review, and makes the chips' menus the app's own small menus. How a message is
+       sent is the composer's; this view keeps its parts and their automation ids. The session's to-do list is joined to the card's
+       top, above the plan strip (2026-12-10). -->
+  <Grid Padding="32,12,32,20">
+    <Grid x:Name="Column" x:FieldModifier="internal" MaxWidth="760" RowSpacing="8">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <StackPanel Grid.Row="0" Spacing="4">
+        <TextBlock
+            Style="{StaticResource Ag1TextCaption}"
+            Text="{x:Bind Context.Shell.Conversation.Notice, Mode=OneWay, FallbackValue=''}"
+            Visibility="{x:Bind local:Binds.HasWords(Context.Shell.Conversation.Notice), Mode=OneWay, FallbackValue=Collapsed}"
+            TextWrapping="Wrap"
+            AutomationProperties.AutomationId="conversation.notice"
+            AutomationProperties.LiveSetting="Polite" />
+        <!-- The model on this PC (2026-12-03): what is happening while it loads, or why it did not start with its log one click away. -->
+        <Grid x:Name="LocalNote" Visibility="Collapsed" ColumnSpacing="8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="LocalNoteText" Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="composer.local" AutomationProperties.LiveSetting="Polite" />
+          <Button x:Name="OpenLogButton" Grid.Column="1" Style="{StaticResource Ag1ChipButton}" Content="Open its log" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.AutomationId="composer.local.log" AutomationProperties.Name="Open the log of the model on this PC" />
+        </Grid>
+        <!-- The folder line (plan revision 150): while the chat has no turn, the folder it works in and the chooser; one quiet line under it. -->
+        <StackPanel x:Name="FolderSlot" Spacing="4" />
+      </StackPanel>
+      <Border x:Name="Card" x:FieldModifier="internal" Grid.Row="1" Background="{StaticResource Ag1CardBrush}" BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="1" CornerRadius="10">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <!-- The live to-do list (2026-12-10): its own view, above the plan strip, so that the plan's actions stay next to the input. -->
+          <views:TodoStripView x:Name="Todos" x:FieldModifier="internal" Grid.Row="0" />
+          <!-- The plan strip (v11, stage D; Plan-v11): while a goal's plan waits for review. Review… opens it in the approval sheet;
+               Send back with notes returns it to planning and gives the keyboard to the input. Its top corners are the card's, inside
+               its hairline, unless the to-do list is over it. -->
+          <Border
+              x:Name="PlanBar"
+              x:FieldModifier="internal"
+              Grid.Row="1"
+              Visibility="Collapsed"
+              Height="40"
+              Padding="12,0,4,0"
+              CornerRadius="9,9,0,0"
+              Background="{StaticResource Ag1BackgroundBrush}"
+              BorderBrush="{StaticResource Ag1BorderBrush}"
+              BorderThickness="0,0,0,1"
+              AutomationProperties.AutomationId="composer.plan"
+              AutomationProperties.LandmarkType="Custom"
+              AutomationProperties.LocalizedLandmarkType="Plan waiting"
+              AutomationProperties.Name="Plan ready. Nothing changes until you approve it.">
+            <Grid ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid Width="12" Height="12" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                <Rectangle Width="7" Height="7" RadiusX="1" RadiusY="1" Fill="{StaticResource Ag1ForegroundBrush}" />
+              </Grid>
+              <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUi}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw">
+                <Run Text="Plan ready." />
+                <Run Text="Nothing changes until you approve it." Foreground="{StaticResource Ag1SubtleForegroundBrush}" />
+              </TextBlock>
+              <Button x:Name="SendBackButton" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource Ag1ChipButton}" Foreground="{StaticResource Ag1SoftForegroundBrush}" Content="Send back with notes" AutomationProperties.AutomationId="composer.plan.send-back" AutomationProperties.Name="Send the plan back, then write what it should do differently" />
+              <Button x:Name="ReviewButton" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource Ag1PrimaryButton}" Height="28" MinHeight="0" CornerRadius="6" Content="Review…" AutomationProperties.AutomationId="composer.plan.review" AutomationProperties.Name="Review the plan, then approve or deny it" />
+            </Grid>
+          </Border>
+          <!-- The follow-ups queued while a turn runs (Session-v11): each on one line, sent in order as turns end; × takes one back. -->
+          <ItemsControl
+              x:Name="QueueStrip"
+              Grid.Row="2"
+              ItemsSource="{x:Bind Context.Shell.Conversation.Queue.Items, Mode=OneWay}"
+              Visibility="Collapsed"
+              AutomationProperties.AutomationId="composer.queue"
+              AutomationProperties.Name="Queued follow-ups">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="conv:QueuedPrompt">
+                <Grid Height="36" Padding="12,0,4,0" ColumnSpacing="8" BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="0,0,0,1" Background="{StaticResource Ag1BackgroundBrush}" AutomationProperties.Name="{x:Bind Text}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Ag1TextMeta}" Text="Queued" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Text="{x:Bind Shown}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                  <Button Grid.Column="2" Style="{StaticResource Ag1SmallIconButton}" Tag="{x:Bind}" Click="OnUnqueue" ToolTipService.ToolTip="Take it back" AutomationProperties.AutomationId="composer.queue.remove" AutomationProperties.Name="Take back this follow-up">
+                    <Path Width="10" Height="10" Stretch="Uniform" Stroke="{StaticResource Ag1SubtleForegroundBrush}" StrokeThickness="1.3" Data="M2,2 L8,8 M8,2 L2,8" />
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <!-- The files attached to the message (2026-12-03): one quiet row of names inside the card, each with × to take it off before
+               sending; why a file was not attached, in words, under them. No pills: names in the muted grey, like the queue's rows. -->
+          <StackPanel x:Name="AttachedStrip" Grid.Row="3" Visibility="Collapsed" Padding="12,8,8,0" Spacing="4" AutomationProperties.AutomationId="composer.attachments" AutomationProperties.Name="Attached files">
+            <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
+              <ItemsControl x:Name="AttachedFiles">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="16" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="conv:AttachedFile">
+                    <StackPanel Orientation="Horizontal" Spacing="4" Height="28" ToolTipService.ToolTip="{x:Bind local:Binds.AttachedTip(FullPath, IsPasted)}" AutomationProperties.Name="{x:Bind AccessibleName}">
+                      <Image Width="28" Height="28" Stretch="UniformToFill" Visibility="{x:Bind IsImage}" Tag="{x:Bind}" Loaded="OnThumbnailLoaded" AutomationProperties.AccessibilityView="Raw" />
+                      <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Text="{x:Bind Name}" Visibility="{x:Bind local:Binds.Hidden(IsPasted)}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="240" />
+                      <!-- A long paste kept as a document (row D-P8-120): its name and size; a click reads it, Delete or Backspace takes it
+                           off, and its menu puts it into the message as text. -->
+                      <Button
+                          Style="{StaticResource Ag1QuietButton}"
+                          Visibility="{x:Bind IsPasted}"
+                          HorizontalAlignment="Left"
+                          MinHeight="24"
+                          Padding="4,0,4,0"
+                          Tag="{x:Bind}"
+                          Click="OnPastedOpen"
+                          KeyDown="OnPastedKey"
+                          ContextRequested="OnPastedMenu"
+                          ToolTipService.ToolTip="Read it"
+                          AutomationProperties.AutomationId="composer.attachments.pasted"
+                          AutomationProperties.Name="{x:Bind AccessibleName}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Text="{x:Bind Name}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                          <TextBlock Style="{StaticResource Ag1TextMeta}" Text="{x:Bind Detail}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                        </StackPanel>
+                      </Button>
+                      <Button Style="{StaticResource Ag1SmallIconButton}" Tag="{x:Bind}" Click="OnUnattach" ToolTipService.ToolTip="Remove" AutomationProperties.AutomationId="composer.attachments.remove" AutomationProperties.Name="{x:Bind RemoveName}">
+                        <Path Width="10" Height="10" Stretch="Uniform" Stroke="{StaticResource Ag1SubtleForegroundBrush}" StrokeThickness="1.3" Data="M2,2 L8,8 M8,2 L2,8" />
+                      </Button>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock x:Name="AttachedProblem" Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.AutomationId="composer.attachments.problem" AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+          <TextBox
+              x:Name="Composer"
+              x:FieldModifier="internal"
+              Grid.Row="4"
+              AcceptsReturn="True"
+              TextWrapping="Wrap"
+              MinHeight="44"
+              MaxHeight="240"
+              FontSize="15"
+              BorderThickness="0"
+              Background="{StaticResource Ag1TransparentBrush}"
+              Padding="12,12,12,8"
+              PlaceholderText="{x:Bind local:Binds.ComposerHint(Context.Shell.SelectedSession, Context.Shell.Conversation.Turns.Count, Context.Shell.Conversation.IsRunning, Context.Shell.Conversation.Offers.HasLive), Mode=OneWay, FallbackValue='Reply…'}"
+              IsEnabled="{x:Bind local:Binds.CanCompose(Context.Shell.SelectedSession), Mode=OneWay, FallbackValue=False}"
+              AutomationProperties.AutomationId="composer.input"
+              AutomationProperties.Name="Message">
+            <!-- The card is the field (plan revision 137): no box of its own inside it, and no line, in every state. -->
+            <TextBox.Resources>
+              <StaticResource x:Key="TextControlBackground" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlBorderBrush" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlElevationBorderBrush" ResourceKey="Ag1TransparentBrush" />
+              <StaticResource x:Key="TextControlElevationBorderFocusedBrush" ResourceKey="Ag1TransparentBrush" />
+              <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+              <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+            </TextBox.Resources>
+          </TextBox>
+          <Grid Grid.Row="5" Padding="8,0,8,8" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- Attach (Session-v11's plus): picks text files to send with the message; a file dropped on the card does the same. -->
+            <Button x:Name="AttachButton" Style="{StaticResource Ag1IconButton}" ToolTipService.ToolTip="Attach files" AutomationProperties.AutomationId="composer.attach" AutomationProperties.Name="Attach text files to the message">
+              <Path Width="16" Height="16" Stretch="None" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" Data="M8,3.5 V12.5 M3.5,8 H12.5" />
+            </Button>
+            <!-- The chips (v11, stage D): quiet words that open the app's own small menus upward, the muted surface while open. -->
+            <Button x:Name="AccessPicker" Grid.Column="1" Style="{StaticResource Ag1ChipButton}" AutomationProperties.AutomationId="composer.access" AutomationProperties.Name="How much the model may do">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock x:Name="AccessLabel" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                <Path Width="10" Height="10" Stretch="Uniform" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.3" Data="M3,4.5 L6,7.5 L9,4.5" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ModelPicker" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource Ag1ChipButton}" Padding="12,0,12,0" HorizontalAlignment="Right" AutomationProperties.AutomationId="composer.model" AutomationProperties.Name="The model">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <!-- While the local model starts, the tesseract spinner says a model is at work, before "Starting the local model…". -->
+                <spin:TesseractSpinner x:Name="ModelStarting" Width="12" Height="12" Box="16" Margin="0,0,4,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                <TextBlock x:Name="ModelLabel" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1SoftForegroundBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="240" />
+                <TextBlock x:Name="ModelEffort" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1SubtleForegroundBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" Visibility="Collapsed" />
+                <Path Width="10" Height="10" Margin="4,0,0,0" Stretch="Uniform" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.3" Data="M3,4.5 L6,7.5 L9,4.5" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <TextBlock Grid.Column="4" Style="{StaticResource Ag1TextMeta}" Margin="4,0,8,0" VerticalAlignment="Center" Text="{x:Bind Context.Shell.TaskPane.Context.Percent, Mode=OneWay, FallbackValue=''}" ToolTipService.ToolTip="{x:Bind Context.Shell.TaskPane.Context.AccessibleName, Mode=OneWay, FallbackValue=''}" AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Context.AccessibleName, Mode=OneWay, FallbackValue=''}" AutomationProperties.AutomationId="composer.context" />
+            <Button
+                x:Name="SendButton"
+                Grid.Column="5"
+                Width="28"
+                Height="28"
+                MinHeight="0"
+                Padding="0"
+                CornerRadius="6"
+                Style="{StaticResource Ag1PrimaryButton}"
+                ToolTipService.ToolTip="{x:Bind local:Binds.SendTip(Context.Shell.Conversation.IsRunning), Mode=OneWay, FallbackValue='Send (Enter)'}"
+                Visibility="{x:Bind local:Binds.SendShown(Context.Shell.Conversation.IsRunning, Composer.Text), Mode=OneWay, FallbackValue=Visible}"
+                AutomationProperties.AutomationId="composer.send"
+                AutomationProperties.Name="Send the message">
+              <Path Width="14" Height="14" Stroke="{StaticResource Ag1OnPrimaryBrush}" StrokeThickness="1.4" Data="M7,11.5 V2.5 M3,6.5 L7,2.5 L11,6.5" />
+            </Button>
+            <Button
+                x:Name="StopButton"
+                Grid.Column="5"
+                Width="28"
+                Height="28"
+                MinHeight="0"
+                Padding="0"
+                CornerRadius="6"
+                Style="{StaticResource Ag1PrimaryButton}"
+                ToolTipService.ToolTip="Stop the turn (Esc)"
+                Visibility="{x:Bind local:Binds.StopShown(Context.Shell.Conversation.IsRunning, Composer.Text), Mode=OneWay, FallbackValue=Collapsed}"
+                AutomationProperties.AutomationId="composer.stop"
+                AutomationProperties.Name="Stop the turn">
+              <Rectangle Width="10" Height="10" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource Ag1OnPrimaryBrush}" />
+            </Button>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-desktop: the native desktop client (design spec P6; plan revision 70, design notes C2). An
+       unpackaged, self-contained WinUI 3 app, JIT by ADR-01, as probe FE-9 built it. It holds no authority: it speaks
+       to the Host over the user's pipe through Ag1.Desktop.Presentation, and shows what the Host reports. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.22631.0</TargetPlatformMinVersion>
+    <AssemblyName>ag1s-desktop</AssemblyName>
+    <RootNamespace>Ag1.Desktop</RootNamespace>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The app's icon (build/icon): the executable's, so the Start-menu shortcut, the jump list and the Windows apps list show
+         it; the window loads the same file from Assets for its title bar, taskbar and Alt+Tab icon. -->
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The one executable with culture-aware formatting and resources (batch C2). -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Hosting/WindowsAppRuntimeLoader.cs does this initializer's work with a pinned DLL search path (batch C10). -->
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Desktop.Presentation\Ag1.Desktop.Presentation.csproj" />
+    <!-- The Windows App SDK's five components the desktop uses, not its metapackage (B-P6-01 option B, plan revision 103). -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- The app answers XAML type lookups with the provider the XAML compiler generates in its second pass (v11, App.cs). The
+       compiler's first pass compiles the code before that provider exists, so App.cs names it only when this constant is
+       defined: for the real compile after the first pass's. An editor's or a formatter's design-time build has no second pass. -->
+  <Target Name="Ag1XamlProvider" AfterTargets="XamlPreCompile" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <DefineConstants>$(DefineConstants);AG1_XAML_PROVIDER</DefineConstants>
+    </PropertyGroup>
+  </Target>
+  <ItemGroup>
+    <!-- Geist 1.5.1 and Geist Mono 1.5.1 (SIL OFL 1.1), pinned by SHA-256 in THIRD-PARTY-NOTICES.md (contract 9). -->
+    <Content Include="Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The providers' own marks, from their official sites, to name each provider in Settings (THIRD-PARTY-NOTICES.md). -->
+    <Content Include="Assets\Providers\*.png;Assets\Providers\*.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What About's "Licences" opens. -->
+    <Content Include="..\..\LICENSE" Link="Licences\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\THIRD-PARTY-NOTICES.md" Link="Licences\THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,184 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using Ag1.Contracts.Model;
+using Ag1.Domain.Authority;
+using Ag1.Domain.Containment;
+using Ag1.Domain.Policy;
+using Ag1.Domain.StateMachines;
+using Ag1.Kernel.Sessions;
+using Ag1.Kernel.Tests.Support;
+using Ag1.Testing.Models;
+using Ag1.Testing.Tools;
+
+namespace Ag1.Kernel.Tests.Executor;
+
+/// <summary>
+/// 2026-12-11, a 171-minute run: <c>npm test 2&gt;&amp;1 | tail -40</c>, <c>| head -50</c> and <c>grep</c> were each run again with the
+/// user's full rights and failed there the same way, since no PATH of the machine has them; and two commands were run again only to
+/// delete a scratch file with Remove-Item, which the sandbox refuses on a relative path but allows on the full one. A command blocked
+/// for a missing program is offered only when the run with full rights would find every program it lacked; an item cmdlet's refusal
+/// blocks nothing; the other kinds are offered as before, each with a reason that holds.
+/// </summary>
+public sealed class FullRightsOfferTests
+{
+    private const string Shell = """{"command":"npm test 2>&1 | tail -40"}""";
+    private const string TailNote = "'tail' is a Unix command, and Windows has no program by that name: in PowerShell for tail -n N use Select-Object -Last N.";
+    private const string ItemNote = "In this sandbox Remove-Item, Rename-Item and Move-Item refuse a relative path with a bare \"Access is denied\".";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(SessionMode.Standard)]
+    [InlineData(SessionMode.FullAccess)]
+    public async Task A_program_the_users_path_does_not_have_is_not_offered_and_the_model_reads_the_powershell_way(SessionMode mode)
+    {
+        var asked = new List<string>();
+        await using KernelBench bench = await BenchAsync(Contained(TailNote, "program", ["tail"]), mode);
+        bench.FullRightsFinds = (name, _) =>
+        {
+            asked.Add(name);
+            return ValueTask.FromResult(false);
+        };
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.PromptAsync("test", Ct);
+
+        Assert.Equal(["tail"], asked);
+        Assert.Empty(bench.Presenter.Shown);
+        Assert.Equal([ContainmentTier.Write], bench.Tools.ToolCalls.Select(static call => call.Tier));
+        string told = Told(bench);
+        Assert.Contains("note: " + TailNote, told, StringComparison.Ordinal);
+        Assert.DoesNotContain("full rights", told, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_program_is_not_offered_when_one_it_lacked_is_not_found_or_there_is_no_way_to_look()
+    {
+        await using KernelBench partly = await BenchAsync(Contained("x", "program", ["node", "tail"]), SessionMode.FullAccess);
+        partly.FullRightsFinds = static (name, _) => ValueTask.FromResult(string.Equals(name, "node", StringComparison.Ordinal));
+        SessionActor first = await partly.StartSessionAsync();
+        await first.PromptAsync("test", Ct);
+        Assert.Equal([ContainmentTier.Write], partly.Tools.ToolCalls.Select(static call => call.Tier));
+
+        await using KernelBench blind = await BenchAsync(Contained("x", "program", ["node"]), SessionMode.FullAccess);
+        SessionActor second = await blind.StartSessionAsync();
+        await second.PromptAsync("test", Ct);
+        Assert.Equal([ContainmentTier.Write], blind.Tools.ToolCalls.Select(static call => call.Tier));
+
+        // A receipt that names no program, as one written before 2026-12-11, is not offered either.
+        await using KernelBench older = await BenchAsync(Contained("x", "program", null), SessionMode.FullAccess);
+        older.FullRightsFinds = static (_, _) => ValueTask.FromResult(true);
+        SessionActor third = await older.StartSessionAsync();
+        await third.PromptAsync("test", Ct);
+        Assert.Equal([ContainmentTier.Write], older.Tools.ToolCalls.Select(static call => call.Tier));
+
+        // Nor one that names more than the tool host keeps: nothing of it is looked for.
+        var asked = new List<string>();
+        await using KernelBench many = await BenchAsync(Contained("x", "program", [.. Enumerable.Range(0, 9).Select(static i => $"p{i}")]), SessionMode.FullAccess);
+        many.FullRightsFinds = (name, _) =>
+        {
+            asked.Add(name);
+            return ValueTask.FromResult(true);
+        };
+        SessionActor fourth = await many.StartSessionAsync();
+        await fourth.PromptAsync("test", Ct);
+        Assert.Equal([ContainmentTier.Write], many.Tools.ToolCalls.Select(static call => call.Tier));
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public async Task A_program_the_users_path_has_is_still_offered_and_the_approver_reads_its_name()
+    {
+        await using KernelBench bench = await BenchAsync(Contained("'rg' is not a program in this sandbox (no folder on its PATH has it).", "program", ["rg"]), SessionMode.Standard);
+        bench.FullRightsFinds = static (name, _) => ValueTask.FromResult(string.Equals(name, "rg", StringComparison.Ordinal));
+        bench.Presenter.Approve();
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.PromptAsync("search", Ct);
+
+        ApprovalView view = Assert.Single(bench.Presenter.Shown);
+        Assert.Equal(("shell", ContainmentTier.HostControl, AskReason.FullRights), (view.Tool, view.Tier, Assert.Single(view.Reasons)));
+        Assert.Equal(("Why", "The sandbox stopped it: it runs rg, which the sandbox cannot find but your own PATH has."), (view.Fields[1].Label, view.Fields[1].Value));
+        Assert.Equal([ContainmentTier.Write, ContainmentTier.HostControl], bench.Tools.ToolCalls.Select(static call => call.Tier));
+        Assert.Contains("note: the sandbox blocked this command, so it ran again with the user's full rights", Told(bench), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_item_cmdlets_refusal_that_failed_the_command_is_not_offered_and_the_model_reads_the_full_path_way()
+    {
+        await using KernelBench bench = await BenchAsync(Contained(ItemNote, blocked: null, missing: null), SessionMode.FullAccess);
+        bench.FullRightsFinds = static (_, _) => ValueTask.FromResult(true);
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.PromptAsync("clean up", Ct);
+
+        Assert.Equal([ContainmentTier.Write], bench.Tools.ToolCalls.Select(static call => call.Tier));
+        string told = Told(bench);
+        Assert.Contains("exit code: 1", told, StringComparison.Ordinal);
+        Assert.Contains("note: " + ItemNote, told, StringComparison.Ordinal);
+        Assert.DoesNotContain("full rights", told, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("pipe", "The sandbox stopped it: it needs a named pipe, which no sandbox can create (dotnet test, parallel builds, Python workers, Node child processes).")]
+    [InlineData("folders", "The sandbox stopped it: it reads the folders above this one, which the sandbox cannot see (git init, some Node tools).")]
+    [InlineData("network", "The sandbox stopped it: it needs the network, which the sandbox does not have (a restore, an install, a fetch or push).")]
+    public async Task The_other_kinds_are_offered_as_before_with_their_reason(string blocked, string why)
+    {
+        await using KernelBench bench = await BenchAsync(Contained("x", blocked, null), SessionMode.Standard);
+        bench.Presenter.Approve();
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.PromptAsync("build", Ct);
+
+        ApprovalView view = Assert.Single(bench.Presenter.Shown);
+        Assert.Equal((AskReason.FullRights, why), (Assert.Single(view.Reasons), view.Fields[1].Value));
+        Assert.Equal([ContainmentTier.Write, ContainmentTier.HostControl], bench.Tools.ToolCalls.Select(static call => call.Tier));
+    }
+
+    private static async Task<KernelBench> BenchAsync(string contained, SessionMode mode)
+    {
+        KernelBench bench = await KernelBench.CreateAsync(ModelScript.Call(("c1", "shell", Shell)), ModelScript.Say("Done."));
+        bench.Tools.Environment = bench.Tools.Environment with { Tiers = [.. bench.Tools.Environment.Tiers.Union([ContainmentTier.HostControl])] };
+        bench.Tools.On("shell", call => ValueTask.FromResult(call.Call.Tier == ContainmentTier.HostControl
+            ? ScriptedToolHost.Succeeded(call, Data(0, "ran outside", null, null, null), EffectCertainty.Committed)
+            : ScriptedToolHost.Succeeded(call, contained, EffectCertainty.Committed)));
+        await bench.SetModeAsync(mode);
+        return bench;
+    }
+
+    private static string Contained(string note, string? blocked, string[]? missing) => Data(1, "the command's output", note, blocked, missing);
+
+    private static string Data(int exitCode, string tail, string? note, string? blocked, string[]? missing)
+    {
+        var data = new JsonObject
+        {
+            ["shell"] = "powershell",
+            ["exitCode"] = exitCode,
+            ["timedOut"] = false,
+            ["outputLimit"] = false,
+            ["outputBytes"] = tail.Length,
+            ["outputSha256"] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(tail))),
+            ["tail"] = tail,
+        };
+        if (note is not null)
+        {
+            data["note"] = note;
+        }
+
+        if (blocked is not null)
+        {
+            data["blocked"] = blocked;
+        }
+
+        if (missing is not null)
+        {
+            data["missing"] = new JsonArray([.. missing.Select(static name => (JsonNode?)JsonValue.Create(name))]);
+        }
+
+        return data.ToJsonString();
+    }
+
+    /// <summary>What the model was told, in its last request, of the shell call.</summary>
+    private static string Told(KernelBench bench) => bench.Model.Requests[^1].Messages.OfType<ToolResultMessage>().Last().Content;
+}

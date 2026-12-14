@@ -1,0 +1,6 @@
+{
+    "prompt":  "Read all eight files under logs/ with the read tool (not grep, find or shell) and tell me which file holds the error with code 4711 and what that error says.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  15
+}

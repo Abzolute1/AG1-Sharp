@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SQLite journal: single writer, hash chain, projections, recovery fencing, blob store. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <InternalsVisibleTo Include="Ag1.Journal.Tests" />
+    <InternalsVisibleTo Include="Ag1.Journal.CrashTests" />
+    <InternalsVisibleTo Include="Ag1.Testing" />
+  </ItemGroup>
+</Project>

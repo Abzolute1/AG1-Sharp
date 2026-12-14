@@ -1,0 +1,31 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 25,
+   "output": 1
+  },
+  {
+   "event": "text-delta",
+   "text": "Grüße, "
+  },
+  {
+   "event": "text-delta",
+   "text": "日本語 "
+  },
+  {
+   "event": "text-delta",
+   "text": "😀."
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 14
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

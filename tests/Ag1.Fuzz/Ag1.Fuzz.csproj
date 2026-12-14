@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Providers\Ag1.Providers.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Mcp\Ag1.Mcp.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- How ag1s-fuzz starts and judges a run (plan revision 69, design notes C4), tested here. -->
+    <Compile Include="..\Ag1.Fuzz.Runner\RunEnd.cs" Link="Linked\RunEnd.cs" />
+  </ItemGroup>
+</Project>

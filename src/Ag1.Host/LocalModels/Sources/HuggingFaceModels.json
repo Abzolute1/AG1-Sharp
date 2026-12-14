@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "checked": "2026-12-03",
+  "note": "Each repository and file was looked up on 2026-12-03 through Hugging Face's API: public, not gated, from the original publisher (or the llama.cpp project itself), with the file's size and SHA-256 as Hugging Face lists them. The shape comes from the original model's config.json.",
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "title": "Qwen3 4B",
+      "repository": "Qwen/Qwen3-4B-GGUF",
+      "file": "Qwen3-4B-Q4_K_M.gguf",
+      "bytes": 2497280256,
+      "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+      "quantisation": "Q4_K_M",
+      "licence": "Apache 2.0",
+      "publisher": "Qwen",
+      "summary": "Small and quick; a good start on a modest PC.",
+      "shape": { "layers": 36, "heads": 32, "kvHeads": 8, "headDim": 128, "embedding": 2560, "vocabulary": 151936, "context": 40960 }
+    },
+    {
+      "id": "qwen3-8b",
+      "title": "Qwen3 8B",
+      "repository": "Qwen/Qwen3-8B-GGUF",
+      "file": "Qwen3-8B-Q4_K_M.gguf",
+      "bytes": 5027783488,
+      "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "quantisation": "Q4_K_M",
+      "licence": "Apache 2.0",
+      "publisher": "Qwen",
+      "summary": "A capable all-rounder that fits most graphics cards with 8 GB.",
+      "shape": { "layers": 36, "heads": 32, "kvHeads": 8, "headDim": 128, "embedding": 4096, "vocabulary": 151936, "context": 40960 }
+    },
+    {
+      "id": "qwen3-14b",
+      "title": "Qwen3 14B",
+      "repository": "Qwen/Qwen3-14B-GGUF",
+      "file": "Qwen3-14B-Q4_K_M.gguf",
+      "bytes": 9001752960,
+      "sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0",
+      "quantisation": "Q4_K_M",
+      "licence": "Apache 2.0",
+      "publisher": "Qwen",
+      "summary": "Stronger reasoning and code; wants a graphics card with 12 to 16 GB.",
+      "shape": { "layers": 40, "heads": 40, "kvHeads": 8, "headDim": 128, "embedding": 5120, "vocabulary": 151936, "context": 40960 }
+    },
+    {
+      "id": "qwen3-30b-a3b",
+      "title": "Qwen3 30B-A3B",
+      "repository": "Qwen/Qwen3-30B-A3B-GGUF",
+      "file": "Qwen3-30B-A3B-Q4_K_M.gguf",
+      "bytes": 18556685824,
+      "sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5",
+      "quantisation": "Q4_K_M",
+      "licence": "Apache 2.0",
+      "publisher": "Qwen",
+      "summary": "A mixture of experts: large knowledge, fast answers, and its experts can sit in system memory.",
+      "shape": { "layers": 48, "heads": 32, "kvHeads": 4, "headDim": 128, "embedding": 2048, "vocabulary": 151936, "context": 40960, "experts": 128, "expertsUsed": 8, "expertShare": 0.97 }
+    },
+    {
+      "id": "qwen2.5-coder-14b",
+      "title": "Qwen2.5 Coder 14B Instruct",
+      "repository": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+      "file": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+      "bytes": 8988110272,
+      "sha256": "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+      "quantisation": "Q4_K_M",
+      "licence": "Apache 2.0",
+      "publisher": "Qwen",
+      "summary": "Trained for code: writing, fixing and explaining it.",
+      "shape": { "layers": 48, "heads": 40, "kvHeads": 8, "headDim": 128, "embedding": 5120, "vocabulary": 152064, "context": 32768 }
+    },
+    {
+      "id": "gpt-oss-20b",
+      "title": "gpt-oss 20B",
+      "repository": "ggml-org/gpt-oss-20b-GGUF",
+      "file": "gpt-oss-20b-MXFP4.gguf",
+      "bytes": 12109566624,
+      "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+      "quantisation": "MXFP4",
+      "licence": "Apache 2.0",
+      "publisher": "OpenAI, converted by the llama.cpp project",
+      "summary": "OpenAI's open-weight model, with adjustable reasoning; a mixture of experts.",
+      "shape": { "layers": 24, "heads": 64, "kvHeads": 8, "headDim": 64, "embedding": 2880, "vocabulary": 201088, "context": 131072, "experts": 32, "expertsUsed": 4, "expertShare": 0.96, "slidingWindow": 128, "slidingPeriod": 2 }
+    },
+    {
+      "id": "devstral-small-2507",
+      "title": "Devstral Small 2507",
+      "repository": "mistralai/Devstral-Small-2507_gguf",
+      "file": "Devstral-Small-2507-Q4_K_M.gguf",
+      "bytes": 14333915904,
+      "sha256": "1bcc2b1b7b7ea3168ba2dbe782432c464f2240598bd193930122c41b117c1796",
+      "quantisation": "Q4_K_M",
+      "licence": "Apache 2.0",
+      "publisher": "Mistral AI",
+      "summary": "Made for coding agents: reading a codebase and changing it with tools.",
+      "shape": { "layers": 40, "heads": 32, "kvHeads": 8, "headDim": 128, "embedding": 5120, "vocabulary": 131072, "context": 131072 }
+    },
+    {
+      "id": "phi-4",
+      "title": "Phi-4",
+      "repository": "microsoft/phi-4-gguf",
+      "file": "phi-4-Q4_K.gguf",
+      "bytes": 9053114560,
+      "sha256": "5652b9be0ea4ae2842130d04fe31bc869fcb99a2b7106c53b4e754a343fd688f",
+      "quantisation": "Q4_K",
+      "licence": "MIT",
+      "publisher": "Microsoft",
+      "summary": "Strong at reasoning and maths for its size; a shorter context.",
+      "shape": { "layers": 40, "heads": 40, "kvHeads": 10, "headDim": 128, "embedding": 5120, "vocabulary": 100352, "context": 16384 }
+    }
+  ]
+}

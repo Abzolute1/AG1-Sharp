@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-consolerunner: runs one command under a pseudoconsole, copies what it writes to its own output and exits
+       with its exit code (design spec revision 19, S-P3-36). The gate's G6-P3 step runs every ag1s call through
+       it, because the Host gives the owner role only to a client whose console has a window, and a pseudoconsole
+       has one. A test component: nothing ships it. Its five Windows calls are declared by hand. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>ag1s-consolerunner</AssemblyName>
+    <RootNamespace>Ag1.ConsoleRunner</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+</Project>

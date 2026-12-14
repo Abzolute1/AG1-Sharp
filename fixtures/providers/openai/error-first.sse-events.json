@@ -1,0 +1,9 @@
+{
+ "events": [
+  {
+   "event": "message",
+   "data": "{\"error\":{\"message\":\"Invalid key.\",\"type\":\"invalid_request_error\",\"code\":\"invalid_api_key\"}}"
+  }
+ ],
+ "end": "complete"
+}

@@ -1,0 +1,309 @@
+{
+  "about": "Qwen 4 35B-A3B (UD-Q4_K_XL, two parts, the second the IQ4_NL per-layer word table) on llama.cpp b12973, the first official release with Qwen 4's tokenizer and template (PR 33626). Refuses to start until every file is complete with its published SHA-256. base: today's 90,000 context, the table off the graphics card and read from disk, the old line's cache precision; variants: more context, the expert split, batches, the draft head, the projector on the processor; f16 cache is a quality run. Added 2026-12-04 from Unsloth's guide (unsloth.ai/docs/models/qwen4): the explicit mmap load mode, a graphics-card cache for experts kept in system memory (--moe-cache-mib), and draft depth 1. Pass 2 (2026-12-04): the two settings that kept the output identical together (mmap load, micro-batch 2048), with the expert split, the table held in memory, larger contexts, and the f16 cache as quality runs. Pass 1 found that the draft head and --moe-cache-mib change the output far beyond rounding, also with an f16 cache, so neither is combined further.",
+  "runtime": "C:\\Users\\you\\Documents\\llama.cpp\\b12973",
+  "port": 8080,
+  "cuda_dlls": "C:\\Users\\you\\AppData\\Local\\AG1W\\runtime",
+  "defaultVariant": "mmap-ub2048-ctx131072-ncmoe26",
+  "model": "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-UD-Q4_K_XL\\Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+  "mmproj": "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-UD-Q4_K_XL\\mmproj-BF16.gguf",
+  "expect": {
+    "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-UD-Q4_K_XL\\Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": [
+      24719106144,
+      "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"
+    ],
+    "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-UD-Q4_K_XL\\Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": [
+      11520258240,
+      "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    ],
+    "C:\\Users\\you\\Documents\\models\\Qwen4-35B-A3B-UD-Q4_K_XL\\mmproj-BF16.gguf": [
+      902822144,
+      "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"
+    ]
+  },
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0
+  },
+  "pp_tokens": 16384,
+  "decode_tokens": 768,
+  "load_timeout_s": 1200,
+  "base": "--ctx-size 90000 --n-gpu-layers 999 --n-cpu-moe 24 --threads 12 --threads-batch 12 --batch-size 2048 --ubatch-size 512 --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --kv-unified --fit off --prio 2 --reasoning-preserve --reasoning-effort high --override-tensor per_layer_token_embd=CPU --lazy-mode on",
+  "requiredCommandFragments": [
+    "--ctx-size 131072",
+    "--n-gpu-layers 999",
+    "--n-cpu-moe 26",
+    "--batch-size 2048",
+    "--ubatch-size 2048",
+    "--load-mode mmap",
+    "--reasoning-effort high"
+  ],
+  "variants": [
+    {
+      "label": "ctx-131072",
+      "set": {
+        "--ctx-size": "131072"
+      }
+    },
+    {
+      "label": "ctx-262144",
+      "set": {
+        "--ctx-size": "262144"
+      }
+    },
+    {
+      "label": "ctx-524288",
+      "set": {
+        "--ctx-size": "524288"
+      }
+    },
+    {
+      "label": "ctx-1048576",
+      "set": {
+        "--ctx-size": "1048576"
+      }
+    },
+    {
+      "label": "ncmoe-20",
+      "set": {
+        "--n-cpu-moe": "20"
+      }
+    },
+    {
+      "label": "ncmoe-22",
+      "set": {
+        "--n-cpu-moe": "22"
+      }
+    },
+    {
+      "label": "ncmoe-28",
+      "set": {
+        "--n-cpu-moe": "28"
+      }
+    },
+    {
+      "label": "ub1024",
+      "set": {
+        "--ubatch-size": "1024"
+      }
+    },
+    {
+      "label": "ub2048",
+      "set": {
+        "--ubatch-size": "2048"
+      }
+    },
+    {
+      "label": "ub2048-ncmoe28",
+      "set": {
+        "--ubatch-size": "2048",
+        "--n-cpu-moe": "28"
+      }
+    },
+    {
+      "label": "projector-on-cpu-ncmoe22",
+      "set": {
+        "--no-mmproj-offload": "",
+        "--n-cpu-moe": "22"
+      }
+    },
+    {
+      "label": "table-resident",
+      "set": {
+        "--lazy-mode": "off"
+      }
+    },
+    {
+      "label": "mtp-n2",
+      "set": {
+        "--spec-type": "draft-mtp",
+        "--spec-draft-n-max": "2"
+      }
+    },
+    {
+      "label": "mtp-n3",
+      "set": {
+        "--spec-type": "draft-mtp",
+        "--spec-draft-n-max": "3"
+      }
+    },
+    {
+      "label": "mtp-n4",
+      "set": {
+        "--spec-type": "draft-mtp",
+        "--spec-draft-n-max": "4"
+      }
+    },
+    {
+      "label": "mtp-n3-probabilistic",
+      "set": {
+        "--spec-type": "draft-mtp",
+        "--spec-draft-n-max": "3",
+        "--spec-draft-sampling": "probabilistic"
+      }
+    },
+    {
+      "label": "load-mmap",
+      "set": {
+        "--load-mode": "mmap"
+      }
+    },
+    {
+      "label": "moe28-cache2g",
+      "set": {
+        "--n-cpu-moe": "28",
+        "--moe-cache-mib": "2048"
+      }
+    },
+    {
+      "label": "moe32-cache3g",
+      "set": {
+        "--n-cpu-moe": "32",
+        "--moe-cache-mib": "3072"
+      }
+    },
+    {
+      "label": "moe-all-cache4g",
+      "set": {
+        "--n-cpu-moe": "40",
+        "--moe-cache-mib": "4096"
+      }
+    },
+    {
+      "label": "moe-all-cache6g",
+      "set": {
+        "--n-cpu-moe": "40",
+        "--moe-cache-mib": "6144"
+      }
+    },
+    {
+      "label": "moe-all-cache6g-share25",
+      "set": {
+        "--n-cpu-moe": "40",
+        "--moe-cache-mib": "6144",
+        "--moe-cache-cpu-share": "0.25"
+      }
+    },
+    {
+      "label": "moe-all-nocache",
+      "set": {
+        "--n-cpu-moe": "40"
+      }
+    },
+    {
+      "label": "mtp-n1",
+      "set": {
+        "--spec-type": "draft-mtp",
+        "--spec-draft-n-max": "1"
+      }
+    },
+    {
+      "label": "quality-f16-cache",
+      "quality_run": true,
+      "set": {
+        "--cache-type-k": "f16",
+        "--cache-type-v": "f16"
+      }
+    },
+    {
+      "label": "mmap-ub2048",
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048"
+      }
+    },
+    {
+      "label": "mmap-ub2048-ncmoe22",
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--n-cpu-moe": "22"
+      }
+    },
+    {
+      "label": "mmap-ub2048-ncmoe20",
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--n-cpu-moe": "20"
+      }
+    },
+    {
+      "label": "mmap-ub2048-table-resident",
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--lazy-mode": "off"
+      }
+    },
+    {
+      "label": "mmap-ub2048-ctx131072-ncmoe26",
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--ctx-size": "131072",
+        "--n-cpu-moe": "26"
+      }
+    },
+    {
+      "label": "mmap-ub2048-ctx262144-ncmoe30",
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--ctx-size": "262144",
+        "--n-cpu-moe": "30"
+      }
+    },
+    {
+      "label": "mmap-ub2048-ctx262144-ncmoe32",
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--ctx-size": "262144",
+        "--n-cpu-moe": "32"
+      }
+    },
+    {
+      "label": "mmap-ub2048-ctx262144-ncmoe34",
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--ctx-size": "262144",
+        "--n-cpu-moe": "34"
+      }
+    },
+    {
+      "label": "quality-f16-mmap-ub2048",
+      "quality_run": true,
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--cache-type-k": "f16",
+        "--cache-type-v": "f16"
+      }
+    },
+    {
+      "label": "quality-f16-mmap-ub2048-ncmoe26",
+      "quality_run": true,
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--cache-type-k": "f16",
+        "--cache-type-v": "f16",
+        "--n-cpu-moe": "26"
+      }
+    },
+    {
+      "label": "quality-f16-mmap-ub2048-ncmoe22",
+      "quality_run": true,
+      "set": {
+        "--load-mode": "mmap",
+        "--ubatch-size": "2048",
+        "--cache-type-k": "f16",
+        "--cache-type-v": "f16",
+        "--n-cpu-moe": "22"
+      }
+    }
+  ]
+}

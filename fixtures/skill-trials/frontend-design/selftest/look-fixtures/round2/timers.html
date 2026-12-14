@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kitchen Timers</title>
+  <link rel="stylesheet" href="ui/tokens.css">
+  <link rel="stylesheet" href="ui/base.css">
+  <script src="ui/ui.js" defer></script>
+  <style>
+    .page-head { padding-block: var(--space-8) var(--space-2); }
+    main { padding-bottom: var(--space-16); }
+
+    .add-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: end; }
+    .add-grid .field--name { grid-column: 1 / -1; }
+
+    .timer-card { position: relative; }
+    .timer-card--finished { border-color: var(--danger); }
+    .timer-card--running .timer-time { color: var(--accent); }
+    .timer-time { font-size: var(--text-2xl); font-weight: var(--weight-bold); line-height: var(--leading-tight); font-variant-numeric: tabular-nums; }
+    .timer-track { height: 6px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; }
+    .timer-track__fill { height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--dur) var(--ease); }
+    .timer-card--finished .timer-track__fill { background: var(--danger); }
+    .timer-card--paused .timer-track__fill { background: var(--warning); }
+    .timer-name { font-size: var(--text-lg); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+    .timer-actions { margin-top: auto; }
+
+    .topbar__brand { min-height: var(--control-h); display: inline-flex; align-items: center; }
+    .rename-row { display: grid; gap: var(--space-3); grid-template-columns: 1fr auto auto; align-items: center; }
+    @media (max-width: 480px) { .rename-row { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar topbar--page">
+    <a class="topbar__brand" href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Kitchen Timers</a>
+    <div class="topbar__end">
+      <button class="btn btn--ghost btn--icon" type="button" data-theme-toggle aria-label="Switch theme"></button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head stack gap-1">
+      <h1>Kitchen timers</h1>
+      <p class="muted">Timers live in this browser only. A running timer keeps counting even if you reload the page.</p>
+    </div>
+
+    <div class="stack gap-6">
+      <form class="card stack gap-4" id="add-form" novalidate aria-labelledby="add-title">
+        <h2 id="add-title">Add a timer</h2>
+        <div class="add-grid">
+          <div class="field field--name">
+            <label for="new-name">Name</label>
+            <input class="input" id="new-name" name="name" type="text" maxlength="60" placeholder="e.g. Pasta, Risotto, Sourdough proof" aria-describedby="new-name-help" autocomplete="off" required>
+            <p class="field__help" id="new-name-help">What is cooking, so you know which pot this timer is for.</p>
+          </div>
+          <div class="field">
+            <label for="new-min">Minutes</label>
+            <input class="input" id="new-min" name="minutes" type="number" inputmode="numeric" min="0" max="179" step="1" value="0" required>
+          </div>
+          <div class="field">
+            <label for="new-sec">Seconds</label>
+            <input class="input" id="new-sec" name="seconds" type="number" inputmode="numeric" min="0" max="59" step="1" value="0" required>
+          </div>
+          <div class="field">
+            <button class="btn btn--primary btn--block" type="submit">
+              <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add timer
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <section class="stack gap-4" aria-labelledby="timers-title">
+        <div class="cluster cluster--between gap-3">
+          <h2 id="timers-title">Your timers</h2>
+          <p class="muted text-sm" id="timer-count" aria-live="polite">No timers yet</p>
+        </div>
+        <ul class="cards grid min-20 gap-4" id="timer-list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+    const KEY = 'kitchen-timers-v1';
+    const $ = (s, el = document) => el.querySelector(s);
+
+    let timers = load();
+    let storageWarned = false;
+
+    function load() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(KEY) || '[]');
+        if (!Array.isArray(raw)) return [];
+        return raw.filter(t => t && typeof t.id === 'string' && typeof t.name === 'string'
+          && Number.isFinite(t.durationMs) && t.durationMs > 0
+          && ['ready', 'running', 'paused', 'finished'].includes(t.state))
+          .map(t => {
+            if (t.state === 'running') {
+              if (Date.now() >= t.endsAt) return { ...t, state: 'finished', remainingMs: 0 };
+              return { ...t, remainingMs: Math.max(0, t.endsAt - Date.now()) };
+            }
+            return { ...t, remainingMs: Math.min(Math.max(0, t.remainingMs ?? t.durationMs), t.durationMs) };
+          });
+      } catch { return []; }
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(timers.map(({ remainingMs, ...t }) =>
+          t.state === 'running' ? t : { ...t, remainingMs })));
+      } catch {
+        if (!storageWarned) {
+          storageWarned = true;
+          UI.toast('Not saved: this browser does not let the page store timers.', { tone: 'danger' });
+        }
+      }
+    }
+
+    const fmt = (ms) => {
+      const s = Math.ceil(ms / 1000);
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+      const p = (n) => String(n).padStart(2, '0');
+      return h > 0 ? `${h}:${p(m)}:${p(r)}` : `${p(m)}:${p(r)}`;
+    };
+
+    const durText = (ms) => {
+      const total = Math.round(ms / 1000);
+      const m = Math.floor(total / 60), s = total % 60;
+      if (m && s) return `${m} min ${s} s`;
+      if (m) return `${m} min`;
+      return `${s} s`;
+    };
+
+    const BADGE = {
+      running: '<span class="badge badge--accent"><span class="dot" aria-hidden="true"></span>Running</span>',
+      paused: '<span class="badge badge--warning"><span class="dot" aria-hidden="true"></span>Paused</span>',
+      finished: '<span class="badge badge--danger"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-alert"/></svg>Finished</span>',
+      ready: '<span class="badge"><span class="dot" aria-hidden="true"></span>Ready</span>',
+    };
+    const STATUS_WORD = { running: 'Running', paused: 'Paused', finished: 'Finished', ready: 'Ready' };
+
+    function beep() {
+      try {
+        const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+        const play = (at) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.connect(g); g.connect(ctx.destination);
+          o.frequency.value = 880; o.type = 'sine';
+          g.gain.setValueAtTime(0.001, at);
+          g.gain.exponentialRampToValueAtTime(0.25, at + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, at + 0.35);
+          o.start(at); o.stop(at + 0.4);
+        };
+        play(ctx.currentTime); play(ctx.currentTime + 0.5);
+      } catch { /* sound is a bonus */ }
+    }
+
+    function cardHTML(t) {
+      const pct = Math.max(0, Math.min(100, (t.remainingMs / t.durationMs) * 100));
+      const startLabel = t.state === 'paused' ? 'Resume' : 'Start';
+      return `
+      <li class="card fill timer-card timer-card--${t.state} ${t.state === 'finished' ? '' : 'stack'} gap-4" data-id="${t.id}">
+        <div class="cluster cluster--between gap-3">
+          <h3 class="timer-name" data-name>${escapeHTML(t.name)}</h3>
+          ${BADGE[t.state]}
+        </div>
+        ${t.state === 'finished' ? `
+        <div class="stack gap-2">
+          <p class="timer-time" aria-label="Finished">${fmt(0)}</p>
+          <p class="muted text-sm">Finished after ${durText(t.durationMs)}. Reset to run it again, or delete it.</p>
+        </div>` : `
+        <div class="stack gap-2">
+          <p class="timer-time" data-time>${fmt(t.remainingMs)}</p>
+          <p class="muted text-sm">${t.state === 'paused' ? `${durText(t.remainingMs)} left, paused` : `${durText(t.durationMs)} total`}</p>
+        </div>`}
+        <div class="timer-track" role="presentation"><div class="timer-track__fill" data-fill style="width: ${pct}%"></div></div>
+        <div class="cluster gap-2 timer-actions">
+          ${t.state === 'running'
+            ? `<button class="btn btn--sm" type="button" data-act="pause"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-clock"/></svg>Pause</button>`
+            : `<button class="btn btn--sm" type="button" data-act="start" ${t.state === 'finished' ? 'disabled' : ''}><svg class="icon icon--sm" aria-hidden="true"><use href="#i-clock"/></svg>${startLabel}</button>`}
+          <button class="btn btn--sm" type="button" data-act="reset" ${t.state === 'ready' ? 'disabled' : ''}><svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow-left"/></svg>Reset</button>
+          <button class="btn btn--sm btn--ghost" type="button" data-act="rename"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-edit"/></svg>Rename</button>
+          <button class="btn btn--sm btn--ghost btn--danger" type="button" data-act="delete"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
+        </div>
+      </li>`;
+    }
+
+    function escapeHTML(s) {
+      return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function render() {
+      const list = $('#timer-list');
+      if (!timers.length) {
+        list.innerHTML = `
+        <li class="card fill" style="grid-column: 1 / -1">
+          <div class="empty">
+            <svg class="icon icon--lg" aria-hidden="true"><use href="#i-clock"/></svg>
+            <h3>No timers yet</h3>
+            <p>Add a timer above: a name, and how many minutes and seconds to count down.</p>
+            <button class="btn" type="button" id="empty-add">Add your first timer</button>
+          </div>
+        </li>`;
+        $('#empty-add').addEventListener('click', () => $('#new-name').focus());
+      } else {
+        list.innerHTML = timers.map(cardHTML).join('');
+      }
+      const running = timers.filter(t => t.state === 'running').length;
+      const finished = timers.filter(t => t.state === 'finished').length;
+      $('#timer-count').textContent = timers.length === 0 ? 'No timers yet'
+        : `${timers.length} timer${timers.length === 1 ? '' : 's'}${running ? `, ${running} running` : ''}${finished ? `, ${finished} finished` : ''}`;
+      const soonest = timers.filter(t => t.state === 'running').sort((a, b) => a.endsAt - b.endsAt)[0];
+      document.title = soonest ? `${fmt(soonest.remainingMs)} · ${soonest.name} — Kitchen Timers` : 'Kitchen Timers';
+    }
+
+    function find(id) { return timers.find(t => t.id === id); }
+
+    function tick() {
+      const now = Date.now();
+      let changed = false;
+      for (const t of timers) {
+        if (t.state !== 'running') continue;
+        if (now >= t.endsAt) { t.state = 'finished'; t.remainingMs = 0; changed = true; beep(); }
+      }
+      if (changed) { save(); render(); return; }
+      for (const t of timers) {
+        if (t.state !== 'running') continue;
+        const card = $(`[data-id="${t.id}"]`);
+        if (!card) { render(); return; }
+        const remaining = Math.max(0, t.endsAt - now);
+        $('[data-time]', card).textContent = fmt(remaining);
+        $('[data-fill]', card).style.width = `${(remaining / t.durationMs) * 100}%`;
+      }
+    }
+    setInterval(tick, 250);
+
+    $('#timer-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const card = btn.closest('[data-id]');
+      const t = find(card.dataset.id);
+      if (!t) return;
+      switch (btn.dataset.act) {
+        case 'start':
+          t.state = 'running'; t.endsAt = Date.now() + t.remainingMs;
+          save(); render();
+          break;
+        case 'pause':
+          t.remainingMs = Math.max(0, t.endsAt - Date.now()); t.state = 'paused';
+          save(); render();
+          break;
+        case 'reset':
+          t.state = 'ready'; t.remainingMs = t.durationMs; delete t.endsAt;
+          save(); render();
+          break;
+        case 'rename':
+          startRename(card, t);
+          break;
+        case 'delete':
+          timers = timers.filter(x => x !== t);
+          save(); render();
+          UI.toast(`“${t.name}” deleted.`, { tone: 'info' });
+          break;
+      }
+    });
+
+    function startRename(card, t) {
+      const nameEl = $('[data-name]', card);
+      const row = document.createElement('div');
+      row.className = 'rename-row';
+      const input = document.createElement('input');
+      input.className = 'input'; input.type = 'text'; input.maxLength = 60;
+      input.value = t.name;
+      input.setAttribute('aria-label', `New name for ${t.name}`);
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'btn btn--primary btn--sm'; saveBtn.type = 'button'; saveBtn.textContent = 'Save';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.className = 'btn btn--ghost btn--sm'; cancelBtn.type = 'button'; cancelBtn.textContent = 'Cancel';
+      const finish = (commit) => {
+        if (commit) {
+          const v = input.value.trim();
+          if (!v) { UI.fieldError(input, 'Give the timer a name, or press Cancel.'); input.focus(); return; }
+          t.name = v; save();
+        }
+        render();
+      };
+      saveBtn.addEventListener('click', () => finish(true));
+      cancelBtn.addEventListener('click', () => finish(false));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        if (e.key === 'Escape') finish(false);
+      });
+      row.append(input, saveBtn, cancelBtn);
+      nameEl.replaceWith(row);
+      input.focus(); input.select();
+    }
+
+    $('#add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const name = f.elements.name, mins = f.elements.minutes, secs = f.elements.seconds;
+      const minsN = Number(mins.value), secsN = Number(secs.value);
+      const minsOk = mins.value !== '' && Number.isInteger(minsN) && minsN >= 0 && minsN <= 179;
+      const secsOk = secs.value !== '' && Number.isInteger(secsN) && secsN >= 0 && secsN <= 59;
+      const durationMs = (minsOk ? minsN : 0) * 60000 + (secsOk ? secsN : 0) * 1000;
+      UI.fieldError(name, name.value.trim() ? '' : 'Give the timer a name.');
+      UI.fieldError(mins, !minsOk ? 'Minutes: a whole number from 0 to 179.'
+        : durationMs <= 0 ? 'Set a duration longer than zero.' : '');
+      UI.fieldError(secs, !secsOk ? 'Seconds: a whole number from 0 to 59.' : '');
+      const bad = f.querySelector('[aria-invalid="true"]');
+      if (bad) { bad.focus(); return; }
+      timers.push({
+        id: (crypto.randomUUID ? crypto.randomUUID() : 't' + Date.now() + Math.random().toString(36).slice(2)),
+        name: name.value.trim(),
+        durationMs,
+        state: 'ready',
+        remainingMs: durationMs,
+      });
+      save(); render();
+      UI.toast(`“${name.value.trim()}” added. Press Start when it goes in the pan.`, { tone: 'success' });
+      f.reset();
+      $('#new-name').focus();
+    });
+
+    render();
+  </script>
+</body>
+</html>

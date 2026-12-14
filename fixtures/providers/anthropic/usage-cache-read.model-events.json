@@ -1,0 +1,24 @@
+{
+ "events": [
+  {
+   "event": "usage",
+   "input": 3848,
+   "output": 1,
+   "cachedInput": 1800
+  },
+  {
+   "event": "text-delta",
+   "text": "Cached."
+  },
+  {
+   "event": "usage",
+   "input": 0,
+   "output": 2
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

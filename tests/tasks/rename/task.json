@@ -1,0 +1,6 @@
+{
+    "prompt":  "Rename the function Get-Total to Get-OrderTotal everywhere in this project, and check that main.ps1 still runs.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  15
+}

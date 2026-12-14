@@ -1,0 +1,20 @@
+strength: caught 7 of 13 changes (0.54); failed (the bar: at least 0.90 of at least 20 changes, or of every site when there are fewer)
+…
+src/price.mjs:3
+  before: let sum = 0;
+  after:  let sum = 1;
+src/price.mjs:6
+  before: sum = sum + item.price * item.qty;
+  after:  sum = sum - item.price * item.qty;
+src/price.mjs:8
+  before: if (coupon === 'HALF' && sum > 100) return sum / 2;
+  after:  if (coupon === 'HALF' || sum > 100) return sum / 2;
+src/price.mjs:8
+  before: if (coupon === 'HALF' && sum > 100) return sum / 2;
+  after:  if (coupon === 'HALF' && sum > 101) return sum / 2;
+src/price.mjs:8
+  before: if (coupon === 'HALF' && sum > 100) return sum / 2;
+  after:  if (coupon === 'HALF' && sum > 100) return sum / 3;
+src/price.mjs:13
+  before: return sum <= 0;
+  after:  return sum <= 1;

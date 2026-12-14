@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="ag1s-frame" content="width=390,height=844">
+<title>Harbor on the phone</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; font: 15px/21px "Segoe UI", system-ui, sans-serif; color: #eef1f5; background: #10151d; display: flex; flex-direction: column; }
+  .top { padding: 54px 22px 18px; }
+  .hello { color: #8d98a8; font-size: 14px; }
+  h1 { margin: 2px 0 0; font-size: 28px; line-height: 34px; font-weight: 600; }
+  .hero { margin: 8px 22px 0; border-radius: 18px; padding: 20px; background: linear-gradient(140deg, #2f6fed, #1b4fb8); }
+  .hero .k { font-size: 13px; opacity: 0.8; }
+  .hero .v { font-size: 38px; line-height: 46px; font-weight: 600; margin-top: 4px; }
+  .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); margin-top: 16px; }
+  .bar i { display: block; height: 100%; width: 72%; border-radius: 3px; background: #fff; }
+  h2 { font-size: 15px; margin: 26px 22px 8px; color: #8d98a8; font-weight: 600; }
+  .list { margin: 0 14px; }
+  .item { display: flex; align-items: center; gap: 14px; padding: 12px 8px; border-bottom: 1px solid #1e2632; }
+  .badge { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; background: #1d2633; color: #78a9f0; }
+  .item .t { flex: 1; }
+  .item .s { color: #8d98a8; font-size: 13px; }
+  .eta { color: #52b8ac; font-size: 14px; }
+  .tabs { margin-top: auto; display: flex; justify-content: space-around; padding: 12px 0 30px; border-top: 1px solid #1e2632; color: #6c7787; font-size: 12px; }
+  .tabs .on { color: #78a9f0; }
+</style>
+</head>
+<body>
+  <div class="top"><div class="hello">Good morning</div><h1>Dana</h1></div>
+  <div class="hero"><div class="k">Delivered this week</div><div class="v">2,107</div><div class="bar"><i></i></div></div>
+  <h2>Arriving next</h2>
+  <div class="list">
+    <div class="item"><div class="badge">RT</div><div class="t">Rotterdam<div class="s">14 pallets · berth 6</div></div><div class="eta">09:40</div></div>
+    <div class="item"><div class="badge">HH</div><div class="t">Hamburg<div class="s">9 pallets · gate B</div></div><div class="eta">11:15</div></div>
+    <div class="item"><div class="badge">AN</div><div class="t">Antwerp<div class="s">22 pallets · delayed</div></div><div class="eta">13:05</div></div>
+    <div class="item"><div class="badge">GD</div><div class="t">Gdańsk<div class="s">6 pallets · dock 2</div></div><div class="eta">15:30</div></div>
+  </div>
+  <div class="tabs"><span class="on">Home</span><span>Shipments</span><span>Scan</span><span>Profile</span></div>
+</body>
+</html>

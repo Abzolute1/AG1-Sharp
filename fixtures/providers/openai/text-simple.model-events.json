@@ -1,0 +1,18 @@
+{
+ "events": [
+  {
+   "event": "text-delta",
+   "text": "Hello."
+  },
+  {
+   "event": "usage",
+   "input": 20,
+   "output": 5
+  },
+  {
+   "event": "stop",
+   "reason": "EndTurn"
+  }
+ ],
+ "ignored": 0
+}

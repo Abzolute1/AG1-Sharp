@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ag1s-live-smoke: the opt-in live smoke gate of design spec §10.5 against the Anthropic profile. It composes the Host in
+       this process, as the Host's tests do, with the real pinned egress, the install's vault for its own data folder, the
+       contained tool host and the real pipe, and puts a guard, a token budget and a recorder in front of every model request.
+       It is not a test project (its name does not end in Tests): no test run and no gate step runs it. It refuses to start
+       without AG1S_LIVE=1 and an explicit budget. Ag1.Host.Tests runs the same code against the loopback fixture server.
+       See live-test notes -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>Ag1.LiveSmoke</AssemblyName>
+    <RootNamespace>Ag1.LiveSmoke</RootNamespace>
+    <Ag1NeedsProbe>true</Ag1NeedsProbe>
+    <Ag1NeedsToolHost>true</Ag1NeedsToolHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Host\Ag1.Host.csproj" />
+    <InternalsVisibleTo Include="Ag1.Host.Tests" />
+  </ItemGroup>
+  <!-- The supervised local trial (LocalTrial.cs) leases containers from the tests' fixed pool, as a test's Host does. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+</Project>

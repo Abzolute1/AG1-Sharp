@@ -1,0 +1,379 @@
+<!-- Settings (the v13 boards, Cursor's layout, 2026-12-03). Settings takes the whole window: at the far left one full-height list on the
+     chrome's dark (Back, "Search settings", then every page with its icon); at the right one centred column of 664 px (980 for a page that
+     needs the width) on the page: a 17 px title with one muted line, small muted group labels, and each group a soft borderless panel
+     (Ag1PanelBrush, radius 10) of rows parted by a hairline. A row is a name in the medium weight, an optional muted line, and its control
+     at the right; controls are small and quiet, 26 to 30 px tall. Every measure is on the 4 px scale: the boards' 22, 14, 11, 10 and 6 px
+     are 24, 16, 12, 12 and 8 here. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Ag1.Desktop">
+  <!-- The page's title, 17/24 semibold; the frame puts nothing under it but the page's own muted line. -->
+  <Style x:Key="Ag1SettingsTitle" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextTitle}">
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style x:Key="Ag1SettingsTitleRule" TargetType="Border">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <!-- The muted line under the title: 13 px in the secondary colour, 4 px below it. -->
+  <Style x:Key="Ag1SettingsLead" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextBase}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="Margin" Value="0,4,0,0" />
+  </Style>
+  <!-- A group's label: 12/16 in the secondary colour, 24 px above (the boards' 22), 8 below, 8 in from the panel's edge. No rule. -->
+  <Style x:Key="Ag1SettingsSection" TargetType="Border">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,0,8,0" />
+    <Setter Property="Margin" Value="0,24,0,8" />
+  </Style>
+  <Style x:Key="Ag1SettingsFirstSection" TargetType="Border" BasedOn="{StaticResource Ag1SettingsSection}" />
+  <Style x:Key="Ag1SettingsHeading" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextBase}">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="16" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <!-- A row's name, 13/18 medium, and the muted line under it, 13/18 in the secondary colour. -->
+  <Style x:Key="Ag1SettingsName" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextBase}">
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFontMedium}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style x:Key="Ag1SettingsLine" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextBase}">
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <!-- A field's label: 12/16 in the secondary colour, 8 px above its field (the boards' "API key", "How it connects"). -->
+  <Style x:Key="Ag1SettingsLabel" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextBase}">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="16" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+  <!-- A label in a dense grid of fields (a model's settings): 12/16 in the secondary colour. -->
+  <Style x:Key="Ag1SettingsSmallLabel" TargetType="TextBlock" BasedOn="{StaticResource Ag1SettingsLabel}">
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <!-- Help under a field: 12/16 in the quiet colour, 4 px below. -->
+  <Style x:Key="Ag1SettingsHelp" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextHelp}">
+    <Setter Property="Margin" Value="0,4,0,0" />
+  </Style>
+  <!-- The hairline between a panel's rows. -->
+  <Style x:Key="Ag1SettingsRule" TargetType="Border">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{StaticResource Ag1FaintBorderBrush}" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <!-- A group's panel: soft, borderless, a shade above the page, radius 10; its rows are clipped to its corners. -->
+  <Style x:Key="Ag1SettingsList" TargetType="Border">
+    <Setter Property="Background" Value="{StaticResource Ag1PanelBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <!-- A mark at the start of a row (a provider, a server): 32 px, radius 8, the button's fill, its letters 11 px semibold. -->
+  <Style x:Key="Ag1SettingsTile" TargetType="Border">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Background" Value="{StaticResource Ag1ControlBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- The same mark holding a server's logo (D-P8-56): a logo with a clear ground sits 24 px on a light backing, as an app's icon does,
+       so that a dark logo stays visible on the dark panel (the backing is Brushes.xaml's); a logo that fills its square fills the tile,
+       its corners rounded. -->
+  <Style x:Key="Ag1SettingsLogoTile" TargetType="Border" BasedOn="{StaticResource Ag1SettingsTile}">
+    <Setter Property="Background" Value="{StaticResource Ag1LogoBackingBrush}" />
+  </Style>
+
+  <!-- Settings' buttons (the boards): 28 px, 12 px either side, 13 px words. The secondary: the button's fill and edge, regular words.
+       The primary: the light fill, medium words. The quiet one: words only, the secondary colour, brighter under the pointer. -->
+  <Style x:Key="Ag1SettingsButton" TargetType="Button" BasedOn="{StaticResource Ag1SecondaryButton}">
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Height" Value="{StaticResource Ag1SettingsControlHeight}" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="12,0,12,0" />
+  </Style>
+  <Style x:Key="Ag1SettingsPrimary" TargetType="Button" BasedOn="{StaticResource Ag1PrimaryButton}">
+    <Setter Property="Height" Value="{StaticResource Ag1SettingsControlHeight}" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="12,0,12,0" />
+  </Style>
+  <Style x:Key="Ag1SettingsQuiet" TargetType="Button" BasedOn="{StaticResource Ag1TextButton}">
+    <Setter Property="Height" Value="{StaticResource Ag1SettingsControlHeight}" />
+    <Setter Property="Padding" Value="{StaticResource Ag1SettingsQuietPadding}" />
+  </Style>
+  <!-- The bordered dropdown (the boards' select): 28 px like every Settings control, transparent, the edge colour, its words in the foreground and a 12 px chevron;
+       a quiet overlay under the pointer. It opens a menu of its choices. -->
+  <Style x:Key="Ag1SettingsDropdown" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1ControlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Height" Value="{StaticResource Ag1SettingsControlHeight}" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="8,0,8,0" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <!-- Fields: 28 px like the buttons beside them (they were 30, so a field's edges stood a pixel out from its Save), a 6 px radius, the well and the field's edges (Controls.xaml's keys). A key's field never
+       reveals what it holds, so it is set in the interface font like the address field beside it: the code font only ever drew its
+       placeholder, in a face no other placeholder uses (the craft audit of 2026-12-11). -->
+  <Style x:Key="Ag1SettingsField" TargetType="PasswordBox">
+    <Setter Property="Height" Value="{StaticResource Ag1SettingsControlHeight}" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="PasswordRevealMode" Value="Hidden" />
+    <Setter Property="PasswordChar" Value="&#x2022;" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="12,4,8,0" />
+    <Setter Property="UseSystemFocusVisuals" Value="False" />
+  </Style>
+  <Style x:Key="Ag1SettingsTextBox" TargetType="TextBox">
+    <Setter Property="Height" Value="{StaticResource Ag1SettingsControlHeight}" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="12,4,8,0" />
+    <Setter Property="UseSystemFocusVisuals" Value="False" />
+  </Style>
+  <!-- A choice typed into or read from a long list (fonts, levels): dressed as the bordered dropdown is, transparent on its edge with its
+       words 8 px in, so the two kinds of choice read as one control on the same page. -->
+  <Style x:Key="Ag1SettingsComboBox" TargetType="ComboBox">
+    <Setter Property="Height" Value="{StaticResource Ag1SettingsControlHeight}" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="{StaticResource Ag1TransparentBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1ControlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="{StaticResource Ag1SettingsComboPadding}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+
+  <!-- A page of the left list (the boards): 30 px, 8 px inside, a radius of 6, the nav's soft words with a quiet icon; the row hover's
+       fill and the foreground under the pointer, the pressed fill while pressed. -->
+  <ControlTemplate x:Key="Ag1SettingsNavTemplate" TargetType="Button">
+    <local:FadeSurface x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Control.IsTemplateFocusTarget="True">
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          ContentTemplate="{TemplateBinding ContentTemplate}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{TemplateBinding Foreground}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalContentAlignment="Center"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1RowHoverBrush}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1RowPressedBrush}" />
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </local:FadeSurface>
+  </ControlTemplate>
+  <!-- The shown page: the selected row's fill (#232323), the button's fill under the pointer, the pressed fill while pressed. -->
+  <ControlTemplate x:Key="Ag1SettingsNavShownTemplate" TargetType="Button">
+    <local:FadeSurface x:Name="Root" Background="{StaticResource Ag1AccentBrush}" CornerRadius="{TemplateBinding CornerRadius}" Control.IsTemplateFocusTarget="True">
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          ContentTemplate="{TemplateBinding ContentTemplate}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{StaticResource Ag1ForegroundBrush}"
+          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+          VerticalContentAlignment="Center"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1ControlBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1RowPressedBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled" />
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </local:FadeSurface>
+  </ControlTemplate>
+  <Style x:Key="Ag1SettingsNav" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Template" Value="{StaticResource Ag1SettingsNavTemplate}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1SoftForegroundBrush}" />
+    <Setter Property="Padding" Value="8,0,8,0" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualMargin" Value="2" />
+  </Style>
+  <Style x:Key="Ag1SettingsNavShown" TargetType="Button" BasedOn="{StaticResource Ag1SettingsNav}">
+    <Setter Property="Template" Value="{StaticResource Ag1SettingsNavShownTemplate}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+  </Style>
+
+  <!-- A row of a panel that opens in place (a local model): 60 px, 16 px inside; the row hover's fill under the pointer, the
+       pressed fill while pressed. The frame's corners clip it. -->
+  <ControlTemplate x:Key="Ag1SettingsRowTemplate" TargetType="Button">
+    <local:FadeSurface x:Name="Root" Background="{TemplateBinding Background}" Control.IsTemplateFocusTarget="True">
+      <ContentPresenter
+          x:Name="ContentPresenter"
+          Content="{TemplateBinding Content}"
+          ContentTemplate="{TemplateBinding ContentTemplate}"
+          Padding="{TemplateBinding Padding}"
+          Foreground="{TemplateBinding Foreground}"
+          HorizontalContentAlignment="Stretch"
+          VerticalContentAlignment="Center"
+          AutomationProperties.AccessibilityView="Raw" />
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal" />
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1RowHoverBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Root.Background" Value="{StaticResource Ag1RowPressedBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+    </local:FadeSurface>
+  </ControlTemplate>
+  <Style x:Key="Ag1SettingsRow" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
+    <Setter Property="Template" Value="{StaticResource Ag1SettingsRowTemplate}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="16,0,16,0" />
+    <Setter Property="Height" Value="60" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualMargin" Value="2" />
+  </Style>
+
+  <!-- A choice as a row: its name, one muted line of what it does, and a check at the right when it holds. No rule under it: form rows
+       are parted by space. The list row's hover and pressed fills; the chosen row stands on the selected fill (the control fill, a step
+       lighter under the pointer) with its check, as the left list's shown topic does. The two groups of states never set the same
+       property: CheckStates shows the Selected layer, CommonStates sets the fills of the root and of that layer. -->
+
+  <Style x:Key="Ag1ChoiceRow" TargetType="RadioButton">
+    <Setter Property="Background" Value="{StaticResource Ag1TransparentBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="16,12,16,12" />
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="FocusVisualMargin" Value="2" />
+    <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+    <Setter Property="FocusVisualSecondaryThickness" Value="2" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <local:FadeSurface x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" MinHeight="{TemplateBinding MinHeight}" Control.IsTemplateFocusTarget="True">
+            <Border x:Name="Selected" Background="{StaticResource Ag1ControlBrush}" CornerRadius="{TemplateBinding CornerRadius}" Visibility="Collapsed" IsHitTestVisible="False" />
+            <Grid Padding="{TemplateBinding Padding}" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <ContentPresenter x:Name="ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+              <Polyline x:Name="Check" Grid.Column="1" Width="16" Height="16" Points="3.5,8.3 6.6,11.2 12.5,5" Stroke="{StaticResource Ag1ForegroundBrush}" StrokeThickness="1.5" VerticalAlignment="Center" Visibility="Collapsed" />
+            </Grid>
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualState x:Name="Normal" />
+                <VisualState x:Name="PointerOver">
+                  <VisualState.Setters>
+                    <Setter Target="Root.Background" Value="{StaticResource Ag1RowHoverBrush}" />
+                    <Setter Target="Selected.Background" Value="{StaticResource Ag1ControlHoverBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <VisualState.Setters>
+                    <Setter Target="Root.Background" Value="{StaticResource Ag1RowPressedBrush}" />
+                    <Setter Target="Selected.Background" Value="{StaticResource Ag1RowPressedBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Disabled">
+                  <VisualState.Setters>
+                    <Setter Target="ContentPresenter.Foreground" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+                    <Setter Target="Check.Stroke" Value="{StaticResource Ag1DisabledForegroundBrush}" />
+                    <Setter Target="Selected.Background" Value="{StaticResource Ag1ControlDisabledBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+              </VisualStateGroup>
+              <VisualStateGroup x:Name="CheckStates">
+                <VisualState x:Name="Checked">
+                  <VisualState.Setters>
+                    <Setter Target="Check.Visibility" Value="Visible" />
+                    <Setter Target="Selected.Visibility" Value="Visible" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Unchecked" />
+                <VisualState x:Name="Indeterminate" />
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+          </local:FadeSurface>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A key's keys on the Keyboard page: 24 px, the control fill and edge, 12 px words. -->
+  <Style x:Key="Ag1KeyCap" TargetType="Border">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="8,0,8,0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{StaticResource Ag1ControlBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1ControlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+</ResourceDictionary>

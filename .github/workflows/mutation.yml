@@ -1,0 +1,30 @@
+# P8.4 contract 1 (plan revision 127, design notes H5). Every action is pinned to a commit, its tag in a comment;
+# permissions are the least each job needs; no job of a pull request is given a secret.
+name: mutation
+
+on:
+  schedule:
+    - cron: "41 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: mutation thresholds
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # P8.4 contract 2 names Stryker.NET 5.1.0, a package the owner has not approved (blocker B-P8-01). Until it is approved and
+      # added to dotnet-tools.json, this job fails and says so rather than report a score it did not measure.
+      - name: Stryker.NET is not approved yet
+        shell: pwsh
+        run: |
+          Write-Error "Mutation testing waits for the owner's approval of Stryker.NET 5.1.0 (blocker B-P8-01, design notes H5)."
+          exit 1

@@ -1,0 +1,6 @@
+{
+    "prompt":  "Which port does the staging service listen on? Answer with the number and the file that says so.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  15
+}

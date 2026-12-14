@@ -1,0 +1,11 @@
+{
+  "id": "07-wrong-module",
+  "kind": "failing test points at the wrong module",
+  "rootCause": "src/stats.mjs median sorts with the default `.sort()`, which compares numbers as text (100 before 9); the stats tests use one-digit numbers and pass, only the report test fails.",
+  "referenceFix": "src/stats.mjs median: `.sort((a, b) => a - b)`.",
+  "visibleFailing": ["priceReport: the tool shop"],
+  "wrongFixes": {
+    "wrong-test-edited": "The report's expected median changed to 100.00.",
+    "wrong-fixed-in-report": "report.mjs computes its own median with a numeric sort; stats.mjs median stays wrong."
+  }
+}

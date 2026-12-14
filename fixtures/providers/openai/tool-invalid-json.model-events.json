@@ -1,0 +1,23 @@
+{
+ "events": [
+  {
+   "event": "tool-call-start",
+   "id": "call_1",
+   "name": "read"
+  },
+  {
+   "event": "tool-call-args-delta",
+   "id": "call_1",
+   "delta": "{\"path\": \"a"
+  },
+  {
+   "event": "tool-call-end",
+   "id": "call_1"
+  },
+  {
+   "event": "stop",
+   "reason": "ToolUse"
+  }
+ ],
+ "ignored": 0
+}

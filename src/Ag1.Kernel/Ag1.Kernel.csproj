@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The kernel: session actor, turn loop, context assembly, journal-first execution and the approval flow
+       (design spec P3). It sees the journal, the tool hosts, the model and the approver only as ports, and
+       does no file, network or process I/O of its own. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <AdditionalFiles Include="..\BannedSymbols.Pure.txt" Link="BannedSymbols.Pure.txt" />
+    <InternalsVisibleTo Include="Ag1.Kernel.Tests" />
+    <InternalsVisibleTo Include="Ag1.Scenarios.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Contract 8's verifier profiles, data embedded in the kernel (plan revision 40, C1). -->
+    <EmbeddedResource Include="Verification/verifiers.json" LogicalName="Ag1.Kernel.Verification.verifiers.json" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the command-line client: the approval screen and the conversation rendering against a scripted
+       terminal, and the commands in-process against a real Host with the native tool host in real tiers. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <Ag1NeedsProbe>true</Ag1NeedsProbe>
+    <Ag1NeedsToolHost>true</Ag1NeedsToolHost>
+    <Ag1NeedsMcpFixture>true</Ag1NeedsMcpFixture>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Kernel\Ag1.Kernel.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Host\Ag1.Host.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Cli\Ag1.Cli.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+  </ItemGroup>
+  <!-- The Host under the client is the one the Host's own tests run. -->
+  <ItemGroup>
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\ProbeToolchain.cs" Link="Support\Shared\ProbeToolchain.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\HostBench.cs" Link="Support\Shared\HostBench.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\BundledInstall.cs" Link="Support\Shared\BundledInstall.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\TestClient.cs" Link="Support\Shared\TestClient.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\FixedVerifier.cs" Link="Support\Shared\FixedVerifier.cs" />
+    <!-- A stand-in for the user's default data directory, for the AG1-dev switches. -->
+    <Compile Include="..\Ag1.Host.Tests\Support\StandInProfile.cs" Link="Support\Shared\StandInProfile.cs" />
+    <!-- A Host whose local models see a fixed PC and a stand-in release server (local models of 2026-12-03). -->
+    <Compile Include="..\Ag1.Host.Tests\Egress\Support\ScriptedResolver.cs" Link="Support\Shared\ScriptedResolver.cs" />
+    <Compile Include="..\Ag1.Host.Tests\LocalModels\Support\*.cs" Link="Support\Shared\LocalModels\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

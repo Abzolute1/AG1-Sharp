@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The desktop's pipe client, view models and design tokens (design spec P6.4 contract 1; plan revision 70,
+       design notes C2). No WinUI here, so every view model is tested without a UI thread. It names only
+       Ag1.Contracts and Ag1.Domain: the desktop holds no authority, and reaches the Host only over its pipe. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <RootNamespace>Ag1.Desktop.Presentation</RootNamespace>
+    <!-- For the pipe server's identity, read through LibraryImport (audit 2026-12-02, P2). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Who serves the Host's pipe, checked as the CLI checks it (audit 2026-12-02, P2). -->
+    <Compile Include="..\Shared\Hosting\*.cs" Link="Hosting\Shared\%(Filename)%(Extension)" />
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\Ag1.Domain\Ag1.Domain.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <InternalsVisibleTo Include="Ag1.Desktop.Tests" />
+  </ItemGroup>
+</Project>

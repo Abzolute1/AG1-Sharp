@@ -1,0 +1,6 @@
+{
+    "prompt":  "In prices.csv set the price of pear to 3.10 and add a row for kiwi at 0.75; leave the other rows as they are.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  15
+}

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- UI Automation tests of the desktop (design spec P6.5; plan revision 70, design notes C7). Each test
+       starts a real Host in this process on the pipe its data directory names, and launches the built ag1s-desktop.exe
+       with AG1S_DATA_DIR pointing at it. They read and drive the app through IUIAutomation, generated with CsWin32, and
+       wait on its events, never on a sleep. They need an interactive desktop. The app is built with the solution (a
+       self-contained app cannot be referenced), and found in its output of the same configuration. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <Ag1NeedsProbe>true</Ag1NeedsProbe>
+    <Ag1NeedsToolHost>true</Ag1NeedsToolHost>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Domain\Ag1.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Journal\Ag1.Journal.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Kernel\Ag1.Kernel.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Security.Windows\Ag1.Security.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Ag1.Host\Ag1.Host.csproj" />
+    <!-- AC-6.04's parity runs drive the CLI's own code (plan revision 96, C40); under an alias, so that its generated Win32 types
+         stay apart from this project's. -->
+    <ProjectReference Include="..\..\src\Ag1.Cli\Ag1.Cli.csproj" Aliases="cli" />
+    <ProjectReference Include="..\..\src\Ag1.Desktop.Presentation\Ag1.Desktop.Presentation.csproj" />
+    <ProjectReference Include="..\Ag1.Testing\Ag1.Testing.csproj" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Ag1.Security.Windows.Tests\Support\ProbeToolchain.cs" Link="Support\Shared\ProbeToolchain.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\TestClient.cs" Link="Support\Shared\TestClient.cs" />
+    <Compile Include="..\Ag1.Host.Tests\Support\FixedVerifier.cs" Link="Support\Shared\FixedVerifier.cs" />
+  </ItemGroup>
+</Project>

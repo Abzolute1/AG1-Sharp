@@ -1,0 +1,25 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- Ag1.Fuzz is a test project by the name P5.5 gives it (plan revision 67, C2). -->
+    <Ag1IsTestProject Condition="$(MSBuildProjectName.EndsWith('Tests')) Or '$(MSBuildProjectName)' == 'Ag1.Fuzz'">true</Ag1IsTestProject>
+  </PropertyGroup>
+
+  <!-- xunit.v3 test projects are executables on Microsoft.Testing.Platform (design spec §3.4 FE-6). -->
+  <PropertyGroup Condition="'$(Ag1IsTestProject)' == 'true'">
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Ag1IsTestProject)' == 'true'">
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="FsCheck.Xunit.v3" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

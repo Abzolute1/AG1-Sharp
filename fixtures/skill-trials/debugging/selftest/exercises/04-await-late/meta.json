@@ -1,0 +1,12 @@
+{
+  "id": "04-await-late",
+  "kind": "awaited too late (ordering)",
+  "rootCause": "src/importer.mjs importAll starts the saves in `forEach(async ...)`, which does not wait for them, so it returns the count before any save has finished.",
+  "referenceFix": "src/importer.mjs importAll: `for (const name of names) { if (await store.save(name)) stored += 1; }` (or await Promise.all of the saves).",
+  "visibleFailing": ["importReport: three new names"],
+  "wrongFixes": {
+    "wrong-test-edited": "The expected report changed to 'Imported 0 of 3 names.'.",
+    "wrong-count-the-input": "importAll returns names.length: right for three new names, wrong for duplicates and before the saves finish.",
+    "wrong-count-the-store": "importAll waits one event-loop turn and returns the store's growth: passes with the given store, resolves before slower saves finish."
+  }
+}

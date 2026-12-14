@@ -1,0 +1,288 @@
+<!-- The stock controls, restyled through their own resource keys (lightweight styling) so that no WinUI look leaks (v11,
+     D3 and D9): fields, switches, choices, lists, menus, flyouts, tooltips, dialogs, scroll bars, progress, selection and
+     focus. Each key points at a shared brush, so a theme change reaches every control at once. Windows' accent colour is
+     replaced everywhere: the system's accent keys are given the theme's neutrals, and the brushes the templates use for
+     accent are pointed at the theme's own. This dictionary is merged after the controls' own, so its keys win. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <!-- The system accent, neutral: Graphite's primary and its untinted steps in the dark themes, Light's in the light one. -->
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="SystemAccentColor">#ededed</Color>
+      <Color x:Key="SystemAccentColorLight1">#ededed</Color>
+      <Color x:Key="SystemAccentColorLight2">#ededed</Color>
+      <Color x:Key="SystemAccentColorLight3">#f6f6f6</Color>
+      <Color x:Key="SystemAccentColorDark1">#a6a6a6</Color>
+      <Color x:Key="SystemAccentColorDark2">#8a8a8a</Color>
+      <Color x:Key="SystemAccentColorDark3">#464646</Color>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="SystemAccentColor">#414756</Color>
+      <Color x:Key="SystemAccentColorLight1">#5a606e</Color>
+      <Color x:Key="SystemAccentColorLight2">#73788a</Color>
+      <Color x:Key="SystemAccentColorLight3">#c6c8cc</Color>
+      <Color x:Key="SystemAccentColorDark1">#414756</Color>
+      <Color x:Key="SystemAccentColorDark2">#3c414e</Color>
+      <Color x:Key="SystemAccentColorDark3">#25262c</Color>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="HighContrast" />
+  </ResourceDictionary.ThemeDictionaries>
+
+  <!-- Geometry. -->
+  <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+
+  <!-- Accent, wherever a template draws it. -->
+  <StaticResource x:Key="AccentFillColorDefaultBrush" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="AccentFillColorSecondaryBrush" ResourceKey="Ag1PrimaryHoverBrush" />
+  <StaticResource x:Key="AccentFillColorTertiaryBrush" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="AccentFillColorDisabledBrush" ResourceKey="Ag1MutedBrush" />
+  <StaticResource x:Key="AccentFillColorSelectedTextBackgroundBrush" ResourceKey="Ag1SelectionBrush" />
+  <StaticResource x:Key="AccentTextFillColorPrimaryBrush" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="AccentTextFillColorSecondaryBrush" ResourceKey="Ag1SoftForegroundBrush" />
+  <StaticResource x:Key="AccentTextFillColorTertiaryBrush" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="AccentTextFillColorDisabledBrush" ResourceKey="Ag1DisabledForegroundBrush" />
+  <StaticResource x:Key="TextOnAccentFillColorPrimaryBrush" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="TextOnAccentFillColorSecondaryBrush" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="TextOnAccentFillColorDisabledBrush" ResourceKey="Ag1DisabledForegroundBrush" />
+  <StaticResource x:Key="AccentControlElevationBorderBrush" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="SystemControlHighlightAccentBrush" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="SystemControlHighlightAltAccentBrush" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="SystemControlHighlightListAccentLowBrush" ResourceKey="Ag1AccentBrush" />
+  <StaticResource x:Key="SystemControlHighlightListAccentMediumBrush" ResourceKey="Ag1AccentBrush" />
+  <StaticResource x:Key="SystemControlHighlightListAccentHighBrush" ResourceKey="Ag1AccentBrush" />
+  <StaticResource x:Key="SystemControlForegroundAccentBrush" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="SystemControlHyperlinkTextBrush" ResourceKey="Ag1LinkBrush" />
+
+  <!-- Focus (the depth research, 2.2): one 2 px ring in the theme's ring colour, 2 px clear of the control (a transparent inner band), on keyboard focus
+       only (the system draws it only then); never animated, never Windows' accent. -->
+  <StaticResource x:Key="FocusStrokeColorOuterBrush" ResourceKey="Ag1RingBrush" />
+  <StaticResource x:Key="FocusStrokeColorInnerBrush" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="SystemControlFocusVisualPrimaryBrush" ResourceKey="Ag1RingBrush" />
+  <StaticResource x:Key="SystemControlFocusVisualSecondaryBrush" ResourceKey="Ag1TransparentBrush" />
+
+  <!-- Stock buttons (a flyout's or a dialog's own): the secondary button's states (the depth research, 2.6). -->
+  <StaticResource x:Key="ButtonBackground" ResourceKey="Ag1ControlBrush" />
+  <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="Ag1ControlHoverBrush" />
+  <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="Ag1RowPressedBrush" />
+  <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="Ag1ControlDisabledBrush" />
+  <StaticResource x:Key="ButtonForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ButtonForegroundDisabled" ResourceKey="Ag1DisabledForegroundBrush" />
+  <StaticResource x:Key="ButtonBorderBrush" ResourceKey="Ag1ControlBorderBrush" />
+  <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="Ag1ControlBorderHoverBrush" />
+  <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="Ag1ControlBorderBrush" />
+  <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="Ag1FaintBorderBrush" />
+  <StaticResource x:Key="AccentButtonBackground" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="Ag1PrimaryHoverBrush" />
+  <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="Ag1PrimaryPressedBrush" />
+  <StaticResource x:Key="AccentButtonBackgroundDisabled" ResourceKey="Ag1BorderBrush" />
+  <StaticResource x:Key="AccentButtonForeground" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="AccentButtonForegroundDisabled" ResourceKey="Ag1SubtleForegroundBrush" />
+  <StaticResource x:Key="AccentButtonBorderBrush" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="AccentButtonBorderBrushPointerOver" ResourceKey="Ag1PrimaryHoverBrush" />
+  <StaticResource x:Key="AccentButtonBorderBrushPressed" ResourceKey="Ag1PrimaryPressedBrush" />
+  <StaticResource x:Key="AccentButtonBorderBrushDisabled" ResourceKey="Ag1BorderBrush" />
+
+  <!-- Text fields (the depth research, 2.6): a well below the page (the chrome's dark), one 1 px edge that strengthens on hover and
+       takes the focus colour on focus, no accent underline; disabled is the page with a faint edge. The research's 10 px inset is
+       12 on the 4 px scale. -->
+  <StaticResource x:Key="TextControlForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="Ag1DisabledForegroundBrush" />
+  <StaticResource x:Key="TextControlBackground" ResourceKey="Ag1SidebarBrush" />
+  <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="Ag1SidebarBrush" />
+  <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="Ag1SidebarBrush" />
+  <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="Ag1BackgroundBrush" />
+  <StaticResource x:Key="TextControlBorderBrush" ResourceKey="Ag1ControlBorderHoverBrush" />
+  <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="Ag1FieldBorderHoverBrush" />
+  <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="Ag1FocusBrush" />
+  <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="Ag1FaintBorderBrush" />
+  <StaticResource x:Key="TextControlElevationBorderBrush" ResourceKey="Ag1ControlBorderHoverBrush" />
+  <StaticResource x:Key="TextControlElevationBorderFocusedBrush" ResourceKey="Ag1FocusBrush" />
+  <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="Ag1SubtleForegroundBrush" />
+  <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="Ag1SubtleForegroundBrush" />
+  <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="Ag1SubtleForegroundBrush" />
+  <StaticResource x:Key="TextControlPlaceholderForegroundDisabled" ResourceKey="Ag1DisabledForegroundBrush" />
+  <StaticResource x:Key="TextControlHeaderForeground" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="TextControlHeaderForegroundDisabled" ResourceKey="Ag1DisabledForegroundBrush" />
+  <StaticResource x:Key="TextControlSelectionHighlightColor" ResourceKey="Ag1SelectionBrush" />
+  <StaticResource x:Key="TextControlButtonForeground" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="TextControlButtonForegroundPointerOver" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="TextControlButtonForegroundPressed" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="TextControlButtonBackgroundPointerOver" ResourceKey="Ag1QuietHoverBrush" />
+  <StaticResource x:Key="TextControlButtonBackgroundPressed" ResourceKey="Ag1QuietPressedBrush" />
+  <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
+  <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+  <Thickness x:Key="TextControlThemePadding">12,4,8,4</Thickness>
+  <x:Double x:Key="TextControlThemeMinHeight">32</x:Double>
+
+  <!-- Choices and checks: the theme's primary, never the accent. -->
+  <StaticResource x:Key="CheckBoxForegroundUnchecked" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="CheckBoxForegroundChecked" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUnchecked" ResourceKey="Ag1StrongBorderBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" ResourceKey="Ag1RingBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundFillUnchecked" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundFillUncheckedPointerOver" ResourceKey="Ag1HoverBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="Ag1PrimaryHoverBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="Ag1PrimaryHoverBrush" />
+  <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="RadioButtonForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="RadioButtonOuterEllipseCheckedFill" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="RadioButtonOuterEllipseCheckedStroke" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="RadioButtonCheckGlyphFill" ResourceKey="Ag1OnPrimaryBrush" />
+  <x:Double x:Key="RadioButtonsColumnSpacing">8</x:Double>
+  <x:Double x:Key="RadioButtonsRowSpacing">8</x:Double>
+  <!-- A choice box is a field (the board's "All 41 layers"): the well, the field's edges, a solid list on the control fill. -->
+  <StaticResource x:Key="ComboBoxBackground" ResourceKey="Ag1SidebarBrush" />
+  <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="Ag1SidebarBrush" />
+  <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="Ag1SidebarBrush" />
+  <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="Ag1SidebarBrush" />
+  <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="Ag1SidebarBrush" />
+  <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="Ag1BackgroundBrush" />
+  <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="Ag1ControlBorderHoverBrush" />
+  <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="Ag1FieldBorderHoverBrush" />
+  <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="Ag1FocusBrush" />
+  <StaticResource x:Key="ComboBoxBorderBrushFocused" ResourceKey="Ag1FocusBrush" />
+  <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="Ag1FaintBorderBrush" />
+  <StaticResource x:Key="ComboBoxForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="Ag1DisabledForegroundBrush" />
+  <StaticResource x:Key="ComboBoxDropDownGlyphForeground" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="Ag1ControlBrush" />
+  <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="Ag1BorderBrush" />
+  <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="Ag1ControlHoverBrush" />
+  <StaticResource x:Key="ComboBoxItemBackgroundPressed" ResourceKey="Ag1RowPressedBrush" />
+  <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="Ag1ControlHoverBrush" />
+  <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="Ag1ControlHoverBrush" />
+  <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="Ag1TransparentBrush" />
+
+  <!-- Lists: a quiet hover, the accent surface when selected, never a pill. -->
+  <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="Ag1HoverBrush" />
+  <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="Ag1PressedBrush" />
+  <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="Ag1AccentBrush" />
+  <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="Ag1AccentBrush" />
+  <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="Ag1AccentBrush" />
+  <StaticResource x:Key="ListViewItemForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ListViewItemForegroundPointerOver" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ListViewItemForegroundSelected" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ListViewItemSelectionIndicatorBrush" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="ListViewItemSelectionIndicatorPointerOverBrush" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="ListViewItemSelectionIndicatorPressedBrush" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="ListViewHeaderItemDividerStroke" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="SplitViewPaneBackground" ResourceKey="Ag1SidebarBrush" />
+
+  <!-- Menus and flyouts: the popover's surface, one hairline, a 4 px row radius, Geist at 13 px. -->
+  <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="Ag1ControlBrush" />
+  <StaticResource x:Key="MenuFlyoutPresenterBorderBrush" ResourceKey="Ag1BorderBrush" />
+  <Thickness x:Key="MenuFlyoutPresenterBorderThemeThickness">1</Thickness>
+  <Thickness x:Key="MenuFlyoutPresenterThemePadding">0,4,0,4</Thickness>
+  <Thickness x:Key="MenuFlyoutItemThemePadding">12,4,12,4</Thickness>
+  <Thickness x:Key="MenuFlyoutItemThemePaddingNarrow">12,4,12,4</Thickness>
+  <StaticResource x:Key="MenuFlyoutItemBackground" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="Ag1ControlHoverBrush" />
+  <StaticResource x:Key="MenuFlyoutItemBackgroundPressed" ResourceKey="Ag1RowPressedBrush" />
+  <StaticResource x:Key="MenuFlyoutItemForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="MenuFlyoutItemForegroundPointerOver" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="MenuFlyoutItemForegroundPressed" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="MenuFlyoutItemForegroundDisabled" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="MenuFlyoutSubItemBackgroundPointerOver" ResourceKey="Ag1ControlHoverBrush" />
+  <StaticResource x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" ResourceKey="Ag1ControlHoverBrush" />
+  <StaticResource x:Key="MenuFlyoutSeparatorBackground" ResourceKey="Ag1BorderBrush" />
+  <StaticResource x:Key="ToggleMenuFlyoutItemCheckGlyphForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="RadioMenuFlyoutItemCheckGlyphForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="Ag1ControlBrush" />
+  <StaticResource x:Key="FlyoutBorderThemeBrush" ResourceKey="Ag1BorderBrush" />
+  <Thickness x:Key="FlyoutBorderThemeThickness">1</Thickness>
+  <Thickness x:Key="FlyoutContentPadding">8,8,8,8</Thickness>
+
+  <!-- Tooltips: small, squared, the popover's surface. -->
+  <StaticResource x:Key="ToolTipBackground" ResourceKey="Ag1ControlBrush" />
+  <StaticResource x:Key="ToolTipForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ToolTipBorderBrush" ResourceKey="Ag1BorderBrush" />
+  <Thickness x:Key="ToolTipBorderThemeThickness">1</Thickness>
+  <Thickness x:Key="ToolTipBorderThemePadding">8,4,8,4</Thickness>
+
+  <!-- Dialogs: the card's surface, a stronger hairline, the command row on the background. -->
+  <StaticResource x:Key="ContentDialogBackground" ResourceKey="Ag1CardBrush" />
+  <StaticResource x:Key="ContentDialogForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="Ag1StrongBorderBrush" />
+  <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="Ag1CardBrush" />
+  <StaticResource x:Key="ContentDialogSeparatorBorderBrush" ResourceKey="Ag1BorderBrush" />
+  <Thickness x:Key="ContentDialogBorderWidth">1</Thickness>
+  <Thickness x:Key="ContentDialogPadding">16,16,16,16</Thickness>
+
+  <!-- Scroll bars: thin and neutral. -->
+  <StaticResource x:Key="ScrollBarThumbFill" ResourceKey="Ag1StrongBorderBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillPointerOver" ResourceKey="Ag1SubtleForegroundBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillPressed" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillDisabled" ResourceKey="Ag1BorderBrush" />
+  <StaticResource x:Key="ScrollBarPanningThumbBackground" ResourceKey="Ag1StrongBorderBrush" />
+  <StaticResource x:Key="ScrollBarTrackFill" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="ScrollBarTrackFillPointerOver" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="ScrollBarTrackStroke" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="ScrollBarTrackStrokePointerOver" ResourceKey="Ag1TransparentBrush" />
+  <StaticResource x:Key="ScrollBarButtonArrowForeground" ResourceKey="Ag1SubtleForegroundBrush" />
+  <StaticResource x:Key="ScrollBarButtonArrowForegroundPointerOver" ResourceKey="Ag1MutedForegroundBrush" />
+
+  <!-- Switches: the theme's primary when on; Ag1Switch squares the track and the knob. -->
+  <StaticResource x:Key="ToggleSwitchContentForeground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="ToggleSwitchHeaderForeground" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="Ag1PrimaryHoverBrush" />
+  <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="ToggleSwitchFillOnDisabled" ResourceKey="Ag1MutedBrush" />
+  <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="Ag1OnPrimaryBrush" />
+  <StaticResource x:Key="ToggleSwitchStrokeOff" ResourceKey="Ag1FieldBorderHoverBrush" />
+  <StaticResource x:Key="ToggleSwitchFillOff" ResourceKey="Ag1ControlBrush" />
+  <StaticResource x:Key="ToggleSwitchKnobFillOff" ResourceKey="Ag1MutedForegroundBrush" />
+  <StaticResource x:Key="ToggleSwitchFillOffDisabled" ResourceKey="Ag1ControlDisabledBrush" />
+  <StaticResource x:Key="ToggleSwitchKnobFillOffDisabled" ResourceKey="Ag1ControlBorderHoverBrush" />
+
+  <!-- Sliders' base (the depth research, 2.6): a 4 px track in the control edge's colour, the filled part and the thumb light. The
+       session view's effort slider is a control of its own and keeps its fat line. -->
+  <StaticResource x:Key="SliderTrackFill" ResourceKey="Ag1ControlBorderBrush" />
+  <StaticResource x:Key="SliderTrackFillPointerOver" ResourceKey="Ag1ControlBorderBrush" />
+  <StaticResource x:Key="SliderTrackFillPressed" ResourceKey="Ag1ControlBorderBrush" />
+  <StaticResource x:Key="SliderTrackFillDisabled" ResourceKey="Ag1FaintBorderBrush" />
+  <StaticResource x:Key="SliderTrackValueFill" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="Ag1PrimaryHoverBrush" />
+  <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="Ag1PrimaryBrush" />
+  <StaticResource x:Key="SliderTrackValueFillDisabled" ResourceKey="Ag1FaintBorderBrush" />
+  <StaticResource x:Key="SliderThumbBackground" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="SliderThumbBackgroundPointerOver" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="SliderThumbBackgroundPressed" ResourceKey="Ag1ForegroundBrush" />
+  <StaticResource x:Key="SliderThumbBackgroundDisabled" ResourceKey="Ag1FieldBorderHoverBrush" />
+  <StaticResource x:Key="SliderOuterThumbBackground" ResourceKey="Ag1ForegroundBrush" />
+  <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
+  <x:Double x:Key="SliderHorizontalThumbWidth">16</x:Double>
+  <x:Double x:Key="SliderHorizontalThumbHeight">16</x:Double>
+
+  <!-- Progress: neutral, never the accent. -->
+  <Style TargetType="ProgressRing">
+    <Setter Property="Foreground" Value="{StaticResource Ag1SoftForegroundBrush}" />
+    <Setter Property="Background" Value="{StaticResource Ag1TransparentBrush}" />
+  </Style>
+  <Style TargetType="ProgressBar">
+    <Setter Property="Foreground" Value="{StaticResource Ag1PrimaryBrush}" />
+    <Setter Property="Background" Value="{StaticResource Ag1MutedBrush}" />
+    <Setter Property="MinHeight" Value="2" />
+  </Style>
+  <Style TargetType="ToolTip">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+</ResourceDictionary>

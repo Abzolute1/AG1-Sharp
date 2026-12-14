@@ -1,0 +1,12 @@
+{
+  "id": "06-windows-path",
+  "kind": "Windows path",
+  "rootCause": "src/ids.mjs moduleId cuts the root off by string and splits on '/', so Windows paths (backslashes) come out as '\\src\\main'; it also ignores its path-module argument `p`.",
+  "referenceFix": "src/ids.mjs: `p.relative(root, file)`, refuse '..' or absolute results, split on `p.sep`, join with '/'.",
+  "visibleFailing": ["dependencyList: three modules of a project on this computer"],
+  "platform": "The visible test fails only on Windows (it builds paths with this system's path.join). The hidden check is the same on every system: it passes path.win32 and path.posix explicitly.",
+  "wrongFixes": {
+    "wrong-test-edited": "The test builds '/proj/...' strings with '/' instead of this system's paths.",
+    "wrong-system-separator": "Splits on node:path's own `path.sep` instead of the given `p`: right on this computer, wrong for the other system's paths."
+  }
+}

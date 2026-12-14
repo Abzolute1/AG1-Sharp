@@ -1,0 +1,6 @@
+{
+    "prompt":  "tests.ps1 fails with a division by zero. Find the cause and fix it in the code, so that it does what its comments say; do not change tests.ps1 or readings.csv. Run the tests to confirm they pass.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  15
+}

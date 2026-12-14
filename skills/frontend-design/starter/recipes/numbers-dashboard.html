@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>This week · Northside Bakery</title>
+  <link rel="stylesheet" href="ui/tokens.css">
+  <link rel="stylesheet" href="ui/base.css">
+  <script src="ui/ui.js"></script>
+  <style>
+    .two-up { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 960px) { .two-up { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+    .page-head { padding-block: var(--space-8) var(--space-6); }
+    main { padding-bottom: var(--space-16); }
+    .order-no { display: block; font-size: var(--text-sm); color: var(--muted); }
+    @media (max-width: 767px) { [aria-labelledby="recent"] .table :is(th, td):nth-child(2) { padding-left: var(--space-5); } }
+  </style>
+</head>
+<body>
+  <a class="skip-link btn" href="#main">Skip to content</a>
+  <header class="topbar topbar--page">
+    <a class="topbar__brand" href="numbers-dashboard.html"><span class="avatar avatar--sm" aria-hidden="true">N</span>Northside Bakery</a>
+    <nav class="topbar__nav" aria-label="Main">
+      <a href="numbers-dashboard.html" aria-current="page">Overview</a>
+      <a href="list-detail-app.html">Orders</a>
+      <a href="settings-form.html">Settings</a>
+    </nav>
+    <div class="topbar__end">
+      <button class="btn btn--ghost btn--icon" type="button" data-theme-toggle data-tip="Switch theme" aria-label="Switch theme"></button>
+      <span class="avatar" role="img" aria-label="Signed in as Mira Okafor">MO</span>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <div class="page-head cluster cluster--between gap-4">
+      <div class="stack gap-1">
+        <h1>This week</h1>
+        <p class="muted">Monday 7 to Sunday 13 December, compared with the week before</p>
+      </div>
+      <div class="cluster">
+        <button class="btn" type="button" onclick="window.print()">Print</button>
+        <a class="btn btn--primary" href="list-detail-app.html">Open orders<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+      </div>
+    </div>
+
+    <div class="stack gap-6">
+      <section class="grid min-10" aria-label="Totals">
+        <div class="card stat">
+          <span class="stat__label">Orders</span>
+          <span class="stat__value">214</span>
+          <span class="stat__delta stat__delta--up">+12% on 191</span>
+        </div>
+        <div class="card stat">
+          <span class="stat__label">Revenue</span>
+          <span class="stat__value">€6,912</span>
+          <span class="stat__delta stat__delta--up">+11% on €6,240</span>
+        </div>
+        <div class="card stat">
+          <span class="stat__label">Average order</span>
+          <span class="stat__value">€32.30</span>
+          <span class="stat__delta stat__delta--down">−1% on €32.67</span>
+        </div>
+        <div class="card stat">
+          <span class="stat__label">Refunds</span>
+          <span class="stat__value">3</span>
+          <span class="stat__delta">€71.50 in total</span>
+        </div>
+      </section>
+
+      <div class="two-up">
+        <section class="card card--flush" aria-labelledby="per-day">
+          <div class="card__header">
+            <h2 id="per-day">Orders per day</h2>
+            <span class="badge badge--accent">Busiest: Saturday, 45</span>
+          </div>
+          <div class="card__body">
+            <div class="bars" role="img" aria-label="Orders per day: Monday 24, Tuesday 27, Wednesday 26, Thursday 31, Friday 38, Saturday 45, Sunday 23">
+              <div class="bars__col" style="--v: 53%"><div class="bars__track"><span class="bars__value">24</span><span class="bars__bar"></span></div><span class="bars__label">Mon</span></div>
+              <div class="bars__col" style="--v: 60%"><div class="bars__track"><span class="bars__value">27</span><span class="bars__bar"></span></div><span class="bars__label">Tue</span></div>
+              <div class="bars__col" style="--v: 58%"><div class="bars__track"><span class="bars__value">26</span><span class="bars__bar"></span></div><span class="bars__label">Wed</span></div>
+              <div class="bars__col" style="--v: 69%"><div class="bars__track"><span class="bars__value">31</span><span class="bars__bar"></span></div><span class="bars__label">Thu</span></div>
+              <div class="bars__col" style="--v: 84%"><div class="bars__track"><span class="bars__value">38</span><span class="bars__bar"></span></div><span class="bars__label">Fri</span></div>
+              <div class="bars__col bars__col--mark" style="--v: 100%"><div class="bars__track"><span class="bars__value">45</span><span class="bars__bar"></span></div><span class="bars__label">Sat</span></div>
+              <div class="bars__col" style="--v: 51%"><div class="bars__track"><span class="bars__value">23</span><span class="bars__bar"></span></div><span class="bars__label">Sun</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card--flush" aria-labelledby="stock">
+          <div class="card__header">
+            <h2 id="stock">Low stock</h2>
+            <span class="text-sm muted">At 17:00 today</span>
+          </div>
+          <ul class="list">
+            <li class="list__item"><span class="grow">Sourdough loaf</span><span class="badge badge--warning">6 left</span></li>
+            <li class="list__item"><span class="grow">Almond croissant</span><span class="badge badge--danger">2 left</span></li>
+            <li class="list__item"><span class="grow">Rye flour</span><span class="badge badge--warning">4 kg left</span></li>
+            <li class="list__item"><span class="grow">Cinnamon bun</span><span class="badge badge--warning">9 left</span></li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="card card--flush" aria-labelledby="recent">
+        <div class="card__header">
+          <h2 id="recent">Recent orders</h2>
+          <div class="input-group">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <input class="input" id="order-search" type="search" aria-label="Search recent orders" placeholder="Name or number">
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th scope="col" class="hide-sm">Order</th><th scope="col">Customer</th><th scope="col" class="hide-sm">Items</th><th scope="col" class="num">Total</th><th scope="col">Status</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="tabular hide-sm">#1214</td><td>Jonas Weber<span class="order-no tabular show-sm">#1214</span></td><td class="hide-sm">2 sourdough, 1 rye</td><td class="num">€18.40</td><td><span class="badge badge--info">Ready</span></td></tr>
+              <tr><td class="tabular hide-sm">#1213</td><td>Aisha Rahman<span class="order-no tabular show-sm">#1213</span></td><td class="hide-sm">Birthday cake, 12 candles</td><td class="num">€46.00</td><td><span class="badge badge--success">Paid</span></td></tr>
+              <tr><td class="tabular hide-sm">#1212</td><td>Tomás Silva<span class="order-no tabular show-sm">#1212</span></td><td class="hide-sm">6 almond croissants</td><td class="num">€19.80</td><td><span class="badge badge--success">Paid</span></td></tr>
+              <tr><td class="tabular hide-sm">#1211</td><td>Lena Fischer<span class="order-no tabular show-sm">#1211</span></td><td class="hide-sm">Catering tray for 20</td><td class="num">€145.00</td><td><span class="badge badge--warning">Unpaid</span></td></tr>
+              <tr><td class="tabular hide-sm">#1210</td><td>Sam Carter<span class="order-no tabular show-sm">#1210</span></td><td class="hide-sm">1 cinnamon bun</td><td class="num">€3.20</td><td><span class="badge badge--danger">Refunded</span></td></tr>
+              <tr id="no-match" hidden><td class="empty-cell" colspan="5"><div class="empty">
+                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                <h3>No order matches</h3>
+                <p>Search by customer name or order number, such as 1213.</p>
+              </div></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card__footer">
+          <span class="text-sm muted grow">The 5 latest of 214 orders this week</span>
+          <a class="btn btn--sm" href="list-detail-app.html">Open orders</a>
+        </div>
+      </section>
+
+      <section class="card card--flush" aria-labelledby="preorders">
+        <div class="card__header"><h2 id="preorders">Christmas pre-orders</h2></div>
+        <div class="empty">
+          <svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>
+          <h3>No pre-orders yet</h3>
+          <p>Pre-orders open on 15 December. They will appear here with their pick-up day.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const search = document.getElementById('order-search');
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toLowerCase();
+      let shown = 0;
+      for (const row of document.querySelectorAll('tbody tr:not(#no-match)')) {
+        row.hidden = !row.textContent.toLowerCase().includes(q);
+        if (!row.hidden) shown++;
+      }
+      document.getElementById('no-match').hidden = shown > 0;
+    });
+  </script>
+</body>
+</html>

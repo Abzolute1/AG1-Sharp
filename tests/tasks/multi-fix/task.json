@@ -1,0 +1,6 @@
+{
+    "prompt":  "tests.ps1 fails. The code is in lib/ and may have more than one bug; fix the code so that it does what its comments say, without changing tests.ps1 or orders.csv. Run the tests to confirm they pass.",
+    "access":  "standard",
+    "approve":  "all",
+    "minutes":  20
+}

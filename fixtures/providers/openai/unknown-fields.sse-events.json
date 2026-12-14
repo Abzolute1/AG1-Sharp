@@ -1,0 +1,17 @@
+{
+ "events": [
+  {
+   "event": "message",
+   "data": "{\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"qwen3.6-35b-a3b\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Known.\",\"refusal\":null},\"finish_reason\":null}],\"system_fingerprint\":\"fp_1\",\"service_tier\":\"default\"}"
+  },
+  {
+   "event": "message",
+   "data": "{\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1763600000,\"model\":\"qwen3.6-35b-a3b\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}"
+  },
+  {
+   "event": "message",
+   "data": "[DONE]"
+  }
+ ],
+ "end": "complete"
+}

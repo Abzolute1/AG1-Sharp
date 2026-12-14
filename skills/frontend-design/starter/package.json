@@ -1,0 +1,11 @@
+{
+  "name": "frontend-design-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Web pages built on the frontend-design kit, with a static checker.",
+  "scripts": {
+    "page": "node new-page.mjs",
+    "test": "node --test --test-reporter=spec test/page.test.mjs"
+  }
+}

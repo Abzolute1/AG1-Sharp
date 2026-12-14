@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The setup program's logic, without WinUI, so that every state of its window is tested without a UI thread: the install itself
+       is ag1s setup's own code (src/Ag1.Cli/Setup, compiled in here from that folder, not copied), and around it the window's model,
+       the welcome's facts, the sandbox the pictures are taken in, and the art, drawn from a seed. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <RootNamespace>Ag1.Setup</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- One implementation of installing: ag1s setup's files, as they are. -->
+    <Compile Include="..\Ag1.Cli\Setup\*.cs" Link="Shared\Setup\%(Filename)%(Extension)" />
+    <Compile Include="..\Ag1.Cli\ExitCodes.cs" Link="Shared\ExitCodes.cs" />
+    <ProjectReference Include="..\Ag1.Contracts\Ag1.Contracts.csproj" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+    <InternalsVisibleTo Include="ag1s-setup" />
+    <InternalsVisibleTo Include="Ag1.Setup.Tests" />
+  </ItemGroup>
+</Project>
