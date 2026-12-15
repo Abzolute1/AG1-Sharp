@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of AG1Sharp-Setup.exe's unpacking and command line (Ag1.Setup.Bundle): zips made in memory, unpacked under a temporary
+       folder. Nothing here opens a window or starts a process. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ag1.Setup.Bundle\Ag1.Setup.Bundle.csproj" />
+  </ItemGroup>
+</Project>

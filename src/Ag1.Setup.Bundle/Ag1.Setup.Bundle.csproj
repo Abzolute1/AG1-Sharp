@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- AG1Sharp-Setup.exe: the single-file installer for a download page. It carries a release zip (the one ag1s-setup.exe ships in) as
+       an embedded resource, unpacks it to a new folder under the user's temp folder, runs that ag1s-setup.exe, waits for it and deletes
+       the folder. It does not install anything itself. Native AOT, Windows subsystem (no console window).
+       The zip is named at build time: -p:Ag1BundleZip=<path> (build/New-SingleFileInstaller.ps1). Without it the program builds empty,
+       as it does in the solution's build, and says so when run. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22631.0</SupportedOSPlatformVersion>
+    <AssemblyName>AG1Sharp-Setup</AssemblyName>
+    <RootNamespace>Ag1.Setup.Bundle</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The desktop's icon file, as ag1s and ag1s-setup carry it; Native AOT keeps the Win32 resources. -->
+    <ApplicationIcon>..\Ag1.Desktop\Assets\AppIcon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+    <InternalsVisibleTo Include="Ag1.Setup.Bundle.Tests" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Ag1BundleZip)' != ''">
+    <EmbeddedResource Include="$(Ag1BundleZip)" LogicalName="AG1Sharp.release.zip" WithCulture="false" />
+  </ItemGroup>
+  <Target Name="Ag1CheckBundleZip" BeforeTargets="PrepareForBuild" Condition="'$(Ag1BundleZip)' != ''">
+    <Error Condition="!Exists('$(Ag1BundleZip)')" Text="Ag1BundleZip names '$(Ag1BundleZip)', which does not exist." />
+  </Target>
+</Project>

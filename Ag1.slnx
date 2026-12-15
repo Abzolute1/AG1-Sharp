@@ -19,6 +19,7 @@
     <Project Path="src/Ag1.Security.Windows/Ag1.Security.Windows.csproj" />
     <Project Path="src/Ag1.Setup/Ag1.Setup.csproj" />
     <Project Path="src/Ag1.Installer/Ag1.Installer.csproj" />
+    <Project Path="src/Ag1.Setup.Bundle/Ag1.Setup.Bundle.csproj" />
     <Project Path="src/Ag1.ToolHost/Ag1.ToolHost.csproj" />
     <Project Path="src/Ag1.Tools/Ag1.Tools.csproj" />
   </Folder>
@@ -46,6 +47,7 @@
     <Project Path="tests/Ag1.Providers.Tests/Ag1.Providers.Tests.csproj" />
     <Project Path="tests/Ag1.Security.Windows.Tests/Ag1.Security.Windows.Tests.csproj" />
     <Project Path="tests/Ag1.Setup.Tests/Ag1.Setup.Tests.csproj" />
+    <Project Path="tests/Ag1.Setup.Bundle.Tests/Ag1.Setup.Bundle.Tests.csproj" />
     <Project Path="tests/Ag1.Setup.UiTests/Ag1.Setup.UiTests.csproj" />
     <Project Path="tests/Ag1.Testing/Ag1.Testing.csproj" />
     <Project Path="tests/Ag1.ToolHost.Tests/Ag1.ToolHost.Tests.csproj" />
