@@ -197,6 +197,27 @@ SecurityCodeScan and banned-API analyzers; exact package pins with committed loc
 randomness or identifiers in `src/` (they are injected); source-generated JSON only; tests are deterministic and
 never sleep on the wall clock.
 
+## Code signing policy
+
+The programs of release 0.1.0 are not code-signed, so Windows may warn before running them. Signing is being arranged
+through SignPath Foundation's programme for open-source projects. Once it is granted, this is the policy:
+
+- Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+  [SignPath Foundation](https://signpath.org).
+- Only files built from this repository's source by its `build` workflow, on GitHub's machines, are signed. Nothing built
+  elsewhere is.
+- Committers and reviewers: [Abzolute1](https://github.com/Abzolute1).
+- Approvers, who approve each release for signing: [Abzolute1](https://github.com/Abzolute1).
+
+### Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or
+the person installing or operating it. AG1 Sharp contacts only the services you set up: the model provider you choose
+(your prompts, and what the model reads, go there), web search if you turn it on, GitHub if you connect it, and any MCP
+server you add. With a local model, the conversation stays on your PC.
+
+To remove AG1 Sharp, run `ag1s setup uninstall`; the user guide says what it removes and what it keeps.
+
 ## Licence
 
 MIT - see [`LICENSE`](LICENSE). Third-party components are listed in
