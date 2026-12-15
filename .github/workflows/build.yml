@@ -1,0 +1,84 @@
+# Builds what a release ships from this repository's source: the zip and the single-file installer that carries it.
+# Every action is pinned to a commit, its tag in a comment; the job may read the repository and nothing else.
+name: build
+
+on:
+  push:
+    branches: [ci-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: zip and installer
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The only online step: fills the package cache. Everything after it runs offline.
+      - name: Restore
+        run: |
+          dotnet restore Ag1.slnx
+          dotnet tool restore
+
+      - name: Build the programs and assemble the payload
+        run: dotnet run --project build/Ag1.Gate -c Release -- package --out artifacts/release/payload
+
+      - name: Show the logs of a failed step
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem artifacts/gates/package -Recurse -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 3 | ForEach-Object {
+            "::group::$($_.FullName)"; Get-Content $_.FullName -Tail 120; "::endgroup::"
+          }
+
+      - name: Zip the payload
+        shell: pwsh
+        run: |
+          $version = (Select-Xml -Path Directory.Build.props -XPath '//Version' | Select-Object -First 1).Node.InnerText
+          $out = New-Item -ItemType Directory -Force artifacts/release/out
+          $zip = Join-Path $out.FullName "AG1Sharp-$version-win-x64.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path artifacts/release/payload).Path, $zip)
+          "ZIP=$zip" >> $env:GITHUB_ENV
+          "OUT=$($out.FullName)" >> $env:GITHUB_ENV
+
+      - name: Build the single-file installer
+        shell: pwsh
+        run: ./build/New-SingleFileInstaller.ps1 -Zip $env:ZIP -Out (Join-Path $env:OUT 'AG1Sharp-Setup.exe')
+
+      # The installer's unpack-only mode opens no window and starts nothing.
+      - name: Check the installer unpacks every file of the payload
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'unpacked'
+          $run = Start-Process -FilePath (Join-Path $env:OUT 'AG1Sharp-Setup.exe') -ArgumentList '--extract-to', $folder -Wait -PassThru
+          if (Test-Path "$folder.log") { Get-Content "$folder.log" }
+          if ($run.ExitCode -ne 0) { throw "The installer's unpack exited $($run.ExitCode)." }
+          $want = Get-ChildItem artifacts/release/payload -Recurse -File
+          foreach ($file in $want) {
+            $relative = [IO.Path]::GetRelativePath((Resolve-Path artifacts/release/payload).Path, $file.FullName)
+            $other = Join-Path $folder $relative
+            if (-not (Test-Path -LiteralPath $other)) { throw "$relative was not unpacked." }
+            if ((Get-FileHash -LiteralPath $other).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "$relative differs." }
+          }
+          "Unpacked and compared $($want.Count) files."
+          Get-ChildItem $env:OUT -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name } | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt')
+          Move-Item (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') $env:OUT
+
+      - name: Keep the release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: artifacts/release/out/
+          if-no-files-found: error
