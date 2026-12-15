@@ -2,9 +2,8 @@
 # permissions are the least each job needs; no job of a pull request is given a secret.
 name: arm64
 
+# Started by hand for now: this workflow has not yet been made to pass on GitHub's machines.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

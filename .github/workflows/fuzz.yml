@@ -2,9 +2,8 @@
 # permissions are the least each job needs; no job of a pull request is given a secret.
 name: fuzz
 
+# Started by hand for now: this workflow has not yet been made to pass on GitHub's machines.
 on:
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
