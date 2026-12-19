@@ -73,7 +73,9 @@ public sealed class AclWorkspaceGrantStore : IWorkspaceGrantStore
 
         progress?.Report(new GrantProgress(GrantProgress.Surveying, 0, 0));
         long total = await RequireGrantableAsync(target, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<UInt128> linked = HardLinks.Find(target.Path, cancellationToken);
+        string original = DirectoryAcl.ReadSddl(target.Path);
+        var inheritance = new InheritanceInventory(target.Path, original);
+        IReadOnlyList<UInt128> linked = HardLinks.Find(target.Path, cancellationToken, inheritance);
         if (linked.Count > HardLinks.MaxFiles)
         {
             throw new GrantRefusedException(
@@ -90,7 +92,7 @@ public sealed class AclWorkspaceGrantStore : IWorkspaceGrantStore
             CapabilitySids.Derive(CapabilityNames.WorkspaceRead(id)),
             CapabilitySids.Derive(CapabilityNames.WorkspaceWrite(id)),
             CapabilityNames.Profile(id),
-            DirectoryAcl.ReadSddl(target.Path));
+            original);
         IReadOnlyList<string> folders = TraverseFolders.Needed([grant.RootPath, _options.SessionsDirectory], _options.TraverseFloor);
         string stem = await DistinctStemAsync(grant, cancellationToken).ConfigureAwait(false);
 
@@ -100,6 +102,7 @@ public sealed class AclWorkspaceGrantStore : IWorkspaceGrantStore
         try
         {
             ContainerProfiles.EnsureAll(stem);
+            inheritance.Save(_options.DataRoot, grant);
             HardLinks.Protect(_options.DataRoot, grant, linked);
             TreePropagation.Add(grant.RootPath, TreePropagation.WorkspaceEntries(grant.ReadSid, grant.WriteSid), total, progress, cancellationToken);
 
@@ -240,7 +243,7 @@ public sealed class AclWorkspaceGrantStore : IWorkspaceGrantStore
         if (Directory.Exists(grant.RootPath))
         {
             TreePropagation.Remove(grant.RootPath, grant.ReadSid, grant.WriteSid);
-            ObjectAcl.RestoreInheritanceMark(grant.RootPath, grant.PreGrantSddl);
+            ObjectAcl.RestoreInheritanceMark(grant.RootPath, grant.PreGrantSddl, (grant.VolumeSerial, grant.FileId));
             foreach (string check in CheckFiles(grant))
             {
                 File.Delete(check);
@@ -248,6 +251,7 @@ public sealed class AclWorkspaceGrantStore : IWorkspaceGrantStore
         }
 
         HardLinks.Release(_options.DataRoot, grant);
+        InheritanceInventory.Release(_options.DataRoot, grant);
         await SessionScratch.DeleteForWorkspaceAsync(_options.DataRoot, grant.WorkspaceId, TimeProvider.System, cancellationToken).ConfigureAwait(false);
         ContainerProfiles.DeleteAll(grant, await _options.Containers.StemOfAsync(grant, cancellationToken).ConfigureAwait(false));
         await _journal.WorkspaceRevokedAsync(grant.WorkspaceId, cancellationToken).ConfigureAwait(false);

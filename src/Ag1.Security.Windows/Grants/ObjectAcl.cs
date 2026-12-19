@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Ag1.Domain.Errors;
+using Ag1.Security.Windows.Paths;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
 using Windows.Win32.Security;
@@ -111,33 +112,40 @@ internal static unsafe class ObjectAcl
         return [.. Enumerable.Range(0, list.Count).Where(index => list[index] is CommonAce ace && ace.AceQualifier == qualifier && !ace.AceFlags.HasFlag(AceFlags.Inherited) && ace.SecurityIdentifier == identity)];
     }
 
-    /// <summary>
-    /// Named propagation can add SE_DACL_AUTO_INHERITED to a legacy root even after our last entry is gone.
-    /// Clear that bit on the live descriptor only if doing so reproduces the original owner and access list.
-    /// Never replay saved entries over changes someone else made while the grant was active.
-    /// </summary>
-    internal static void RestoreInheritanceMark(string path, string preGrantSddl)
+    /// <summary>Undo only inheritance changes that reproduce the original owner and access list.</summary>
+    internal static void RestoreInheritanceMark(string path, string preGrantSddl, (ulong VolumeSerial, UInt128 FileId)? expected = null)
     {
-        const ControlFlags marker = ControlFlags.DiscretionaryAclAutoInherited;
         var before = new RawSecurityDescriptor(preGrantSddl);
-        if (before.ControlFlags.HasFlag(marker) || before.Owner is null)
+        if (before.Owner is null)
         {
             return;
         }
 
         using SafeFileHandle handle = OpenToChange(path);
-        RawSecurityDescriptor current = Read(handle, path);
-        if (!current.ControlFlags.HasFlag(marker) || current.Owner != before.Owner)
+        if (NtFile.IsReparsePoint(handle) || (expected.HasValue && NtFile.Identity(handle) != expected.Value))
         {
             return;
         }
 
-        current.SetFlags(current.ControlFlags & ~marker);
-        const AccessControlSections access = AccessControlSections.Access;
-        if (string.Equals(current.GetSddlForm(access), before.GetSddlForm(access), StringComparison.Ordinal))
+        InheritanceStamp.Of(before).Restore(handle, path);
+    }
+
+    internal static SafeFileHandle OpenForSurvey(string path, bool inspect, out bool readable)
+    {
+        if (inspect)
         {
-            Write(handle, path, current);
+            SafeFileHandle handle = Open(path, ReadControl);
+            if (!handle.IsInvalid)
+            {
+                readable = true;
+                return handle;
+            }
+
+            handle.Dispose();
         }
+
+        readable = false;
+        return Open(path, ReadAttributes);
     }
 
     internal static SafeFileHandle OpenToChange(string path)
