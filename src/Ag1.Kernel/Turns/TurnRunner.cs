@@ -285,15 +285,16 @@ internal sealed class TurnRunner
         }
 
         // The owner's spend limits hold back a request that would start beyond them, before anything of it is compiled or sent.
-        if (_options.Metered?.Price?.Free != true)
-        {
-            await UsageMeter.CheckAsync(_ports, Record.SessionId, cancellationToken).ConfigureAwait(false);
-        }
+        await UsageMeter.CheckAsync(_ports, _options, Record.SessionId, cancellationToken).ConfigureAwait(false);
         CompiledContext compiled = await CompileAsync(scope, calls, number, cancellationToken).ConfigureAwait(false);
 
         // Every byte of the request is in the blob store before the journal names it and before it is sent (CV-8).
         await Task.WhenAll(compiled.Pending.Blobs.Select(content => ReceiptStore.StoreAsync(_ports.Blobs, content))).ConfigureAwait(false);
         compiled.Pending.MarkStored();
+
+        // Compilation may have incurred charges. Hold the allowance through the response's journal batch.
+        using var allowance = new RequestAllowance(_ports, _options, Record.SessionId);
+        await allowance.EnterAsync(cancellationToken).ConfigureAwait(false);
 
         // One batch: what the compiler changed, the compiled request, its reservation under a goal, and that it is about
         // to leave (§7.12.2; plan revision 47, B2). A request the goal cannot pay for is not sent (R5): the goal pauses at its limit (row D-P8-115).
@@ -303,7 +304,7 @@ internal sealed class TurnRunner
         _observer?.OnContextCompiled(Record.SessionId, compiled.Compiled, compiled.Events.OfType<ContextRebased>().FirstOrDefault());
 
         DateTimeOffset started = _ports.Time.GetUtcNow();
-        (BlobReference stored, ModelResponse response) = await _exchange.SendAsync(scope.TurnId, number, compiled.Request, () => _requests = number, cancellationToken).ConfigureAwait(false);
+        (BlobReference stored, ModelResponse response) = await _exchange.SendAsync(scope.TurnId, number, compiled.Request, () => _requests = number, allowance, cancellationToken).ConfigureAwait(false);
 
         // A write's or edit's precondition the model left out is the session's own last state of the file, put into the call before it is recorded (D-P8-104).
         response = await _states.FillAsync(response, Record, scope.Ports, cancellationToken).ConfigureAwait(false);
@@ -382,7 +383,7 @@ internal sealed class TurnRunner
     /// <summary>One summarising compaction for <paramref name="compiled"/>, the request it would shorten (plan revision 48, C4); true when one was activated.</summary>
     private Task<bool> CompactAsync(ExecutionScope scope, CompiledContext compiled, int number, CancellationToken cancellationToken) =>
         _executor is { } executor
-            ? new Context.Compaction.Compactor(scope, executor, _assembler).TryAsync(compiled, number, cancellationToken)
+            ? new Context.Compaction.Compactor(scope, executor, _assembler, number, _observer).TryAsync(compiled, cancellationToken)
             : Task.FromResult(false);
 
     /// <summary>The request-local tail: what may differ from one request to the next stands here and nowhere else.</summary>

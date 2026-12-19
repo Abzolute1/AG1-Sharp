@@ -1,3 +1,4 @@
+using Ag1.Contracts.Events;
 using Ag1.Contracts.Model;
 using Ag1.Domain.Ids;
 
@@ -73,6 +74,16 @@ internal sealed class RecordingObserver : ISessionObserver
                 return [.. _tools];
             }
         }
+    }
+
+    public System.Collections.Concurrent.ConcurrentQueue<ModelUsageRecorded> Charges { get; } = new();
+
+    public Action? UsageReported { get; init; }
+
+    public void OnUsage(SessionId sessionId, ModelUsageRecorded usage)
+    {
+        Charges.Enqueue(usage);
+        UsageReported?.Invoke();
     }
 
     public void OnAssistantText(SessionId sessionId, TurnId turnId, string text)

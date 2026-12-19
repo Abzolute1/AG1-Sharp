@@ -11,10 +11,12 @@ namespace Ag1.Host.Metering;
 /// <summary>
 /// The cost meter of the Host (2026-12-03): what the journal counted, read per session, day and model, and the owner's spend limits,
 /// asked before every model request. Only requests with a known price count toward a limit; a model with no known price is counted in
-/// tokens, and a limit cannot hold it back.
+/// tokens alone. A reached limit pauses further requests unless the model is known to be free.
 /// </summary>
-internal sealed class UsageLedger(IUsageRows reader, UsageLimitStore limits, TimeProvider time) : ISpendGate
+internal sealed class UsageLedger(IUsageRows reader, UsageLimitStore limits, TimeProvider time) : ISpendCoordinator
 {
+    private readonly SpendReservations _reservations = new();
+
     /// <summary>A meter over the Host's journal.</summary>
     public UsageLedger(JournalReader journal, UsageLimitStore limits, TimeProvider time)
         : this(new JournalUsageRows(journal), limits, time)
@@ -37,7 +39,14 @@ internal sealed class UsageLedger(IUsageRows reader, UsageLimitStore limits, Tim
     public string Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), time.LocalTimeZone).DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <inheritdoc />
-    public async ValueTask<string?> RefusalAsync(SessionId session, CancellationToken cancellationToken)
+    public async ValueTask<string?> RefusalAsync(SessionId session, CancellationToken cancellationToken) =>
+        (await RemainingAsync(session, cancellationToken).ConfigureAwait(false)).Refusal;
+
+    /// <inheritdoc />
+    public ValueTask<IDisposable?> AdmitAsync(SessionId session, long ceilingPicos, Func<Task, CancellationToken, Task>? waitForRoom, CancellationToken cancellationToken) =>
+        _reservations.EnterAsync(ceilingPicos, token => RemainingAsync(session, token), waitForRoom, cancellationToken);
+
+    private async ValueTask<RemainingSpend> RemainingAsync(SessionId session, CancellationToken cancellationToken)
     {
         UsageLimitsFile set;
         try
@@ -46,18 +55,21 @@ internal sealed class UsageLedger(IUsageRows reader, UsageLimitStore limits, Tim
         }
         catch (Ag1Exception invalid) when (invalid.Code == ErrorCodes.SpendLimitsUnsaved)
         {
-            return invalid.Message;
+            return new RemainingSpend(Refusal: invalid.Message);
         }
 
+        var left = new RemainingSpend();
         if (set.SessionPicos is { } perSession)
         {
             SessionId root = await RootAsync(session, cancellationToken).ConfigureAwait(false);
             long spent = UsageReport.Spent(await reader.ListAsync(root, FirstDay, LastDay, cancellationToken).ConfigureAwait(false), set.Currency);
             if (spent >= perSession)
             {
-                return $"This session has spent {UsageMoney.Shown(spent, set.Currency)}, which reaches its spend limit of {UsageMoney.Shown(perSession, set.Currency)} per session, so the next request to the model was not sent. "
-                    + "To go on, raise or remove the limit under Settings, Usage and cost, or with: ag1s usage limit --session <amount> (or --no-session-limit).";
+                return new RemainingSpend(Refusal: $"This session has spent {UsageMoney.Shown(spent, set.Currency)}, which reaches its spend limit of {UsageMoney.Shown(perSession, set.Currency)} per session, so the next request to the model was not sent. "
+                    + "To go on, raise or remove the limit under Settings, Usage and cost, or with: ag1s usage limit --session <amount> (or --no-session-limit).");
             }
+
+            left = new RemainingSpend(root, perSession - spent);
         }
 
         if (set.DayPicos is { } perDay)
@@ -66,12 +78,14 @@ internal sealed class UsageLedger(IUsageRows reader, UsageLimitStore limits, Tim
             long spent = UsageReport.Spent(await reader.ListAsync(null, today, today, cancellationToken).ConfigureAwait(false), set.Currency);
             if (spent >= perDay)
             {
-                return $"Today's requests have cost {UsageMoney.Shown(spent, set.Currency)}, which reaches the daily spend limit of {UsageMoney.Shown(perDay, set.Currency)}, so the next request to the model was not sent. "
-                    + "To go on today, raise or remove the limit under Settings, Usage and cost, or with: ag1s usage limit --day <amount> (or --no-day-limit).";
+                return new RemainingSpend(Refusal: $"Today's requests have cost {UsageMoney.Shown(spent, set.Currency)}, which reaches the daily spend limit of {UsageMoney.Shown(perDay, set.Currency)}, so the next request to the model was not sent. "
+                    + "To go on today, raise or remove the limit under Settings, Usage and cost, or with: ag1s usage limit --day <amount> (or --no-day-limit).");
             }
+
+            left = left with { Day = perDay - spent };
         }
 
-        return null;
+        return left;
     }
 
     /// <summary>What <c>usage.read</c> answers.</summary>
@@ -133,6 +147,7 @@ internal sealed class UsageLedger(IUsageRows reader, UsageLimitStore limits, Tim
         long? session = request.Session is { } perSession ? UsageMoney.Limit(perSession, "session") : null;
         long? day = request.Day is { } perDay ? UsageMoney.Limit(perDay, "daily") : null;
         limits.Set(session, day);
+        _reservations.LimitsChanged();
         return LimitsAsync(cancellationToken);
     }
 

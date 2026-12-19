@@ -59,6 +59,65 @@ public sealed class ParallelSubagentTests
         [.. request.Messages.OfType<ToolResultMessage>().Select(static message => message.Content)];
 
     [Fact]
+    public async Task A_shared_spend_allowance_lets_the_child_which_can_release_it_finish_first()
+    {
+        RoutedModel model = new RoutedModel()
+            .Route("Map the parts.", _ => Tasks(Explore("scout alpha"), Explore("scout beta"), Explore("scout gamma")), _ => ModelScript.Say("All mapped."))
+            .Route("scout alpha", _ => ModelScript.Say("alpha found A"))
+            .Route("scout beta", _ => ModelScript.Say("beta found B"))
+            .Route("scout gamma", _ => ModelScript.Say("gamma found C"));
+        await using KernelBench bench = await BenchAsync(model, agents: 3);
+        var gate = new OneAtATime();
+        bench.Spend = gate;
+        SessionActor session = await bench.StartSessionAsync();
+
+        TurnResult result = await session.PromptAsync("Map the parts.", Ct);
+        Assert.Equal((TurnOutcome.EndTurn, "All mapped."), (result.Outcome, result.FinalText));
+        Assert.True(gate.Waited);
+        Assert.Equal(5, gate.Released);
+        Assert.Equal(["Map the parts.", "scout alpha", "scout beta", "scout gamma", "Map the parts."], model.Order);
+        IReadOnlyList<EventPayload> events = await bench.EventsAsync(session.SessionId);
+        Assert.Equal(3, events.OfType<SubagentCompleted>().Count());
+    }
+
+    private sealed class OneAtATime : ISpendCoordinator
+    {
+        private TaskCompletionSource? _held;
+
+        public bool Waited { get; private set; }
+
+        public int Released { get; private set; }
+
+        public ValueTask<string?> RefusalAsync(Domain.Ids.SessionId session, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<string?>(null);
+
+        public async ValueTask<IDisposable?> AdmitAsync(Domain.Ids.SessionId session, long ceilingPicos, Func<Task, CancellationToken, Task>? waitForRoom, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            while (_held is { } prior)
+            {
+                Waited = true;
+                Task wait = waitForRoom is null ? prior.Task : waitForRoom(prior.Task, cancellationToken);
+                await wait.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            }
+
+            _held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return new Slot(this);
+        }
+
+        private sealed class Slot(OneAtATime owner) : IDisposable
+        {
+            public void Dispose()
+            {
+                TaskCompletionSource held = owner._held!;
+                owner._held = null;
+                owner.Released++;
+                held.SetResult();
+            }
+        }
+    }
+
+    [Fact]
     public async Task Children_run_at_the_same_time_within_the_limit_and_their_results_come_back_in_call_order()
     {
         var betaAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

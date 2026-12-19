@@ -35,6 +35,21 @@ public sealed class DecisionOfferTests
     }
 
     [Fact]
+    public async Task A_malformed_decision_does_not_erase_its_reported_usage()
+    {
+        await using KernelBench bench = await BenchAsync(ModelScript.Say(Asking), [new Usage(75, 2)]);
+        bench.Options = bench.Options with { Metered = new MeteredModel("yours", "some-model", null) };
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.PromptAsync("Is there an update?", Ct);
+
+        IReadOnlyList<EventPayload> events = await bench.EventsAsync(session.SessionId);
+        Assert.Empty(events.OfType<OfferMade>());
+        ModelUsageRecorded used = Assert.Single(events.OfType<ModelUsageRecorded>(), static one => one.Source == ModelUsageSource.Decision);
+        Assert.Equal((75L, 2L), (used.FreshInput, used.Output));
+    }
+
+    [Fact]
     public async Task An_answer_that_asks_is_followed_by_one_small_request_and_its_offer_is_recorded_before_the_turn_ends()
     {
         await using KernelBench bench = await BenchAsync(ModelScript.Say(Asking), Offer(Valid));
@@ -69,6 +84,7 @@ public sealed class DecisionOfferTests
         await session.PromptAsync("Is there an update?", Ct);
 
         ModelUsageRecorded[] usage = [.. (await bench.EventsAsync(session.SessionId)).OfType<ModelUsageRecorded>()];
+        Assert.Equal([ModelUsageSource.Answer, ModelUsageSource.Decision], usage.Select(static one => one.Source));
         Assert.Equal([(1, 100L, 10L), (1, 100L, 20L)], usage.Select(static one => (one.Request, one.FreshInput, one.Output)));
         Assert.Equal(2L, Assert.Single(await bench.Reader.ListUsageAsync(session.SessionId, "0001-01-01", "9999-12-31", Ct)).Requests);
     }

@@ -31,7 +31,7 @@ internal sealed class SpendLimitsSection
         _host.Children.Add(SettingsParts.Heading("Spend limits"));
         _host.Children.Add(new TextBlock
         {
-            Text = "A request is not sent once a session, or the whole day, has spent its limit; the session stops and says why. Requests with no known price are not counted.",
+            Text = "AG1 stops new paid requests once recorded costs reach either limit. Requests already in progress can take you over the limit. Calls without a known price do not count.",
             Style = SettingsParts.Style("Ag1SettingsHelp"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 12, 0, 16),

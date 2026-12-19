@@ -60,7 +60,7 @@ public sealed class GeneratedSerializerTests
         Assert.False(IpcJsonContext.Default.Options.AllowDuplicateProperties);
         Assert.Equal(JsonUnmappedMemberHandling.Disallow, JournalJsonContext.Default.Options.UnmappedMemberHandling);
         Assert.Equal(JsonUnmappedMemberHandling.Disallow, IpcJsonContext.Default.Options.UnmappedMemberHandling);
-        Assert.Equal(55, JournalJsonContext.Default.Options.Converters.Count);
+        Assert.Equal(56, JournalJsonContext.Default.Options.Converters.Count);
     }
 
     /// <summary>The generated fast-path serialiser of a type, or null when the generator emitted none.</summary>

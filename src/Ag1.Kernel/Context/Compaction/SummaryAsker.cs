@@ -20,7 +20,17 @@ internal sealed class SummaryAsker
 {
     private readonly ExecutionScope _scope;
 
-    public SummaryAsker(ExecutionScope scope) => _scope = scope;
+    private readonly ISessionObserver? _observer;
+
+    public SummaryAsker(ExecutionScope scope, int number, ISessionObserver? observer)
+    {
+        _scope = scope;
+        Number = number;
+        _observer = observer;
+    }
+
+    /// <summary>The next conversation request, which this compaction prepares.</summary>
+    public int Number { get; }
 
     private SessionRecord Record => _scope.Record;
 
@@ -42,6 +52,9 @@ internal sealed class SummaryAsker
 
         int limit = Compiler.WorkingMemory.LimitFor(window, margin, estimate, floor, ceiling);
         var request = new ModelRequest(SystemPrompt.Text, messages, [entry.ToDefinition()], limit, _scope.Options.Effort);
+        // One compaction can make several calls, including a validation retry or a split summary.
+        using var allowance = new RequestAllowance(_scope.Ports, _scope.Options, Record.SessionId);
+        await allowance.EnterAsync(cancellationToken).ConfigureAwait(false);
         BudgetReserved? reserved;
         try
         {
@@ -58,45 +71,78 @@ internal sealed class SummaryAsker
         }
 
         StreamVersion sent = Record.Version;
+        DateTimeOffset started = _scope.Ports.Time.GetUtcNow();
+        var events = new List<ModelEvent>();
         ModelResponse response;
         try
         {
-            var events = new List<ModelEvent>();
             await foreach (ModelEvent one in _scope.Ports.Model.StreamAsync(request, _scope.Options.Provider, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 events.Add(one);
             }
 
             response = _scope.Options.Renderer.Answer(events);
-            if (response.Error is { } error)
-            {
-                throw new ProviderException(ErrorCode.IsWellFormed(error.Code) ? new ErrorCode(error.Code, error.Class) : ErrorCodes.ProviderResponseMalformed, "The model provider reported an error instead of a summary.");
-            }
         }
-        catch (Ag1Exception failed)
+        catch (Exception failure) when (!Unexpected.IsFatal(failure))
         {
-            if (reserved is not null)
+            bool stale = await SettleAsync(sent, reserved, started, ResponseReader.Interrupted(events)).ConfigureAwait(false);
+            if (failure is Ag1Exception failed)
             {
-                // Sent and never answered with its usage: charged in full (contract 11).
-                await _scope.Journal.AppendAsync(BudgetBatches.Closing(Record, new BudgetUnresolved(reserved.ReservationId))).ConfigureAwait(false);
+                return stale ? Answer.Advance : failed.Code.Class == ErrorClass.Capacity ? Answer.Overflow : Answer.None;
             }
 
-            return failed.Code.Class == ErrorClass.Capacity ? Answer.Overflow : Answer.None;
+            throw;
         }
 
-        // Whatever entered the stream since the request was made would not be in the summary (R1).
-        await _scope.Journal.RefreshAsync().ConfigureAwait(false);
-        if (Record.Version != sent)
+        if (await SettleAsync(sent, reserved, started, response).ConfigureAwait(false))
         {
             return Answer.Advance;
         }
 
-        if (reserved is not null)
+        if (response.Error is { } error)
         {
-            await _scope.Journal.AppendAsync(BudgetBatches.Closing(Record, new BudgetSettled(reserved.ReservationId, BudgetArithmetic.Charge(response.InputTokens, response.OutputTokens, response.CachedInputRecorded ?? 0)))).ConfigureAwait(false);
+            return error.Class == ErrorClass.Capacity && ErrorCode.IsWellFormed(error.Code) ? Answer.Overflow : Answer.None;
         }
 
         return new Answer(response, Overflowed: false, Advanced: false);
+    }
+
+    /// <summary>Records the provider's charge and closes the goal reservation together. Returns whether the session advanced.</summary>
+    private async Task<bool> SettleAsync(StreamVersion sent, BudgetReserved? reserved, DateTimeOffset started, ModelResponse response)
+    {
+        // A changed session invalidates the summary, not the provider's usage. Keep the check
+        // before our own accounting batch so that billing alone never invalidates the answer.
+        await _scope.Journal.RefreshAsync().ConfigureAwait(false);
+        bool advanced = Record.Version != sent;
+        if (advanced && (Record.OpenTurn is not { } turn || turn.Id != _scope.TurnId || turn.RequestsSent != Number - 1))
+        {
+            return true;
+        }
+
+        bool reported = response.InputTokens > 0 || response.OutputTokens > 0;
+        var facts = new List<EventPayload>();
+        if (_scope.Options.Metered is { } metered && (response.Error is null || reported))
+        {
+            facts.Add(UsageMeter.Usage(_scope.TurnId, Number, response, metered, started, _scope.Ports.Time) with { Source = ModelUsageSource.Summary });
+        }
+
+        if (reserved is not null)
+        {
+            EventPayload closing = response.Error is not null && !reported
+                ? new BudgetUnresolved(reserved.ReservationId)
+                : new BudgetSettled(reserved.ReservationId, BudgetArithmetic.Charge(response.InputTokens, response.OutputTokens, response.CachedInputRecorded ?? 0));
+            facts.AddRange(BudgetBatches.Closing(Record, closing));
+        }
+
+        if (facts.Count != 0)
+        {
+            EventPayload[] batch = [.. facts];
+            await _scope.Journal.AppendAsync(batch).ConfigureAwait(false);
+            UsageMeter.Tell(_observer, Record.SessionId, batch);
+            advanced |= Record.Version.Value != sent.Value + batch.Length;
+        }
+
+        return advanced;
     }
 
     /// <summary>What one summary request gave.</summary>

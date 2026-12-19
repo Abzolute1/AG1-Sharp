@@ -142,12 +142,13 @@ internal static class TurnRules
         }
     }
 
-    private static TurnRow RequireSent(TurnId id, int request, SessionRow session, JournalTables tables)
+    /// <summary>The request must have left and must still await its answer.</summary>
+    internal static TurnRow RequireSent(TurnId id, int request, SessionRow session, JournalTables tables)
     {
         TurnRow turn = LoadOpen(id, session, tables);
         return turn.PendingRequest == request && turn.PendingSent
             ? turn
-            : throw Reject.Precondition($"Turn {turn.TurnId} has no sent request {request} to retry.");
+            : throw Reject.Precondition($"Turn {turn.TurnId} has no outstanding sent request {request}.");
     }
 
     /// <summary>

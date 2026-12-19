@@ -39,6 +39,103 @@ public sealed class UsageLedgerTests : IDisposable
     }
 
     [Fact]
+    public async Task Siblings_share_session_room_and_recheck_the_journal_when_a_call_finishes()
+    {
+        const long dollar = UsageMoney.PicosPerUnit;
+        var rows = new List<UsageDayRow>();
+        var reader = new Rows(rows, new Dictionary<SessionId, SessionId?> { [Root] = null, [Child] = Root, [Other] = null });
+        var ledger = new UsageLedger(reader, new UsageLimitStore(_data.FullName), Clock());
+        Assert.Null(await ledger.AdmitAsync(Root, dollar, null, Ct));
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(Session: "2"), Ct);
+
+        using IDisposable? first = await ledger.AdmitAsync(Root, dollar, null, Ct);
+        using IDisposable? second = await ledger.AdmitAsync(Child, dollar, null, Ct);
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Task<IDisposable?> waiting = ledger.AdmitAsync(Child, 1, null, Ct).AsTask();
+        Assert.False(waiting.IsCompleted);
+        using IDisposable? unrelated = await ledger.AdmitAsync(Other, 2 * dollar, null, Ct);
+        Assert.NotNull(unrelated);
+        Assert.Null(await ledger.AdmitAsync(Root, 0, null, Ct));
+
+        rows.Add(Row("2026-12-03", Root, Root, "p", "m", 2 * dollar));
+        first.Dispose();
+        Ag1Exception refused = await Assert.ThrowsAsync<Ag1Exception>(() => waiting.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        Assert.Equal(ErrorCodes.SpendLimitReached, refused.Code);
+        Assert.Contains("per session", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_shared_daily_limit_wakes_on_a_change_and_a_cancelled_waiter_holds_nothing()
+    {
+        const long dollar = UsageMoney.PicosPerUnit;
+        UsageLedger ledger = Ledger();
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(Day: "1"), Ct);
+        using IDisposable? only = await ledger.AdmitAsync(Root, 2 * dollar, null, Ct);
+        Assert.NotNull(only);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Task<IDisposable?> cancelled = ledger.AdmitAsync(Other, dollar, null, stop.Token).AsTask();
+        Assert.False(cancelled.IsCompleted);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+
+        Task<IDisposable?> waiting = ledger.AdmitAsync(Other, dollar, null, Ct).AsTask();
+        Assert.False(waiting.IsCompleted);
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(Day: "3"), Ct);
+        using IDisposable? admitted = await waiting.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.NotNull(admitted);
+        Task<IDisposable?> last = ledger.AdmitAsync(Child, dollar, null, Ct).AsTask();
+        Assert.False(last.IsCompleted);
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(), Ct);
+        Assert.Null(await last.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+    }
+
+    [Fact]
+    public async Task An_in_flight_call_across_midnight_is_checked_against_the_day_it_finishes()
+    {
+        const long dollar = UsageMoney.PicosPerUnit;
+        var rows = new List<UsageDayRow> { Row("2026-12-03", Root, Root, "p", "m", dollar) };
+        FakeTimeProvider clock = Clock();
+        var ledger = new UsageLedger(new Rows(rows, new Dictionary<SessionId, SessionId?>()), new UsageLimitStore(_data.FullName), clock);
+        await ledger.SetLimitsAsync(new UsageLimitSetBody(Day: "2"), Ct);
+        using IDisposable? first = await ledger.AdmitAsync(Root, dollar, null, Ct);
+        Assert.NotNull(first);
+        Task<IDisposable?> waiting = ledger.AdmitAsync(Other, dollar, null, Ct).AsTask();
+        Assert.False(waiting.IsCompleted);
+
+        clock.Advance(TimeSpan.FromDays(1));
+        rows.Add(Row("2026-12-04", Root, Root, "p", "m", dollar));
+        first.Dispose();
+        using IDisposable? next = await waiting.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.NotNull(next);
+        Assert.Equal("1.00", (await ledger.LimitsAsync(Ct)).SpentToday.Amount);
+    }
+
+    [Fact]
+    public async Task A_release_during_a_balance_read_invalidates_the_stale_result()
+    {
+        var pool = new SpendReservations();
+        using IDisposable? first = await pool.EnterAsync(1, _ => ValueTask.FromResult(new RemainingSpend(Day: 1)), null, Ct);
+        Assert.NotNull(first);
+        int reads = 0;
+        ValueTask<RemainingSpend> Read(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (++reads == 1)
+            {
+                first.Dispose();
+                return ValueTask.FromResult(new RemainingSpend(Day: 1));
+            }
+
+            return ValueTask.FromResult(new RemainingSpend(Refusal: "Limit reached."));
+        }
+
+        Ag1Exception refused = await Assert.ThrowsAsync<Ag1Exception>(() => pool.EnterAsync(1, Read, null, Ct).AsTask());
+        Assert.Equal(ErrorCodes.SpendLimitReached, refused.Code);
+        Assert.Equal(2, reads);
+    }
+
+    [Fact]
     public async Task With_no_limit_set_nothing_is_held_back()
     {
         UsageLedger ledger = Ledger(Row("2026-12-03", Root, Root, "anthropic", "claude-opus-5-5", cost: 50 * UsageMoney.PicosPerUnit));

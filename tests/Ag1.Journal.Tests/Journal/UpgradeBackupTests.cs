@@ -15,8 +15,10 @@ public sealed class UpgradeBackupTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task A_writer_copies_the_journal_before_it_upgrades_the_schema()
+    [Theory]
+    [InlineData(9)]
+    [InlineData(18)]
+    public async Task A_writer_copies_the_journal_before_it_upgrades_the_schema(int previous)
     {
         using TempJournal journal = TempJournal.Create();
         await using (JournalWriter writer = await journal.OpenWriterAsync())
@@ -24,10 +26,21 @@ public sealed class UpgradeBackupTests
             await SessionScript.CreateAsync(writer, journal.Ids, journal.Clock);
         }
 
-        using (var tamper = new Tamper(journal))
+        if (previous == 9)
         {
+            using var tamper = new Tamper(journal);
             tamper.DowngradeToVersionNine();
         }
+        else
+        {
+            // Version 18 has the same tables as 19. The difference is the form of a usage event.
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = journal.Paths.Database, Pooling = false }.ToString());
+            await connection.OpenAsync(Ct);
+            using var command = new SqliteCommand("PRAGMA user_version = 18; UPDATE meta SET value = '18' WHERE key = 'schema_version';", connection);
+            await command.ExecuteNonQueryAsync(Ct);
+        }
+
+        Assert.Equal(ErrorCodes.JournalSchemaTooOld, journal.Verify().FailureCode);
 
         JournalHead head = await JournalAssert.HeadAsync(journal);
 
@@ -45,10 +58,11 @@ public sealed class UpgradeBackupTests
         }
 
         string copy = Assert.Single(Directory.GetFiles(journal.Paths.Backups));
-        Assert.Matches(@"journal-\d{8}T\d{13}Z-v9\.db$", copy);
-        Assert.Equal(new JournalUpgrade(9, 18, copy), upgrade);
+        Assert.Matches(@"journal-\d{8}T\d{13}Z-v(9|18)\.db$", copy);
+        Assert.EndsWith(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-v{previous}.db"), copy, StringComparison.Ordinal);
+        Assert.Equal(new JournalUpgrade(previous, 19, copy), upgrade);
         Assert.Null(unchanged);
-        Assert.Equal(9L, UserVersion(copy));
+        Assert.Equal((long)previous, UserVersion(copy));
         Assert.Equal(head.Seq.Value, LastSeq(copy));
         Assert.True(journal.Verify().IsValid, journal.Verify().Detail);
     }

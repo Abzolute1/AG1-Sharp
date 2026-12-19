@@ -24,6 +24,24 @@ public sealed class TimelineTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void Only_the_conversation_answer_supplies_the_timeline_token_breakdown()
+    {
+        var answer = new ModelUsageRecorded(Turn, 1, "provider", "model", "2026-12-10", 40, 50, 10, 0, 20, 9);
+        ModelUsageRecorded extra = answer with { CacheRead = 0, CacheWrite = 0, Reasoning = 0 };
+        TimelineBody timeline = Timeline.Of(Session, Events(
+            (0, new TurnStarted(Turn, D1, 12, D1, new PolicyRevision(D1))),
+            (100, extra with { Source = ModelUsageSource.Summary }),
+            (200, new TurnModelRequested(Turn, 1, D1)),
+            (300, extra with { Source = ModelUsageSource.Interrupted }),
+            (400, new TurnModelResponded(Turn, 1, D1, 512, 100, 20, StopReason.EndTurn)),
+            (400, answer),
+            (500, extra with { Source = ModelUsageSource.Decision }),
+            (600, extra))); // Legacy decision records have no source.
+        TimelineEntryBody request = Assert.Single(timeline.Entries, static entry => string.Equals(entry.Kind, TimelineKinds.Request, StringComparison.Ordinal));
+        Assert.Equal((50L, 10L, 9L), (request.CachedTokens, request.CacheWriteTokens, request.ReasoningTokens));
+    }
+
+    [Fact]
     public void Each_turn_request_retry_rebase_guard_block_and_goal_change_is_one_entry_with_its_time_and_the_totals_add_them_up()
     {
         List<JournalEventBody> events = Events(

@@ -31,20 +31,42 @@ internal sealed class ModelExchange(SessionJournal journal, KernelPorts ports, K
     /// The request's answer and its stored response events. <paramref name="answered"/> is called when an attempt's response
     /// has arrived; a failure the policy does not retry surfaces as a <see cref="ProviderException"/> with the provider's code.
     /// </summary>
-    public async Task<(BlobReference Stored, ModelResponse Response)> SendAsync(TurnId turn, int number, ModelRequest request, Action answered, CancellationToken cancellationToken)
+    public async Task<(BlobReference Stored, ModelResponse Response)> SendAsync(TurnId turn, int number, ModelRequest request, Action answered, RequestAllowance allowance, CancellationToken cancellationToken)
     {
         long? away = null;
+        bool again = false;
         for (int attempt = 1; ; attempt++)
         {
-            List<ModelEvent> events = await StreamAsync(turn, request, cancellationToken).ConfigureAwait(false);
-            answered();
-            BlobReference stored = await ReceiptStore.StoreAsync(ports.Blobs, ModelCodec.EncodeEvents(events)).ConfigureAwait(false);
-            ModelResponse response = options.Renderer.Answer(events);
+            if (again)
+            {
+                await allowance.EnterAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            again = true;
+            DateTimeOffset started = ports.Time.GetUtcNow();
+            var events = new List<ModelEvent>();
+            BlobReference stored;
+            ModelResponse response;
+            try
+            {
+                await StreamAsync(turn, request, events, cancellationToken).ConfigureAwait(false);
+                answered();
+                stored = await ReceiptStore.StoreAsync(ports.Blobs, ModelCodec.EncodeEvents(events)).ConfigureAwait(false);
+                response = options.Renderer.Answer(events);
+            }
+            catch (Exception failure) when (!Unexpected.IsFatal(failure))
+            {
+                await CountInterruptedAsync(turn, number, ResponseReader.Interrupted(events), started).ConfigureAwait(false);
+                throw;
+            }
+
             if (response.Error is not { } error)
             {
                 return (stored, response);
             }
 
+            await CountInterruptedAsync(turn, number, response, started).ConfigureAwait(false);
+            allowance.Release();
             ErrorCode code = ErrorCode.IsWellFormed(error.Code) ? new ErrorCode(error.Code, error.Class) : ErrorCodes.ProviderResponseMalformed;
             if (ServerAway(code))
             {
@@ -74,6 +96,17 @@ internal sealed class ModelExchange(SessionJournal journal, KernelPorts ports, K
             // Whoever showed the attempt's text is told to withdraw it, after the last of it and before any of the next (P13).
             observer?.OnRetry(journal.Record.SessionId, turn, attempt + 1, decision.DelayMs);
             await Task.Delay(TimeSpan.FromMilliseconds(decision.DelayMs), ports.Time, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>An eventual answer is a separate call. Neither a retry nor giving up erases the first charge.</summary>
+    private async Task CountInterruptedAsync(TurnId turn, int number, ModelResponse response, DateTimeOffset started)
+    {
+        if (options.Metered is { } metered && (response.InputTokens > 0 || response.OutputTokens > 0))
+        {
+            ModelUsageRecorded used = UsageMeter.Usage(turn, number, response, metered, started, ports.Time) with { Source = ModelUsageSource.Interrupted };
+            await journal.AppendAsync(used).ConfigureAwait(false);
+            UsageMeter.Tell(observer, journal.Record.SessionId, [used]);
         }
     }
 
@@ -129,9 +162,8 @@ internal sealed class ModelExchange(SessionJournal journal, KernelPorts ports, K
     /// One attempt of a request: the response's events as they arrive, the text shown as it comes. Of the server's timings
     /// one is kept, the latest, in the place of the first (plan revision 75, C18), so they never multiply the stored events.
     /// </summary>
-    private async Task<List<ModelEvent>> StreamAsync(TurnId turn, ModelRequest request, CancellationToken cancellationToken)
+    private async Task StreamAsync(TurnId turn, ModelRequest request, List<ModelEvent> events, CancellationToken cancellationToken)
     {
-        var events = new List<ModelEvent>();
         int timed = -1;
 
         // The running line says the model was asked and nothing came back yet, until anything does (D-P8-65).
@@ -181,7 +213,5 @@ internal sealed class ModelExchange(SessionJournal journal, KernelPorts ports, K
                 }
             }
         }
-
-        return events;
     }
 }

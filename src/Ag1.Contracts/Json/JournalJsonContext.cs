@@ -55,6 +55,7 @@ namespace Ag1.Contracts.Json;
         typeof(EnumNameJsonConverter<ContainmentTier>),
         typeof(EnumNameJsonConverter<TurnOutcome>),
         typeof(EnumNameJsonConverter<StopReason>),
+        typeof(EnumNameJsonConverter<ModelUsageSource>),
         typeof(EnumNameJsonConverter<ErrorClass>),
         typeof(EnumNameJsonConverter<SessionMode>),
         typeof(EnumNameJsonConverter<PredicateKind>),

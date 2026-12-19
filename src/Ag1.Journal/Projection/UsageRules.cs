@@ -6,8 +6,8 @@ using Ag1.Journal.Storage;
 namespace Ag1.Journal.Projection;
 
 /// <summary>
-/// The projection rule of the cost meter (journal schema 11; 2026-12-03): a <c>turn.model_usage</c> answers a request its turn has
-/// had answered, and adds to the sums of its day, session, provider, model and currency in <c>usage_days</c>, counted toward the
+/// The projection rule of the cost meter (journal schema 11; 2026-12-03): each provider call must belong to the right stage of its
+/// conversation request. Its usage adds to the sums of its day, session, provider, model and currency in <c>usage_days</c>, counted toward the
 /// session at the top of its line of parents, so that a subagent's requests count toward the session that started it and are also
 /// seen on their own.
 /// </summary>
@@ -23,7 +23,16 @@ internal static class UsageRules
             throw Reject.InvalidPayload($"The record of a model request's usage is malformed: {problem}.");
         }
 
-        if (tables.Turns.Find(usage.TurnId) is not { } turn || turn.SessionId != session.SessionId || turn.Requests < usage.Request)
+        if (usage.Source == ModelUsageSource.Summary)
+        {
+            // Compaction can run even before the first conversation request leaves.
+            TurnRules.LoadCompiling(usage.TurnId, usage.Request, session, tables);
+        }
+        else if (usage.Source == ModelUsageSource.Interrupted)
+        {
+            TurnRules.RequireSent(usage.TurnId, usage.Request, session, tables);
+        }
+        else if (tables.Turns.Find(usage.TurnId) is not { } turn || turn.SessionId != session.SessionId || turn.Requests < usage.Request)
         {
             throw Reject.Precondition($"Turn {usage.TurnId} of session {session.SessionId} has no answered request {usage.Request} to count.");
         }

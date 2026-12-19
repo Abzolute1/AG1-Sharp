@@ -25,6 +25,38 @@ public sealed class TurnProjectionTests : OpenJournalTest
     private static readonly ContextStats Stats = new(Messages: 1, HeadBytes: 900, HistoryBytes: 40, TailBytes: 12, EstimatedTokens: 240);
 
     [Fact]
+    public async Task Auxiliary_usage_must_belong_to_the_right_stage_of_the_conversation()
+    {
+        TurnId turn = await StartAsync();
+        var ordinary = new ModelUsageRecorded(turn, 1, "provider", "model", "2026-12-19", 12, 0, 0, 0, 3, 0);
+        ModelUsageRecorded summary = ordinary with { Source = ModelUsageSource.Summary };
+        ModelUsageRecorded interrupted = ordinary with { Source = ModelUsageSource.Interrupted };
+        ModelUsageRecorded decision = ordinary with { Source = ModelUsageSource.Decision };
+
+        await RejectedAsync(ErrorCodes.PreconditionViolated, ordinary);
+        await RejectedAsync(ErrorCodes.PreconditionViolated, decision);
+        await RejectedAsync(ErrorCodes.PreconditionViolated, summary with { Request = 2 });
+        await RejectedAsync(ErrorCodes.PreconditionViolated, interrupted);
+        await Session.AppendAsync(summary, summary);
+        Assert.Equal(0, (await TurnAsync(turn)).Requests);
+
+        await Session.AppendAsync(new ContextCompiled(turn, 1, First, Stats));
+        await RejectedAsync(ErrorCodes.PreconditionViolated, summary);
+        await RejectedAsync(ErrorCodes.PreconditionViolated, interrupted);
+        await Session.AppendAsync(new TurnModelRequested(turn, 1, First));
+        await Session.AppendAsync(interrupted);
+        await RejectedAsync(ErrorCodes.PreconditionViolated, ordinary);
+        await Session.AppendAsync(Responded(turn, 1), ordinary);
+        await RejectedAsync(ErrorCodes.PreconditionViolated, interrupted);
+        await RejectedAsync(ErrorCodes.PreconditionViolated, summary);
+
+        await Session.AppendAsync(new TurnEnded(turn, TurnOutcome.EndTurn));
+        await Session.AppendAsync(decision);
+        await RejectedAsync(ErrorCodes.PreconditionViolated, summary with { Request = 2 });
+        Assert.Equal(1, (await TurnAsync(turn)).Requests);
+    }
+
+    [Fact]
     public async Task Starting_a_turn_inserts_an_open_row_with_no_request()
     {
         TurnId turn = await StartAsync();

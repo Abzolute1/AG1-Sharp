@@ -2,8 +2,8 @@ namespace Ag1.Kernel.Subagents;
 
 /// <summary>
 /// The one baton the children of a parallel step pass round (parallel subagents of 2026-12-03). The Kernel code of the step runs
-/// one child at a time, the holder's; a child lets go only while it waits on the model or a tool host, and only after its request
-/// has left, so the waits overlap and the work between them never does. The baton goes round the children in the order they were
+/// one child at a time, the holder's; a child lets go while awaiting a model or tool, or to let a sibling settle a shared spend
+/// allowance. Waits overlap and the work between them never does. The baton goes round the children in the order they were
 /// admitted, and a child whose wait has not ended when the baton reaches it keeps it until it has. What each child does, and in
 /// what order every event of the step is written, therefore depend on the answers alone and never on how long they took: the same
 /// answers write the same journal, which is what makes a parallel run replayable.
@@ -156,6 +156,29 @@ internal sealed class TurnTaking
 
                 return _turn.Task;
             }
+        }
+
+        /// <summary>Only the current holder sets or clears its claim.</summary>
+        internal bool SpendClaimed { get; set; }
+
+        /// <summary>
+        /// A sibling must take its turn to record a charge and release its claim. Yield in the
+        /// usual order, then recheck the balance. With no claim in this ring, the charge must
+        /// be from a different session, so wait for it without spinning the ring.
+        /// </summary>
+        internal Task WaitForSpendAsync(Task changed, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (_ring._gate)
+            {
+                if (!_ring._ring.Exists(static child => child.SpendClaimed))
+                {
+                    return changed.WaitAsync(cancellationToken);
+                }
+            }
+
+            _ring.Pass(this);
+            return AcquireAsync();
         }
 
         /// <summary>Whether this seat holds the baton now.</summary>

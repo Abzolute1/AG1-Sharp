@@ -49,12 +49,14 @@ internal sealed class Compactor
     private readonly ExecutionScope _scope;
     private readonly OperationExecutor _executor;
     private readonly ContextAssembler _assembler;
+    private readonly SummaryAsker _asker;
 
-    public Compactor(ExecutionScope scope, OperationExecutor executor, ContextAssembler assembler)
+    public Compactor(ExecutionScope scope, OperationExecutor executor, ContextAssembler assembler, int request, ISessionObserver? observer)
     {
         _scope = scope;
         _executor = executor;
         _assembler = assembler;
+        _asker = new SummaryAsker(scope, request, observer);
     }
 
     private SessionRecord Record => _scope.Record;
@@ -62,10 +64,10 @@ internal sealed class Compactor
     private KernelPorts Ports => _scope.Ports;
 
     /// <summary>
-    /// Tries one compaction for request <paramref name="request"/> of the turn, as <paramref name="compiled"/> was compiled; true when one was
+    /// Tries one compaction of <paramref name="compiled"/>. Returns true when one was
     /// activated, so that the request is compiled again (C4).
     /// </summary>
-    public async Task<bool> TryAsync(CompiledContext compiled, int request, CancellationToken cancellationToken)
+    public async Task<bool> TryAsync(CompiledContext compiled, CancellationToken cancellationToken)
     {
         if (Record.OpenCompaction is not null)
         {
@@ -98,7 +100,7 @@ internal sealed class Compactor
         }
 
         accepted ??= Checkpoint(cut, required, requestTokens, await SummaryCheckpoint.PreviousAsync(Record, Ports.Blobs, cancellationToken).ConfigureAwait(false));
-        return accepted is not null && await ActivateAsync(accepted, cut, request, requestTokens, Trajectory(compiled, cut), cancellationToken).ConfigureAwait(false);
+        return accepted is not null && await ActivateAsync(accepted, cut, _asker.Number, requestTokens, Trajectory(compiled, cut), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -201,7 +203,7 @@ internal sealed class Compactor
         UserMessage instruction = _scope.Options.Renderer.SummaryInstruction(SummaryChecks.Required(Record), wrong);
         ModelMessage[] request = part is { } which ? [_scope.Options.Renderer.SummaryPart(which.Part, which.Parts), .. messages, instruction] : [.. messages, instruction];
         long estimate = view.TokensOf(SystemPrompt.Text) + HeadOfTools() + request.Sum(view.TokensOf);
-        return new SummaryAsker(_scope).AskAsync(request, estimate, cancellationToken);
+        return _asker.AskAsync(request, estimate, cancellationToken);
     }
 
     /// <summary>The estimated tokens of the one tool a summary request offers.</summary>

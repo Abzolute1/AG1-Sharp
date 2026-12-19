@@ -101,7 +101,7 @@ public sealed class EventCatalogueTests
             StringComparer.Ordinal);
         Assert.Equal(129 + SkillSamples.Types.Count, EventRegistry.All.Count);
         Assert.All(EventRegistry.All, static d => Assert.Equal(1, d.SchemaVersion));
-        Assert.Equal(18, EventRegistry.JournalSchemaVersion);
+        Assert.Equal(19, EventRegistry.JournalSchemaVersion);
         Assert.All(EventRegistry.All, d => Assert.Equal(ExpectedStream(d.Type), d.Stream));
         Assert.All(EventRegistry.All, d => Assert.Equal(ExpectedStreams(d.Type), d.Streams));
         Assert.Equal(EventRegistry.All.Count, EventRegistry.All.Select(static d => d.PayloadType).Distinct().Count());

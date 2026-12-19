@@ -3,14 +3,30 @@ using Ag1.Domain.Providers.Pricing;
 
 namespace Ag1.Contracts.Events;
 
+/// <summary>Why the provider was called. Several calls can belong to one conversation request.</summary>
+public enum ModelUsageSource
+{
+    /// <summary>The answer recorded in the conversation, also the default for older usage records.</summary>
+    Answer,
+
+    /// <summary>A summary used to make room before compiling the next request.</summary>
+    Summary,
+
+    /// <summary>An attempt that reported usage but did not deliver a complete answer.</summary>
+    Interrupted,
+
+    /// <summary>Suggested replies requested after a conversation answer.</summary>
+    Decision,
+}
+
 /// <summary>
-/// What one model request used and cost (cost meter of 2026-12-03; journal schema 11), recorded in the batch of the
-/// <see cref="TurnModelResponded"/> it belongs to. The tokens are each counted once; the rates the request was priced at are kept with
+/// What one model request used and cost (cost meter of 2026-12-03; journal schema 11), including work outside the transcript.
+/// A conversation answer is recorded with its <see cref="TurnModelResponded"/>. The tokens are each counted once; the rates the request was priced at are kept with
 /// it, so that a later change of price rewrites nothing. A request of a model whose price is not known has tokens and no cost: never a
 /// cost of nothing.
 /// </summary>
 /// <param name="TurnId">The turn.</param>
-/// <param name="Request">The number of the request within the turn.</param>
+/// <param name="Request">The conversation request this call belongs to. A summary precedes the request it prepares.</param>
 /// <param name="Provider">The provider's id in the catalog (<c>anthropic</c>, <c>openai</c>, ...), or the profile's id when the catalog knows none.</param>
 /// <param name="Model">The model's id at the provider.</param>
 /// <param name="Day">The calendar day on this computer when the request ended, <c>yyyy-MM-dd</c>: the day it is counted on.</param>
@@ -46,9 +62,18 @@ public sealed record ModelUsageRecorded(
     /// <summary>The longest provider or model id.</summary>
     public const int MaxIdLength = 128;
 
+    /// <summary>The call that incurred this usage. Preserve the original bytes for ordinary answers.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public ModelUsageSource Source { get; init; }
+
     /// <summary>The first thing wrong with the record, or null.</summary>
     public string? Check()
     {
+        if (!Enum.IsDefined(Source))
+        {
+            return "the source of the usage is unknown";
+        }
+
         if (Request < 1 || Provider.Length is 0 or > MaxIdLength || Model.Length is 0 or > MaxIdLength || !DateOnly.TryParseExact(Day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
         {
             return "its request, provider, model or day is not one";

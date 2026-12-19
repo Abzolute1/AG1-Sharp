@@ -82,22 +82,14 @@ internal sealed class DecisionOffer
         try
         {
             // The owner's spend limits hold this request back as any other.
-            if (_options.Metered?.Price?.Free != true)
-            {
-                await UsageMeter.CheckAsync(_ports, _journal.Record.SessionId, bounded.Token).ConfigureAwait(false);
-            }
+            using var allowance = new RequestAllowance(_ports, _options, _journal.Record.SessionId);
+            await allowance.EnterAsync(bounded.Token).ConfigureAwait(false);
             DateTimeOffset started = _ports.Time.GetUtcNow();
-            var events = new List<ModelEvent>();
-            await foreach (ModelEvent one in _ports.Model.StreamAsync(Request(answer), _options.Provider, bounded.Token).WithCancellation(bounded.Token).ConfigureAwait(false))
-            {
-                events.Add(one);
-            }
-
-            ModelResponse response = _options.Renderer.Answer(events);
+            ModelResponse response = await ReadAsync(answer, bounded.Token).ConfigureAwait(false);
             var facts = new List<EventPayload>();
             if (_options.Metered is { } metered && (response.InputTokens > 0 || response.OutputTokens > 0))
             {
-                facts.Add(UsageMeter.Usage(turn, request, response, metered, started, _ports.Time));
+                facts.Add(UsageMeter.Usage(turn, request, response, metered, started, _ports.Time) with { Source = ModelUsageSource.Decision });
             }
 
             if (response.Error is null && Offer(turn, response) is { } offer && !bounded.IsCancellationRequested)
@@ -118,6 +110,25 @@ internal sealed class DecisionOffer
         catch (Exception failed) when (!Unexpected.IsFatal(failed))
         {
             // A provider's error, a malformed stream, a spend limit, a journal that refused: no offer, and nothing said; the answer stands.
+        }
+    }
+
+    /// <summary>An interrupted offer has no usable content but may already have reported billable usage.</summary>
+    private async Task<ModelResponse> ReadAsync(string answer, CancellationToken cancellationToken)
+    {
+        var events = new List<ModelEvent>();
+        try
+        {
+            await foreach (ModelEvent one in _ports.Model.StreamAsync(Request(answer), _options.Provider, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                events.Add(one);
+            }
+
+            return _options.Renderer.Answer(events);
+        }
+        catch (Exception failure) when (!Unexpected.IsFatal(failure))
+        {
+            return ResponseReader.Interrupted(events);
         }
     }
 

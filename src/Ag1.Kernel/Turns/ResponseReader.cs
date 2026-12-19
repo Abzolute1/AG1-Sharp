@@ -10,6 +10,13 @@ namespace Ag1.Kernel.Turns;
 /// </summary>
 internal static class ResponseReader
 {
+    /// <summary>
+    /// Only the increments a broken stream actually reported. Discard partial text and calls
+    /// before reading, so malformed content cannot erase usage. Never sent to the conversation.
+    /// </summary>
+    public static ModelResponse Interrupted(IEnumerable<ModelEvent> events) =>
+        Read([.. events.OfType<Usage>(), new Error(ErrorCodes.ProviderStreamIncomplete.Class, ErrorCodes.ProviderStreamIncomplete.Value)]);
+
     public static ModelResponse Read(IReadOnlyList<ModelEvent> events)
     {
         var blocks = new List<AssistantBlock>();

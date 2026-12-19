@@ -14,9 +14,9 @@ internal static class UsageMeter
 {
     /// <summary>Throws when the owner's spend limits hold the next request of <paramref name="session"/> back; nothing of it has run.</summary>
     /// <exception cref="Ag1Exception"><see cref="ErrorCodes.SpendLimitReached"/>, with the gate's words.</exception>
-    public static async Task CheckAsync(KernelPorts ports, SessionId session, CancellationToken cancellationToken)
+    public static async Task CheckAsync(KernelPorts ports, KernelOptions options, SessionId session, CancellationToken cancellationToken)
     {
-        if (ports.Spend is { } spend && await spend.RefusalAsync(session, cancellationToken).ConfigureAwait(false) is { } refusal)
+        if (options.Metered?.Price?.Free != true && ports.Spend is { } spend && await spend.RefusalAsync(session, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             throw new Ag1Exception(ErrorCodes.SpendLimitReached, refusal);
         }
@@ -49,7 +49,7 @@ internal static class UsageMeter
         Usage(responded.TurnId, responded.Request, response, metered, started, time);
 
     /// <summary>
-    /// What a request of turn <paramref name="turn"/> used, counted under its answered request <paramref name="request"/>: also a request
+    /// What a request of turn <paramref name="turn"/> used, counted under its conversation request <paramref name="request"/>: also a request
     /// the turn's conversation never holds, as the decision card's is (2026-12-10).
     /// </summary>
     internal static ModelUsageRecorded Usage(TurnId turn, int request, ModelResponse response, MeteredModel metered, DateTimeOffset started, TimeProvider time)

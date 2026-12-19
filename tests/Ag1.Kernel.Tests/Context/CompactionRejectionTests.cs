@@ -276,6 +276,7 @@ public sealed class CompactionRejectionTests
             (request, _) => Summary("Read the files.", string.Join(',', System.Text.RegularExpressions.Regex.Matches(Instruction(request), "[a-z]{3}_[0-9a-f]{32}", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)).Select(static match => "\"" + match.Value + "\""))),
             [.. Reads("a.txt", "b.txt", "c.txt"), _ => ModelScript.Say("Done.")]);
         await using KernelBench bench = await BenchAsync(model, goal: true);
+        bench.Options = bench.Options with { Metered = new Domain.Providers.Pricing.MeteredModel("p", "m", null) };
         SessionActor? session = null;
         bool done = false;
 
@@ -293,6 +294,8 @@ public sealed class CompactionRejectionTests
         await session.StartGoalAsync(new Ag1.Kernel.Goals.GoalSpec("Read the files", [], GoalMode.Direct), Ct);
 
         IReadOnlyList<EventPayload> events = await bench.EventsAsync(session.SessionId);
+        Assert.NotEmpty(model.Summaries);
+        Assert.Equal(model.Summaries.Count, events.OfType<ModelUsageRecorded>().Count(static usage => usage.Source == ModelUsageSource.Summary));
         int advanced = Index(events, static payload => payload is SessionTainted);
         // Up to the next request, or the next summary request's reservation: with the trigger of R7 (audit 2026-12-02, X7) a request that
         // needed a summary does not fit without one, so the turn that follows asks for a summary of its own before it requests anything.

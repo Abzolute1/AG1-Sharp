@@ -189,8 +189,9 @@ public static class EventRegistry
     /// Version 17 (skills of 2026-12-10, <c>SchemaVersionSeventeen</c>) adds the skills' events and no table. Version 18 (owner memory of
     /// 2026-12-12, <c>SchemaVersionEighteen</c>) adds no event and no table: <c>memory.written</c> may be the owner's own write, on the policy
     /// stream with no operation, and may remove entries.
+    /// Version 19 admits the optional source on <c>turn.model_usage</c> for summaries, interrupted attempts and decision suggestions.
     /// </summary>
-    public const int JournalSchemaVersion = 18;
+    public const int JournalSchemaVersion = 19;
 
     /// <summary>Every registered event, in catalogue order.</summary>
     public static IReadOnlyList<EventDescriptor> All => Descriptors;

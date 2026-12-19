@@ -43,9 +43,10 @@ internal static class Timeline
         var sent = new Dictionary<(TurnId, int), DateTimeOffset>();
         foreach ((JournalEventBody stored, EventPayload payload) in decoded)
         {
-            if (payload is ModelUsageRecorded used)
+            if (payload is ModelUsageRecorded { Source: ModelUsageSource.Answer } used)
             {
-                usage[(used.TurnId, used.Request)] = used;
+                // Before calls carried their source, a follow-up decision could repeat the answer's number.
+                usage.TryAdd((used.TurnId, used.Request), used);
             }
             else if (payload is TurnModelRequested requested)
             {
