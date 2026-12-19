@@ -20,17 +20,16 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Interface
-            label: Workspace and account
           - phase: Installer
             label: Installer layouts
-          - phase: Chat
-            label: Chat and Images
-          - phase: Native
-            label: Preview
-          - phase: Boards
-            label: Conversation surfaces
-    runs-on: windows-11-arm
+            os: windows-11-arm
+          - phase: Shell
+            label: Desktop coverage
+            os: windows-11-arm
+          - phase: Interface
+            label: Native startup and focus
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - name: Check out

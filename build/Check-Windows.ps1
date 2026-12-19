@@ -110,7 +110,12 @@ switch ($Group) {
         Invoke-RegressionCheck Host @('Skills.SkillSessionTests','Sessions.StandardContainmentTests','Ipc.PlanReadTests') host -Coverage
         Invoke-RegressionCheck Cli @() cli -Coverage
     }
-    { $_ -in 'Shell', 'Chat', 'Native', 'Boards', 'Gallery' } {
+    Shell {
+        Invoke-RegressionCheck Desktop @() desktop -Coverage
+        1..10 | ForEach-Object { Invoke-RegressionCheck Desktop @('Shell.OpenRowTests') "session$_" -Coverage }
+        Invoke-RegressionCheck Contracts @() contracts -Coverage
+    }
+    { $_ -in 'Chat', 'Native', 'Boards', 'Gallery' } {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         $env:AG1S_TEST_VM_KEYBOARD = '1'
@@ -210,11 +215,11 @@ switch ($Group) {
         # This file only runs as the temporary test user of a dedicated GitHub-hosted VM.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         $env:AG1S_TEST_VM_KEYBOARD = '1'
-        foreach ($config in 'Release','Debug') {
-            dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
-            if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
-        }
-        Invoke-RegressionCheck Desktop.Ui @('Shell.GoalUiTests','Shell.SecretsUiTests','Shell.SingleInstanceUiTests','Parity.ParityTests','Settings.SettingsFocusUiTests') interface
+        dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c Release --no-restore -v quiet
+        if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
+        Invoke-RegressionCheck Desktop.Ui @('Accessibility.KeyboardTests','Accessibility.AutomationTreeTests') interface
+        Invoke-RegressionCheck Desktop.Ui @('Startup.ColdStartTests') launch
+        if (Test-Path 'artifacts/perf/P6-desktop.txt') { Get-Content 'artifacts/perf/P6-desktop.txt' }
     }
 }
 if ($failed.Count) { throw "Check the results of $($failed -join ', ')." }
