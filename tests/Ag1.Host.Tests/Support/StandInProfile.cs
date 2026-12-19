@@ -14,7 +14,7 @@ internal sealed class StandInProfile : IDisposable
     private StandInProfile(string root, bool createDefault)
     {
         Root = root;
-        LocalApplicationData = Directory.CreateDirectory(Path.Combine(root, "LocalApplicationData")).FullName;
+        LocalApplicationData = Directory.CreateDirectory(Path.Combine(root, "LocalData")).FullName;
         DefaultDirectory = HostEnvironment.DefaultDirectory(LocalApplicationData);
         if (createDefault)
         {
@@ -32,7 +32,9 @@ internal sealed class StandInProfile : IDisposable
     public string DefaultDirectory { get; }
 
     /// <summary>A stand-in whose default data directory exists or, with <paramref name="createDefault"/> false, does not yet.</summary>
-    public static StandInProfile Create(bool createDefault = true) => new(TestManifest.CreateFolder("ag1s-standin-profile-"), createDefault);
+    public static StandInProfile Create(bool createDefault = true) =>
+        // Keep both names longer than 8.3, with room for the Host's scratch paths under the hosted account's TEMP.
+        new(TestManifest.CreateFolder("ag1s-p-"), createDefault);
 
     /// <summary>Creates a directory beside the default one, which is not it.</summary>
     public string Elsewhere(string name = "elsewhere") => Directory.CreateDirectory(Path.Combine(LocalApplicationData, name)).FullName;

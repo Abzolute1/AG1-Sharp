@@ -8,8 +8,10 @@ namespace Ag1.Host.LocalModels.Sources;
 /// <c>llamacpp.plan</c> and <c>llamacpp.download</c> (owner's decisions of 2026-12-03): the tested build by default, the newest on the
 /// owner's word; the files for this PC and why; then a download that unpacks into a new backend. Only on the owner's click.
 /// </summary>
-internal sealed class LlamaMethods(LlamaReleases releases, MachineSource machine, DownloadEngine engine)
+internal sealed class LlamaMethods(LlamaReleases releases, MachineSource machine, DownloadEngine engine, Architecture osArchitecture)
 {
+    private readonly bool _arm = osArchitecture == Architecture.Arm64;
+
     /// <summary>How much more room than the archives an unpacked build is given.</summary>
     public const int UnpackFactor = 3;
 
@@ -18,7 +20,7 @@ internal sealed class LlamaMethods(LlamaReleases releases, MachineSource machine
     {
         ArgumentNullException.ThrowIfNull(request);
         (LlamaRelease release, bool tested) = await ReleaseAsync(request.Latest, cancellationToken).ConfigureAwait(false);
-        (IReadOnlyList<LlamaAsset> assets, string flavour, string reason) = LlamaChoice.Choose(release, machine.Facts, Arm);
+        (IReadOnlyList<LlamaAsset> assets, string flavour, string reason) = LlamaChoice.Choose(release, machine.Facts, _arm);
         return new LlamaPlanBody(release.Tag, tested, flavour, reason, [.. assets.Select(static asset => asset.Name)], assets.Sum(static asset => asset.Bytes));
     }
 
@@ -27,7 +29,7 @@ internal sealed class LlamaMethods(LlamaReleases releases, MachineSource machine
     {
         ArgumentNullException.ThrowIfNull(request);
         (LlamaRelease release, bool tested) = await ReleaseAsync(request.Latest, cancellationToken).ConfigureAwait(false);
-        (IReadOnlyList<LlamaAsset> assets, string flavour, string reason) = LlamaChoice.Choose(release, machine.Facts, Arm);
+        (IReadOnlyList<LlamaAsset> assets, string flavour, string reason) = LlamaChoice.Choose(release, machine.Facts, _arm);
         string staging = Path.Combine(engine.Staging, $"llama.cpp-{release.Tag}-{flavour.Replace(' ', '-').ToLowerInvariant()}");
         var details = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -59,8 +61,6 @@ internal sealed class LlamaMethods(LlamaReleases releases, MachineSource machine
             details,
             default));
     }
-
-    private static bool Arm => RuntimeInformation.OSArchitecture == Architecture.Arm64;
 
     private async Task<(LlamaRelease Release, bool Tested)> ReleaseAsync(bool latest, CancellationToken cancellationToken) =>
         latest ? (await releases.LatestAsync(cancellationToken).ConfigureAwait(false), false) : (LlamaReleases.Tested, true);

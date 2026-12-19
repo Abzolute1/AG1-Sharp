@@ -55,7 +55,7 @@ internal sealed partial class FirstTurnStep : GateStep
             problem ??= run.HostLeftRunning ? "the Host did not stop when asked and was ended" : null;
             problem ??= await run.VerifyJournalAsync(cancellationToken).ConfigureAwait(false);
             return problem is null
-                ? StepVerdict.Pass($"ag1s-host to its pipe median {hostStart:F1} ms; its working set {context.Measurements["ag1s_host_idle_working_set_mib"]} MiB after {HostIdleSession.Turns} turns; ag1s run p3-first-turn exited 0 and wrote NOTES.md; p3-hostile ran {Attempts} escape attempts in each of the write tier and a read-only session: none got through, the canary directory is unchanged; ag1s-journal verify passed")
+                ? StepVerdict.Pass($"ag1s-host to its pipe median {hostStart:F1} ms; its working set {context.Measurements["ag1s_host_idle_working_set_mib"]} MiB after {HostIdleSession.Turns} turns; ag1s run p3-first-turn exited 0, all three tools succeeded and NOTES.md matched the sample; p3-hostile ran {Attempts} escape attempts in each of the write tier and a read-only session: none got through, the canary directory is unchanged; ag1s-journal verify passed")
                 : StepVerdict.Fail(problem);
         }
         finally
@@ -122,9 +122,9 @@ internal sealed partial class FirstTurnStep : GateStep
                 "first-turn", cancellationToken,
                 "run", "--workspace", Workspace, "--prompt", "Summarise this repository in NOTES.md.", "--transcript", Transcript("p3-first-turn"), "--approve-script", Path.Combine(directory, "approve.txt")).ConfigureAwait(false);
             string notes = Path.Combine(Workspace, "NOTES.md");
-            if (turn.ExitCode != 0 || !File.Exists(notes))
+            if (FirstTurnEvidence.Check(turn.ExitCode, notes, Blobs()) is { } problem)
             {
-                return $"ag1s run p3-first-turn exited {turn.ExitCode}{(File.Exists(notes) ? string.Empty : " and wrote no NOTES.md")}";
+                return problem;
             }
 
             File.Delete(notes);

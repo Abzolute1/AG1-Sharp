@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Ag1.Contracts.Ipc;
 using Ag1.Domain.Ports;
 using Ag1.Host.LocalModels.Backends;
@@ -51,7 +52,7 @@ internal sealed class LocalModelService
         IEgressClient network = composition?.Egress ?? egress;
         Downloads = new DownloadEngine(Directory, network, time, composition?.FreeSpace ?? FreeSpace, publish);
         Downloads.Register(LlamaFinisher.Kind, new LlamaFinisher(store));
-        Llama = new LlamaMethods(new LlamaReleases(network), Machine, Downloads);
+        Llama = new LlamaMethods(new LlamaReleases(network), Machine, Downloads, RuntimeInformation.OSArchitecture);
         Downloads.Register(ModelFinisher.Kind, new ModelFinisher(Models));
         HuggingFace = new HuggingFaceMethods(new HuggingFaceHub(network), Models, Machine, Downloads);
     }

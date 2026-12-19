@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Ag1.Contracts.Ipc;
 using Ag1.Domain.Errors;
@@ -121,6 +122,27 @@ public sealed class LlamaDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task An_Arm_PC_plans_and_downloads_only_the_native_processor_build_even_when_x64_CUDA_is_listed()
+    {
+        ServeLatest("b12939");
+        (BackendStore store, DownloadEngine engine, LlamaMethods llama) = Compose(Architecture.Arm64);
+        var request = new LlamaRequestBody(Latest: true);
+        LlamaPlanBody plan = await llama.PlanAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal("CPU", plan.Flavour);
+        Assert.Equal("llama-b12939-bin-win-cpu-arm64.zip", Assert.Single(plan.Files));
+
+        DownloadBody started = await llama.DownloadAsync(request, TestContext.Current.CancellationToken);
+        await engine.WhenSettledAsync(started.Id);
+
+        Assert.Equal(DownloadStages.Ready, engine.Get(started.Id).Stage);
+        BackendEntry backend = Assert.Single(store.List().Backends);
+        Assert.Equal("CPU", backend.Flavour);
+        string server = Path.Combine(backend.Folder, "llama-server.exe");
+        Assert.Equal("arm64", await File.ReadAllTextAsync(server, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(_server.Requests, static request => request.Url.Contains("cuda", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task A_new_build_does_not_take_the_default_from_the_owners_own_build()
     {
         ServeLatest("b12939");
@@ -168,11 +190,13 @@ public sealed class LlamaDownloadTests : IDisposable
         Assert.Equal(("b12606", true, "CUDA 12", 357_938_811L + 391_443_627L), (tested.Tag, tested.Tested, tested.Flavour, tested.Bytes));
     }
 
-    /// <summary>A GitHub listing whose first release is not a build, then <paramref name="tag"/> with a CUDA 12 build and its runtime.</summary>
+    /// <summary>A GitHub listing whose first release is not a build, then <paramref name="tag"/> with CUDA 12, its runtime and Arm64.</summary>
     private void ServeLatest(string tag, bool evil = false)
     {
         byte[] build = Zip(evil ? [("../../escaped.txt", "x")] : [("llama-server.exe", "server"), ("ggml-cuda.dll", "cuda"), ("ggml-base.dll", "base")]);
         byte[] runtime = Zip([("cudart64_12.dll", "runtime"), ("cublas64_12.dll", "blas")]);
+        byte[] arm = Zip([("llama-server.exe", "arm64")]);
+        string native = $"llama-{tag}-bin-win-cpu-arm64.zip";
         string main = $"llama-{tag}-bin-win-cuda-12.4-x64.zip";
         const string cudart = "cudart-llama-bin-win-cuda-12.4-x64.zip";
         _server.ServeText(Listing, $$"""
@@ -181,11 +205,12 @@ public sealed class LlamaDownloadTests : IDisposable
               { "tag_name": "{{tag}}", "draft": false, "published_at": "2026-12-03T02:53:52Z", "assets": [
                 { "name": "{{main}}", "size": {{build.Length}}, "digest": "sha256:{{Sha(build)}}" },
                 { "name": "{{cudart}}", "size": {{runtime.Length}}, "digest": "sha256:{{Sha(runtime)}}" },
+                { "name": "{{native}}", "size": {{arm.Length}}, "digest": "sha256:{{Sha(arm)}}" },
                 { "name": "llama-{{tag}}-bin-macos-arm64.tar.gz", "size": 10 }
               ] }
             ]
             """);
-        foreach ((string name, byte[] content) in new[] { (main, build), (cudart, runtime) })
+        foreach ((string name, byte[] content) in new[] { (main, build), (cudart, runtime), (native, arm) })
         {
             string link = LlamaReleases.Url(tag, name);
             string signed = $"https://release-assets.githubusercontent.com/github-production-release-asset/{name}?sig=1";
@@ -194,13 +219,13 @@ public sealed class LlamaDownloadTests : IDisposable
         }
     }
 
-    private (BackendStore Store, DownloadEngine Engine, LlamaMethods Llama) Compose()
+    private (BackendStore Store, DownloadEngine Engine, LlamaMethods Llama) Compose(Architecture osArchitecture = Architecture.X64)
     {
         string local = Path.Combine(_root, "local");
         var store = new BackendStore(local, TimeProvider.System);
         var engine = new DownloadEngine(local, _server, TimeProvider.System, static _ => long.MaxValue, static _ => { });
         engine.Register(LlamaFinisher.Kind, new LlamaFinisher(store));
-        return (store, engine, new LlamaMethods(new LlamaReleases(_server), new MachineSource(static () => LocalBench.OwnersPc, TimeProvider.System), engine));
+        return (store, engine, new LlamaMethods(new LlamaReleases(_server), new MachineSource(static () => LocalBench.OwnersPc, TimeProvider.System), engine, osArchitecture));
     }
 
     private static byte[] Zip((string Name, string Text)[] entries)
