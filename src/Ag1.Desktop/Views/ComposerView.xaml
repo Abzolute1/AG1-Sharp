@@ -37,6 +37,7 @@
         </Grid>
         <!-- The folder line (plan revision 150): while the chat has no turn, the folder it works in and the chooser; one quiet line under it. -->
         <StackPanel x:Name="FolderSlot" Spacing="4" />
+        <views:GoalTrackerView x:Name="GoalTracker" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.HasGoal), Mode=OneWay, FallbackValue=Collapsed}" />
       </StackPanel>
       <Border x:Name="Card" x:FieldModifier="internal" Grid.Row="1" Background="{StaticResource Ag1CardBrush}" BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="1" CornerRadius="10">
         <Grid>

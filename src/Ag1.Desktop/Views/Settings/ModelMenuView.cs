@@ -22,7 +22,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
     private readonly List<Action> _closeEditors = [];
 
     public ModelMenuView(ProvidersView directory)
-        : base("The models you can use, by provider. Switch on the ones the model menu under the message box offers.", "models.menu")
+        : base("Choose which models appear in the chat menu and which one starts a new chat.", "models.menu")
     {
         _directory = directory;
         // The model list and the provider list arrive independently. The second
@@ -115,11 +115,11 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
             }
         }
 
-        if (groups.Count == 0)
+        if (groups.Count == 0 && !string.IsNullOrWhiteSpace(model.Query))
         {
             var none = new TextBlock
             {
-                Text = model.Query.Trim().Length > 0 ? "No model matches these words." : "No model to use yet. Add a provider's key below, or a model file in Local models.",
+                Text = "No models match your search.",
                 Style = SettingsParts.Style("Ag1SettingsLine"),
                 TextWrapping = TextWrapping.Wrap,
             };

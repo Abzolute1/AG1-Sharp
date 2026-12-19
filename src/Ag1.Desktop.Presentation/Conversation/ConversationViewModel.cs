@@ -153,10 +153,11 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         using var stop = new CancellationTokenSource();
         if (IsRunning || Interlocked.CompareExchange(ref _sending, stop, null) is not null)
         {
-            _ui.Post(() =>
+            _batch.Then(() =>
             {
                 Transcript.Pending.Withdraw(text);
                 Queue.Add(text, planFirst, attachments, goal);
+                SendNext();
             });
             return true;
         }
@@ -164,7 +165,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         // Whether the Host took it is known from its turn once seen (connection ended) or its refusal; nothing of a message before counts.
         bool pends = !planFirst && goal is null;
         Transcript.Pending.Leaves();
-        _ui.Post(() =>
+        _batch.Then(() =>
         {
             IsSending = true;
             IsRunning = true;
@@ -211,7 +212,10 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             return taken;
         }
 
-        _ui.Post(() =>
+        // Enter and leave the sending state on the same queue as the transcript reads.
+        // A pending stream flush can otherwise consume both the turn end and our final
+        // read before the UI sees IsSending=false, leaving Stop visible forever.
+        _batch.Then(() =>
         {
             IsSending = false;
             Notice = notice;
@@ -318,7 +322,12 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             Speed.Restart();
         }
 
-        if (!IsRunning && Queue.TakeNext() is { } next)
+        SendNext();
+    }
+
+    private void SendNext()
+    {
+        if (!IsRunning && Volatile.Read(ref _sending) is null && Queue.TakeNext() is { } next)
         {
             // The turn ended: the next follow-up goes now.
             _ = SendAsync(next.Text, next.PlanFirst, next.Attachments, next.Goal);

@@ -36,6 +36,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     {
         ArgumentNullException.ThrowIfNull(context);
         Context = context;
+        GoalTracker.Attach(context);
         _sent = sent;
         _controls = new ComposerControls(context.Shell, new ComposerParts(AccessPicker, AccessLabel, ModelPicker, ModelLabel, ModelEffort, Card, Composer), context.Nav.Show);
         _ = new Ag1.Desktop.PlanStrip(context.Shell, PlanBar, ReviewButton, SendBackButton, Composer);
@@ -300,7 +301,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         }
     }
 
-    /// <summary>Stops the session's running turn through the Host (<c>turn.stop</c>), whoever sent it.</summary>
+    /// <summary>Stops the current send, or a turn already running when this view opened.</summary>
     private void Stop()
     {
         if (Context?.Shell.Conversation is { IsRunning: true } conversation)

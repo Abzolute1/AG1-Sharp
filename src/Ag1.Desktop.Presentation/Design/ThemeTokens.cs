@@ -57,10 +57,10 @@ public sealed record ThemeTokens(
         "Tokyo", "#1a1f35", "#e6e9f5", "#171b2e", "#242a46", "#2a3051", "#343d60", "#2e385b", "#bac6e2", "#384363",
         "#7285dc", "#171b2e", "#7fa0dd", "#e898ac", "#171c30", "#7fa0dd", PlanModeAccent);
 
-    /// <summary>Light.</summary>
+    /// <summary>Light uses warm greys for large surfaces and a darker ink for secondary text.</summary>
     public static ThemeTokens Light { get; } = new(
-        "Light", "#fafafa", "#25262c", "#f0f1f3", "#ffffff", "#ffffff", "#e8e9ed", "#e8e9ed", "#696b77", "#dddfe5",
-        "#414756", "#ffffff", "#6374aa", "#ad3347", "#f0f1f4", "#3e59a7", PlanModeAccent);
+        "Light", "#eeede9", "#282a2c", "#e3e2dd", "#f6f5f1", "#f9f8f4", "#e2e2dd", "#e2e2dd", "#636461", "#d4d3cd",
+        "#414756", "#ffffff", "#536697", "#9e3042", "#e6e5e0", "#365392", PlanModeAccent);
 
     /// <summary>The three themes, in the table's order.</summary>
     public static IReadOnlyList<ThemeTokens> All { get; } = [Graphite, Tokyo, Light];

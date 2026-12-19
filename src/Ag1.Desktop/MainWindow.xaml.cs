@@ -45,6 +45,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
 
         // A new reasoning block starts folded or not as the owner last left one (row D-P8-117), and, while it arrives, with the window of
         // its newest lines or only its newest line (row D-P8-123), kept with the other view choices.
+        Shell.Thoughts.Hidden = preferences.ThinkingHidden;
         Shell.Thoughts.Open = preferences.ThinkingOpen;
         Shell.Thoughts.Window = preferences.ThinkingWindow;
         Shell.Thoughts.PropertyChanged += (_, _) => (preferences.ThinkingOpen, preferences.ThinkingWindow) = (Shell.Thoughts.Open, Shell.Thoughts.Window);

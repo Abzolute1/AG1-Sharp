@@ -81,6 +81,13 @@ internal static class ShellBinds
     internal static Visibility ShowingNoSelection(ConnectionState state, SessionItem? selected, bool page) =>
         Binds.Shown(!page && state is ConnectionState.Connected or ConnectionState.Reconnecting && selected is null);
 
+    internal static Visibility ServiceReady(ConnectionState state) => Binds.Shown(state is ConnectionState.Connected);
+
+    internal static Visibility ServiceUnavailable(ConnectionState state) => Binds.Shown(state is not ConnectionState.Connected);
+
+    internal static string HostTip(ConnectionState state, HostStatusBody? status) =>
+        "Background service · " + HostStatusText(state, status);
+
     /// <summary>The Host's state at the sidebar's foot, in a few plain words (D5).</summary>
     internal static string HostStatusText(ConnectionState state, HostStatusBody? status) => state == ConnectionState.Reconnecting
         ? "Reconnecting"

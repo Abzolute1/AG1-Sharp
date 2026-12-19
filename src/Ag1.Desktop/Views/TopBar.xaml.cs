@@ -78,6 +78,12 @@ internal sealed partial class TopBar : UserControl
         AutomationProperties.SetAcceleratorKey(panel, Shortcuts.Of(Shortcuts.Panel).Gesture);
         panel.Click += (_, _) => context.Commands.TogglePanel(animate: true);
         TitleMenu.Items.Add(panel);
+        var thinking = new ToggleMenuFlyoutItem { Text = "Show model thinking", IsChecked = !context.Preferences.ThinkingHidden };
+        AutomationProperties.SetAutomationId(thinking, "session.thinking");
+        AutomationProperties.SetName(thinking, "Show model thinking");
+        ToolTipService.SetToolTip(thinking, "Show or hide thinking in all chats, including earlier replies. Model effort stays the same.");
+        thinking.Click += (_, _) => context.ShowThinking(thinking.IsChecked);
+        TitleMenu.Items.Add(thinking);
         TitleMenu.Items.Add(new MenuFlyoutSeparator());
         SessionActions.Fill(TitleMenu, session, context, "session.", SessionTitle);
     }

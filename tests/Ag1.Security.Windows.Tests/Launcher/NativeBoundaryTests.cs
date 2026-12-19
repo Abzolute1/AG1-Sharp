@@ -111,4 +111,29 @@ public sealed class NativeBoundaryTests
         _ = MeteredConnection.IsMetered();
         _ = MeteredConnection.IsMetered();
     }
+
+    [Fact]
+    public void A_file_handle_is_never_mistaken_for_a_job_or_a_process()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            using SafeFileHandle ordinary = File.OpenHandle(path);
+            using SafeFileHandle empty = JobObjects.Create();
+            AssertSetupFailure(() => JobObjects.QueryExtendedLimits(ordinary));
+            AssertSetupFailure(() => JobObjects.QueryLimits(ordinary));
+            AssertSetupFailure(() => JobObjects.KillOnClose(ordinary));
+            AssertSetupFailure(() => JobObjects.Assign(empty, ordinary));
+            ContainmentException cleanup = Assert.Throws<ContainmentException>(() => JobObjects.Terminate(ordinary));
+            Assert.Equal(ErrorCodes.ContainmentCleanupFailed, cleanup.Code);
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        static void AssertSetupFailure(Action act) =>
+            Assert.Equal(ErrorCodes.ContainmentSetupFailed, Assert.Throws<ContainmentException>(act).Code);
+    }
 }

@@ -32,8 +32,12 @@ public sealed class ShellUiTests
         Assert.Equal("Session id " + first, firstRow.HelpText);
         Assert.Equal($"New session, in {Path.GetFileName(host.WorkspaceOf(second))}, Idle", secondRow.Name[..secondRow.Name.LastIndexOf(", ", StringComparison.Ordinal)]);
         Assert.Equal("Session id " + second, secondRow.HelpText);
-        // The sidebar says "Host connected"; its name adds what the Host answered (v11, D5).
+        // The connection indicator keeps the role accessible even when its details are closed.
         Assert.Equal("Connected: test-host, offline, automation", status.Name);
+        status.Invoke();
+        Assert.Equal("Connected", (await app.ElementAsync("shell.host-state", Ct)).Name);
+        Assert.Contains("offline", (await app.ElementAsync("shell.host-detail", Ct)).Name, StringComparison.Ordinal);
+        Assert.Contains("cannot approve", (await app.ElementAsync("shell.host-detail", Ct)).Name, StringComparison.Ordinal);
     }
 
     [Fact]

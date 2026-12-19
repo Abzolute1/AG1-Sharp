@@ -10,6 +10,10 @@ namespace Ag1.Desktop.Presentation.Conversation;
 /// </summary>
 public sealed partial class ThinkingFold : ObservableObject
 {
+    /// <summary>Omit all model-supplied thinking from the transcript, including live previews.</summary>
+    [ObservableProperty]
+    public partial bool Hidden { get; set; }
+
     /// <summary>Whether a new reasoning block shows its whole text once it has ended.</summary>
     [ObservableProperty]
     public partial bool Open { get; set; }

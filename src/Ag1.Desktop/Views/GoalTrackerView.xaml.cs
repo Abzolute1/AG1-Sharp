@@ -30,6 +30,23 @@ internal sealed partial class GoalTrackerView : UserControl
     {
         ArgumentNullException.ThrowIfNull(context);
         Context = context;
+        Details.Opening += (_, _) =>
+        {
+            if (XamlRoot is { } root)
+            {
+                DetailsScroll.Width = Math.Clamp(root.Size.Width - 56, 224, 376);
+                DetailsScroll.MaxHeight = Math.Clamp(root.Size.Height - 140, 216, 520);
+            }
+        };
+        Details.Closed += (_, _) => ResetDetails();
+        ReviewAccept.Click += (_, _) => Review(accept: true);
+        ReviewReturn.Click += (_, _) => Review(accept: false);
+        // Leave the surface before a Host action can ask for an approval in the main window.
+        foreach (Button action in (Button[])[KeepGoing, Resume, Pause, Unlimited])
+        {
+            action.Click += (_, _) => Details.Hide();
+        }
+
         KeepGoing.Click += (_, _) => Faults.Run(() => context.Shell.Conversation?.SendAsync(GoalWords.KeepGoingPrompt) ?? Task.CompletedTask);
         Resume.Click += (_, _) => Faults.Run(() => context.Shell.TaskPane?.Goal.ResumeAsync(CancellationToken.None) ?? Task.CompletedTask);
         Pause.Click += (_, _) => Faults.Run(() => context.Shell.TaskPane?.Goal.PauseAsync(CancellationToken.None) ?? Task.CompletedTask);
@@ -46,8 +63,9 @@ internal sealed partial class GoalTrackerView : UserControl
                 return;
             }
 
-            More(false);
             Ag1.Contracts.Ipc.GoalBudgetBody limits = _more;
+            More(false);
+            Details.Hide();
             Faults.Run(() => context.Shell.TaskPane?.Goal.AddMoreAsync(limits, CancellationToken.None) ?? Task.CompletedTask);
         };
         Cancel.Click += (_, _) => Ask(true);
@@ -68,13 +86,29 @@ internal sealed partial class GoalTrackerView : UserControl
             if (string.Equals(args.PropertyName, nameof(Presentation.Shell.ShellViewModel.TaskPane), StringComparison.Ordinal))
             {
                 // Another session: its objective starts closed, and no question of the last one stays open.
-                _wholeObjective = false;
-                Ask(false);
-                More(false);
-                ShowObjective();
+                Details.Hide();
+                ResetDetails();
             }
         };
         Bindings.Update();
+    }
+
+    private void ResetDetails()
+    {
+        _wholeObjective = false;
+        Ask(false);
+        More(false);
+        ShowObjective();
+        _ = DetailsScroll.ChangeView(null, 0, null, disableAnimation: true);
+    }
+
+    private void Review(bool accept)
+    {
+        if (Context?.Shell.TaskPane?.Review is { CanDecide: true } review)
+        {
+            Details.Hide();
+            Faults.Run(() => review.DecideAsync(accept, CancellationToken.None));
+        }
     }
 
     /// <summary>Shows or hides the one question before a cancel, with the keyboard on its safe answer.</summary>

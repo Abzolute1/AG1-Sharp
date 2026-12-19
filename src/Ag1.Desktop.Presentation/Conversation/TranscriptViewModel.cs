@@ -97,6 +97,22 @@ public sealed class TranscriptViewModel
         Lay(turn);
     }
 
+    /// <summary>
+    /// Reflects a change in visibility immediately, including previous answers. The Host's record,
+    /// pending message, model settings and any live text accumulated while hidden stay untouched.
+    /// </summary>
+    public void RefreshThinking()
+    {
+        foreach (TurnViewModel turn in _turns)
+        {
+            if (turn.Record?.Answers.Any(static answer => answer.HasThinking) == true
+                || turn.Live.Entries.Any(static entry => entry.Kind == LiveStream.EntryKind.Thinking))
+            {
+                Lay(turn);
+            }
+        }
+    }
+
     /// <summary>Thinking of turn <paramref name="turnId"/> as it streams.</summary>
     public void Thinking(string turnId, string text)
     {
@@ -110,6 +126,13 @@ public sealed class TranscriptViewModel
         turn.Retrying = false;
         turn.Live.Thinking(text);
         Heard(turn, LiveSource.Thinking);
+        if (goesOn && Thoughts.Hidden)
+        {
+            // Hidden deltas update the live status without rebuilding all the blocks each token.
+            Refresh(turn);
+            return;
+        }
+
         if (goesOn && turn.Streaming is ThinkingBlock streaming)
         {
             streaming.Append(text);
@@ -145,37 +168,10 @@ public sealed class TranscriptViewModel
     public void Activity(string turnId, string state, string tool, int call, long chars, string? target, int processed = 0, int total = 0)
     {
         TurnViewModel turn = Turn(turnId, long.MaxValue);
-        if (!turn.IsOpen)
+        if (turn.IsOpen && TurnSignals.Activity(turn, state, tool, call, chars, target, processed, total, _time.GetUtcNow()))
         {
-            return;
+            Refresh(turn);
         }
-
-        if (string.Equals(state, Ag1.Contracts.Ipc.TurnActivityStates.Drafting, StringComparison.Ordinal))
-        {
-            // A call written is the next attempt's output, as its text would be: the retry is behind.
-            turn.Retrying = false;
-            TurnSignals.Draft(turn, tool, call, chars, target, _time.GetUtcNow());
-        }
-        else if (string.Equals(state, Ag1.Contracts.Ipc.TurnActivityStates.Waiting, StringComparison.Ordinal))
-        {
-            Heard(turn, LiveSource.Waiting);
-        }
-        else if (string.Equals(state, Ag1.Contracts.Ipc.TurnActivityStates.Reading, StringComparison.Ordinal) && total > 0)
-        {
-            turn.Reading = (Math.Clamp(processed, 0, total), total);
-            Heard(turn, LiveSource.Reading);
-        }
-        else if (string.Equals(state, Ag1.Contracts.Ipc.TurnActivityStates.ServerAway, StringComparison.Ordinal))
-        {
-            Heard(turn, LiveSource.ServerAway);
-        }
-        else
-        {
-            // A state of a later Host: nothing is said that the desktop does not understand.
-            return;
-        }
-
-        Refresh(turn);
     }
 
     /// <summary>An approval of the session waits for the person (<c>approval.requested</c>): the running line says so until it closes.</summary>

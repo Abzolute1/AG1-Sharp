@@ -60,4 +60,21 @@ public sealed class PipeEndTests
         await server.DisposeAsync();
         Assert.True(PipeEnd.ClientClosed(server));
     }
+
+    [Fact]
+    public async Task A_real_pipe_identifies_its_connected_process_and_rejects_a_second_first_instance()
+    {
+        string name = $"ag1s-pipe-identity-{Environment.ProcessId}";
+        using NamedPipeServerStream server = UserPipe.CreateServer(name, firstInstance: true);
+        Assert.Throws<IOException>(() => UserPipe.CreateServer(name, firstInstance: true));
+        Task waiting = server.WaitForConnectionAsync(Ct);
+        await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await client.ConnectAsync(Ct);
+        await waiting;
+
+        PipeClient peer = Assert.IsType<PipeClient>(UserPipe.ClientOf(server));
+        Assert.Equal(Environment.ProcessId, peer.ProcessId);
+        Assert.Equal(Environment.ProcessPath, peer.ImagePath, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(UserPipe.CurrentSessionId(), peer.SessionId);
+    }
 }

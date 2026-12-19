@@ -88,7 +88,7 @@ public sealed record ThemeShades(
             Pressed: Alpha(theme.Foreground, light ? 0x17 : 0x1a),
             Selection: Mix(theme.Primary, theme.Background, light ? 0.72 : 0.6),
             PrimaryHover: Mix(theme.Primary, theme.Foreground, light ? 0.18 : 0.3),
-            Added: light ? "#2b7a4b" : "#6cc28f",
+            Added: light ? "#246c40" : "#6cc28f",
             Removed: theme.Destructive,
             Warning: light ? LightWarning : DarkWarning);
     }

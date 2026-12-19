@@ -28,7 +28,7 @@ internal sealed partial class Sidebar : UserControl
     /// </summary>
     internal void Settle()
     {
-        foreach (Button button in new[] { NewSessionButton, SearchButton, WorkspacesButton, SettingsButton })
+        foreach (Button button in new[] { NewSessionButton, SearchButton, WorkspacesButton, SettingsButton, HostStatus })
         {
             _ = VisualStateManager.GoToState(button, button.IsEnabled ? "Normal" : "Disabled", useTransitions: false);
         }

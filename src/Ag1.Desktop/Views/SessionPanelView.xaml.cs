@@ -36,9 +36,6 @@ internal sealed partial class SessionPanelView : UserControl
         ArgumentNullException.ThrowIfNull(context);
         Context = context;
         _memory = PanelMemory.Load(PanelMemory.FileIn(SingleInstance.DataDirectory()));
-        GoalTracker.Attach(context);
-        ReviewAccept.Click += (_, _) => Faults.Run(() => context.Shell.TaskPane?.Review.DecideAsync(accept: true, CancellationToken.None) ?? Task.CompletedTask);
-        ReviewReturn.Click += (_, _) => Faults.Run(() => context.Shell.TaskPane?.Review.DecideAsync(accept: false, CancellationToken.None) ?? Task.CompletedTask);
         ContextToggle.Click += (_, _) =>
         {
             _memory.ContextOpen = !_memory.ContextOpen;

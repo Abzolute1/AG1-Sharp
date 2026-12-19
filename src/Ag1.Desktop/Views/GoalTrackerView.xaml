@@ -4,185 +4,247 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:goals="using:Ag1.Desktop.Presentation.Goals"
     xmlns:local="using:Ag1.Desktop">
-  <!-- The goal tracker (plan revisions 165 and 171, rows D-P8-87 and D-P8-93): the session's goal the whole time it lives, at the top
-       of the session panel. Its objective whole, its state in words, the budgets as figures over thin bars, what done means, the
-       pinned checks with their latest results, and the actions its state allows. No card, no badge: the panel's own section. -->
-  <StackPanel
-      Padding="16,12,16,16"
-      Spacing="8"
-      BorderBrush="{StaticResource Ag1CardBrush}"
-      BorderThickness="0,0,0,1"
-      Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.HasGoal), Mode=OneWay, FallbackValue=Collapsed}"
-      AutomationProperties.AutomationId="details.goal"
-      AutomationProperties.Name="Goal">
+  <!-- Keep the goal in the reading column. Its details open on demand and never squeeze the transcript. -->
+  <Button
+      x:Name="Summary"
+      Style="{StaticResource Ag1PanelRowButton}"
+      MinHeight="32"
+      HorizontalAlignment="Stretch"
+      HorizontalContentAlignment="Stretch"
+      Padding="8,4"
+      ToolTipService.ToolTip="Goal details and actions"
+      AutomationProperties.AutomationId="composer.goal.status"
+      AutomationProperties.Name="{x:Bind local:Binds.GoalName(Context.Shell.TaskPane.Goal.Objective, Context.Shell.TaskPane.Goal.StateTitle), Mode=OneWay, FallbackValue='Goal details'}"
+      AutomationProperties.LiveSetting="Polite">
+    <Button.Flyout>
+      <Flyout x:Name="Details" Placement="TopEdgeAlignedLeft" ShouldConstrainToRootBounds="True" FlyoutPresenterStyle="{StaticResource Ag1MenuPresenter}">
+        <ScrollViewer x:Name="DetailsScroll" Width="376" MaxHeight="520" HorizontalScrollMode="Disabled"
+            HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+            AutomationProperties.AutomationId="composer.goal.details" AutomationProperties.Name="Goal details and review">
+          <StackPanel>
+            <!-- The goal's review (C29): what waits, the model's account apart; the decision is asked in the approval sheet. -->
+            <StackPanel Padding="16" Spacing="8" BorderBrush="{StaticResource Ag1CardBrush}" BorderThickness="0,0,0,1" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Review.IsWaiting), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.review" AutomationProperties.Name="Review this goal">
+              <TextBlock Style="{StaticResource Ag1TextUiMedium}" Text="Review this goal" TextWrapping="Wrap" />
+              <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Text="{x:Bind Context.Shell.TaskPane.Review.Objective, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+              <ItemsControl ItemsSource="{x:Bind Context.Shell.TaskPane.Review.Reasons, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Style="{StaticResource Ag1TextCaption}" Margin="0,0,0,4" Text="{x:Bind}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8,12,8" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Review.HasSummary), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.review.summary" AutomationProperties.Name="The model's own account, not verified">
+                <StackPanel Spacing="4">
+                  <TextBlock Style="{StaticResource Ag1TextMeta}" Text="The model's own account, not verified" TextWrapping="Wrap" />
+                  <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Text="{x:Bind Context.Shell.TaskPane.Review.Summary, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                </StackPanel>
+              </Border>
+              <TextBlock Style="{StaticResource Ag1TextCaption}" Text="{x:Bind Context.Shell.TaskPane.Review.Explanation, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="ReviewReturn" Style="{StaticResource Ag1Button}" Content="Return…" IsEnabled="{x:Bind Context.Shell.TaskPane.Review.CanDecide, Mode=OneWay, FallbackValue=False}" AutomationProperties.AutomationId="details.review.return" AutomationProperties.Name="Return the goal to the work; the background service will ask you to confirm" />
+                <Button x:Name="ReviewAccept" Style="{StaticResource Ag1Button}" Content="Accept…" IsEnabled="{x:Bind Context.Shell.TaskPane.Review.CanDecide, Mode=OneWay, FallbackValue=False}" AutomationProperties.AutomationId="details.review.accept" AutomationProperties.Name="Accept the goal as completed; the background service will ask you to confirm" />
+              </StackPanel>
+              <TextBlock Style="{StaticResource Ag1TextCaption}" Text="{x:Bind Context.Shell.TaskPane.Review.Note, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <StackPanel
+                Padding="16,12,16,16"
+                Spacing="8"
+                Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.HasGoal), Mode=OneWay, FallbackValue=Collapsed}"
+                AutomationProperties.AutomationId="details.goal"
+                AutomationProperties.Name="Goal">
+              <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Ag1TextUiMedium}" Text="Goal" VerticalAlignment="Center" />
+                <TextBlock
+                    x:Name="StateTitle"
+                    Grid.Column="1"
+                    Style="{StaticResource Ag1TextUi}"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    TextWrapping="NoWrap"
+                    TextTrimming="CharacterEllipsis"
+                    Text="{x:Bind Context.Shell.TaskPane.Goal.StateTitle, Mode=OneWay, FallbackValue=''}"
+                    AutomationProperties.AutomationId="details.goal.state"
+                    AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Goal.StateTitle, Mode=OneWay, FallbackValue=''}"
+                    AutomationProperties.LiveSetting="Polite" />
+              </Grid>
+              <TextBlock
+                  x:Name="Objective"
+                  Style="{StaticResource Ag1TextUi}"
+                  TextWrapping="Wrap"
+                  MaxLines="6"
+                  TextTrimming="CharacterEllipsis"
+                  IsTextSelectionEnabled="True"
+                  Text="{x:Bind Context.Shell.TaskPane.Goal.Objective, Mode=OneWay, FallbackValue=''}"
+                  AutomationProperties.AutomationId="details.goal.objective"
+                  AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Goal.Objective, Mode=OneWay, FallbackValue=''}" />
+              <HyperlinkButton
+                  x:Name="ObjectiveToggle"
+                  Padding="0"
+                  FontSize="12"
+                  Content="Show all"
+                  Visibility="Collapsed"
+                  AutomationProperties.AutomationId="details.goal.objective.toggle"
+                  AutomationProperties.Name="Show the whole objective" />
+              <TextBlock
+                  Style="{StaticResource Ag1TextCaption}"
+                  TextWrapping="Wrap"
+                  Text="{x:Bind Context.Shell.TaskPane.Goal.StateLine, Mode=OneWay, FallbackValue=''}"
+                  AutomationProperties.AutomationId="details.goal.state.line" />
+
+              <!-- The budgets: one quiet line each, the figure at its end and a thin bar of what is spent under it. -->
+              <TextBlock Style="{StaticResource Ag1TextMeta}" Margin="0,4,0,0" Text="{x:Bind Context.Shell.TaskPane.Goal.BudgetLine, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" AutomationProperties.AutomationId="details.goal.budget" />
+              <ItemsControl ItemsSource="{x:Bind Context.Shell.TaskPane.Goal.Meters, Mode=OneWay}" AutomationProperties.AutomationId="details.goal.budgets" AutomationProperties.Name="Budgets">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="goals:GoalMeter">
+                    <StackPanel Spacing="4" Margin="0,0,0,8" AutomationProperties.AutomationId="{x:Bind AutomationId}" AutomationProperties.Name="{x:Bind AccessibleName}">
+                      <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Ag1TextCaption}" Text="{x:Bind Name}" />
+                        <TextBlock Grid.Column="1" Typography.NumeralAlignment="Tabular" Style="{StaticResource Ag1TextMeta}" Text="{x:Bind Figure}" />
+                      </Grid>
+                      <Grid Height="2" Background="{StaticResource Ag1MutedBrush}" Visibility="{x:Bind local:Binds.Shown(Limited)}">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="{x:Bind local:Binds.Filled(Fill)}" />
+                          <ColumnDefinition Width="{x:Bind local:Binds.Left(Fill)}" />
+                        </Grid.ColumnDefinitions>
+                        <Border Background="{StaticResource Ag1SubtleForegroundBrush}" />
+                      </Grid>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- What done means, as the owner wrote it. -->
+              <StackPanel Spacing="4" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.HasCriteria), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.goal.criteria" AutomationProperties.Name="Done when">
+                <TextBlock Style="{StaticResource Ag1TextMeta}" Text="Done when" />
+                <ItemsControl ItemsSource="{x:Bind Context.Shell.TaskPane.Goal.Criteria, Mode=OneWay}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Style="{StaticResource Ag1TextCaption}" Margin="0,0,0,4" Text="{x:Bind}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <!-- The checks pinned at the start, each with its latest result in words. -->
+              <StackPanel Spacing="4" AutomationProperties.AutomationId="details.goal.checks" AutomationProperties.Name="Checks">
+                <TextBlock Style="{StaticResource Ag1TextMeta}" Text="Checks" />
+                <ItemsControl ItemsSource="{x:Bind Context.Shell.TaskPane.Goal.Checks, Mode=OneWay}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="goals:GoalCheck">
+                      <Grid ColumnSpacing="8" MinHeight="20" AutomationProperties.AutomationId="{x:Bind AutomationId}" AutomationProperties.Name="{x:Bind AccessibleName}">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Ag1TextCaption}" FontFamily="Cascadia Mono, Consolas" Text="{x:Bind Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Name}" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextMeta}" Text="{x:Bind Trail}" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Text="{x:Bind Context.Shell.TaskPane.Goal.ChecksNote, Mode=OneWay, FallbackValue=''}" Visibility="{x:Bind local:Binds.HasWords(Context.Shell.TaskPane.Goal.ChecksNote), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.goal.checks.note" />
+              </StackPanel>
+
+              <!-- The actions its state allows. Cancel asks once, here, before it acts. At a limit (row D-P8-115): Add more, in place, and Continue
+                   without limit, one under the other so that the panel's width holds them. -->
+              <StackPanel x:Name="Acts" Spacing="8" Margin="0,4,0,0">
+              <StackPanel x:Name="Raise" Spacing="8" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanRaise), Mode=OneWay, FallbackValue=Collapsed}">
+                <Button
+                    x:Name="AddMore"
+                    Style="{StaticResource Ag1Button}"
+                    Content="Add more…"
+                    ToolTipService.ToolTip="Raise or remove its limits, and let it go on"
+                    AutomationProperties.AutomationId="details.goal.add-more"
+                    AutomationProperties.Name="Add more to the goal's limits" />
+                <Button
+                    x:Name="Unlimited"
+                    Style="{StaticResource Ag1Button}"
+                    Content="Continue without limit"
+                    AutomationProperties.AutomationId="details.goal.continue-unlimited"
+                    AutomationProperties.Name="Continue the goal without limit; the background service will ask you to confirm" />
+              </StackPanel>
+              <StackPanel x:Name="Actions" Orientation="Horizontal" Spacing="8">
+                <Button
+                    x:Name="Pause"
+                    Style="{StaticResource Ag1Button}"
+                    Content="Pause"
+                    Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanPause), Mode=OneWay, FallbackValue=Collapsed}"
+                    ToolTipService.ToolTip="Stop its turn now; nothing runs until you resume it"
+                    AutomationProperties.AutomationId="details.goal.pause"
+                    AutomationProperties.Name="Pause the goal: its turn stops now, and nothing runs until you resume it" />
+                <Button
+                    x:Name="KeepGoing"
+                    Style="{StaticResource Ag1Button}"
+                    Content="Keep going"
+                    Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanKeepGoing), Mode=OneWay, FallbackValue=Collapsed}"
+                    ToolTipService.ToolTip="Send the model back to work on the goal"
+                    AutomationProperties.AutomationId="details.goal.keep-going"
+                    AutomationProperties.Name="Keep going: send the model back to work on the goal" />
+                <Button
+                    x:Name="Resume"
+                    Style="{StaticResource Ag1Button}"
+                    Content="Resume…"
+                    Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanResume), Mode=OneWay, FallbackValue=Collapsed}"
+                    AutomationProperties.AutomationId="details.goal.resume"
+                    AutomationProperties.Name="Resume the goal; the background service will ask you to confirm" />
+                <Button
+                    x:Name="Cancel"
+                    Style="{StaticResource Ag1Button}"
+                    Content="Cancel goal…"
+                    Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanCancel), Mode=OneWay, FallbackValue=Collapsed}"
+                    AutomationProperties.AutomationId="details.goal.cancel"
+                    AutomationProperties.Name="Cancel the goal; you are asked to confirm" />
+              </StackPanel>
+              </StackPanel>
+              <StackPanel x:Name="MorePanel" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="details.goal.more" AutomationProperties.Name="Add more">
+                <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Text="New limits, counted from the goal's start. Leave a field empty for no limit." />
+                <ContentControl x:Name="MoreFields" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+                <TextBlock x:Name="MoreProblem" Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.AutomationId="details.goal.more.problem" AutomationProperties.LiveSetting="Polite" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="MoreBack" Style="{StaticResource Ag1Button}" Content="Back" AutomationProperties.AutomationId="details.goal.more.back" AutomationProperties.Name="Back, without changing the limits" />
+                  <Button x:Name="MoreConfirm" Style="{StaticResource Ag1Button}" Content="Resume…" AutomationProperties.AutomationId="details.goal.more.confirm" AutomationProperties.Name="Resume the goal with these limits; the background service will ask you to confirm" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel x:Name="CancelAsk" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="details.goal.cancel.ask" AutomationProperties.Name="Cancel this goal?">
+                <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Text="Cancel this goal? Its turn stops now; what it changed stays as it is." />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="CancelKeep" Style="{StaticResource Ag1Button}" Content="Keep it" AutomationProperties.AutomationId="details.goal.cancel.keep" AutomationProperties.Name="Keep the goal" />
+                  <Button x:Name="CancelConfirm" Style="{StaticResource Ag1Button}" Content="Cancel goal" AutomationProperties.AutomationId="details.goal.cancel.confirm" AutomationProperties.Name="Cancel the goal now" />
+                </StackPanel>
+              </StackPanel>
+              <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Text="{x:Bind Context.Shell.TaskPane.Goal.Notice, Mode=OneWay, FallbackValue=''}" Visibility="{x:Bind local:Binds.HasWords(Context.Shell.TaskPane.Goal.Notice), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.goal.notice" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Flyout>
+    </Button.Flyout>
     <Grid ColumnSpacing="8">
       <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="16" />
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="12" />
       </Grid.ColumnDefinitions>
-      <TextBlock Style="{StaticResource Ag1TextUiMedium}" Text="Goal" VerticalAlignment="Center" />
-      <TextBlock
-          x:Name="StateTitle"
-          Grid.Column="1"
-          Style="{StaticResource Ag1TextUi}"
-          HorizontalAlignment="Right"
-          VerticalAlignment="Center"
-          TextWrapping="NoWrap"
-          TextTrimming="CharacterEllipsis"
-          Text="{x:Bind Context.Shell.TaskPane.Goal.StateTitle, Mode=OneWay, FallbackValue=''}"
-          AutomationProperties.AutomationId="details.goal.state"
-          AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Goal.StateTitle, Mode=OneWay, FallbackValue=''}"
-          AutomationProperties.LiveSetting="Polite" />
+      <Path Width="16" Height="16" VerticalAlignment="Center" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.3"
+          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,14 V2 C6,-0.6 9,5 13,2 V9 C9,12 6,6.4 3,9" />
+      <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUiMedium}" VerticalAlignment="Center" Text="Goal" />
+      <TextBlock Grid.Column="2" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1SoftForegroundBrush}"
+          VerticalAlignment="Center" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+          Text="{x:Bind Context.Shell.TaskPane.Goal.Objective, Mode=OneWay, FallbackValue=''}" />
+      <TextBlock Grid.Column="3" Style="{StaticResource Ag1TextCaption}" Foreground="{StaticResource Ag1MutedForegroundBrush}"
+          VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="148"
+          Text="{x:Bind Context.Shell.TaskPane.Goal.StateTitle, Mode=OneWay, FallbackValue=''}" />
+      <Path Grid.Column="4" Width="12" Height="12" VerticalAlignment="Center" Stroke="{StaticResource Ag1MutedForegroundBrush}"
+          StrokeThickness="1.2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,8 L6,4 L10,8" />
     </Grid>
-    <TextBlock
-        x:Name="Objective"
-        Style="{StaticResource Ag1TextUi}"
-        TextWrapping="Wrap"
-        MaxLines="6"
-        TextTrimming="CharacterEllipsis"
-        IsTextSelectionEnabled="True"
-        Text="{x:Bind Context.Shell.TaskPane.Goal.Objective, Mode=OneWay, FallbackValue=''}"
-        AutomationProperties.AutomationId="details.goal.objective"
-        AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Goal.Objective, Mode=OneWay, FallbackValue=''}" />
-    <HyperlinkButton
-        x:Name="ObjectiveToggle"
-        Padding="0"
-        FontSize="12"
-        Content="Show all"
-        Visibility="Collapsed"
-        AutomationProperties.AutomationId="details.goal.objective.toggle"
-        AutomationProperties.Name="Show the whole objective" />
-    <TextBlock
-        Style="{StaticResource Ag1TextCaption}"
-        TextWrapping="Wrap"
-        Text="{x:Bind Context.Shell.TaskPane.Goal.StateLine, Mode=OneWay, FallbackValue=''}"
-        AutomationProperties.AutomationId="details.goal.state.line" />
-
-    <!-- The budgets: one quiet line each, the figure at its end and a thin bar of what is spent under it. -->
-    <TextBlock Style="{StaticResource Ag1TextMeta}" Margin="0,4,0,0" Text="{x:Bind Context.Shell.TaskPane.Goal.BudgetLine, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" AutomationProperties.AutomationId="details.goal.budget" />
-    <ItemsControl ItemsSource="{x:Bind Context.Shell.TaskPane.Goal.Meters, Mode=OneWay}" AutomationProperties.AutomationId="details.goal.budgets" AutomationProperties.Name="Budgets">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="goals:GoalMeter">
-          <StackPanel Spacing="4" Margin="0,0,0,8" AutomationProperties.AutomationId="{x:Bind AutomationId}" AutomationProperties.Name="{x:Bind AccessibleName}">
-            <Grid ColumnSpacing="8">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Style="{StaticResource Ag1TextCaption}" Text="{x:Bind Name}" />
-              <TextBlock Grid.Column="1" Typography.NumeralAlignment="Tabular" Style="{StaticResource Ag1TextMeta}" Text="{x:Bind Figure}" />
-            </Grid>
-            <Grid Height="2" Background="{StaticResource Ag1MutedBrush}" Visibility="{x:Bind local:Binds.Shown(Limited)}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{x:Bind local:Binds.Filled(Fill)}" />
-                <ColumnDefinition Width="{x:Bind local:Binds.Left(Fill)}" />
-              </Grid.ColumnDefinitions>
-              <Border Background="{StaticResource Ag1SubtleForegroundBrush}" />
-            </Grid>
-          </StackPanel>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
-
-    <!-- What done means, as the owner wrote it. -->
-    <StackPanel Spacing="4" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.HasCriteria), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.goal.criteria" AutomationProperties.Name="Done when">
-      <TextBlock Style="{StaticResource Ag1TextMeta}" Text="Done when" />
-      <ItemsControl ItemsSource="{x:Bind Context.Shell.TaskPane.Goal.Criteria, Mode=OneWay}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="x:String">
-            <TextBlock Style="{StaticResource Ag1TextCaption}" Margin="0,0,0,4" Text="{x:Bind}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </StackPanel>
-
-    <!-- The checks pinned at the start, each with its latest result in words. -->
-    <StackPanel Spacing="4" AutomationProperties.AutomationId="details.goal.checks" AutomationProperties.Name="Checks">
-      <TextBlock Style="{StaticResource Ag1TextMeta}" Text="Checks" />
-      <ItemsControl ItemsSource="{x:Bind Context.Shell.TaskPane.Goal.Checks, Mode=OneWay}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="goals:GoalCheck">
-            <Grid ColumnSpacing="8" MinHeight="20" AutomationProperties.AutomationId="{x:Bind AutomationId}" AutomationProperties.Name="{x:Bind AccessibleName}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Style="{StaticResource Ag1TextCaption}" FontFamily="Cascadia Mono, Consolas" Text="{x:Bind Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Name}" />
-              <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextMeta}" Text="{x:Bind Trail}" VerticalAlignment="Center" />
-            </Grid>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Text="{x:Bind Context.Shell.TaskPane.Goal.ChecksNote, Mode=OneWay, FallbackValue=''}" Visibility="{x:Bind local:Binds.HasWords(Context.Shell.TaskPane.Goal.ChecksNote), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.goal.checks.note" />
-    </StackPanel>
-
-    <!-- The actions its state allows. Cancel asks once, here, before it acts. At a limit (row D-P8-115): Add more, in place, and Continue
-         without limit, one under the other so that the panel's width holds them. -->
-    <StackPanel x:Name="Acts" Spacing="8" Margin="0,4,0,0">
-    <StackPanel x:Name="Raise" Spacing="8" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanRaise), Mode=OneWay, FallbackValue=Collapsed}">
-      <Button
-          x:Name="AddMore"
-          Style="{StaticResource Ag1Button}"
-          Content="Add more…"
-          ToolTipService.ToolTip="Raise or remove its limits, and let it go on"
-          AutomationProperties.AutomationId="details.goal.add-more"
-          AutomationProperties.Name="Add more to the goal's limits" />
-      <Button
-          x:Name="Unlimited"
-          Style="{StaticResource Ag1Button}"
-          Content="Continue without limit"
-          AutomationProperties.AutomationId="details.goal.continue-unlimited"
-          AutomationProperties.Name="Continue the goal without limit; the background service will ask you to confirm" />
-    </StackPanel>
-    <StackPanel x:Name="Actions" Orientation="Horizontal" Spacing="8">
-      <Button
-          x:Name="Pause"
-          Style="{StaticResource Ag1Button}"
-          Content="Pause"
-          Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanPause), Mode=OneWay, FallbackValue=Collapsed}"
-          ToolTipService.ToolTip="Stop its turn now; nothing runs until you resume it"
-          AutomationProperties.AutomationId="details.goal.pause"
-          AutomationProperties.Name="Pause the goal: its turn stops now, and nothing runs until you resume it" />
-      <Button
-          x:Name="KeepGoing"
-          Style="{StaticResource Ag1Button}"
-          Content="Keep going"
-          Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanKeepGoing), Mode=OneWay, FallbackValue=Collapsed}"
-          ToolTipService.ToolTip="Send the model back to work on the goal"
-          AutomationProperties.AutomationId="details.goal.keep-going"
-          AutomationProperties.Name="Keep going: send the model back to work on the goal" />
-      <Button
-          x:Name="Resume"
-          Style="{StaticResource Ag1Button}"
-          Content="Resume…"
-          Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanResume), Mode=OneWay, FallbackValue=Collapsed}"
-          AutomationProperties.AutomationId="details.goal.resume"
-          AutomationProperties.Name="Resume the goal; the background service will ask you to confirm" />
-      <Button
-          x:Name="Cancel"
-          Style="{StaticResource Ag1Button}"
-          Content="Cancel goal…"
-          Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.CanCancel), Mode=OneWay, FallbackValue=Collapsed}"
-          AutomationProperties.AutomationId="details.goal.cancel"
-          AutomationProperties.Name="Cancel the goal; you are asked to confirm" />
-    </StackPanel>
-    </StackPanel>
-    <StackPanel x:Name="MorePanel" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="details.goal.more" AutomationProperties.Name="Add more">
-      <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Text="New limits, counted from the goal's start. Leave a field empty for no limit." />
-      <ContentControl x:Name="MoreFields" HorizontalContentAlignment="Stretch" IsTabStop="False" />
-      <TextBlock x:Name="MoreProblem" Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.AutomationId="details.goal.more.problem" AutomationProperties.LiveSetting="Polite" />
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button x:Name="MoreBack" Style="{StaticResource Ag1Button}" Content="Back" AutomationProperties.AutomationId="details.goal.more.back" AutomationProperties.Name="Back, without changing the limits" />
-        <Button x:Name="MoreConfirm" Style="{StaticResource Ag1Button}" Content="Resume…" AutomationProperties.AutomationId="details.goal.more.confirm" AutomationProperties.Name="Resume the goal with these limits; the background service will ask you to confirm" />
-      </StackPanel>
-    </StackPanel>
-    <StackPanel x:Name="CancelAsk" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="details.goal.cancel.ask" AutomationProperties.Name="Cancel this goal?">
-      <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Text="Cancel this goal? Its turn stops now; what it changed stays as it is." />
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button x:Name="CancelKeep" Style="{StaticResource Ag1Button}" Content="Keep it" AutomationProperties.AutomationId="details.goal.cancel.keep" AutomationProperties.Name="Keep the goal" />
-        <Button x:Name="CancelConfirm" Style="{StaticResource Ag1Button}" Content="Cancel goal" AutomationProperties.AutomationId="details.goal.cancel.confirm" AutomationProperties.Name="Cancel the goal now" />
-      </StackPanel>
-    </StackPanel>
-    <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Text="{x:Bind Context.Shell.TaskPane.Goal.Notice, Mode=OneWay, FallbackValue=''}" Visibility="{x:Bind local:Binds.HasWords(Context.Shell.TaskPane.Goal.Notice), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.goal.notice" AutomationProperties.LiveSetting="Polite" />
-  </StackPanel>
+  </Button>
 </UserControl>

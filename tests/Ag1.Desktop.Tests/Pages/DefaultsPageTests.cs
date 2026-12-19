@@ -81,7 +81,7 @@ public sealed class DefaultsPageTests
         await none.LoadAsync(Ct);
         Assert.True(none.HasNone);
         Assert.False(none.HasReasoning);
-        Assert.Equal("No model is chosen yet, so sessions cannot talk to one. Choose one below.", DefaultsViewModel.NoneText);
+        Assert.Equal("Choose a default model for new chats. Existing chats keep their current model.", DefaultsViewModel.NoneText);
 
         _ = host.On<ModelListRequestBody, ModelListBody>(UiMethods.ModelList, _ => BehaviourSamples.List("claude-opus-5-5") with { Fixed = true });
         var fixedModel = new DefaultsViewModel(host, new InlineUi());

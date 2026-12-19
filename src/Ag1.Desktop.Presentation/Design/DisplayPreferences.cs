@@ -26,6 +26,7 @@ public sealed partial class DisplayPreferences : ObservableObject
     private const string FolderKey = "sessions.folder";
     private const string ProjectsKey = "projects.folder";
     private const string ThinkingOpenKey = "thinking.open";
+    private const string ThinkingHiddenKey = "thinking.hidden";
     private const string ThinkingWindowKey = "thinking.window";
     private const string TodoOpenKey = "todo.open";
     private const string KeepServerKey = "localserver.keep";
@@ -139,6 +140,10 @@ public sealed partial class DisplayPreferences : ObservableObject
     [ObservableProperty]
     public partial bool ThinkingOpen { get; set; }
 
+    /// <summary>Hide reasoning in every chat, without changing the model's effort or the session record.</summary>
+    [ObservableProperty]
+    public partial bool ThinkingHidden { get; set; }
+
     /// <summary>
     /// Whether a reasoning block that arrives shows the window of its newest lines rather than only its newest line, as the owner last
     /// left one (row D-P8-123). The window until they first collapse one.
@@ -176,18 +181,12 @@ public sealed partial class DisplayPreferences : ObservableObject
         Appearance appearance = Appearance.Default;
         (string culture, string folder, string projects, bool thinking, bool live, bool todo) = (string.Empty, string.Empty, string.Empty, false, true, true);
         bool keepServer = false;
+        bool hideThinking = false;
         try
         {
-            foreach (string line in File.ReadLines(file))
+            foreach ((string key, string value) in ReadPairs(file))
             {
-                int separator = line.IndexOf('=', StringComparison.Ordinal);
-                if (separator <= 0)
-                {
-                    continue;
-                }
-
-                string key = line[..separator];
-                string value = line[(separator + 1)..];
+                hideThinking |= string.Equals(key, ThinkingHiddenKey, StringComparison.Ordinal) && bool.TryParse(value, out bool hides) && hides;
                 keepServer |= string.Equals(key, KeepServerKey, StringComparison.Ordinal) && bool.TryParse(value, out bool keeps) && keeps;
                 if (string.Equals(key, ThemeKey, StringComparison.Ordinal) && Enum.TryParse(value, ignoreCase: false, out ThemeChoice chosen) && Enum.IsDefined(chosen))
                 {
@@ -241,8 +240,20 @@ public sealed partial class DisplayPreferences : ObservableObject
         }
 
         var preferences = new DisplayPreferences(file, theme, width, open, overview, notifications, sidebar, window, hidden, menu, appearance);
-        preferences.SetLoaded(culture, folder, projects, thinking, live, todo, keepServer);
+        preferences.SetLoaded(culture, folder, projects, thinking, live, todo, keepServer, hideThinking);
         return preferences;
+    }
+
+    private static IEnumerable<(string Key, string Value)> ReadPairs(string file)
+    {
+        foreach (string line in File.ReadLines(file))
+        {
+            int separator = line.IndexOf('=', StringComparison.Ordinal);
+            if (separator > 0)
+            {
+                yield return (line[..separator], line[(separator + 1)..]);
+            }
+        }
     }
 
     /// <summary>Preferences kept nowhere, for a test or a window without a data directory.</summary>
@@ -277,6 +288,8 @@ public sealed partial class DisplayPreferences : ObservableObject
 
     partial void OnThinkingOpenChanged(bool value) => Save();
 
+    partial void OnThinkingHiddenChanged(bool value) => Save();
+
     partial void OnThinkingWindowChanged(bool value) => Save();
 
     partial void OnTodoOpenChanged(bool value) => Save();
@@ -302,10 +315,11 @@ public sealed partial class DisplayPreferences : ObservableObject
         _ => null,
     };
 
-    /// <summary>The seven values read from the file, put in place without writing it again.</summary>
-    private void SetLoaded(string culture, string folder, string projects, bool thinking, bool window, bool todo, bool keepServer)
+    /// <summary>The values read from the file, put in place without writing it again.</summary>
+    private void SetLoaded(string culture, string folder, string projects, bool thinking, bool window, bool todo, bool keepServer, bool hideThinking)
     {
         _reading = true;
+        ThinkingHidden = hideThinking;
         (Culture, NewSessionFolder, ProjectsFolder, ThinkingOpen, ThinkingWindow, TodoOpen, KeepServer) = (culture, folder, projects, thinking, window, todo, keepServer);
         _reading = false;
     }
@@ -329,6 +343,7 @@ public sealed partial class DisplayPreferences : ObservableObject
                 + (Window is { } place ? WindowKey + "=" + place + "\n" : string.Empty)
                 + (HideFromCapture ? CaptureHiddenKey + "=True\n" : string.Empty)
                 + (ThinkingOpen ? ThinkingOpenKey + "=True\n" : string.Empty)
+                + (ThinkingHidden ? ThinkingHiddenKey + "=True\n" : string.Empty)
                 + (ThinkingWindow ? string.Empty : ThinkingWindowKey + "=False\n")
                 + (TodoOpen ? string.Empty : TodoOpenKey + "=False\n")
                 + (KeepServer ? KeepServerKey + "=True\n" : string.Empty)

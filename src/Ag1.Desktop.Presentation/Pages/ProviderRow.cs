@@ -72,6 +72,8 @@ public sealed partial class ProviderRow : ObservableObject
     public string Description => Info switch
     {
         { Support: ProviderSupport.Planned } => Info.SupportNote ?? "Coming in a later version",
+        { SupportNote: { } note } when note.StartsWith("Never live-verified", StringComparison.Ordinal) =>
+            ProviderFacts.LineOf(Info.Id) + " · Not tested live",
         { SupportNote: { } note } => note,
         _ => ProviderFacts.LineOf(Info.Id) is { Length: > 0 } line ? line : ModelsLine,
     };

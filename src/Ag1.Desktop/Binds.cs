@@ -72,6 +72,8 @@ internal static class Binds
     /// <summary>Stop shows while a turn runs and the input is empty.</summary>
     internal static Visibility StopShown(bool running, string text) => running && string.IsNullOrWhiteSpace(text) ? Visibility.Visible : Visibility.Collapsed;
 
+    internal static string GoalName(string? objective, string? state) => $"Goal, {state}. {objective}. Show details and actions";
+
     internal static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>A shared brush by its key.</summary>

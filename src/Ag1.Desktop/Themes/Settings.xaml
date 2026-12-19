@@ -1,7 +1,7 @@
 <!-- Settings (the v13 boards, Cursor's layout, 2026-12-03). Settings takes the whole window: at the far left one full-height list on the
      chrome's dark (Back, "Search settings", then every page with its icon); at the right one centred column of 664 px (980 for a page that
      needs the width) on the page: a 17 px title with one muted line, small muted group labels, and each group a soft borderless panel
-     (Ag1PanelBrush, radius 10) of rows parted by a hairline. A row is a name in the medium weight, an optional muted line, and its control
+     of rows parted by a hairline. A row is a name in the medium weight, an optional muted line, and its control
      at the right; controls are small and quiet, 26 to 30 px tall. Every measure is on the 4 px scale: the boards' 22, 14, 11, 10 and 6 px
      are 24, 16, 12, 12 and 8 here. -->
 <ResourceDictionary
@@ -22,17 +22,15 @@
     <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
     <Setter Property="Margin" Value="0,4,0,0" />
   </Style>
-  <!-- A group's label: 12/16 in the secondary colour, 24 px above (the boards' 22), 8 below, 8 in from the panel's edge. No rule. -->
+  <!-- Each section heading is aligned with the start of its rows. -->
   <Style x:Key="Ag1SettingsSection" TargetType="Border">
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="8,0,8,0" />
+    <Setter Property="Padding" Value="16,0,16,0" />
     <Setter Property="Margin" Value="0,24,0,8" />
   </Style>
   <Style x:Key="Ag1SettingsFirstSection" TargetType="Border" BasedOn="{StaticResource Ag1SettingsSection}" />
-  <Style x:Key="Ag1SettingsHeading" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextBase}">
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="LineHeight" Value="16" />
-    <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
+  <Style x:Key="Ag1SettingsHeading" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextUiMedium}">
+    <Setter Property="Foreground" Value="{StaticResource Ag1ForegroundBrush}" />
     <Setter Property="TextWrapping" Value="NoWrap" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
@@ -72,12 +70,10 @@
     <Setter Property="Background" Value="{StaticResource Ag1FaintBorderBrush}" />
     <Setter Property="IsHitTestVisible" Value="False" />
   </Style>
-  <!-- A group's panel: soft, borderless, a shade above the page, radius 10; its rows are clipped to its corners. -->
+  <!-- Settings rows share the page background. Only the controls have a raised surface. -->
   <Style x:Key="Ag1SettingsList" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource Ag1PanelBrush}" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="Margin" Value="0" />
+    <Setter Property="BorderBrush" Value="{StaticResource Ag1BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
   </Style>
   <!-- A mark at the start of a row (a provider, a server): 32 px, radius 8, the button's fill, its letters 11 px semibold. -->
   <Style x:Key="Ag1SettingsTile" TargetType="Border">

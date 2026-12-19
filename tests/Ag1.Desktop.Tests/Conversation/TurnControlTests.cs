@@ -138,6 +138,49 @@ public sealed class TurnControlTests
         Assert.Equal("Next.", host.Bodies<PromptSendBody>(UiMethods.PromptSend)[^1].Prompt);
     }
 
+    [Fact]
+    public async Task A_turn_read_before_its_reply_cannot_leave_Stop_on_screen_when_the_UI_catches_up()
+    {
+        var waiting = new TaskCompletionSource<TurnResultBody>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(script => script
+            .Answer(UiMethods.ConversationRead, new ConversationBody([Turn(open: false)], More: false))
+            .Answer<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, _ => waiting.Task));
+        var ui = new HeldDispatcher();
+        await using var conversation = new ConversationViewModel(host.Connection, ui, TypedId.Format(Session));
+        Task<bool> send = conversation.SendAsync("Sort the notes.");
+        await host.UntilAsync(UiMethods.PromptSend, 1);
+        ui.Draw();
+        Assert.True(conversation.IsSending);
+
+        // The event read and the final refresh arrive in a single UI pass, on opposite sides of the reply.
+        await conversation.LoadAsync(TestContext.Current.CancellationToken);
+        waiting.SetResult(Ended());
+        Assert.True(await send);
+        await conversation.LoadAsync(TestContext.Current.CancellationToken);
+        ui.Draw();
+
+        Assert.False(Assert.Single(conversation.Turns).IsOpen);
+        Assert.False(conversation.IsSending);
+        Assert.False(conversation.IsRunning);
+        Assert.True(conversation.Pend("Next."));
+    }
+
+    private sealed class HeldDispatcher : Ag1.Desktop.Presentation.Shell.IUiDispatcher
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _pending = new();
+
+        public void Post(Action action) => _pending.Enqueue(action);
+
+        public void Draw()
+        {
+            int count = _pending.Count;
+            for (int i = 0; i < count && _pending.TryDequeue(out Action? action); i++)
+            {
+                action();
+            }
+        }
+    }
+
     private static TurnResultBody Ended() => new(First, TurnOutcome.EndTurn, 1, "Done.", BlockedOnApproval: false);
 
     private static ConversationTurnBody Turn(bool open) => new(

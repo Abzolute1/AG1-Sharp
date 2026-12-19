@@ -1,3 +1,5 @@
+using Ag1.Contracts.Ipc;
+
 namespace Ag1.Desktop.Presentation.Conversation;
 
 /// <summary>
@@ -51,6 +53,32 @@ internal static class TurnSignals
         if (turn.Signal is LiveSource.Waiting or LiveSource.Thinking or LiveSource.Answer or LiveSource.Drafting && generated - turn.Tokens.Seen >= UnseenTokens)
         {
             turn.Signal = LiveSource.Generating;
+        }
+
+        return true;
+    }
+
+    /// <summary>Applies activity from the Host and ignores unknown or incomplete updates.</summary>
+    public static bool Activity(TurnViewModel turn, string state, string tool, int call, long chars, string? target, int processed, int total, DateTimeOffset now)
+    {
+        switch (state)
+        {
+            case TurnActivityStates.Drafting:
+                turn.Retrying = false;
+                Draft(turn, tool, call, chars, target, now);
+                break;
+            case TurnActivityStates.Waiting:
+                Heard(turn, LiveSource.Waiting, now);
+                break;
+            case TurnActivityStates.Reading when total > 0:
+                turn.Reading = (Math.Clamp(processed, 0, total), total);
+                Heard(turn, LiveSource.Reading, now);
+                break;
+            case TurnActivityStates.ServerAway:
+                Heard(turn, LiveSource.ServerAway, now);
+                break;
+            default:
+                return false;
         }
 
         return true;

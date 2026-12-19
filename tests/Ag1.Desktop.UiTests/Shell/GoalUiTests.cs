@@ -8,7 +8,7 @@ namespace Ag1.Desktop.UiTests.Shell;
 /// <summary>
 /// A goal from the composer in an unseen window against a real Host (plan revisions 165 and 171, rows D-P8-87 and D-P8-93), driven only
 /// through UI Automation's patterns: Goal options under the access menu picks the Long budget and arms Goal, the message sent is the
-/// goal, and the session panel's tracker shows the objective, the state in words, the turn it is on and the budgets against the Long
+/// goal, and the tracker's expandable row above the input shows the objective, the state in words, the turn it is on and the budgets against the Long
 /// numbers; the harness carries the goal through its turns until the model has answered three times without doing anything, and the
 /// tracker's own Cancel, asked in place, ends it.
 /// </summary>
@@ -20,7 +20,7 @@ public sealed class GoalUiTests
     private static IReadOnlyList<ModelEvent> Say(string text) => [new TextDelta(text), new Usage(Input: 120, Output: 30), new Stop(StopReason.EndTurn)];
 
     [Fact]
-    public async Task A_goal_chosen_in_the_composer_is_tracked_in_the_session_panel_and_cancelled_there()
+    public async Task A_goal_chosen_in_the_composer_is_tracked_and_cancelled_above_the_input()
     {
         // The unseen app is the owner it asks to be (OwnerApp): a goal is the owner's to start and to cancel.
         await using DesktopHost host = await OwnerApp.HostAsync(Ct);
@@ -42,7 +42,11 @@ public sealed class GoalUiTests
         (await app.ElementAsync("composer.goal.use", Ct)).Invoke();
         await OwnerApp.SendAsync(app, "Tidy the notes", Ct);
 
-        (await app.ElementAsync("details.toggle", Ct)).Invoke();
+        Element summary = await app.ElementAsync("composer.goal.status", Ct);
+        Assert.Contains("Tidy the notes", summary.Name, StringComparison.Ordinal);
+        Assert.Null(Element.Find(app.Uia, app.Window, "details.pane"));
+        Assert.Null(Element.Find(app.Uia, app.Window, "details.goal"));
+        summary.Invoke();
         // The tracker's parts are drawn as the reads arrive; together they show the goal as it waits.
         await app.UntilAsync(static visible => Shows(visible, "details.goal.state", static name => string.Equals(name, "Waiting for you", StringComparison.Ordinal)), "the goal waiting after three bare answers", Ct);
         await app.UntilAsync(static visible => Shows(visible, "details.goal.objective", static name => string.Equals(name, "Tidy the notes", StringComparison.Ordinal)), "the objective", Ct);

@@ -19,4 +19,18 @@ internal sealed record ShellContext(ShellViewModel Shell, Navigation Nav, Displa
 {
     /// <summary>The start (2026-12-12), which New session leads to when there is a model to chat with; null in a window without one.</summary>
     public ChatStartPresenter? Start { get; init; }
+
+    /// <summary>One display choice for the title menu and Appearance. Applies to earlier and future answers.</summary>
+    public void ShowThinking(bool show)
+    {
+        bool hide = !show;
+        if (Shell.Thoughts.Hidden == hide)
+        {
+            return;
+        }
+
+        Preferences.ThinkingHidden = hide;
+        Shell.Thoughts.Hidden = hide;
+        Shell.Conversation?.Transcript.RefreshThinking();
+    }
 }

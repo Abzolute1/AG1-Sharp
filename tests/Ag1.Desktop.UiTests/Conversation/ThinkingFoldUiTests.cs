@@ -85,6 +85,41 @@ public sealed class ThinkingFoldUiTests
         Keep(app, "thinking-unfolded");
     }
 
+    [Fact]
+    public async Task The_title_menu_can_hide_and_restore_model_thinking_during_a_reply()
+    {
+        var scene = new BoardScene(TimeProvider.System.GetUtcNow());
+        TurnId turn = TurnId.New(new UuidV7IdSource(TimeProvider.System));
+        var open = new ConversationTurnBody(turn, 100, "Check the figures.", PromptTruncated: false, [], StartedUtc: TimeProvider.System.GetUtcNow());
+        await using ScriptedHost host = ScriptedHost.Start(scripted =>
+        {
+            scene.Serve(scripted);
+            scripted.Answer(UiMethods.ConversationRead, new ConversationBody([open], More: false));
+        });
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, Ct);
+        (await app.ElementAsync("sidebar.session." + TypedId.Format(scene.Tidy), Ct)).Select();
+        await app.ElementAsync(Live, Ct);
+        await host.SendAsync(UiMethods.TurnThinking, new TurnTextBody(scene.Tidy, turn, "A private test phrase."));
+        await app.UntilAsync(static shown => shown.Any(static e => IsPart(e, ".window")), "model thinking", Ct);
+        await ToggleAsync();
+        await host.SendAsync(UiMethods.TurnThinking, new TurnTextBody(scene.Tidy, turn, " A second phrase."));
+        await app.UntilAsync(static shown => shown.Any(static e => string.Equals(e.AutomationId, Live, StringComparison.Ordinal)
+            && string.Equals(e.Name, "Thinking", StringComparison.Ordinal))
+            && !shown.Any(static e => e.AutomationId.StartsWith("conversation.thinking.", StringComparison.Ordinal)
+                || e.Name.Contains("phrase.", StringComparison.Ordinal)), "one status and no thinking text", Ct);
+        Keep(app, "thinking-hidden");
+        await ToggleAsync();
+        await app.UntilAsync(static shown => shown.Any(static e => IsPart(e, ".window")
+            && e.Name.Contains("A private test phrase. A second phrase.", StringComparison.Ordinal)), "restored thinking", Ct);
+
+        async Task ToggleAsync()
+        {
+            (await app.ElementAsync("session.title", Ct)).Invoke();
+            Element choice = await app.ElementAsync("session.thinking", Ct);
+            ((IUIAutomationTogglePattern)choice.Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_TogglePatternId)).Toggle();
+        }
+    }
+
     private static bool IsPart(Element element, string part) => element.AutomationId.StartsWith("conversation.thinking.", StringComparison.Ordinal) && element.AutomationId.EndsWith(part, StringComparison.Ordinal);
 
     private static double Extent(Element transcript, IUIAutomationScrollPattern scroll) =>

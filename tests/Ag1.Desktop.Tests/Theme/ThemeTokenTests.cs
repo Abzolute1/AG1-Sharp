@@ -14,6 +14,19 @@ public sealed partial class ThemeTokenTests
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
+    public void Light_keeps_large_surfaces_off_white_and_secondary_text_legible()
+    {
+        ThemeTokens theme = ThemeTokens.Light;
+        ThemeSurfaces surfaces = ThemeSurfaces.Of(theme);
+        Assert.InRange(Contrast.Luminance(theme.Background), 0.8, 0.88);
+        foreach (string surface in new[] { theme.Sidebar, theme.Background, theme.Card, theme.CodeSurface, theme.Muted, theme.Popover, surfaces.Panel, surfaces.Control })
+        {
+            Assert.True(Contrast.Luminance(surface) < 0.95, surface);
+            Assert.True(Contrast.Ratio(theme.MutedForeground, surface) >= Contrast.Minimum, surface);
+        }
+    }
+
+    [Fact]
     public void The_token_record_holds_exactly_the_token_table()
     {
         Dictionary<string, string[]> table = TokenTable();

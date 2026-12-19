@@ -78,7 +78,7 @@ public sealed record ThemeSurfaces(
         return new ThemeSurfaces(
             RowHover: Step(0.028),
             RowPressed: Step(0.057),
-            Control: light ? "#ffffff" : Step(0.074),
+            Control: light ? theme.Popover : Step(0.074),
             ControlHover: Step(light ? 0.04 : 0.106),
             ControlDisabled: Step(0.019),
             FaintBorder: Step(light ? 0.07 : 0.074),
@@ -91,7 +91,7 @@ public sealed record ThemeSurfaces(
             QuietPressed: light ? "#08000000" : "#0affffff",
             // Away from the text on it, so the words keep their contrast: between rest and hover.
             PrimaryPressed: ThemeShades.Mix(theme.Primary, theme.Foreground, 0.1),
-            Panel: light ? "#ffffff" : Step(0.04),
+            Panel: light ? theme.Card : Step(0.04),
             SwitchOn: theme.Primary);
     }
 

@@ -22,7 +22,7 @@ internal static class SettingsViews
         {
             "settings" => new GeneralView(frame.Facts),
             "appearance" => new AppearanceView(),
-            "models" => Models(),
+            "models" => Models(frame),
             "models.local" => new StackedTopicView(new LocalModelsView(frame), new BackendsView()),
             "models.usage" => new UsageView(),
             "access" => new AccessView(),
@@ -41,11 +41,11 @@ internal static class SettingsViews
         };
     }
 
-    private static StackedTopicView Models()
+    private static StackedTopicView Models(SettingsPage frame)
     {
         var providers = new ProvidersView { ShowsConnected = false };
         var menu = new ModelMenuView(providers);
-        var defaults = new DefaultsView(providers.OpenProviders);
+        var defaults = new DefaultsView(() => frame.Context?.Nav.Show("models.local"));
         providers.RosterChanged += (_, _) => Faults.Run(() => Task.WhenAll(menu.ShowAsync("models"), defaults.ShowAsync("models")));
         return new StackedTopicView(menu, defaults, providers);
     }

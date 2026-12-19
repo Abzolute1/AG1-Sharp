@@ -160,6 +160,11 @@ mockup board stay with the original chat. If the destination already has a draft
 Choose **Settings → Appearance** for Graphite, Tokyo, Light or Follow Windows. At narrow widths the settings list
 shows icons. Hover over an icon to see its name. Widen the window to see the labels and search field again.
 
+To hide reasoning, open the chat title menu and turn off **Show model thinking**. The same switch is under
+**Settings → Appearance**. It applies to all chats. While the model reasons, you’ll see a single activity line.
+Turn the switch back on to read any reasoning saved with earlier answers. This preference changes only the display.
+It doesn’t change what the model generates or how many tokens it uses.
+
 ## Project instructions
 
 Rules you would otherwise repeat in every prompt, such as "use pnpm" or how to build and test, can be written once in an
@@ -263,10 +268,10 @@ click under it, holds what done means, one criterion per line, and the budget. T
 | Long | 900 | 1,500 | 6 million | 10 |
 | Overnight | 3,000 | 5,000 | 20 million | 16 |
 
-Custom sets each number yourself, up to the Overnight numbers and 40 hours. The session panel then shows the goal: its
-objective, its state in words, the turn it is on, what it has spent of each budget, what done means, and each check with its
-latest result. Keep going sends the model back to work, Resume goes on after a stall, Cancel goal ends it, and a goal waiting
-for review is answered in the same panel. The session's row in the sidebar says Goal while it works, Done when it is complete
+Custom sets each number yourself, up to the Overnight numbers and 40 hours. The goal appears above the message box.
+Select it to see the current turn, budget use, completion criteria and latest check results. Choose **Keep going** to send
+the model back to work, **Resume** after a stall or **Cancel goal** to end the goal. When the model requests a review,
+open the same goal to read its account and accept the work or return it for changes. The session's row in the sidebar says Goal while it works, Done when it is complete
 and Stalled when it waits for you, and Windows tells you when a goal ends or stalls.
 
 ## Several agents at once, and Ultra

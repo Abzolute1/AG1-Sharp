@@ -106,7 +106,7 @@ internal sealed class TurnLayout
 
         foreach (AnswerItem answer in _record.Answers)
         {
-            if (answer.HasThinking)
+            if (answer.HasThinking && _thoughtsFold?.Hidden != true)
             {
                 Thought().Show(answer.Thinking, answer.Request, arriving: false);
             }
@@ -183,6 +183,9 @@ internal sealed class TurnLayout
 
             switch (entry.Kind)
             {
+                case LiveStream.EntryKind.Thinking when _thoughtsFold?.Hidden == true:
+                    // The ordinary, shimmering status line keeps the time and the word "Thinking".
+                    break;
                 case LiveStream.EntryKind.Thinking:
                     ThinkingBlock thought = Thought();
                     thought.Show(entry.Text.ToString(), request: 0, arriving: last);

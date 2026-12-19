@@ -19,12 +19,12 @@ internal sealed class DefaultsView : HostTopicView<DefaultsViewModel>
     private ToggleSwitch? _planOffer;
     private bool _showing;
 
-    private readonly Action _openProviders;
+    private readonly Action _openLocalModels;
 
-    public DefaultsView(Action openProviders)
+    public DefaultsView(Action openLocalModels)
         : base("The model a new session starts with. Sessions already open keep theirs.", "defaults")
     {
-        _openProviders = openProviders;
+        _openLocalModels = openLocalModels;
     }
 
     /// <inheritdoc />
@@ -39,31 +39,31 @@ internal sealed class DefaultsView : HostTopicView<DefaultsViewModel>
     /// <inheritdoc />
     protected override void Fill(DefaultsViewModel model)
     {
-        Body.Children.Add(SettingsParts.Heading("Model for new sessions", first: true));
         if (model.StoreProblem.Length > 0)
         {
             Body.Children.Add(BehaviourParts.Help(model.StoreProblem));
         }
 
-        if (model.HasNone)
-        {
-            string words = model.IsEmpty ? DefaultsViewModel.NoneYetText : DefaultsViewModel.NoneText;
-            var none = new TextBlock { Text = words, Style = SettingsParts.Style("Ag1TextInterface"), Margin = new Thickness(8, 0, 8, 12), TextWrapping = TextWrapping.Wrap };
-            AutomationProperties.SetAutomationId(none, "models.none");
-            AutomationProperties.SetName(none, words);
-            Body.Children.Add(none);
-        }
-
         if (model.IsEmpty)
         {
-            Body.Children.Add(SettingsStates.Empty(
-                "No model to choose yet",
-                "Add a provider's key in Providers, or a model file in Local models. Its models then appear here.",
-                "models.defaults.empty",
-                SettingsSection.Of("models")!.Icon,
-                "Open Providers",
-                _openProviders));
+            var local = new Button { Content = "Local models", Style = SettingsParts.Style("Ag1SettingsButton") };
+            AutomationProperties.SetAutomationId(local, "models.defaults.local");
+            AutomationProperties.SetName(local, "Open Local models");
+            local.Click += (_, _) => _openLocalModels();
+            var details = new TextBlock { Text = DefaultsViewModel.NoneYetText };
+            AutomationProperties.SetAutomationId(details, "models.none");
+            AutomationProperties.SetName(details, details.Text);
+            Body.Children.Add(SettingsParts.Group("Get started", SettingsParts.Setting("Connect a model", details, local)));
             return;
+        }
+
+        Body.Children.Add(SettingsParts.Heading("Model for new sessions", first: true));
+        if (model.HasNone)
+        {
+            var none = new TextBlock { Text = DefaultsViewModel.NoneText, Style = SettingsParts.Style("Ag1TextInterface"), Margin = new Thickness(8, 0, 8, 12), TextWrapping = TextWrapping.Wrap };
+            AutomationProperties.SetAutomationId(none, "models.none");
+            AutomationProperties.SetName(none, none.Text);
+            Body.Children.Add(none);
         }
 
         var choices = new List<RadioButton>();

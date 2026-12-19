@@ -113,13 +113,16 @@ public sealed class ChildCommandTests
     }
 
     [Fact]
-    public void A_command_that_cannot_be_started_is_a_containment_failure_and_this_process_is_in_no_job_to_clear()
+    public void A_command_that_cannot_be_started_is_a_containment_failure_in_both_kinds_of_job()
     {
         string missing = Path.Combine(Path.GetTempPath(), "ag1s-no-such-program.exe");
 
         ContainmentException notFound = Assert.Throws<ContainmentException>(() => ChildCommand.Start(missing, "\"" + missing + "\"", Path.GetTempPath()));
         ContainmentException noDirectory = Assert.Throws<ContainmentException>(() => ChildCommand.Start(Cmd, "\"" + Cmd + "\" /c exit", Path.Combine(Path.GetTempPath(), "ag1s-no-such-directory")));
 
+        ContainmentException missingInJob = Assert.Throws<ContainmentException>(() => ChildCommand.StartInOwnJob(missing, "\"" + missing + "\"", Path.GetTempPath()));
+
+        Assert.Equal(ErrorCodes.ContainmentSetupFailed, missingInJob.Code);
         Assert.Equal(ErrorCodes.ContainmentSetupFailed, notFound.Code);
         Assert.Equal(ErrorCodes.ContainmentSetupFailed, noDirectory.Code);
     }
@@ -226,5 +229,42 @@ public sealed class ChildCommandTests
     {
         using var reader = new StreamReader(command.Output, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 1_024, leaveOpen: true);
         return await reader.ReadToEndAsync(Ct);
+    }
+
+    [Fact]
+    public async Task The_full_rights_search_matches_windows_programs_and_rejects_unknown_ones()
+    {
+        await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
+        Assert.True(await FullRightsPrograms.FindsAsync("cmd.exe", fixture.Options, fixture.Record, Ct));
+        Assert.False(await FullRightsPrograms.FindsAsync("ag1s-no-such-program.exe", fixture.Options, fixture.Record, Ct));
+    }
+
+    [Fact]
+    public void A_read_locked_git_config_is_never_returned_under_a_different_workspace()
+    {
+        string folder = TestManifest.CreateFolder("ag1s-config-race-");
+        try
+        {
+            string first = Path.Combine(folder, "one");
+            string second = Path.Combine(folder, "another project");
+            string config = ContainedGitConfig.Write(folder, first);
+            byte[] initial = File.ReadAllBytes(config);
+            using (FileStream keep = File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.Equal(config, ContainedGitConfig.Write(folder, first));
+                Exception? error = Record.Exception(() => ContainedGitConfig.Write(folder, second));
+                Assert.True(error is IOException or UnauthorizedAccessException);
+                Assert.Equal(initial, File.ReadAllBytes(config));
+                Assert.Equal(config, Assert.Single(Directory.EnumerateFiles(folder)));
+            }
+
+            Assert.Equal(config, ContainedGitConfig.Write(folder, second));
+            Assert.NotEqual(initial, File.ReadAllBytes(config));
+            Assert.Equal(config, Assert.Single(Directory.EnumerateFiles(folder)));
+        }
+        finally
+        {
+            TestManifest.DeleteFolder(folder);
+        }
     }
 }

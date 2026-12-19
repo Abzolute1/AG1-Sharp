@@ -249,7 +249,7 @@
           Text="{x:Bind local:ShellBinds.SandboxLine(Context.Shell.Status), Mode=OneWay, FallbackValue=''}"
           TextWrapping="Wrap" />
     </Grid>
-    <Grid Grid.Row="5" Padding="0,8,0,0" BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="0,1,0,0" ColumnSpacing="8">
+    <Grid Grid.Row="5" Padding="0,8,0,0" ColumnSpacing="4">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -265,21 +265,44 @@
             <ColumnDefinition Width="16" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <Path Width="16" Height="16" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.2" VerticalAlignment="Center" Data="M10.2,8 A2.2,2.2 0 1 1 5.8,8 A2.2,2.2 0 1 1 10.2,8 Z M8,1.8 V3.8 M8,12.2 V14.2 M1.8,8 H3.8 M12.2,8 H14.2 M3.6,3.6 L5,5 M11,11 L12.4,12.4 M3.6,12.4 L5,11 M11,5 L12.4,3.6" />
+          <Path Width="16" Height="16" VerticalAlignment="Center" Stroke="{StaticResource Ag1SoftForegroundBrush}"
+              StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              Data="M1.5,4.5 H4 M8,4.5 H14.5 M1.5,11.5 H8 M12,11.5 H14.5 M8,4.5 A2,2 0 1 1 4,4.5 A2,2 0 1 1 8,4.5 Z M12,11.5 A2,2 0 1 1 8,11.5 A2,2 0 1 1 12,11.5 Z" />
           <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1SoftForegroundBrush}" Text="Settings" VerticalAlignment="Center" TextWrapping="NoWrap" />
         </Grid>
       </Button>
-      <TextBlock
+      <Button
           x:Name="HostStatus"
           Grid.Column="1"
-          Style="{StaticResource Ag1TextMeta}"
-          Margin="0,0,8,0"
+          Style="{StaticResource Ag1IconButton}"
           VerticalAlignment="Center"
-          Text="{x:Bind local:ShellBinds.HostStatusText(Context.Shell.State, Context.Shell.Status), Mode=OneWay, FallbackValue='Not connected'}"
-          ToolTipService.ToolTip="{x:Bind local:Binds.HostStatusDetail(Context.Shell.State, Context.Shell.Status), Mode=OneWay, FallbackValue=''}"
+          ToolTipService.ToolTip="{x:Bind local:ShellBinds.HostTip(Context.Shell.State, Context.Shell.Status), Mode=OneWay, FallbackValue='Background service'}"
           AutomationProperties.Name="{x:Bind local:ShellBinds.HostStatusName(Context.Shell.State, Context.Shell.Status), Mode=OneWay, FallbackValue='Not connected'}"
           AutomationProperties.AutomationId="shell.host-status"
-          AutomationProperties.LiveSetting="Polite" />
+          AutomationProperties.LiveSetting="Polite">
+        <Grid Width="16" Height="16">
+          <Path Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.35" StrokeLineJoin="Round"
+              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,8 H4 L6.5,2 L10,14 L12,8 H15"
+              Visibility="{x:Bind local:ShellBinds.ServiceReady(Context.Shell.State), Mode=OneWay, FallbackValue=Collapsed}" />
+          <Path Stroke="{StaticResource Ag1DestructiveBrush}" StrokeThickness="1.35" StrokeLineJoin="Round"
+              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M14.5,8 A6.5,6.5 0 1 1 1.5,8 A6.5,6.5 0 1 1 14.5,8 Z M8,4.5 V8.5 M8,11 V11.25"
+              Visibility="{x:Bind local:ShellBinds.ServiceUnavailable(Context.Shell.State), Mode=OneWay, FallbackValue=Visible}" />
+        </Grid>
+        <Button.Flyout>
+          <Flyout Placement="TopEdgeAlignedRight" ShouldConstrainToRootBounds="True" FlyoutPresenterStyle="{StaticResource Ag1MenuPresenter}">
+            <StackPanel Width="232" Padding="12" Spacing="4">
+              <TextBlock Style="{StaticResource Ag1TextUiMedium}" Text="Background service" TextWrapping="Wrap" />
+              <TextBlock Style="{StaticResource Ag1TextUi}" TextWrapping="Wrap"
+                  Text="{x:Bind local:ShellBinds.HostStatusText(Context.Shell.State, Context.Shell.Status), Mode=OneWay, FallbackValue='Not connected'}"
+                  AutomationProperties.AutomationId="shell.host-state" />
+              <TextBlock Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                  Text="{x:Bind local:Binds.HostStatusDetail(Context.Shell.State, Context.Shell.Status), Mode=OneWay, FallbackValue=''}"
+                  Visibility="{x:Bind local:ShellBinds.ServiceReady(Context.Shell.State), Mode=OneWay, FallbackValue=Collapsed}"
+                  AutomationProperties.AutomationId="shell.host-detail" />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
     </Grid>
   </Grid>
 </UserControl>

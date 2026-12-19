@@ -221,13 +221,15 @@ public sealed class ScreenshotTests
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
-        (await app.ElementAsync("details.toggle", Ct)).Invoke();
+        Element status = await app.ElementAsync("composer.goal.status", Ct);
+        Assert.Null(Element.Find(app.Uia, app.Window, "details.pane"));
+        Assert.Contains("Tidy the notes", status.Name, StringComparison.Ordinal);
+        AssertDrawn(Keep(app, "desktop-graphite-goal-strip"), ThemeTokens.Graphite, sidebar: true);
+        status.Invoke();
         await app.ElementAsync("details.review", Ct);
         Assert.Equal("The model's own account, not verified", (await app.ElementAsync("details.review.summary", Ct)).Name);
 
-        // The decision is below the fold: the view is scrolled to its end, as a person would (C32).
-        Element views = await app.ElementAsync("details.views", Ct);
-        ScrollToEnd(views);
+        // Review comes first so the decision is reachable above the progress breakdown.
         Assert.False((await app.ElementAsync("details.review.accept", Ct)).Enabled);
         await app.UntilAsync(static visible => visible.Any(static element => element.Name.StartsWith("This window is not an owner", StringComparison.Ordinal)), "why it cannot decide", Ct);
         AssertDrawn(Keep(app, "desktop-graphite-details-review"), ThemeTokens.Graphite, sidebar: true);
@@ -274,8 +276,8 @@ public sealed class ScreenshotTests
         // profile's card id; Defaults says when no model is in use.
         Assert.StartsWith("Anthropic, no key", (await SettingsScroll.RevealAsync(app, "models.provider.anthropic", Ct)).Name, StringComparison.Ordinal);
         AssertDrawn(Keep(app, "desktop-graphite-models"), ThemeTokens.Graphite, sidebar: true);
-        Assert.StartsWith("No model is chosen yet, so sessions cannot talk to one.", (await SettingsScroll.RevealAsync(app, "models.none", Ct)).Name, StringComparison.Ordinal);
-        (await app.ElementAsync("settings.topic.local", Ct)).Invoke();
+        Assert.StartsWith("Add a provider key below or use a model on this PC.", (await SettingsScroll.RevealAsync(app, "models.none", Ct)).Name, StringComparison.Ordinal);
+        (await SettingsScroll.RevealAsync(app, "models.defaults.local", Ct)).Invoke();
         await app.ElementAsync("localmodels.add", Ct);
 
         // Back is at the top of the section list (v11, stage D).

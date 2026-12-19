@@ -39,7 +39,7 @@ public sealed partial class ModelsViewModel : ObservableObject
         "Choose the model new sessions use, or switch a session's model; a session takes it from its next turn on, without a restart.";
 
     /// <summary>What the page says when no model is chosen.</summary>
-    public static string NoneText => "No model is chosen yet, so sessions cannot talk to one. Choose one below.";
+    public static string NoneText => "Choose a default model for new chats. Existing chats keep their current model.";
 
     /// <summary>The profiles, in the Host's order.</summary>
     public ObservableCollection<ModelCard> Profiles { get; } = [];

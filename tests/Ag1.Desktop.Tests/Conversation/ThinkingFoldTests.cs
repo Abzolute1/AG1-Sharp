@@ -190,10 +190,15 @@ public sealed class ThinkingFoldTests
         {
             DisplayPreferences first = DisplayPreferences.Load(file);
             Assert.False(first.ThinkingOpen);
+            Assert.False(first.ThinkingHidden);
+            first.ThinkingHidden = true;
             first.ThinkingOpen = true;
 
             DisplayPreferences read = DisplayPreferences.Load(file);
             Assert.True(read.ThinkingOpen);
+            Assert.True(read.ThinkingHidden);
+            read.ThinkingHidden = false;
+            Assert.False(DisplayPreferences.Load(file).ThinkingHidden);
             Assert.Contains("thinking.open=True", File.ReadAllText(file), StringComparison.Ordinal);
             read.ThinkingOpen = false;
             Assert.False(DisplayPreferences.Load(file).ThinkingOpen);
@@ -202,6 +207,55 @@ public sealed class ThinkingFoldTests
         {
             Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
         }
+    }
+
+    [Fact]
+    public void Hiding_thinking_removes_live_and_recorded_text_and_showing_it_reuses_the_same_history()
+    {
+        var time = new FakeTimeProvider();
+        var transcript = new TranscriptViewModel(time);
+        var first = new AnswerItem("trn_old", 1, "First answer.", false, "Earlier thinking.", false, [], 10, 1_000);
+        var history = new TurnItem("trn_old", 1, "First prompt.", false, [first], Ag1.Contracts.Events.TurnOutcome.EndTurn, 5);
+        transcript.Apply([history, Open()]);
+        AnswerBlock answer = Assert.Single(transcript.Blocks.OfType<AnswerBlock>());
+        time.Advance(StatusBlock.MinShown);
+        transcript.Thinking(Id, "Working through ");
+        Assert.Equal(2, transcript.Blocks.OfType<ThinkingBlock>().Count());
+
+        transcript.Thoughts.Hidden = true;
+        transcript.RefreshThinking();
+        transcript.Thinking(Id, "the problem.");
+        StatusBlock line = Line(transcript);
+        Assert.Equal(("Thinking", false), (line.Text, line.IsHanded));
+        Assert.Empty(transcript.Blocks.OfType<ThinkingBlock>());
+        Assert.Same(answer, Assert.Single(transcript.Blocks.OfType<AnswerBlock>()));
+        Assert.Same(history, transcript.Turns[0].Record);
+
+        transcript.Thoughts.Hidden = false;
+        transcript.RefreshThinking();
+        Assert.Collection(transcript.Blocks.OfType<ThinkingBlock>(),
+            static old => Assert.Equal("Earlier thinking.", old.Text),
+            static live => Assert.Equal("Working through the problem.", live.Text));
+        Assert.Same(line, Line(transcript));
+        Assert.True(line.IsHanded);
+    }
+
+    [Fact]
+    public void A_hidden_session_does_not_add_thinking_to_the_tree_after_reloading_or_when_text_follows()
+    {
+        var time = new FakeTimeProvider();
+        var transcript = new TranscriptViewModel(time) { Thoughts = new ThinkingFold { Hidden = true, Open = true } };
+        transcript.Apply([Open()]);
+        time.Advance(StatusBlock.MinShown);
+        transcript.Thinking(Id, "Hidden.");
+        Assert.Equal(("Thinking", false), (Line(transcript).Text, Line(transcript).IsHanded));
+        transcript.Text(Id, "Visible.");
+        Assert.Empty(transcript.Blocks.OfType<ThinkingBlock>());
+        var answer = new AnswerItem(Id, 1, "Visible.", false, "Hidden.", false, [], 4, 500);
+        transcript.Apply([Open() with { Answers = [answer], Outcome = Ag1.Contracts.Events.TurnOutcome.EndTurn, EndedSeq = 12 }]);
+        Assert.Empty(transcript.Blocks.OfType<ThinkingBlock>());
+        Assert.Equal("Visible.", Assert.Single(transcript.Blocks.OfType<AnswerBlock>()).Document.ToString());
+        Assert.Empty(transcript.Blocks.OfType<StatusBlock>());
     }
 
     private static StatusBlock Line(TranscriptViewModel transcript) => Assert.Single(transcript.Blocks.OfType<StatusBlock>());

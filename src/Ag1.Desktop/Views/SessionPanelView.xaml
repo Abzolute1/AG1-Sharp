@@ -43,34 +43,6 @@
             </DataTemplate>
           </StackPanel.Resources>
 
-          <!-- The goal tracker (rows D-P8-87, D-P8-93), its own view. -->
-          <views:GoalTrackerView x:Name="GoalTracker" />
-
-          <!-- The goal's review (C29): what waits, the model's account apart; the decision is asked in the approval sheet. -->
-          <StackPanel Padding="16,12,16,16" Spacing="8" BorderBrush="{StaticResource Ag1CardBrush}" BorderThickness="0,0,0,1" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Review.IsWaiting), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.review" AutomationProperties.Name="The goal waits for your review">
-            <TextBlock Style="{StaticResource Ag1TextUiMedium}" Text="The goal waits for your review" TextWrapping="Wrap" />
-            <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Text="{x:Bind Context.Shell.TaskPane.Review.Objective, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-            <ItemsControl ItemsSource="{x:Bind Context.Shell.TaskPane.Review.Reasons, Mode=OneWay}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <TextBlock Style="{StaticResource Ag1TextCaption}" Margin="0,0,0,4" Text="{x:Bind}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Border BorderBrush="{StaticResource Ag1BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8,12,8" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Review.HasSummary), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.review.summary" AutomationProperties.Name="The model's own account, not verified">
-              <StackPanel Spacing="4">
-                <TextBlock Style="{StaticResource Ag1TextMeta}" Text="The model's own account, not verified" TextWrapping="Wrap" />
-                <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Text="{x:Bind Context.Shell.TaskPane.Review.Summary, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-              </StackPanel>
-            </Border>
-            <TextBlock Style="{StaticResource Ag1TextCaption}" Text="{x:Bind Context.Shell.TaskPane.Review.Explanation, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button x:Name="ReviewReturn" Style="{StaticResource Ag1Button}" Content="Return…" IsEnabled="{x:Bind Context.Shell.TaskPane.Review.CanDecide, Mode=OneWay, FallbackValue=False}" AutomationProperties.AutomationId="details.review.return" AutomationProperties.Name="Return the goal to the work; the background service will ask you to confirm" />
-              <Button x:Name="ReviewAccept" Style="{StaticResource Ag1Button}" Content="Accept…" IsEnabled="{x:Bind Context.Shell.TaskPane.Review.CanDecide, Mode=OneWay, FallbackValue=False}" AutomationProperties.AutomationId="details.review.accept" AutomationProperties.Name="Accept the goal as completed; the background service will ask you to confirm" />
-            </StackPanel>
-            <TextBlock Style="{StaticResource Ag1TextCaption}" Text="{x:Bind Context.Shell.TaskPane.Review.Note, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-          </StackPanel>
-
           <!-- Environment. -->
           <StackPanel Padding="16,12,16,12" Spacing="8" AutomationProperties.AutomationId="details.environment" AutomationProperties.Name="Environment">
             <TextBlock Style="{StaticResource Ag1TextUiMedium}" Text="Environment" Margin="0,0,0,4" />

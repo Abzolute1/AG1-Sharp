@@ -15,10 +15,10 @@ namespace Ag1.Desktop.Presentation.Pages;
 public sealed partial class DefaultsViewModel : SettingsPageModel
 {
     /// <summary>What the page says when no model is chosen.</summary>
-    public const string NoneText = "No model is chosen yet, so sessions cannot talk to one. Choose one below.";
+    public const string NoneText = "Choose a default model for new chats. Existing chats keep their current model.";
 
     /// <summary>What the page says when no model is chosen and there is none to choose yet.</summary>
-    public const string NoneYetText = "No model is chosen yet, so sessions cannot talk to one.";
+    public const string NoneYetText = "Add a provider key below or use a model on this PC.";
 
     /// <summary>What the page says when the background service was started with a fixed model.</summary>
     public const string FixedText = "The background service was started with a fixed model, so new sessions use it until it is restarted without that setting.";

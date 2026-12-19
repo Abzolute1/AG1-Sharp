@@ -55,7 +55,9 @@ internal sealed class InstallStep : GateStep
         }
         finally
         {
-            await run.CleanUpAsync(cancellationToken).ConfigureAwait(false);
+            // A cancelled test can still own a grant. Allow the installed client time to revoke it.
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            await run.CleanUpAsync(cleanup.Token).ConfigureAwait(false);
         }
     }
 
@@ -69,7 +71,9 @@ internal sealed class InstallStep : GateStep
 
         private string Payload => Path.Combine(directory, "payload");
 
-        private string Profile { get; } = Path.Combine(directory, "profile-" + context.Ids.Next().ToString("x32", CultureInfo.InvariantCulture)[^12..]);
+        // The host enforces a short data path so AppContainer tools can run.
+        // Use a fresh, atomically allocated profile independent of the checkout's depth.
+        private string Profile { get; } = Directory.CreateTempSubdirectory("ag1s-install-").FullName;
 
         private string Workspace => Path.Combine(directory, "workspace");
 
@@ -182,6 +186,14 @@ internal sealed class InstallStep : GateStep
 
         public async Task CleanUpAsync(CancellationToken cancellationToken)
         {
+            // An assertion, a failed goal or cancellation can skip the normal uninstall.
+            // Never discard its journal while the isolated Host still owns the workspace.
+            if (_ownsTestTargets && File.Exists(Path.Combine(Installed, "ag1s.exe")) &&
+                await UninstallAsync(purge: true, cancellationToken).ConfigureAwait(false) is { } error)
+            {
+                throw new InvalidOperationException($"Could not revoke the isolated test install in {Profile}. {error}");
+            }
+
             foreach (Process process in Process.GetProcessesByName("ag1s-host"))
             {
                 using (process)
@@ -259,10 +271,12 @@ internal sealed class InstallStep : GateStep
             }
 
             CommandResult ran = await ConsoleAsync("goal", client, Path.Combine(directory, "end-typed.txt"), cancellationToken, "run", "--workspace", Workspace, "--goal", "Write NOTES.md about this repository.", "--transcript", Path.Combine(directory, "goal.jsonl"), "--approve-script", approve).ConfigureAwait(false);
-            bool wrote = File.Exists(Path.Combine(Workspace, "NOTES.md"));
+            string notes = Path.Combine(Workspace, "NOTES.md");
+            bool wrote = File.Exists(notes) && string.Equals(await File.ReadAllTextAsync(notes, cancellationToken).ConfigureAwait(false), "# Notes\n", StringComparison.Ordinal);
             Findings.Add(string.Create(CultureInfo.InvariantCulture, $"use: a workspace granted, a secret stored, a goal run (exit {ran.ExitCode}, NOTES.md {(wrote ? "written" : "not written")})"));
-            File.Delete(Path.Combine(Workspace, "NOTES.md"));
-            return wrote && ran.ExitCode == 0 ? null : $"use: the goal run exited {ran.ExitCode}, NOTES.md written {wrote}";
+            File.Delete(notes);
+            bool review = ran.Output.Contains("Review required", StringComparison.Ordinal);
+            return wrote && ran.ExitCode == 0 && review ? null : $"use: the goal run exited {ran.ExitCode}, NOTES.md written {wrote}, requested review {review}";
         }
 
         private async Task<string?> UninstallAsync(bool purge, CancellationToken cancellationToken)
@@ -311,10 +325,11 @@ internal sealed class InstallStep : GateStep
         private string ProfileName() =>
             Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Profile)).ToUpperInvariant())))[..16];
 
-        /// <summary>A goal's first turn: NOTES.md written, then the model says it is done.</summary>
+        /// <summary>The model writes NOTES.md and calls complete to submit the unverified work for review.</summary>
         private static string GoalTranscript() =>
             "{\"format\":\"ag1s-transcript\",\"version\":1,\"seed\":1}\n"
             + "{\"expectRequestDigest\":null,\"respond\":[{\"event\":\"tool-call-start\",\"id\":\"c1\",\"name\":\"write\"},{\"event\":\"tool-call-args-delta\",\"id\":\"c1\",\"delta\":\"{\\\"path\\\":\\\"NOTES.md\\\",\\\"content\\\":\\\"# Notes\\\\n\\\",\\\"expectedSha256\\\":\\\"absent\\\"}\"},{\"event\":\"tool-call-end\",\"id\":\"c1\"},{\"event\":\"usage\",\"input\":100,\"output\":20},{\"event\":\"stop\",\"reason\":\"ToolUse\"}]}\n"
+            + "{\"expectRequestDigest\":null,\"respond\":[{\"event\":\"tool-call-start\",\"id\":\"c2\",\"name\":\"complete\"},{\"event\":\"tool-call-args-delta\",\"id\":\"c2\",\"delta\":\"{\\\"summary\\\":\\\"NOTES.md is written.\\\",\\\"evidence\\\":[]}\"},{\"event\":\"tool-call-end\",\"id\":\"c2\"},{\"event\":\"usage\",\"input\":100,\"output\":20},{\"event\":\"stop\",\"reason\":\"ToolUse\"}]}\n"
             + "{\"expectRequestDigest\":null,\"respond\":[{\"event\":\"text-delta\",\"text\":\"NOTES.md is written.\"},{\"event\":\"usage\",\"input\":100,\"output\":10},{\"event\":\"stop\",\"reason\":\"EndTurn\"}]}\n";
     }
 }

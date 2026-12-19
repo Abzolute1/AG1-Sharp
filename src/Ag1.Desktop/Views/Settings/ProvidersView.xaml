@@ -30,7 +30,7 @@
               <Path Width="16" Height="16" VerticalAlignment="Center" Stretch="None" Data="M13.5,8 A5.5,5.5 0 1 1 2.5,8 A5.5,5.5 0 1 1 13.5,8 M8,4.9 V8.7 M8,10.7 V11.2" Stroke="{StaticResource Ag1ForegroundBrush}" StrokeThickness="1.2" Visibility="{x:Bind local:SettingsBinds.ProblemMark(IsConnected), Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
               <TextBlock Style="{StaticResource Ag1SettingsLine}" Foreground="{x:Bind local:SettingsBinds.LineInk(IsConnected), Mode=OneWay}" Text="{x:Bind local:SettingsBinds.ConnectedLine(IsConnected, ModelsLine), Mode=OneWay}" />
             </StackPanel>
-            <TextBlock Style="{StaticResource Ag1SettingsLine}" Text="{x:Bind Description, Mode=OneWay}" Visibility="{x:Bind local:Binds.Hidden(Info.Connected), Mode=OneWay}" />
+            <TextBlock Style="{StaticResource Ag1SettingsLine}" Text="{x:Bind Description, Mode=OneWay}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind Info.SupportNote, Mode=OneWay}" Visibility="{x:Bind local:Binds.Hidden(Info.Connected), Mode=OneWay}" />
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <TextBlock Style="{StaticResource Ag1SettingsLine}" Text="Coming" VerticalAlignment="Center" Visibility="{x:Bind local:Binds.Shown(IsComing), Mode=OneWay}" />
@@ -40,6 +40,7 @@
           </StackPanel>
         </Grid>
         <StackPanel Margin="{StaticResource Ag1SettingsUnderMark}" Visibility="{x:Bind local:Binds.Shown(IsOpen), Mode=OneWay}">
+          <TextBlock Style="{StaticResource Ag1SettingsHelp}" Text="{x:Bind Info.SupportNote, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Binds.HasWords(Info.SupportNote), Mode=OneWay}" />
           <TextBlock Style="{StaticResource Ag1SettingsLabel}" Text="API key" />
           <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>

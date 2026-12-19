@@ -40,6 +40,8 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
 
     public bool NeedsHost => false;
 
+    private ToggleSwitch? _thinking;
+
     private DisplayPreferences Preferences => _context!.Preferences;
 
     private Appearance Look => Preferences.Appearance;
@@ -51,7 +53,15 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
         Build();
     }
 
-    public Task ShowAsync(string page) => Task.CompletedTask;
+    public Task ShowAsync(string page)
+    {
+        if (_thinking is { } toggle)
+        {
+            toggle.IsOn = !Preferences.ThinkingHidden;
+        }
+
+        return Task.CompletedTask;
+    }
 
     public void Left() => _captureNote.Visibility = Visibility.Collapsed;
 
@@ -61,6 +71,9 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
         _page.Children.Clear();
         _page.Children.Add(SettingsParts.Lead("Make AG1 Sharp look and read the way you like."));
         _page.Children.Add(SettingsParts.Group("Theme", Theme()));
+        _thinking = SettingsControls.Switch(!Preferences.ThinkingHidden, "settings.thinking", "Show model thinking", on => _context?.ShowThinking(on));
+        _page.Children.Add(SettingsParts.Group("Conversation",
+            SettingsParts.Setting("Show model thinking", "Show reasoning the model shares in all chats, including earlier replies. Hiding it keeps the activity indicator and leaves model effort unchanged.", _thinking)));
         _page.Children.Add(SettingsParts.Group(
             "Size",
             SettingsParts.Setting("Interface size", "Scales everything: text, rows, buttons and spacing.", ScaleSlider()),
@@ -277,6 +290,7 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
         }
 
         Preferences.Appearance = Appearance.Default;
+        context.ShowThinking(true);
         if (Preferences.Theme != ThemeChoice.Graphite)
         {
             context.Commands.ChooseTheme(ThemeChoice.Graphite);
