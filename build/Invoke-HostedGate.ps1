@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [switch]$Release,
-    [ValidateSet('P8', 'P5', 'DesktopX64', 'Arm64', 'Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'TurnChecks')]
+    [ValidateSet('P8', 'P5', 'DesktopX64', 'Arm64', 'Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'TurnChecks', 'Journey')]
     [string]$Phase = 'P8',
     [switch]$Diagnostics,
     [string]$DesktopEvidence,
@@ -88,7 +88,7 @@ function Invoke-StandardGate {
     'Preparing the locked packages as a standard user.'
     dotnet restore Ag1.slnx --locked-mode -v quiet
     if ($LASTEXITCODE) { throw 'Solution restore failed.' }
-    if ($Phase -in 'Platform', 'Contained', 'Desktop', 'Gallery', 'Native') {
+    if ($Phase -in 'Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'Journey') {
         & (Join-Path $PSScriptRoot 'Check-Windows.ps1') -Group $Phase
         return
     }

@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Platform', 'Contained', 'Desktop', 'Gallery', 'Native')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'Journey')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -85,6 +85,18 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
 }
 "Interactive $([Environment]::UserInteractive), session $([Diagnostics.Process]::GetCurrentProcess().SessionId), cores $([Environment]::ProcessorCount), Windows $([Environment]::OSVersion.Version)"
 switch ($Group) {
+    Journey {
+        $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
+        $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
+        $installer = Get-Item -LiteralPath 'artifacts/candidate/AG1Sharp-Setup.exe'
+        if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine 'ddc44770e8e956711b609cce4575788d68e5c0721ed31aee5da324484a432b16' -or
+            $installer.VersionInfo.ProductVersion -cne '0.1.1+0d3c7357302acda86d33d9d78650143485dc2a86') { throw 'Unexpected candidate installer.' }
+        if ((Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AG1Sharp') -or
+            (Get-Process -Name 'ag1s-host','ag1s-desktop','ag1s-setup' -ErrorAction SilentlyContinue)) { throw 'An empty test VM is required.' }
+        dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
+        if ($LASTEXITCODE) { throw 'Could not build the test driver.' }
+        Invoke-RegressionCheck Desktop.Ui @('Shell.InstalledFirstMessageTests') first-message
+    }
     Platform {
         foreach ($n in 1..3) {
             Invoke-RegressionCheck Security.Windows @('Launcher.ScreenTests') "screen$n" -Coverage
