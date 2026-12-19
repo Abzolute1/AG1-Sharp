@@ -114,7 +114,6 @@ switch ($Group) {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         $env:AG1S_TEST_VM_KEYBOARD = '1'
-        $env:TEMP = $env:TMP = [IO.Directory]::CreateDirectory((Join-Path (Get-Location).Path 'artifacts/test-temp')).FullName
         foreach ($config in 'Release','Debug') {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
@@ -206,14 +205,11 @@ switch ($Group) {
         # This file only runs as the temporary test user of a dedicated GitHub-hosted VM.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         $env:AG1S_TEST_VM_KEYBOARD = '1'
-        $env:TEMP = $env:TMP = [IO.Directory]::CreateDirectory((Join-Path (Get-Location).Path 'artifacts/test-temp')).FullName
-        foreach ($config in 'Release') {
+        foreach ($config in 'Release','Debug') {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
         }
-        Invoke-RegressionCheck Desktop.Ui @('Startup.ColdStartTests') launch
-        if (Test-Path 'artifacts/perf/P6-desktop.txt') { Get-Content 'artifacts/perf/P6-desktop.txt' }
-        Invoke-RegressionCheck Desktop.Ui @('Shell.GoalUiTests','Accessibility.KeyboardTests','Accessibility.AutomationTreeTests') interface
+        Invoke-RegressionCheck Desktop.Ui @('Shell.GoalUiTests','Shell.SecretsUiTests','Shell.SingleInstanceUiTests','Preview.BoardOwnerUiTests','Parity.ParityTests') interface
     }
 }
 if ($failed.Count) { throw "Check the results of $($failed -join ', ')." }

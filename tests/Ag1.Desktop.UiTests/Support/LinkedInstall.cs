@@ -16,7 +16,7 @@ internal static class LinkedInstall
     public static (string Folder, string Executable) Create(string builtExecutable)
     {
         string built = Path.GetDirectoryName(builtExecutable)!;
-        string folder = TestManifest.CreateFolder("ag1s-app-");
+        string folder = TestManifest.CreateLinkedInstallFolder();
         try
         {
             foreach (string directory in Directory.EnumerateDirectories(built, "*", SearchOption.AllDirectories))

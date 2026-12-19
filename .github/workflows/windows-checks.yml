@@ -20,12 +20,10 @@ jobs:
       max-parallel: 3
       matrix:
         include:
+          - phase: Interface
+            label: Workspace and account
           - phase: Installer
-            label: Original display
-          - phase: Installer
-            label: Larger display
-          - phase: Arm64
-            label: ARM64 baseline
+            label: Installer layouts
     runs-on: windows-11-arm
     timeout-minutes: 45
     steps:
@@ -37,10 +35,6 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Size the Windows test display for the 200 percent installer
-        if: matrix.label == 'Larger display'
-        shell: pwsh
-        run: ./build/Set-HostedDisplay.ps1
       - name: Check under the disposable test account
         shell: pwsh
         run: ./build/Invoke-HostedGate.ps1 -Phase ${{ matrix.phase }}

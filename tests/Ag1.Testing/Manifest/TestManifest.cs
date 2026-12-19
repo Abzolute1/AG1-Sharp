@@ -31,6 +31,25 @@ public static class TestManifest
         return path;
     }
 
+    /// <summary>Hard links must live on the test executable's volume even when TEMP is on a different drive.</summary>
+    public static string CreateLinkedInstallFolder()
+    {
+        if (string.Equals(Path.GetPathRoot(AppContext.BaseDirectory), Path.GetPathRoot(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase))
+        {
+            return CreateFolder("ag1s-app-");
+        }
+
+        string path = Path.Combine(AppContext.BaseDirectory, "ag1s-app-" + Path.GetRandomFileName());
+        if (Path.Exists(path))
+        {
+            throw new IOException("The linked install requires a new test directory.");
+        }
+
+        Directory.CreateDirectory(path);
+        Write(Grant, Folder, path, sids: null, sddl: null);
+        return path;
+    }
+
     /// <summary>
     /// Deletes a folder <see cref="CreateFolder"/> made, and records that it is gone once it is. A read-only file in it,
     /// as git keeps its objects, is made writable first, since the recursive delete stops at the first one; a link is

@@ -110,6 +110,7 @@ internal sealed class DesktopHost : IAsyncDisposable
         // The Host's containers come from the tests' shared pool (2026-12-03); the slots go back when the Host is disposed.
         var options = new HostOptions(data, pipe, AppContext.BaseDirectory, ProbeToolchain.Directory, Offline: true, "test-host", RecordDirectory: null)
         {
+            TraverseFloor = container,
             Containers = PooledContainers.Shared(static stem => Ag1.Security.Windows.ContainmentMaintenance.DeleteContainers(stem)),
         };
         if (pins is null)

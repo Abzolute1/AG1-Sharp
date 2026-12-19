@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Text;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Setup.UiTests.Support;
+using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Accessibility;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Ag1.Setup.UiTests;
 
@@ -35,7 +37,7 @@ public sealed class LayoutSweepTests
         Assert.Equal(PathLength, sandbox.InstallDirectory.Length);
         using (var go = new EventWaitHandle(false, EventResetMode.ManualReset, GoName(scale, "install")))
         {
-            await using SetupProcess setup = await SetupProcess.LaunchAsync(sandbox, look.Settings(("HOLD", "CopyFiles:120"), ("GO", GoName(scale, "install"))), Ct);
+            await using SetupProcess setup = await FullSizeAsync(sandbox, look.Settings(("HOLD", "CopyFiles:120"), ("GO", GoName(scale, "install"))), scale);
             await setup.PageAsync("Install AG1 Sharp", Ct);
             await CheckAsync(setup, sandbox, look, "welcome", faults);
             (await setup.ElementAsync("setup.primary", Ct)).Invoke();
@@ -52,7 +54,7 @@ public sealed class LayoutSweepTests
         sandbox.Running("ag1s-host.exe (process 4120)", "ag1s-desktop.exe (process 5532)", "ag1s-toolhost.exe (process 6604)");
         using (var go = new EventWaitHandle(false, EventResetMode.ManualReset, GoName(scale, "update")))
         {
-            await using SetupProcess setup = await SetupProcess.LaunchAsync(sandbox, look.Settings(("HOLD", "CopyFiles:120"), ("GO", GoName(scale, "update"))), Ct);
+            await using SetupProcess setup = await FullSizeAsync(sandbox, look.Settings(("HOLD", "CopyFiles:120"), ("GO", GoName(scale, "update"))), scale);
             await setup.NamedAsync("setup.primary", static words => string.Equals(words, "Try again", StringComparison.Ordinal), Ct);
             await CheckAsync(setup, sandbox, look, "welcome-running", faults);
             sandbox.Running();
@@ -72,20 +74,49 @@ public sealed class LayoutSweepTests
         foreach ((string state, string fail) in new[] { ("failed-long", "long"), ("failed-shortcut", "shortcut") })
         {
             sandbox = RigSandbox.CreateLong("sweep-" + look.Name + "-" + fail + "-", PathLength);
-            await using SetupProcess setup = await SetupProcess.LaunchAsync(sandbox, look.Settings(("FAIL", fail)), Ct);
+            await using SetupProcess setup = await FullSizeAsync(sandbox, look.Settings(("FAIL", fail)), scale);
             (await setup.ElementAsync("setup.primary", Ct)).Invoke();
             await setup.PageAsync("Setup could not finish", Ct);
             await CheckAsync(setup, sandbox, look, state, faults);
         }
 
         sandbox = RigSandbox.CreateLong("sweep-" + look.Name + "-blocked-", PathLength);
-        await using (SetupProcess setup = await SetupProcess.LaunchAsync(sandbox, look.Settings(("FAIL", "windows")), Ct))
+        await using (SetupProcess setup = await FullSizeAsync(sandbox, look.Settings(("FAIL", "windows")), scale))
         {
             await setup.ElementAsync("setup.blocker", Ct);
             await CheckAsync(setup, sandbox, look, "welcome-blocked", faults);
         }
 
         Assert.True(faults.Count == 0, string.Join("\n", faults));
+    }
+
+    // Measure the full 920 x 600 design at every scale, even on a smaller runner. SmallScreenTests
+    // exercises the separate case where the work area constrains the installer and the body scrolls.
+    private static async Task<SetupProcess> FullSizeAsync(RigSandbox sandbox, IReadOnlyDictionary<string, string> settings, double scale)
+    {
+        SetupProcess setup = await SetupProcess.LaunchAsync(sandbox, settings, Ct);
+        try
+        {
+            HWND handle = setup.Window.CurrentNativeWindowHandle;
+            int width = (int)Math.Round(920 * scale);
+            int height = (int)Math.Round(600 * scale);
+            Assert.True(UiNative.GetClientRect(handle, out RECT client));
+            if (client.right != width || client.bottom != height)
+            {
+                Assert.True(UiNative.GetWindowRect(handle, out RECT outer));
+                Assert.True(UiNative.SetWindowPos(handle, HWND.Null, 0, 0, width + outer.right - outer.left - client.right,
+                    height + outer.bottom - outer.top - client.bottom, SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+                await setup.Uia.UntilAsync(() => UiNative.GetClientRect(handle, out RECT sized) && sized.right == width && sized.bottom == height ? setup : null,
+                    TimeSpan.FromSeconds(10), "the full installation window at the specified scale", Ct);
+            }
+
+            return setup;
+        }
+        catch
+        {
+            await setup.DisposeAsync();
+            throw;
+        }
     }
 
     private static string GoName(double scale, string run) =>
