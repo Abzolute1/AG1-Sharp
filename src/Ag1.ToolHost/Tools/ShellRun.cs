@@ -82,23 +82,38 @@ internal sealed class ShellRun : IDisposable
             }
         }
 
-        // Whatever the command started must not outlive the call, nor keep the pipe open.
-        if (_context.Config.Contained)
+        await FinishForegroundAsync(_command, exit, _context.Config.Contained).ConfigureAwait(false);
+        await DrainAsync(pump).ConfigureAwait(false);
+
+        // Exit can win while the last bytes are still in the pipe. Only a fully drained
+        // command within budget may succeed. Preserve a prior timeout or cancellation.
+        bool truncated = _bytes > _limitBytes;
+        if (status == ToolStatus.Succeeded && truncated)
+        {
+            status = ToolStatus.OutputLimit;
+        }
+
+        return Outcome(status, truncated);
+    }
+
+    /// <summary>
+    /// Finish a foreground call before draining its output. A helper may inherit the write handle.
+    /// Closing the read end alone cannot reliably interrupt a pending read on an anonymous pipe.
+    /// </summary>
+    internal static async Task FinishForegroundAsync(ChildCommand command, Task exit, bool contained)
+    {
+        if (contained)
         {
             ChildCommand.TerminateRestOfJob();
         }
 
         await exit.ConfigureAwait(false);
-        await DrainAsync(pump).ConfigureAwait(false);
-
-        // Exit can win while the last bytes are still in the pipe. Only a fully drained
-        // command within budget may succeed. Preserve a prior timeout or cancellation.
-        if (status == ToolStatus.Succeeded && _bytes > _limitBytes)
+        if (!contained)
         {
-            status = ToolStatus.OutputLimit;
+            // The root has exited. Terminate only its private call job, never the host's job
+            // or independent background jobs. This also releases any inherited write handles.
+            command.Terminate();
         }
-
-        return Outcome(status);
     }
 
     /// <inheritdoc />
@@ -166,8 +181,7 @@ internal sealed class ShellRun : IDisposable
     }
 
     /// <summary>
-    /// Reads the output to its end. The pipe ends when every process that held it has exited; outside a
-    /// container a process the command left behind can hold it open, and then the pipe is closed here.
+    /// Read any bytes still buffered at exit, retaining the fallback for a pipe that fails to close.
     /// </summary>
     private async Task DrainAsync(Task pump)
     {
@@ -189,7 +203,7 @@ internal sealed class ShellRun : IDisposable
         }
     }
 
-    private ToolOutcome Outcome(ToolStatus status)
+    private ToolOutcome Outcome(ToolStatus status, bool truncated)
     {
         Span<byte> digest = stackalloc byte[Sha256Digest.ByteLength];
         _hash.GetCurrentHash(digest);
@@ -216,7 +230,7 @@ internal sealed class ShellRun : IDisposable
             _shell,
             exitCode,
             TimedOut: status == ToolStatus.TimedOut,
-            OutputLimit: status == ToolStatus.OutputLimit,
+            OutputLimit: truncated,
             _bytes,
             ExpectedDigest.Hex(new Sha256Digest(digest)),
             tail,

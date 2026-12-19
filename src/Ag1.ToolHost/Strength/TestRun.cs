@@ -47,13 +47,7 @@ internal sealed record TestRun(int? ExitCode, bool TimedOut, TimeSpan Elapsed, s
                 await stop.CancelAsync().ConfigureAwait(false);
             }
 
-            if (context.Config.Contained)
-            {
-                // Nothing a run started outlives it, nor keeps its output open.
-                ChildCommand.TerminateRestOfJob();
-            }
-
-            await exit.ConfigureAwait(false);
+            await ShellRun.FinishForegroundAsync(command, exit, context.Config.Contained).ConfigureAwait(false);
             exitCode = timedOut || cancellationToken.IsCancellationRequested ? null : command.ExitCode();
             await DrainAsync(pump, command.Output, context.Time).ConfigureAwait(false);
         }
