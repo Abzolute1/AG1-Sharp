@@ -6,7 +6,7 @@ on:
     branches: ['validation/windows-standard']
 
 concurrency:
-  group: windows-standard-${{ github.ref }}
+  group: windows-desktop-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [Permissions, Commands, Interface]
-    runs-on: windows-latest
+        phase: [Permissions, Commands, Interface, Payload]
+    runs-on: windows-11-arm
     timeout-minutes: 45
     steps:
       - name: Check out

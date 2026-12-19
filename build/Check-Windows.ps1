@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface','Payload')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -57,6 +57,22 @@ try {
     }
 } finally { $folder.Delete() }
 switch ($Group) {
+    Payload {
+        dotnet run --project build/Ag1.Gate -c Release --no-restore -- package --out artifacts/release/payload
+        if ($LASTEXITCODE) {
+            foreach ($item in Get-ChildItem -Path artifacts/gates -Recurse -File -Filter '*.log' -ErrorAction SilentlyContinue) {
+                foreach ($line in Get-Content -LiteralPath $item.FullName | Where-Object { $_ -match 'error |failed' } | Select-Object -First 3) {
+                    Write-TestExcerpt $line
+                }
+            }
+
+            throw 'Packaging failed.'
+        }
+
+        $exe = (Resolve-Path 'artifacts/release/payload/ag1s.exe').Path
+        & $exe --version
+        if ($LASTEXITCODE) { throw 'CLI version check failed.' }
+    }
     Permissions {
         Invoke-RegressionCheck Security.Windows @('Grants.InheritanceTests','Grants.GrantTests','Launcher.PositiveControlsTests','Launcher.OutsideReadsTests','Launcher.InboundTests') permission -Coverage
         Invoke-RegressionCheck Probe @('Probe.ControlTests') controls
