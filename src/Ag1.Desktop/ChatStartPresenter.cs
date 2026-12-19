@@ -41,7 +41,7 @@ internal sealed class ChatStartPresenter
             Settle();
         };
         _folders = new StartFolderPicker(shell, preferences, commands, Start, view, SelectWorkspace);
-        view.Attach(Start, () => Faults.Run(() => Start.SendAsync(CancellationToken.None)), () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer, Images);
+        view.Attach(Start, Send, () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer, Images);
         shell.PropertyChanged += OnChanged;
         nav.PropertyChanged += OnChanged;
 
@@ -52,10 +52,28 @@ internal sealed class ChatStartPresenter
     /// <summary>The start's state.</summary>
     internal ChatStart Start { get; }
 
-    /// <summary>What the Host said of its setup: the start is wanted when it has a model a session could use.</summary>
+    internal bool NeedsModel => _view.NeedsModel;
+
+    private void Send()
+    {
+        if (NeedsModel)
+        {
+            if (!string.IsNullOrWhiteSpace(Start.Text))
+            {
+                _nav.Show("models");
+            }
+
+            return;
+        }
+
+        Faults.Run(() => Start.SendAsync(CancellationToken.None));
+    }
+
+    /// <summary>Show setup in place and keep the draft while the user chooses a provider.</summary>
     internal void Use(HostSetupBody? setup, int sessions)
     {
-        _setup = FirstRun.Of(setup, sessions) == FirstRunStep.Start ? setup : null;
+        _setup = FirstRun.Of(setup, sessions) == FirstRunStep.Nothing ? null : setup;
+        _view.ShowSetup(_setup is { ModelReady: false, ModelsAvailable: 0 });
         _controls.RefreshModel();
         Settle();
     }
@@ -159,7 +177,11 @@ internal sealed class ChatStartPresenter
         else
         {
             Start.Hide();
-            _workspaceId = null;
+            if (_shell.SelectedSession is not null || _shell.State != ConnectionState.Connected)
+            {
+                _workspaceId = null;
+            }
+
             _view.Visibility = Visibility.Collapsed;
         }
     }

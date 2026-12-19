@@ -86,7 +86,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         PreviewPane.Attach(Context, SessionView, this);
         // What the owner does on a board goes into the message, and a mockup's Save to a file (plan revision 177; 2026-12-10).
         Views.BoardComposer.Follow(Shell.Preview, Composer, () => Handle);
-        FirstRunScreen.Attach(Context);
+        StartScreen.Setup.Attach(Context);
         _details = new SessionPanel(
             new PanelParts(Panel, TopBar.DetailsToggle, Panel.Grip, SessionView, PreviewPane, Panel.ChangesSection, Panel.ChangesList),
             Context.Overview,
@@ -121,7 +121,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
     public nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
     /// <summary>Review setup when the Host connects. The choices yield to the chat as soon as it opens.</summary>
-    public Task FirstRunAsync() => FirstRunScreen.RefreshAsync();
+    public Task FirstRunAsync() => StartScreen.Setup.RefreshAsync();
 
 #if DEBUG
     /// <summary>Starts the debug build's scroll recorder for an unseen window's test (<see cref="ScrollProbe"/>).</summary>

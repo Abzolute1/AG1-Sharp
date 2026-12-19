@@ -48,6 +48,13 @@ public sealed class ImageOwnerUiTests
         (await app.ElementAsync("image.close", Ct)).Invoke();
         await app.ElementAsync("composer.send", Ct);
         Assert.Null(Element.Find(app.Uia, app.Window, "image.tools"));
+        const string Edit = ".image1.edit";
+        IReadOnlyList<Element> results = await app.UntilAsync(static shown => shown.Any(static e => e.AutomationId.EndsWith(Edit, StringComparison.Ordinal) && e.Enabled), "inline edit action", Ct);
+        Assert.Contains(results, static e => e.AutomationId.EndsWith(".image1.save", StringComparison.Ordinal) && e.Enabled);
+        results.First(static e => e.AutomationId.EndsWith(Edit, StringComparison.Ordinal)).Invoke();
+        await app.ElementAsync("image.expand", Ct);
+        Assert.Equal(string.Empty, (await app.ElementAsync("composer.input", Ct)).ValueText);
+        Assert.Null(Element.Find(app.Uia, app.Window, "image.consent"));
         Assert.Equal(["/sdapi/v1/txt2img", "/sdapi/v1/img2img"], server.Requests.Where(static r => string.Equals(r.Method, "POST", StringComparison.Ordinal)).Select(static r => r.Target), StringComparer.Ordinal);
     }
 }

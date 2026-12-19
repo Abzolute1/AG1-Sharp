@@ -1,7 +1,9 @@
 using Ag1.Contracts.Ipc;
 using Microsoft.UI.Xaml;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.Storage.Pickers;
+using Windows.Storage.Streams;
 
 namespace Ag1.Desktop.Views;
 
@@ -24,6 +26,48 @@ internal static class EditorFiles
 
         cancellationToken.ThrowIfCancellationRequested();
         using Stream source = await file.OpenStreamForReadAsync().ConfigureAwait(true);
+        return await PrepareAsync(source, client, cancellationToken).ConfigureAwait(true);
+    }
+
+    /// <summary>A paste or drop in image mode goes directly to the local canvas. It never becomes a message attachment.</summary>
+    internal static async Task<ImageCanvasBody?> ImportAsync(DataPackageView data, Presentation.Conversation.ImageEditorClient client, CancellationToken token)
+    {
+        if (data.Contains(StandardDataFormats.StorageItems))
+        {
+            IReadOnlyList<IStorageItem> items = await data.GetStorageItemsAsync();
+            if (items is not [StorageFile file])
+            {
+                throw new IOException("Choose one image to edit.");
+            }
+
+            using Stream source = await file.OpenStreamForReadAsync().ConfigureAwait(true);
+            return await PrepareAsync(source, client, token).ConfigureAwait(true);
+        }
+
+        if (data.Contains("PNG") && await data.GetDataAsync("PNG") is IRandomAccessStream png)
+        {
+            using (png)
+            {
+                png.Seek(0);
+                using Stream source = png.AsStreamForRead();
+                return await PrepareAsync(source, client, token).ConfigureAwait(true);
+            }
+        }
+
+        if (!data.Contains(StandardDataFormats.Bitmap))
+        {
+            throw new IOException("Choose a PNG, JPEG, WebP or BMP to edit.");
+        }
+
+        using var encoded = new InMemoryRandomAccessStream();
+        await ComposerImages.EncodeBitmapAsync(data, encoded).ConfigureAwait(true);
+        using Stream bitmap = encoded.AsStreamForRead();
+        return await PrepareAsync(bitmap, client, token).ConfigureAwait(true);
+    }
+
+    private static async Task<ImageCanvasBody> PrepareAsync(Stream source, Presentation.Conversation.ImageEditorClient client, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         if (source.Length is <= 0 or > ImageStudio.MaxFileBytes)
         {
             throw new IOException("Choose a still image up to 8 MB.");

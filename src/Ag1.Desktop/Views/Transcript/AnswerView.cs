@@ -61,7 +61,8 @@ internal sealed class AnswerView : BlockView
         _made.Children.Clear();
         for (int index = 0; index < made.Count; index++)
         {
-            _made.Children.Add(PictureViews.Of(made[index], string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{answer.AutomationPrefix}.image{index + 1}")));
+            string id = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{answer.AutomationPrefix}.image{index + 1}");
+            _made.Children.Add(PictureViews.WithActions(made[index], id));
         }
 
         _made.Visibility = made.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

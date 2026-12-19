@@ -22,7 +22,7 @@ internal sealed partial class ChatStartView : UserControl
     public ChatStartView()
     {
         InitializeComponent();
-        Images = new ImageComposer(Box, Toolbar, ImagePanel, ImageActions);
+        Images = new ImageComposer(Box, Toolbar, ImagePanel, ImageActions, Card);
         Visibility = Visibility.Collapsed;
         Upper.SizeChanged += (_, args) =>
         {
@@ -73,6 +73,17 @@ internal sealed partial class ChatStartView : UserControl
 
     internal ImageComposer Images { get; }
 
+    internal bool NeedsModel { get; private set; }
+
+    internal void ShowSetup(bool needsModel)
+    {
+        NeedsModel = needsModel;
+        string send = needsModel ? "Choose a model to send" : "Send the message";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SendButton, send);
+        ToolTipService.SetToolTip(SendButton, needsModel ? send : "Send (Enter)");
+        Settle();
+    }
+
     /// <summary>The same picker parts as the session composer, here for the chat that has not been made yet.</summary>
     internal ComposerParts PickerParts => new(AccessPicker, AccessLabel, ModelPicker, ModelLabel, ModelEffort, Card, Box);
 
@@ -110,7 +121,8 @@ internal sealed partial class ChatStartView : UserControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ProjectPickerButton, start.WorkspaceId is null ? "Choose project" : "Project: " + project);
         Problem.Text = start.Notice ?? string.Empty;
         Problem.Visibility = start.Notice is null ? Visibility.Collapsed : Visibility.Visible;
-        PointList.Visibility = start.ShowsPoints && Images.Editor is null ? Visibility.Visible : Visibility.Collapsed;
+        Setup.Visibility = NeedsModel && Images.Editor is null ? Visibility.Visible : Visibility.Collapsed;
+        PointList.Visibility = !NeedsModel && start.ShowsPoints && Images.Editor is null ? Visibility.Visible : Visibility.Collapsed;
         if (Images.Editor is null)
         {
             Box.IsReadOnly = start.IsSending;

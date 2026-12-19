@@ -14,6 +14,9 @@ public sealed class ImageReader
     private readonly Func<ImageReadBody, CancellationToken, Task<ImageReadResultBody>> _call;
     private readonly SessionId _session;
 
+    /// <summary>An editor in the same window may accept this picture while its chat is active.</summary>
+    public Action<ShownImage>? Edit { get; set; }
+
     /// <summary>Reads through <paramref name="connection"/> for <paramref name="session"/>.</summary>
     internal ImageReader(HostConnection connection, SessionId session)
         : this((body, token) => connection.CallAsync<ImageReadBody, ImageReadResultBody>(ImageMethods.Read, body, token), session)

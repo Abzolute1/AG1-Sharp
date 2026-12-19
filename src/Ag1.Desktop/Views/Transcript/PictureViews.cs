@@ -35,6 +35,33 @@ internal static class PictureViews
         return shown;
     }
 
+    /// <summary>Use a previous result as the starting image without sending it anywhere.</summary>
+    internal static FrameworkElement WithActions(AnswerPicture picture, string id)
+    {
+        FrameworkElement thumbnail = Of(picture, id);
+        if (picture is not { Drawing: false, Image: { Reader: { } reader } image })
+        {
+            return thumbnail;
+        }
+
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(thumbnail);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var edit = new Button { Content = "Edit", Style = Ui.Style("Ag1CompactButton") };
+        AutomationProperties.SetName(edit, "Edit this image in chat");
+        AutomationProperties.SetAutomationId(edit, id + ".edit");
+        edit.Click += (_, _) => reader.Edit?.Invoke(image);
+        edit.Loaded += (_, _) => edit.IsEnabled = reader.Edit is not null;
+        var save = new Button { Content = "Save as…", Style = Ui.Style("Ag1CompactButton") };
+        AutomationProperties.SetName(save, "Save a copy of this image");
+        AutomationProperties.SetAutomationId(save, id + ".save");
+        save.Click += (_, _) => Faults.Run(() => Pictures.SaveAsync(Picture.Of(image), save.XamlRoot));
+        actions.Children.Add(edit);
+        actions.Children.Add(save);
+        panel.Children.Add(actions);
+        return panel;
+    }
+
     /// <summary>A kept PNG or JPEG: the pasted images' thumbnail, at its own size within the box, scaled down with the column.</summary>
     private static Viewbox Thumbnail(AnswerPicture picture, ShownImage image, string id, double maxWidth, double maxHeight)
     {

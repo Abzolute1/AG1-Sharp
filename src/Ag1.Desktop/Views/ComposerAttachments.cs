@@ -71,6 +71,11 @@ internal sealed class ComposerAttachments(ComposerView view, ItemsControl filesV
     /// </summary>
     internal void OnComposerPaste(object _, TextControlPasteEventArgs args)
     {
+        if (view.ImageSessions?.Editing == true)
+        {
+            return;
+        }
+
         Windows.ApplicationModel.DataTransfer.DataPackageView data = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
         ConversationViewModel? origin = Context?.Shell.Conversation;
         if (ComposerImages.Attaches(data))
@@ -135,7 +140,7 @@ internal sealed class ComposerAttachments(ComposerView view, ItemsControl filesV
             return;
         }
 
-        if (plain || !PastedText.IsLong(text) || Context?.Shell.Conversation is not { } conversation || PastedTexts.Shared is not { } store)
+        if (plain || view.ImageSessions?.Editing == true || !PastedText.IsLong(text) || Context?.Shell.Conversation is not { } conversation || PastedTexts.Shared is not { } store)
         {
             Insert(text);
             return;
@@ -289,7 +294,7 @@ internal sealed class ComposerAttachments(ComposerView view, ItemsControl filesV
 
     internal void Accept(Microsoft.UI.Xaml.DragEventArgs args)
     {
-        if (Composer.IsEnabled && args.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+        if (view.ImageSessions?.Editing != true && Composer.IsEnabled && args.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
         {
             args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
             args.DragUIOverride.Caption = "Attach to the message";
@@ -299,7 +304,7 @@ internal sealed class ComposerAttachments(ComposerView view, ItemsControl filesV
 
     internal async Task DroppedAsync(Windows.ApplicationModel.DataTransfer.DataPackageView data)
     {
-        if (!Composer.IsEnabled || !data.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+        if (view.ImageSessions?.Editing == true || !Composer.IsEnabled || !data.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
         {
             return;
         }

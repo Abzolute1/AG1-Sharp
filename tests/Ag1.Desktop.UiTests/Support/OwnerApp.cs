@@ -70,6 +70,12 @@ internal static class OwnerApp
         }
         catch (TimeoutException timeout)
         {
+            // Keep a diagnostic pair for a failing stability check. A moving frame never passes as a capture.
+            Directory.CreateDirectory(Captures);
+            var handle = app.Window.CurrentNativeWindowHandle;
+            WindowCapture first = WindowCapture.Of(handle);
+            first.Save(Path.Combine(Captures, name + "-moving-a.png"));
+            WindowCapture.Of(handle).Save(Path.Combine(Captures, name + "-moving-b.png"));
             throw new TimeoutException($"The {name} view did not settle.", timeout);
         }
 

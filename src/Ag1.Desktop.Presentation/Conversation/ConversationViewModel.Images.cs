@@ -5,6 +5,9 @@ namespace Ag1.Desktop.Presentation.Conversation;
 
 public sealed partial class ConversationViewModel
 {
+    /// <summary>The reader associated with this chat's own pictures.</summary>
+    public ImageReader? ChatImages => Transcript.Results?.Images;
+
     /// <summary>Whether the owner is waiting for an image rather than a language-model reply.</summary>
     [ObservableProperty]
     public partial bool IsRenderingImage { get; private set; }

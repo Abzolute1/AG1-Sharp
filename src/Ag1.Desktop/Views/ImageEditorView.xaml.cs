@@ -21,7 +21,9 @@ internal sealed partial class ImageEditorView : UserControl
     private bool Busy => _actions.Busy;
     internal string Prompt => Slot?.Input.Text ?? string.Empty;
     internal ImageBar Bar { get; } = new();
-    internal bool Keep => Busy || _versions.Unsaved || Selected;
+    private bool _hasDraft;
+
+    internal bool Keep => Busy || _hasDraft || _actions.HasRecovery || _versions.Unsaved || Selected || _versions.Current?.SavedTurn is null && _versions.Current is not null;
     internal string Hint => _versions.Current is null ? "Describe an image" : Selected ? "Describe the change to the selection" : "Describe what to change";
 
     public ImageEditorView()
@@ -78,6 +80,7 @@ internal sealed partial class ImageEditorView : UserControl
 
     internal void Disconnect()
     {
+        _hasDraft = Prompt.Length > 0;
         Slot = null;
         Consent.IsChecked = false;
     }
@@ -85,6 +88,10 @@ internal sealed partial class ImageEditorView : UserControl
     internal void FocusInput() => Slot?.Input.Focus(FocusState.Programmatic);
 
     internal void Open() => Faults.Run(_actions.OpenFileAsync);
+
+    internal void Edit(ShownImage picture) => Faults.Run(() => _actions.EditAsync(picture));
+
+    internal Task ImportAsync(Windows.ApplicationModel.DataTransfer.DataPackageView data) => _actions.ImportAsync(data);
 
     internal void Send()
     {

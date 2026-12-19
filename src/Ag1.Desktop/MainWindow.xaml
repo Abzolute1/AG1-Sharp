@@ -66,9 +66,7 @@
           <preview:PreviewPane x:Name="PreviewPane" Grid.Column="2" Grid.RowSpan="2" />
         </Grid>
 
-        <!-- The first screen with no model at all (2026-12-03): over the main region until a model is ready or a page is opened. -->
-        <views:FirstRunView x:Name="FirstRunScreen" />
-        <!-- The start (2026-12-12): a greeting and a box over the main region while nothing is open and there is a model to chat with. -->
+        <!-- New chats use the same input before and after model setup. -->
         <views:ChatStartView x:Name="StartScreen" />
       </Grid>
     </SplitView>

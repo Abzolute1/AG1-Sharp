@@ -18,6 +18,7 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
     private bool _busyDrawing;
     private string? _restore;
 
+    internal bool HasRecovery => _restore is not null;
     internal bool Busy => _operation is not null;
     internal bool Drawing => _busyDrawing;
     internal bool CanStop => _operation is { IsCancellationRequested: false };
@@ -64,10 +65,27 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
         return false;
     }
 
-    internal Task OpenFileAsync() => _shell?.OpenImageEditor() is not { } client || !Room(Bar.OpenButton) ? Task.CompletedTask :
+    internal Task OpenFileAsync() => LoadAsync(Bar.OpenButton, (client, token) => EditorFiles.OpenAsync(Bar.XamlRoot, client, token));
+
+    internal Task EditAsync(ShownImage picture) => LoadAsync(picture, async (client, token) =>
+    {
+        if (await picture.ReadAsync(1, withFile: true, token).ConfigureAwait(true) is not { File: { } file })
+        {
+            throw new IOException("This image is unavailable. Reopen the chat and try again.");
+        }
+
+        token.ThrowIfCancellationRequested();
+        return await client.OpenAsync(Convert.FromBase64String(file), token).ConfigureAwait(true);
+    });
+
+    internal Task ImportAsync(Windows.ApplicationModel.DataTransfer.DataPackageView data) =>
+        LoadAsync(view, (client, token) => EditorFiles.ImportAsync(data, client, token));
+
+    private Task LoadAsync(object source, Func<ImageEditorClient, CancellationToken, Task<ImageCanvasBody?>> load) =>
+        Busy || _shell?.OpenImageEditor() is not { } client || !Room(source) ? Task.CompletedTask :
         WorkAsync("Opening on this PC…", async token =>
         {
-            ImageCanvasBody? next = await EditorFiles.OpenAsync(Bar.XamlRoot, client, token).ConfigureAwait(true);
+            ImageCanvasBody? next = await load(client, token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();
             if (next is not null)
             {
@@ -175,7 +193,7 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
         {
             result = ImageEditorClient.Explain(refused);
         }
-        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or COMException or ArgumentException)
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or COMException or ArgumentException or FormatException)
         {
             result = error is IOException or InvalidOperationException ? error.Message : "Could not finish. Check the file or connection.";
         }
