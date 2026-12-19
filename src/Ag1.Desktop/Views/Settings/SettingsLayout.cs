@@ -6,6 +6,42 @@ namespace Ag1.Desktop.Views.Settings;
 /// <summary>Preserves a readable label and one live copy of its control while a window changes width or scale.</summary>
 internal static class SettingsLayout
 {
+    /// <summary>Give a long selectable value a full line below its label on narrower screens.</summary>
+    public static void Fact(Grid row, TextBlock label, TextBlock value)
+    {
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.SizeChanged += (_, args) =>
+        {
+            bool stacked = args.NewSize.Width < 464;
+            row.RowSpacing = stacked ? 4 : 0;
+            row.ColumnDefinitions[0].Width = new GridLength(stacked ? 0 : 160);
+            Grid.SetColumnSpan(label, stacked ? 2 : 1);
+            Grid.SetRow(value, stacked ? 1 : 0);
+            Grid.SetColumn(value, stacked ? 0 : 1);
+            Grid.SetColumnSpan(value, stacked ? 2 : 1);
+        };
+    }
+
+    /// <summary>Keep the selected row completely visible when moving between full and compact navigation.</summary>
+    public static void KeepVisible(ScrollViewer scroll, FrameworkElement row)
+    {
+        double height = scroll.ViewportHeight;
+        if (height <= 0 || row.ActualHeight <= 0 || scroll.ScrollableHeight <= 0)
+        {
+            return;
+        }
+
+        double top = row.TransformToVisual(scroll).TransformPoint(default).Y;
+        double bottom = top + row.ActualHeight;
+        double edge = Math.Min(6, Math.Max(0, (height - row.ActualHeight) / 2));
+        double shift = top < edge ? top - edge : Math.Max(0, bottom + edge - height);
+        if (Math.Abs(shift) > 0.5)
+        {
+            _ = scroll.ChangeView(null, Math.Clamp(scroll.VerticalOffset + shift, 0, scroll.ScrollableHeight), null, disableAnimation: true);
+        }
+    }
+
     /// <summary>Moves the action under its description when the two no longer fit side by side.</summary>
     public static void Respond(Grid row, FrameworkElement label, FrameworkElement action, double readable = 224)
     {

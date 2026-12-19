@@ -93,6 +93,7 @@ public sealed class StartScreenshotTests
             (await app.ElementAsync("shell.toggle-sidebar", Ct)).Invoke();
             await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("sidebar.session.", StringComparison.Ordinal)), "the sidebar opened", Ct);
             WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400)).Save(Path.Combine(Root, "evening-dark-100-sidebar.png"));
+            await CheckDockAsync(app);
         }
 
         if (varied)
@@ -122,15 +123,19 @@ public sealed class StartScreenshotTests
         Assert.Equal(first, !File.Exists(Greeting.FileIn(host.DataDirectory)));
         Assert.True(capture.Colours > 16, $"The window drew {capture.Colours} colours.");
     }
+
     private static async Task CheckDockAsync(DesktopApp app)
     {
         RECT window = app.Window.CurrentBoundingRectangle;
+        RECT title = (await app.ElementAsync("start.greeting", Ct)).Native.CurrentBoundingRectangle;
         RECT project = (await app.ElementAsync("start.project", Ct)).Native.CurrentBoundingRectangle;
         RECT input = (await app.ElementAsync("start.box", Ct)).Native.CurrentBoundingRectangle;
         RECT tools = (await app.ElementAsync("start.images", Ct)).Native.CurrentBoundingRectangle;
         RECT access = (await app.ElementAsync("start.access", Ct)).Native.CurrentBoundingRectangle;
         RECT model = (await app.ElementAsync("start.model", Ct)).Native.CurrentBoundingRectangle;
         RECT send = (await app.ElementAsync("start.send", Ct)).Native.CurrentBoundingRectangle;
+        Assert.InRange(Math.Abs(title.left + title.right - input.left - input.right), 0, 6);
+        Assert.True(title.bottom <= project.top, "The heading stays above the project chooser.");
         Assert.True(project.bottom <= input.top && input.bottom <= tools.top + 1, "The project, input and toolbar have separate space.");
         Assert.True(tools.right <= access.left && access.right <= model.left && model.right <= send.left, "The toolbar fits without overlap.");
         Assert.True(model.right > model.left && input.left < input.right && send.right <= window.right, "The picker, input and send button fit.");

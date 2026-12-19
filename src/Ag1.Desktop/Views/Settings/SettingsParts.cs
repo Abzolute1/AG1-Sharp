@@ -128,7 +128,8 @@ internal static class SettingsParts
         var row = new Grid { MinHeight = 40, ColumnSpacing = 16, Padding = new Thickness(0, 10, 0, 10), Tag = SettingMark + key };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(new TextBlock { Text = key, Style = Style("Ag1TextInterface"), Foreground = Brush("Ag1MutedForegroundBrush"), VerticalAlignment = VerticalAlignment.Center });
+        var label = new TextBlock { Text = key, Style = Style("Ag1TextInterface"), Foreground = Brush("Ag1MutedForegroundBrush"), VerticalAlignment = VerticalAlignment.Top, TextWrapping = TextWrapping.Wrap };
+        row.Children.Add(label);
         var shown = new TextBlock
         {
             Text = value,
@@ -141,6 +142,7 @@ internal static class SettingsParts
         AutomationProperties.SetName(shown, key + ": " + value);
         Grid.SetColumn(shown, 1);
         row.Children.Add(shown);
+        SettingsLayout.Fact(row, label, shown);
         return row;
     }
 

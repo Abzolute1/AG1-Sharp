@@ -27,24 +27,20 @@ internal static class GeneralParts
                 startNote.Text = "Windows did not allow this change. Nothing was changed.";
             }
         });
-        more.Children.Add(SettingsParts.Group("Windows", SettingsParts.Setting("Start with Windows", startNote, start)));
-
-        more.Children.Add(SettingsParts.Group(
-            "New sessions",
-            SettingsParts.Setting("Folder for new sessions", "Where a new session starts. A chat with no folder keeps its files in AG1 Sharp's own folder.", Folder(context)),
-            Level(context)));
+        Grid startup = SettingsParts.Setting("Start with Windows", startNote, start);
+        Grid folder = SettingsParts.Setting("Folder for new sessions", "Where chats outside a project keep their files.", Folder(context));
 
         int at = Math.Max(0, Cultures.All.ToList().FindIndex(choice => string.Equals(choice.Name, context.Preferences.Culture, StringComparison.Ordinal)));
         Button language = SettingsControls.Dropdown([.. Cultures.All.Select(static choice => choice.Label)], at, index => context.Preferences.Culture = Cultures.All[index].Name, SettingsParts.ChoiceWidth, "settings.culture", "Language of dates and numbers");
         var sample = new TextBlock();
         SettingsParts.Dotted(sample, [Cultures.Sample(System.Globalization.CultureInfo.CurrentCulture, TimeProvider.System.GetLocalNow()), "applies the next time AG1 Sharp starts"]);
-        more.Children.Add(SettingsParts.Group("Language", SettingsParts.Setting("Dates and numbers", sample, language)));
+        Grid locale = SettingsParts.Setting("Dates and numbers", sample, language);
 
         var about = new Button { Style = SettingsParts.Style("Ag1SettingsQuiet"), Content = "About" };
         AutomationProperties.SetAutomationId(about, "settings.version.about");
         AutomationProperties.SetName(about, "Open About: the build, where data lives and the licences");
         about.Click += (_, _) => context.Nav.Show("about");
-        more.Children.Add(SettingsParts.Group("This copy", SettingsParts.Setting("Version", Ag1.Contracts.Ipc.BuildVersion.Describe(typeof(GeneralParts).Assembly), about)));
+        more.Children.Add(SettingsParts.Frame([startup, folder, locale, SettingsParts.Setting("Version", Ag1.Contracts.Ipc.BuildVersion.Describe(typeof(GeneralParts).Assembly), about)]));
     }
 
     /// <summary>The folder a new session starts in: a chat with no folder, or one of the folders granted, read from the Host.</summary>
@@ -61,7 +57,13 @@ internal static class GeneralParts
 
         if (context.Shell.WorkspacesPage is { } page)
         {
-            page.Workspaces.CollectionChanged += (_, _) => host.DispatcherQueue?.TryEnqueue(Show);
+            void Refresh(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) => host.DispatcherQueue?.TryEnqueue(Show);
+            host.Loaded += (_, _) =>
+            {
+                page.Workspaces.CollectionChanged += Refresh;
+                Show();
+            };
+            host.Unloaded += (_, _) => page.Workspaces.CollectionChanged -= Refresh;
             if (page.Workspaces.Count == 0)
             {
                 Faults.Run(() => page.LoadAsync(CancellationToken.None));
@@ -73,17 +75,23 @@ internal static class GeneralParts
     }
 
     /// <summary>The level the model works at, in words, and the way to Access, where it is changed and confirmed.</summary>
-    private static Grid Level(ShellContext context)
+    internal static Grid Level(ShellContext context)
     {
         var line = new TextBlock();
         var change = new Button { Style = SettingsParts.Style("Ag1SettingsButton"), Content = "Change in Access" };
         AutomationProperties.SetAutomationId(change, "settings.access-level");
         AutomationProperties.SetName(change, "Change the access level in Access");
         change.Click += (_, _) => context.Nav.Show("access");
-        void Show() => line.Text = context.Shell.ModePage is { Mode.Length: > 0 } mode ? "Now: " + mode.ModeWords : "Shown once AG1 Sharp's background service answers.";
+        void Show() => line.Text = context.Shell.ModePage is { Mode.Length: > 0 } mode ? mode.ModeWords : "Waiting for the background service.";
         if (context.Shell.ModePage is INotifyPropertyChanged mode)
         {
-            mode.PropertyChanged += (_, _) => line.DispatcherQueue?.TryEnqueue(Show);
+            void Refresh(object? sender, PropertyChangedEventArgs args) => line.DispatcherQueue?.TryEnqueue(Show);
+            line.Loaded += (_, _) =>
+            {
+                mode.PropertyChanged += Refresh;
+                Show();
+            };
+            line.Unloaded += (_, _) => mode.PropertyChanged -= Refresh;
         }
 
         Show();

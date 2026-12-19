@@ -145,7 +145,7 @@
                 TextWrapping="Wrap"
                 IsHitTestVisible="False"
                 AutomationProperties.AccessibilityView="Raw" />
-            <Grid x:Name="SwitchArea" Grid.Row="1" HorizontalAlignment="Left" Background="{StaticResource Ag1TransparentBrush}" Control.IsTemplateFocusTarget="True">
+            <Grid x:Name="SwitchArea" Grid.Row="1" CornerRadius="9" HorizontalAlignment="Left" Background="{StaticResource Ag1TransparentBrush}" Control.IsTemplateFocusTarget="True">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />

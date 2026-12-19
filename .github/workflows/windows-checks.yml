@@ -21,10 +21,13 @@ jobs:
       matrix:
         include:
           - phase: Gallery
-            label: New chat and session composer
-            os: windows-2025
+            label: All Settings at multiple scales
+            os: windows-11-arm
           - phase: Native
-            label: New chat model and project menus
+            label: New chat alignment and settings navigation
+            os: windows-2025
+          - phase: Interface
+            label: Settings behavior and accessible controls
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62
@@ -40,8 +43,22 @@ jobs:
       - name: Check under the disposable test account
         shell: pwsh
         run: ./build/Invoke-HostedGate.ps1 -Phase ${{ matrix.phase }}
-      - name: Collect the synthetic chat windows
+      - name: Collect the synthetic Settings windows
         if: always() && matrix.phase == 'Gallery'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-samples
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            artifacts/ui-polish/settings-*/shot-dark-default-100.png
+            artifacts/ui-polish/settings-*/shot-light-default-100.png
+            artifacts/ui-polish/settings-*/shot-dark-default-125.png
+            artifacts/ui-polish/settings-*/shot-dark-min-150.png
+            artifacts/ui-polish/settings-*/shot-dark-default-middle-125.png
+            artifacts/ui-polish/settings-*/shot-dark-default-end-125.png
+      - name: Collect the synthetic new chat and memory windows
+        if: always() && matrix.phase == 'Native'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-samples
@@ -49,16 +66,4 @@ jobs:
           if-no-files-found: error
           path: |
             artifacts/start-screen/*.png
-            artifacts/ui/P6/desktop-graphite-panel.png
-            artifacts/ui/P6/desktop-graphite-panel-compact.png
-            artifacts/ui/P6/desktop-graphite-menu.png
-            artifacts/ui/P6/desktop-graphite-access.png
-      - name: Collect the synthetic new chat windows on ARM
-        if: always() && matrix.phase == 'Native'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: arm-chat
-          retention-days: 1
-          if-no-files-found: error
-          path: |
-            artifacts/start-screen/*.png
+            artifacts/screenshots/memory/*.png

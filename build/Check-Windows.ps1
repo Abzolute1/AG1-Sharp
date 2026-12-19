@@ -164,15 +164,23 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
             Gallery = @(
-                'Evidence.StartScreenshotTests',
-                'Shell.StartUiTests',
-                'Evidence.ChromeScreenshotTests'
+                'Evidence.PolishAuditTests'
             )
             Native = @(
                 'Evidence.StartScreenshotTests',
                 'Shell.StartUiTests',
-                'Evidence.MenuScreenshotTests',
-                'Shell.FolderChooserUiTests'
+                'Evidence.SettingsBoardTests',
+                'Evidence.SettingsScreenshotTests',
+                'Settings.SettingsFocusUiTests',
+                'Evidence.MemoriesScreenshotTests'
+            )
+            Interface = @(
+                'Evidence.SettingsConnectionsBoardTests',
+                'Evidence.SettingsBackendsUsageBoardTests',
+                'Evidence.SettingsBehaviourBoardTests',
+                'Evidence.KeepServerScreenshotTests',
+                'Accessibility.AutomationTreeTests',
+                'Theme.ThemeChoiceUiTests'
             )
         }
         foreach ($class in $cases[$Group]) {

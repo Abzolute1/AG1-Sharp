@@ -99,7 +99,8 @@ public sealed class MemoriesScreenshotTests
         {
             await app.ElementAsync("memories.row.mem_000000000000000000000000000000a1.edit", Ct);
             Assert.NotNull(Element.Find(app.Uia, app.Window, "memories.row.mem_000000000000000000000000000000a1.off"));
-            Assert.NotNull(Element.Find(app.Uia, app.Window, "memories.row.mem_000000000000000000000000000000a3.on"));
+            await SettingsScroll.RevealAsync(app, "memories.row.mem_000000000000000000000000000000a3.on", Ct);
+            await PolishCapture.ScrollAsync(app, 0);
         }
 
         // What is below the window's fold (the folders, at 150%) is not in the automation tree until scrolled to; the picture shows the top.

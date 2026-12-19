@@ -73,6 +73,9 @@ internal sealed partial class SettingsPage : UserControl
 #endif
         SearchHost.Content = SettingsControls.Search("Search settings", Search, "settings.search", out TextBox box);
         _search = box;
+        box.KeyDown += OnSearchKey;
+        NavScroll.SizeChanged += (_, _) => RevealSelection();
+        PageList.SizeChanged += (_, _) => RevealSelection();
         FindButton.Content = SettingsNav.Icon(SettingsNav.SearchIcon, 16);
         FindButton.Click += (_, _) => Find();
         CloseRail.PointerPressed += (_, args) =>
@@ -111,8 +114,6 @@ internal sealed partial class SettingsPage : UserControl
         KeyboardAccelerators.Add(find);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
 
-        // The boards' 1 px between the list's rows: the one measure under the 4 px scale, by design, so it is set here.
-        PageList.Spacing = 0;
         SectionScroll.SizeChanged += (_, args) => Lay(args.NewSize.Width);
         Root.SizeChanged += (_, args) => Narrow(args.NewSize.Width < ListWide + (2 * Gutter) + ReadableColumn);
         context.Shell.PropertyChanged += OnShellChanged;
@@ -151,6 +152,7 @@ internal sealed partial class SettingsPage : UserControl
         _shown = section.Page;
         FillList();
         PageTitle.Text = section.Label;
+        RevealSelection();
 
         ISettingsTopicView view = ViewFor(section.Page);
         if (moved || _current is null)
@@ -287,10 +289,55 @@ internal sealed partial class SettingsPage : UserControl
         }
     }
 
+    private void RevealSelection()
+    {
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_query.Length == 0 && IsLoaded && Visibility == Visibility.Visible && SettingsSection.Of(_shown) is { } page)
+            {
+                NavScroll.UpdateLayout();
+                Button? selected = SettingsSearch.Rows(PageList).FirstOrDefault(row =>
+                    string.Equals(AutomationProperties.GetAutomationId(row), page.AutomationId, StringComparison.Ordinal));
+                if (selected is not null)
+                {
+                    SettingsLayout.KeepVisible(NavScroll, selected);
+                }
+            }
+        });
+    }
+
+    private void OnSearchKey(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key == Windows.System.VirtualKey.Down && SettingsSearch.Rows(PageList).FirstOrDefault() is { } first)
+        {
+            args.Handled = first.Focus(FocusState.Keyboard);
+        }
+        else if (args.Key == Windows.System.VirtualKey.Enter && SettingsIndex.Find(_query) is [var hit, ..])
+        {
+            args.Handled = true;
+            if (hit.Settings is [var setting, ..] && !string.Equals(hit.Page.Label, _query.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                Faults.Run(() => ShowSettingAsync(hit.Page.Page, setting.Name));
+            }
+            else
+            {
+                Pick(hit.Page.Page);
+            }
+        }
+    }
+
     private void Search(string words)
     {
         _query = words;
         FillList();
+        if (_query.Length > 0)
+        {
+            _ = NavScroll.ChangeView(null, 0, null, disableAnimation: true);
+        }
+        else
+        {
+            RevealSelection();
+        }
     }
 
     /// <summary>Shows <paramref name="page"/> and brings the row of <paramref name="setting"/> into view.</summary>
@@ -363,6 +410,7 @@ internal sealed partial class SettingsPage : UserControl
         _searchOpen = narrow && _search is { Text.Length: > 0 };
         NavColumn.Width = new GridLength(narrow ? ListNarrow : ListWide);
         UpdateRail();
+        RevealSelection();
         ListWidthChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -372,6 +420,7 @@ internal sealed partial class SettingsPage : UserControl
         Rail.Width = compact ? ListNarrow : ListWide;
         CloseRail.Visibility = _searchOpen ? Visibility.Visible : Visibility.Collapsed;
         SectionScroll.IsHitTestVisible = !_searchOpen;
+        Rail.TabFocusNavigation = _searchOpen ? KeyboardNavigationMode.Cycle : KeyboardNavigationMode.Local;
         SearchHost.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         FindButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         foreach (TextBlock category in PageList.Children.OfType<TextBlock>())

@@ -8,8 +8,8 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <ScrollViewer x:Name="Upper" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
-      <StackPanel x:Name="Welcome" MaxWidth="760" Padding="20,0,20,12" Spacing="24">
+    <ScrollViewer x:Name="Upper" MaxWidth="784" HorizontalContentAlignment="Center" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+      <StackPanel x:Name="Welcome" HorizontalAlignment="Center" Padding="20,0,20,12" Spacing="24">
         <!-- The inset cube is the line version of AG1's own app mark. -->
         <Grid x:Name="Mark" Width="44" Height="44" HorizontalAlignment="Center" Opacity="0.55" AutomationProperties.AccessibilityView="Raw">
           <Path Stroke="{StaticResource Ag1SubtleForegroundBrush}" StrokeThickness="2.2" StrokeLineJoin="Round"
@@ -29,7 +29,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
-      <Border x:Name="Workspace" Grid.Row="0" Background="{StaticResource Ag1CardBrush}" CornerRadius="16,16,0,0" Margin="12,0" Padding="12,4,12,4" AutomationProperties.AutomationId="start.workspace">
+      <Border x:Name="Workspace" Grid.Row="0" Background="{StaticResource Ag1CardBrush}" CornerRadius="16,16,0,0" Margin="12,0" Padding="12,8,12,4" AutomationProperties.AutomationId="start.workspace">
         <Grid ColumnSpacing="12">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
