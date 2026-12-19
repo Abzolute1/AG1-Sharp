@@ -47,7 +47,7 @@ internal static class TailProjections
             "objective: " + OneLine(Shown(started.Objective, Goals.GoalText.WholeUnits, whole)),
         };
         lines.AddRange(started.Criteria.Select((criterion, index) => string.Create(CultureInfo.InvariantCulture, $"criterion {index + 1}: {OneLine(Shown(criterion, Goals.GoalText.CriterionUnits, whole))}")));
-        lines.AddRange((started.Requirements ?? []).Select(requirement => $"requirement {requirement.Id}: {OneLine(Shown(requirement.Text, Goals.GoalText.CriterionUnits, whole))} - proof: current passed {requirement.VerifierId} receipt (baseline subtraction does not satisfy this)"));
+        lines.AddRange((started.Requirements ?? []).Select(requirement => $"requirement {requirement.Id}: {OneLine(Shown(requirement.Text, Goals.GoalText.CriterionUnits, whole))} - cite the latest {requirement.VerifierId} receipt (it must pass, even if a failure was present at baseline)"));
         if (whole is not null)
         {
             lines.Add(Goals.GoalText.ContinuesLine(whole, started));
@@ -74,7 +74,7 @@ internal static class TailProjections
                 ? "to finish: this goal has no verifier. When every criterion is met, call complete once with your summary and evidence: []; do not cite file hashes, operation ids, reads, or other evidence. The user reviews it."
                 : (started.Requirements ?? []).Count == 0
                     ? "to finish: check each verifier after your last change (a later change makes its receipt stale), then complete citing a current passed receipt of each"
-                    : "to finish: check each verifier after your last change, and prove every non-negotiable requirement with a fresh passing receipt of its named verifier (baseline subtraction never proves one), then complete citing each receipt");
+                    : "to finish: check each verifier after your last change, then complete citing each receipt. For mandatory checks, cite the latest run. An earlier pass cannot replace it.");
         }
 
         string? phase = goal.Phase switch

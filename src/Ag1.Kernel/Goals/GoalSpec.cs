@@ -201,7 +201,7 @@ public sealed record GoalSpec(
 
         if (RequiredProofs.Count > 0)
         {
-            text.Append("Non-negotiable requirements (each needs a fresh pass from its named verifier):\n");
+            text.Append("Non-negotiable requirements (cite each named verifier's latest result, which must pass after the last change):\n");
             foreach (GoalRequirement requirement in RequiredProofs)
             {
                 text.Append("- [").Append(requirement.Id.Trim()).Append("] ").Append(requirement.Text.Trim()).Append(" (proof: ").Append(requirement.VerifierId.Trim()).Append(")\n");

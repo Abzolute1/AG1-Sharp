@@ -99,10 +99,12 @@ public sealed class GoalStartTests
         GoalStarted started = Assert.Single((await bench.EventsAsync(session.SessionId)).OfType<GoalStarted>());
         Assert.Equal([requirement], started.Requirements);
         string prompt = Assert.Single(model.Requests).Messages.OfType<Contracts.Model.UserMessage>().Single().Text;
-        Assert.Contains("Non-negotiable requirements", prompt, StringComparison.Ordinal);
+        Assert.Contains("Non-negotiable requirements (cite each named verifier's latest result, which must pass after the last change)", prompt, StringComparison.Ordinal);
         Assert.Contains("[puzzles] Use the checked puzzle corpus, not invented positions. (proof: dotnet.test)", prompt, StringComparison.Ordinal);
         string tail = model.Requests[0].Messages.OfType<Contracts.Model.TailMessage>().Last().Text;
-        Assert.Contains("requirement puzzles: Use the checked puzzle corpus, not invented positions. - proof: current passed dotnet.test receipt (baseline subtraction does not satisfy this)", tail, StringComparison.Ordinal);
+        Assert.Contains("requirement puzzles: Use the checked puzzle corpus, not invented positions. - cite the latest dotnet.test receipt (it must pass, even if a failure was present at baseline)", tail, StringComparison.Ordinal);
+        Assert.Contains("For mandatory checks, cite the latest run.", tail, StringComparison.Ordinal);
+        Assert.Contains("Cite the latest dotnet.test receipt. It must pass after your last change.", GoalDriver.Prompt(new GoalRecord(started), elapsedMs: 0), StringComparison.Ordinal);
     }
 
     [Fact]

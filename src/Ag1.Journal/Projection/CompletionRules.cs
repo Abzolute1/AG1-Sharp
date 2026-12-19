@@ -169,10 +169,36 @@ internal static class CompletionRules
                 : throw Projection.Reject.Precondition($"Receipt {id} is neither a passed receipt of goal {goal.GoalId} nor one its baseline subtracts: the commit is rejected (EvidenceMissing)."));
         }
 
+        // Keep older journals replayable under their original rule. Every live outcome must
+        // check the latest run too, even when the writer cites only successes.
+        if (!context.Replaying)
+        {
+            RequireMandatoryPasses(goal, cited, tables);
+        }
+
         List<string> unmet = [.. GoalRules.PinnedIds(goal).Where(verifier => !cited.Any(receipt => string.Equals(receipt.VerifierId, verifier, StringComparison.Ordinal)))];
         return unmet.Count == 0
             ? cited
             : throw Projection.Reject.Precondition($"Verifiers {string.Join(", ", unmet)} of goal {goal.GoalId} have no cited receipt that passed or that the baseline subtracts: the commit is rejected (VerifierUnmet).");
+    }
+
+    private static void RequireMandatoryPasses(GoalRow goal, List<ReceiptRow> cited, JournalTables tables)
+    {
+        // Requirements live in the immutable start event. Do not trust a caller to restate them.
+        if (tables.Events.Read(goal.StartedSeq.Value, 1) is not [{ Type: EventTypes.GoalStarted } row] || row.Seq != goal.StartedSeq.Value
+            || EventRegistry.Decode(row.Type, row.SchemaVersion, row.Payload) is not GoalStarted started || started.GoalId != goal.GoalId)
+        {
+            throw Projection.Reject.Precondition($"The requirements of goal {goal.GoalId} could not be read from its start event.");
+        }
+
+        foreach (GoalRequirement requirement in started.Requirements ?? [])
+        {
+            if (tables.Receipts.LatestId(goal.GoalId, requirement.VerifierId) is not { } latest
+                || !cited.Any(receipt => receipt.ReceiptId == latest && receipt.Status == VerificationStatus.Passed))
+            {
+                throw Projection.Reject.Precondition($"Requirement {requirement.Id} must cite the latest result for {requirement.VerifierId}, and that result must pass.");
+            }
+        }
     }
 
     /// <summary>

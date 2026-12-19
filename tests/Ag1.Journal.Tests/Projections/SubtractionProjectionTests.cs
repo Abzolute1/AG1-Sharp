@@ -41,6 +41,37 @@ public sealed class SubtractionProjectionTests : GoalJournalTest
     }
 
     [Theory]
+    [InlineData("dotnet.test")]
+    [InlineData("dotnet.build")]
+    public async Task Baseline_subtraction_cannot_replace_the_pass_required_for_a_specific_verifier(string required)
+    {
+        GoalStarted started = await StartedAsync();
+        await Session.AppendAsync(started with { Requirements = [new GoalRequirement("must-pass", "A passing run is mandatory.", required)] });
+        GoalId goal = started.GoalId;
+        VerificationId baseline = await ReceiptAsync(goal, "dotnet.test", VerificationStatus.Failed, baseline: true, results: OneOfThree);
+        VerificationId failed = await ReceiptAsync(goal, "dotnet.test", VerificationStatus.Failed, results: OneOfThree);
+        VerificationId passed = await ReceiptAsync(goal, "dotnet.test");
+        VerificationId build = await ReceiptAsync(goal, "dotnet.build");
+        await CommittingAsync(goal);
+
+        var subtracted = new GoalCompleted(goal, Revision, [failed, build], Config, [baseline]);
+        if (string.Equals(required, "dotnet.test", StringComparison.Ordinal))
+        {
+            // The passing retry exists, but a writer must include it in the evidence.
+            await RejectedAsync(ErrorCodes.PreconditionViolated, subtracted);
+            await Session.AppendAsync(new GoalCompleted(goal, Revision, [passed, build], Config, [baseline]));
+        }
+        else
+        {
+            // Only the build requires a pass. The unrelated test retains its ordinary baseline rule.
+            await Session.AppendAsync(subtracted);
+        }
+
+        Assert.Equal(GoalPhase.Completed, (await GoalAsync(goal)).Phase);
+        JournalAssert.Valid(Journal);
+    }
+
+    [Theory]
     [InlineData("a test failing that did not at baseline")]
     [InlineData("a different total")]
     [InlineData("a different skipped count")]

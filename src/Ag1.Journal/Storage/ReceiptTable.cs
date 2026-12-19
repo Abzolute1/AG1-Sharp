@@ -17,6 +17,7 @@ internal sealed class ReceiptTable : IDisposable
     private readonly SqliteCommand _insert;
     private readonly SqliteCommand _listSession;
     private readonly SqliteCommand _listGoal;
+    private readonly SqliteCommand _latestId;
     private readonly SqliteCommand _listAll;
 
     public ReceiptTable(JournalDatabase database)
@@ -28,6 +29,9 @@ internal sealed class ReceiptTable : IDisposable
             database.Connection).Declare("$id", "$session", "$goal", "$op", "$verifier", "$kind", "$config", "$argv", "$exit", "$status", "$before", "$after", "$output", "$baseline", "$seq", "$results", "$strength", "$review");
         _listSession = new SqliteCommand("SELECT " + Columns + " FROM verification_receipts WHERE session_id = $session ORDER BY recorded_seq;", database.Connection).Declare("$session");
         _listGoal = new SqliteCommand("SELECT " + Columns + " FROM verification_receipts WHERE goal_id = $goal ORDER BY recorded_seq;", database.Connection).Declare("$goal");
+        _latestId = new SqliteCommand(
+            "SELECT receipt_id FROM verification_receipts WHERE goal_id = $goal AND verifier_id = $verifier ORDER BY recorded_seq DESC LIMIT 1;",
+            database.Connection).Declare("$goal", "$verifier");
         _listAll = new SqliteCommand("SELECT " + Columns + " FROM verification_receipts ORDER BY receipt_id;", database.Connection);
     }
 
@@ -64,6 +68,13 @@ internal sealed class ReceiptTable : IDisposable
     /// <summary>The receipts recorded under <paramref name="goalId"/>, oldest first.</summary>
     public List<ReceiptRow> ListGoal(GoalId goalId) => Read(_database.Use(_listGoal).Bind("$goal", goalId));
 
+    /// <summary>The latest receipt id for one verifier in this goal, without loading earlier runs or their results.</summary>
+    public VerificationId? LatestId(GoalId goalId, string verifierId)
+    {
+        using SqliteDataReader reader = _database.Use(_latestId).Bind("$goal", goalId).Bind("$verifier", verifierId).ExecuteReader();
+        return reader.Read() ? reader.GetId<VerificationId>(0) : null;
+    }
+
     public List<ReceiptRow> ListAll() => Read(_database.Use(_listAll));
 
     public void Dispose()
@@ -72,6 +83,7 @@ internal sealed class ReceiptTable : IDisposable
         _insert.Dispose();
         _listSession.Dispose();
         _listGoal.Dispose();
+        _latestId.Dispose();
         _listAll.Dispose();
     }
 

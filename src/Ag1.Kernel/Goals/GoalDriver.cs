@@ -162,7 +162,7 @@ internal static class GoalDriver
             text.Append("\nNon-negotiable requirements (a model claim is not proof):");
             foreach (GoalRequirement requirement in requirements)
             {
-                text.Append("\n- [").Append(requirement.Id).Append("] ").Append(requirement.Text).Append("; prove with a fresh passing ").Append(requirement.VerifierId).Append(" receipt.");
+                text.Append("\n- [").Append(requirement.Id).Append("] ").Append(requirement.Text).Append("\n  Cite the latest ").Append(requirement.VerifierId).Append(" receipt. It must pass after your last change.");
             }
         }
 

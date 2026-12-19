@@ -27,7 +27,7 @@ internal static class RunCommand
         var goal = new Option<string?>("--goal") { Description = "Start a goal in the first turn. Sessions waiting on your review, plan decision or resumption stay open." };
         var goalFile = new Option<string?>("--goal-file") { Description = "Start a goal whose objective is this file's text, for one longer than a command line takes." };
         var criterion = new Option<string[]>("--criterion") { Description = "An acceptance criterion of the goal; give it once for each.", AllowMultipleArgumentsPerToken = false };
-        var requirement = new Option<string[]>("--requirement") { Description = "A non-negotiable requirement in id=verifier:text form; completion needs a fresh passing receipt from that pinned verifier. Give it once for each.", AllowMultipleArgumentsPerToken = false };
+        var requirement = new Option<string[]>("--requirement") { Description = "Use id=verifier:text for each mandatory requirement. The named verifier's latest run must pass after the last change and be cited at completion.", AllowMultipleArgumentsPerToken = false };
         var planFirst = new Option<bool>("--plan-first") { Description = "Plan the goal first: nothing can change the workspace until you accept a plan." };
         var byRule = new Option<bool>("--accept-plan-by-rule") { Description = "With --plan-first: accept the plan once it passes the harness's checks, without asking you; it is recorded as accepted by rule. For runs nobody watches." };
         var noPlanOffer = new Option<bool>("--no-plan-offer") { Description = "Start a large goal as given, without first offering to plan it: for scripts and runs nobody watches. Nothing is recorded as declined." };

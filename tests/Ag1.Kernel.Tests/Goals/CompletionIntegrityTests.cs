@@ -169,13 +169,49 @@ public sealed class CompletionIntegrityTests
         Assert.False(Assert.Single((await bench.EventsAsync(session.SessionId)).OfType<VerificationRecorded>()).Baseline);
     }
 
+    private static string Passing(int ran) => string.Create(CultureInfo.InvariantCulture, $"Test run summary: Passed!\n  total: {ran}\n  failed: 0\n  succeeded: {ran}\n  skipped: 0\n");
+
+    [Fact]
+    public async Task Citing_an_earlier_pass_cannot_hide_a_required_retry_that_ran_fewer_tests()
+    {
+        // Same source and two green runs, but the retry silently selected fewer tests.
+        await using KernelBench bench = await KernelBench.CreateAsync();
+        var model = new ReactiveModel(
+            _ => Check("test"),
+            _ => Check("build"),
+            _ => Check("test"),
+            requests => Complete(Receipts(requests)[..2]),
+            requests => Complete(Receipts(requests)[1..]),
+            _ => ModelScript.Say("The latest run needs review."));
+        await AutonomousAsync(bench, model, "dotnet.exe");
+        bench.Tools.Files["App.csproj"] = string.Empty;
+        var outcomes = new Queue<string>([Passing(3), "Built\n", Passing(2)]);
+        bench.Tools.On("check", call => ScriptedToolHost.RunAsync(call, outcomes.Dequeue(), exitCode: 0));
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.StartGoalAsync(Direct with { Requirements = [new GoalRequirement("tests", "The full suite must pass.", "dotnet.test")] }, Ct);
+
+        IReadOnlyList<EventPayload> events = await bench.EventsAsync(session.SessionId);
+        VerificationRecorded[] receipts = [.. events.OfType<VerificationRecorded>()];
+        Assert.Equal(3, receipts.Length);
+        Assert.All(receipts, static receipt => Assert.Equal(VerificationStatus.Passed, receipt.Status));
+        Assert.Equal(receipts[0].SourceRevisionAfter, receipts[2].SourceRevisionAfter);
+        Assert.Empty(events.OfType<GoalCompleted>());
+        Assert.Single(events.OfType<GoalCommitting>());
+        Assert.Contains(receipts[2].ReceiptId.ToString(), Result(model, 4), StringComparison.Ordinal);
+        GoalReviewRequired review = Assert.Single(events.OfType<GoalReviewRequired>());
+        Assert.Equal([ReviewReason.VerifierInputsModified], review.Reasons);
+        Assert.Equal([receipts[1].ReceiptId, receipts[2].ReceiptId], review.Receipts);
+        Assert.Contains("\"fewerTestsThanBaseline\":[\"dotnet.test\"]", Result(model, 5), StringComparison.Ordinal);
+        Assert.True(bench.Journal.Verify().IsValid);
+    }
+
     [Theory]
     [InlineData(2, false)]
     [InlineData(3, true)]
     public async Task A_passing_test_run_that_ran_fewer_tests_than_the_baseline_leaves_the_goal_for_review(int ranAfter, bool completes)
     {
         // Audit of 2026-12-02, G2: deleting the failing test, wherever it lives, is the cheapest way to a green run.
-        static string Passing(int ran) => string.Create(CultureInfo.InvariantCulture, $"Test run summary: Passed!\n  total: {ran}\n  failed: 0\n  succeeded: {ran}\n  skipped: 0\n");
         await using KernelBench bench = await KernelBench.CreateAsync();
         var model = new ReactiveModel(
             _ => Check("test"),

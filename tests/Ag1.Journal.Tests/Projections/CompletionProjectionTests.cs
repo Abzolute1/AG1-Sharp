@@ -128,6 +128,37 @@ public sealed class CompletionProjectionTests : GoalJournalTest
         await Session.AppendAsync(new GoalCommitRejected(goal, CommitRejection.VerifierUnmet));
     }
 
+    [Theory]
+    [InlineData(VerificationStatus.Failed)]
+    [InlineData(VerificationStatus.TimedOut)]
+    [InlineData(VerificationStatus.NoTests)]
+    [InlineData(VerificationStatus.Inconclusive)]
+    [InlineData(VerificationStatus.Passed)]
+    public async Task An_earlier_pass_cannot_hide_the_latest_result_of_a_required_check(VerificationStatus latest)
+    {
+        GoalStarted started = await StartedAsync();
+        await Session.AppendAsync(started with { Requirements = [new GoalRequirement("must-pass", "The suite must pass.", "dotnet.test")] });
+        GoalId goal = started.GoalId;
+        VerificationId passed = await ReceiptAsync(goal, "dotnet.test");
+        VerificationId current = await ReceiptAsync(goal, "dotnet.test", latest);
+        VerificationId build = await ReceiptAsync(goal, "dotnet.build");
+        await CommittingAsync(goal);
+
+        await RejectedAsync(ErrorCodes.PreconditionViolated, new GoalCompleted(goal, Revision, [passed, build], Config, []));
+        await RejectedAsync(ErrorCodes.PreconditionViolated, new GoalReviewRequired(goal, [ReviewReason.SourceDrift], [passed, build], OtherRevision, []));
+        if (latest == VerificationStatus.Passed)
+        {
+            // Even two green runs can differ in the tests they ran. Only the latest one counts.
+            await Session.AppendAsync(new GoalCompleted(goal, Revision, [current, build], Config, []));
+        }
+        else
+        {
+            await Session.AppendAsync(new GoalCommitRejected(goal, CommitRejection.VerifierUnmet));
+        }
+
+        JournalAssert.Valid(Journal);
+    }
+
     [Fact]
     public async Task Drift_of_the_verifier_configuration_is_left_for_review_and_named_exactly()
     {

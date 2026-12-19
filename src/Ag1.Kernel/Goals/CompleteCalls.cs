@@ -41,7 +41,7 @@ internal sealed class CompleteCalls
     /// one an operation of the goal has made stale since (G8). Each refusal says what to do; none starts the commit,
     /// so the goal stays where it is and the user is not asked to review work that is plainly unfinished.
     /// </summary>
-    public static ToolException? Refusal(SessionRecord record, JsonElement arguments = default)
+    public static ToolException? Refusal(SessionRecord record, JsonElement arguments)
     {
         GoalRecord? active = record.ActiveGoal;
         if (active is not null && PlanProgress.Of(active, record.Cognition) is { Current: not null } plan)
@@ -84,10 +84,23 @@ internal sealed class CompleteCalls
                 $"These non-negotiable requirements do not yet have their designated proof: {string.Join("; ", unmetRequirements)}. Nothing was committed: run the named verifier after the last change, then complete citing its passed receipt.");
         }
 
-        string[] stale = [.. Cited(arguments)
+        VerificationRecorded[] cited = [.. Cited(arguments)
             .Select(id => record.Receipts.FirstOrDefault(receipt => receipt.ReceiptId == id && receipt.GoalId == active.Id))
-            .OfType<VerificationRecorded>()
-            .Where(active.ChangedSince)
+            .OfType<VerificationRecorded>()];
+
+        // The mandatory checks above passed. Require those same receipts in the evidence:
+        // even two passing runs on the same source can have different test counts.
+        string[] missing = [.. (active.Started.Requirements ?? [])
+            .Where(requirement => active.LatestReceipt(requirement.VerifierId) is not { } latest || !cited.Any(receipt => receipt.ReceiptId == latest.ReceiptId))
+            .Select(static requirement => $"[{requirement.Id}] {requirement.VerifierId}")];
+        if (missing.Length > 0)
+        {
+            return new ToolException(
+                ErrorCodes.GoalCommitRejected,
+                $"Cite the latest passing receipt for {string.Join(", ", missing)} in the completion evidence. Earlier results and baseline failures cannot replace it. {Pending(active)}.");
+        }
+
+        string[] stale = [.. cited.Where(active.ChangedSince)
             .Select(receipt => $"{TypedId.Format(receipt.ReceiptId)} ({receipt.VerifierId}): run {CheckCallOf(active, receipt)} again")];
         return stale.Length == 0
             ? null
@@ -132,7 +145,7 @@ internal sealed class CompleteCalls
     /// <exception cref="ToolException">The goal is not being verified, or the source revision or the manifest cannot be computed.</exception>
     public async Task<KernelPlan> PlanAsync(OperationRecord operation, JsonElement arguments)
     {
-        GoalRecord goal = Refusal(Record) is { } notNow ? throw notNow : Record.ActiveGoal!;
+        GoalRecord goal = Refusal(Record, arguments) is { } notNow ? throw notNow : Record.ActiveGoal!;
         KernelPlan planned = await CommitAsync(goal, operation, arguments).ConfigureAwait(false);
 
         // R5: a goal with no verifier enters its verification in the same batch, which the journal commits from.

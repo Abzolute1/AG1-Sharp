@@ -80,6 +80,61 @@ public sealed class CompletionBaselineTests
         Assert.Contains("\"outcome\":\"completed\"", result, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_required_suite_must_have_a_pass_in_the_actual_completion_evidence(bool citePass, bool correctCitation)
+    {
+        // A flaky test fails at baseline and passes on retry with no edits. Both receipts describe
+        // the current source. The first one is eligible for ordinary baseline subtraction only.
+        var outcomes = new Queue<Func<ScriptedCall, ValueTask<ToolHostResult>>>(
+        [
+            call => ScriptedToolHost.RunAsync(call, "Built\n", exitCode: 0),
+            call => ScriptedToolHost.RunAsync(call, Mtp(3, 0, A), exitCode: 2),
+            call => ScriptedToolHost.RunAsync(call, "Test run summary: Passed!\n  total: 3\n  failed: 0\n  succeeded: 3\n  skipped: 0\n", exitCode: 0),
+        ]);
+        var model = new ReactiveModel(
+            _ => Check("build"),
+            _ => Check("test"),
+            _ => Check("test"),
+            requests => Complete([Receipts(requests)[0], Receipts(requests)[citePass ? 2 : 1]]),
+            requests => correctCitation ? Complete([Receipts(requests)[0], Receipts(requests)[2]]) : ModelScript.Say("Checked."),
+            _ => ModelScript.Say("Corrected the evidence."));
+        await using KernelBench bench = await KernelBench.CreateAsync();
+        await AutonomousAsync(bench, model, "dotnet.exe");
+        bench.Tools.Files["App.csproj"] = string.Empty;
+        bench.Tools.On("check", call => outcomes.Dequeue()(call));
+        SessionActor session = await bench.StartSessionAsync();
+        GoalRequirement required = new("arithmetic", "The arithmetic suite must pass.", "dotnet.test");
+
+        await session.StartGoalAsync(Direct with { Requirements = [required] }, Ct);
+
+        IReadOnlyList<EventPayload> events = await bench.EventsAsync(session.SessionId);
+        VerificationRecorded[] receipts = [.. events.OfType<VerificationRecorded>()];
+        Assert.Equal([VerificationStatus.Passed, VerificationStatus.Failed, VerificationStatus.Passed], receipts.Select(static receipt => receipt.Status));
+        Assert.True(receipts[1].Baseline);
+        Assert.Equal(receipts[1].SourceRevisionAfter, receipts[2].SourceRevisionAfter);
+        if (!citePass)
+        {
+            Assert.Contains("arithmetic", Result(model, 4), StringComparison.Ordinal);
+            Assert.Contains(receipts[2].ReceiptId.ToString(), Result(model, 4), StringComparison.Ordinal);
+        }
+
+        if (citePass || correctCitation)
+        {
+            Assert.Single(events.OfType<GoalCommitting>());
+            Assert.Equal([receipts[0].ReceiptId, receipts[2].ReceiptId], Assert.Single(events.OfType<GoalCompleted>()).Receipts);
+        }
+        else
+        {
+            Assert.Empty(events.OfType<GoalCompleted>());
+            Assert.Empty(events.OfType<GoalCommitting>());
+        }
+
+        Assert.True(bench.Journal.Verify().IsValid);
+    }
+
     [Fact]
     public async Task Fewer_failing_tests_than_at_baseline_with_the_same_counts_do_not_block_either()
     {
