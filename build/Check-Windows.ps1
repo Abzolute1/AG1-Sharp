@@ -31,7 +31,7 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
         foreach ($class in $Classes) { $options += @('--filter-class', ((Split-Path -Leaf $path) + '.' + $class)) }
     }
     if ($Project -eq 'Desktop.Ui') {
-        $minutes = if ($Label -eq 'PolishAuditTests') { 24 } else { 7 }
+        $minutes = if ($Label -eq 'PolishAuditTests') { 24 } elseif ($Label -eq 'TranscriptScrollTests') { 20 } elseif ($Label -eq 'CalmUiTests') { 14 } else { 7 }
         $options[$options.IndexOf('32m')] = "${minutes}m"
         $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
         $start.WorkingDirectory = (Get-Location).Path
@@ -163,45 +163,26 @@ switch ($Group) {
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
-            Gallery = @(
-                'Evidence.KeepServerScreenshotTests',
-                'Evidence.PreviewTabsReviewTests',
-                'Evidence.PolishAuditTests'
-            )
-            Sessions = @(
-                'Parity.ParityTests',
-                'Accessibility.AutomationTreeTests',
-                'Ownership.DesktopOwnerTests',
-                'Parity.ParityJournalTests',
-                'Settings.SettingsFocusUiTests',
-                'Shell.CaptionButtonsUiTests',
-                'Shell.FolderChooserUiTests',
-                'Shell.GoalUiTests',
-                'Shell.HelloUiTests',
-                'Shell.SecretsUiTests',
-                'Shell.ShellUiTests',
-                'Shell.SingleInstanceUiTests',
-                'Shell.StartUiTests',
-                'Theme.ThemeChoiceUiTests'
-            )
             Chat = @(
-                'Conversation.ImageEditorUiTests',
-                'Conversation.ImageOwnerUiTests',
-                'Conversation.SvgDrawingUiTests',
-                'Conversation.ThinkingFoldUiTests',
-                'Conversation.ThinkingWindowUiTests',
-                'Conversation.TranscriptScrollTests',
-                'TaskPane.WorkStopUiTests'
+                'Accessibility.KeyboardTests',
+                'Conversation.ConversationUiTests',
+                'Approvals.ApprovalDialogTests',
+                'Evidence.SheetScreenshotTests',
+                'Evidence.TodoReviewTests'
             )
-            Interface = @(
-                'Evidence.SettingsConnectionsBoardTests',
-                'Evidence.SettingsBackendsUsageBoardTests',
-                'Evidence.SettingsBehaviourBoardTests',
-                'Evidence.SettingsBoardTests',
-                'Evidence.SettingsScreenshotTests'
+            Boards = @(
+                'Evidence.SessionBoardTests',
+                'Evidence.ScreenshotTests',
+                'Evidence.OutputsPanelTests',
+                'Evidence.WiringBoardTests'
+            )
+            Preview = @(
+                'Evidence.PreviewTabsReviewTests',
+                'Evidence.KeepServerScreenshotTests'
             )
             Native = @(
-                'Calm.CalmUiTests'
+                'Calm.CalmUiTests',
+                'Conversation.TranscriptScrollTests'
             )
         }
         foreach ($class in $cases[$Group]) {

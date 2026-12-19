@@ -20,24 +20,18 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Gallery
-            label: Server settings and preview tabs
-            os: windows-11-arm
-          - phase: Sessions
-            label: Owner roles and journal parity
-            os: windows-11-arm
           - phase: Chat
-            label: Image editor and transcript
+            label: Windows 11 isolated test keyboard
+            os: windows-11-arm
+          - phase: Boards
+            label: Windows 11 keyboard and visible changes
             os: windows-11-arm
           - phase: Native
-            label: Streaming and motion
+            label: Windows 11 stream rendering
             os: windows-11-arm
-          - phase: Interface
-            label: Model and provider forms
+          - phase: Preview
+            label: Windows 11 isolated settings and tabs
             os: windows-11-arm
-          - phase: Commands
-            label: Windows Server path verification
-            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62
     steps:

@@ -29,14 +29,15 @@ public sealed class CalmUiTests
     {
         // The local adapter talks to a loopback fixture server, as AC-5.12's runs do; the reply's stream moves in step with the test:
         // each round is written once the desktop has drawn the one before, and the first item in view is read then.
-        await using var server = new FixtureServer();
         using var next = new SemaphoreSlim(0);
+        await using var server = new FixtureServer();
         int asked = 0;
+        int streamed = 0;
         server.Respond(request => !string.Equals(request.Target, "/v1/chat/completions", StringComparison.Ordinal)
             ? FixtureAnswer.Text(404, "not here")
-            : Interlocked.Increment(ref asked) <= Earlier
-                ? FixtureAnswer.EventStream(SseScript.OpenAi(EarlierAnswer(asked), "local"))
-                : LongReply(next));
+            : request.Body.Span.IndexOf("Write it all out."u8) >= 0 && Interlocked.Exchange(ref streamed, 1) == 0
+                ? LongReply(next)
+                : FixtureAnswer.EventStream(SseScript.OpenAi(EarlierAnswer(Interlocked.Increment(ref asked)), "local")));
         ProviderProfile local = ProviderProfile.LocalDefault with { BaseUrl = new Uri(server.Origin) };
         await using DesktopHost host = await DesktopHost.StartAsync(new ProviderComposition(local, new SystemResolver(), new ProviderConnector(), new EmptyVault(), [server.Origin]), Ct);
         string session = await host.CreateSessionAsync(transcript: null);
@@ -56,16 +57,28 @@ public sealed class CalmUiTests
         // An owner's client, not the desktop, asks: nothing the desktop sent returns its view to the end.
         Task reply = host.PromptAsync(session, "Write it all out.");
         var samples = new List<(string Id, int Top)?>();
-        for (int round = 1; round <= Rounds; round++)
+        try
         {
+            for (int round = 1; round <= Rounds; round++)
+            {
+                _ = next.Release();
+                string drawn = string.Create(CultureInfo.InvariantCulture, $"Part {round}, piece {Pieces}:");
+                _ = await app.Uia.UntilAsync(() => Live(app).Contains(drawn, StringComparison.Ordinal) ? app.Window : null, TimeSpan.FromSeconds(30), "round " + round.ToString(CultureInfo.InvariantCulture) + " drawn", Ct);
+                samples.Add(FirstInView(app));
+            }
+
             _ = next.Release();
-            string drawn = string.Create(CultureInfo.InvariantCulture, $"Part {round}, piece {Pieces}:");
-            _ = await app.Uia.UntilAsync(() => Live(app).Contains(drawn, StringComparison.Ordinal) ? app.Window : null, TimeSpan.FromSeconds(30), "round " + round.ToString(CultureInfo.InvariantCulture) + " drawn", Ct);
-            samples.Add(FirstInView(app));
+            await reply.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+        }
+        finally
+        {
+            // If a drawing assertion fails, let the server finish before the host drains the turn.
+            if (!reply.IsCompleted)
+            {
+                _ = next.Release(Rounds + 1);
+            }
         }
 
-        _ = next.Release();
-        await reply;
         _ = await app.Uia.UntilAsync(() => Live(app).Length == 0 ? app.Window : null, TimeSpan.FromSeconds(60), "the reply's end drawn", Ct);
         samples.Add(FirstInView(app));
 
@@ -119,13 +132,13 @@ public sealed class CalmUiTests
     /// <summary>The text of the reply being drawn, in view or not; empty when none is.</summary>
     private static string Live(DesktopApp app)
     {
-        IUIAutomationElementArray all = app.Window.FindAll(TreeScope.TreeScope_Descendants, app.Uia.Automation.CreateTrueCondition());
+        IUIAutomationElementArray all = app.Window.FindAllBuildCache(TreeScope.TreeScope_Descendants, app.Uia.Automation.CreateTrueCondition(), app.Uia.Snapshot);
         var live = new System.Text.StringBuilder();
         for (int index = 0; index < all.Length; index++)
         {
             try
             {
-                Element element = Element.Of(all.GetElement(index));
+                Element element = Element.Cached(all.GetElement(index));
                 if (element.AutomationId.StartsWith("conversation.live.", StringComparison.Ordinal) && char.IsDigit(element.AutomationId[^1]))
                 {
                     _ = live.Append(element.Name);

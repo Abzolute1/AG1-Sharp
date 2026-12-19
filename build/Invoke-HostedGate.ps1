@@ -8,6 +8,7 @@ param(
     [ValidateSet('P8', 'P5', 'DesktopX64', 'Arm64', 'Permissions', 'Commands', 'Interface', 'Payload', 'Performance', 'Platform', 'Installer', 'Shell', 'Chat', 'Native', 'Boards', 'Gallery', 'Sessions', 'Preview')]
     [string]$Phase = 'P8',
     [switch]$Diagnostics,
+    [switch]$UiWorker,
     [guid]$RunId = [guid]::Empty
 )
 
@@ -98,10 +99,23 @@ function Invoke-StandardGate {
     if ($LASTEXITCODE) { throw "$Phase exited $LASTEXITCODE." }
 }
 
+if ($child -and !$UiWorker -and $Phase -in 'Chat', 'Boards', 'Preview') {
+    $arguments = @('-RunId', "$RunId", '-Phase', $Phase, '-UiWorker')
+    if ($Release) { $arguments += '-Release' }
+    if ($Diagnostics) { $arguments += '-Diagnostics' }
+    try {
+        $result = & (Join-Path $PSScriptRoot 'Invoke-UiDesktop.ps1') -RunId $RunId -Arguments $arguments
+        exit $result
+    } catch {
+        Add-Content -LiteralPath $log -Value ('Isolated desktop: ' + $_.Exception.Message + ' ' + $_.Exception.InnerException.NativeErrorCode)
+        exit 1
+    }
+}
+
 if ($child) {
     $code = 1
     try {
-        Set-Content -LiteralPath $log -Value "Started gate process $PID."
+        Set-Content -LiteralPath $log -Value "Started gate process $PID. Dedicated test desktop: $UiWorker."
         Invoke-StandardGate 2>&1 | ForEach-Object { Add-Content -LiteralPath $log -Value "$_" }
         $code = 0
     } catch {
