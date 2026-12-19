@@ -14,12 +14,13 @@ permissions:
 
 jobs:
   check:
-    name: Standard account / ${{ matrix.phase }}
+    name: Standard account / ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
-        phase: [Platform, Installer]
-    runs-on: windows-11-arm
+        phase: [Interface]
+        image: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     steps:
       - name: Check out

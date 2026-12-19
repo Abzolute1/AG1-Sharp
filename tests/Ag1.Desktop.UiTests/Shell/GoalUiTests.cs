@@ -42,7 +42,21 @@ public sealed class GoalUiTests
         (await app.ElementAsync("composer.goal.use", Ct)).Invoke();
         await OwnerApp.SendAsync(app, "Tidy the notes", Ct);
 
-        Element summary = await app.ElementAsync("composer.goal.status", Ct);
+        Element summary;
+        try
+        {
+            summary = await app.ElementAsync("composer.goal.status", Ct);
+        }
+        catch (TimeoutException exception)
+        {
+            GoalStatusBody state = await owner.CallAsync<GoalReadBody, GoalStatusBody>(UiMethods.GoalRead, new GoalReadBody(Ag1.Domain.Ids.SessionId.Parse(session)));
+            string[] ids = [.. Element.Visible(app.Uia, app.Window)
+                .Select(static element => element.AutomationId)
+                .Where(static id => id.StartsWith("composer.", StringComparison.Ordinal) || id.StartsWith("details.", StringComparison.Ordinal) || id.StartsWith("approval.", StringComparison.Ordinal))
+                .Distinct(StringComparer.Ordinal)
+                .Take(12)];
+            throw new TimeoutException($"Goal started={state.Goal is not null}, controls={string.Join(' ', ids)}.", exception);
+        }
         Assert.Contains("Tidy the notes", summary.Name, StringComparison.Ordinal);
         Assert.Null(Element.Find(app.Uia, app.Window, "details.pane"));
         Assert.Null(Element.Find(app.Uia, app.Window, "details.goal"));

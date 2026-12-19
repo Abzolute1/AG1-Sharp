@@ -20,7 +20,7 @@ public sealed class KeyboardTests
         string data = TestManifest.CreateFolder("ag1s-desk-keys-");
         try
         {
-            await using DesktopApp app = await DesktopApp.LaunchAsync(data, Ct);
+            await using DesktopApp app = await DesktopApp.LaunchAsync(data, unseen: Hidden(), Ct);
             Element start = await app.ElementAsync("state.start-host", Ct);
             start.Native.SetFocus();
             await FocusedAsync(app, "state.start-host");
@@ -46,7 +46,7 @@ public sealed class KeyboardTests
         string data = TestManifest.CreateFolder("ag1s-desk-keys-");
         try
         {
-            await using DesktopApp app = await DesktopApp.LaunchAsync(data, Ct);
+            await using DesktopApp app = await DesktopApp.LaunchAsync(data, unseen: Hidden(), Ct);
             (await app.ElementAsync("sidebar.settings", Ct)).Native.SetFocus();
             await FocusedAsync(app, "sidebar.settings");
 
@@ -64,6 +64,9 @@ public sealed class KeyboardTests
             TestManifest.DeleteFolder(data);
         }
     }
+
+    private static bool Hidden() =>
+        !string.Equals(Environment.GetEnvironmentVariable("AG1S_TEST_VM_KEYBOARD"), "1", StringComparison.Ordinal);
 
     private static Task<Element> FocusedAsync(DesktopApp app, string automationId) =>
         app.Uia.UntilAsync(
