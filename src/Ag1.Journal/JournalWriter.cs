@@ -1,8 +1,10 @@
 using System.Threading.Channels;
 using Ag1.Domain.Errors;
+using Ag1.Domain.Ids;
 using Ag1.Domain.Ports;
 using Ag1.Domain.Primitives;
 using Ag1.Domain.Recovery;
+using Ag1.Domain.Secrets;
 using Ag1.Journal.Blobs;
 using Ag1.Journal.Storage;
 using Ag1.Journal.Writing;
@@ -201,24 +203,31 @@ public sealed class JournalWriter : IJournalWriter, ISecretCipherStore
     }
 
     /// <inheritdoc />
-    async ValueTask ISecretCipherStore.SetAsync(string kind, string name, ReadOnlyMemory<byte>? ciphertext, string fingerprint, CancellationToken cancellationToken)
+    EventId ISecretCipherStore.NewChangeId() => EventId.New(_ids);
+
+    /// <inheritdoc />
+    async ValueTask ISecretCipherStore.CommitAsync(SecretChange change, ReadOnlyMemory<byte>? ciphertext, CancellationToken cancellationToken)
     {
-        var request = new SecretRequest(kind, name, ciphertext?.ToArray(), fingerprint);
+        ArgumentNullException.ThrowIfNull(change);
+        if (change.Fingerprint is null && ciphertext is not null)
+        {
+            throw new ArgumentException("A deletion cannot store a value.", nameof(ciphertext));
+        }
+
+        var request = new SecretRequest(change, ciphertext?.ToArray());
         await EnqueueAsync(request, cancellationToken).ConfigureAwait(false);
         await request.Completion.Task.ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    ValueTask<SecretChange?> ISecretCipherStore.LastChangeAsync(CancellationToken cancellationToken) =>
+        // This decision changes Credential Manager. A faulted journal may still serve history,
+        // but cannot authorize publishing or retiring a credential.
+        Fault is { } fault ? ValueTask.FromException<SecretChange?>(fault) : ReadAsync(SecretTable.LastChange, cancellationToken);
 
     /// <inheritdoc />
     ValueTask<byte[]?> ISecretCipherStore.FindAsync(string kind, string name, CancellationToken cancellationToken) =>
         ReadAsync(tables => tables.Secrets.Find(kind, name), cancellationToken);
-
-    /// <inheritdoc />
-    async ValueTask ISecretCipherStore.DeletedAsync(string kind, string name, CancellationToken cancellationToken)
-    {
-        var request = new SecretRequest(kind, name, ciphertext: null, fingerprint: null);
-        await EnqueueAsync(request, cancellationToken).ConfigureAwait(false);
-        await request.Completion.Task.ConfigureAwait(false);
-    }
 
     /// <summary>The indexed size of a blob, or null when it is not indexed: a read, answered by a faulted writer too (audit J5).</summary>
     internal ValueTask<long?> FindBlobSizeAsync(Sha256Digest digest, CancellationToken cancellationToken) =>

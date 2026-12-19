@@ -272,12 +272,12 @@ internal sealed class WriterCore
     {
         DateTimeOffset now = Stamp();
         bool existed = secret.Ciphertext is { } ciphertext
-            ? _tables.Secrets.Put(secret.Kind, secret.Name, ciphertext, now)
-            : _tables.Secrets.Delete(secret.Kind, secret.Name);
-        EventPayload record = secret.Fingerprint is { } fingerprint
-            ? new SecretSet(secret.Kind, secret.Name, fingerprint)
-            : new SecretDeleted(secret.Kind, secret.Name);
-        _appender.Append(StreamId.Journal, expected: null, [EventRegistry.CreateEvent(EventId.New(_ids), record)], now);
+            ? _tables.Secrets.Put(secret.Change.Kind, secret.Change.Name, ciphertext, now)
+            : _tables.Secrets.Delete(secret.Change.Kind, secret.Change.Name);
+        EventPayload record = secret.Change.Fingerprint is { } fingerprint
+            ? new SecretSet(secret.Change.Kind, secret.Change.Name, fingerprint)
+            : new SecretDeleted(secret.Change.Kind, secret.Change.Name);
+        _appender.Append(StreamId.Journal, expected: null, [EventRegistry.CreateEvent(secret.Change.Id, record)], now);
         return existed;
     }
 

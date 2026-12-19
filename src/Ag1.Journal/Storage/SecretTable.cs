@@ -1,3 +1,8 @@
+using Ag1.Contracts.Events;
+using Ag1.Domain.Errors;
+using Ag1.Domain.Ids;
+using Ag1.Domain.Primitives;
+using Ag1.Domain.Secrets;
 using Microsoft.Data.Sqlite;
 
 namespace Ag1.Journal.Storage;
@@ -38,6 +43,27 @@ internal sealed class SecretTable : IDisposable
 
     public bool Delete(string kind, string name) =>
         _database.Use(_delete).Bind("$kind", kind).Bind("$name", name).ExecuteNonQuery() > 0;
+
+    /// <summary>Reads only the latest vault change on the journal stream. Epoch and recovery events may follow it.</summary>
+    public static SecretChange? LastChange(JournalTables tables)
+    {
+        long sequence = Math.Max(
+            tables.Streams.LastOfType(StreamId.Journal, EventTypes.SecretSet, long.MaxValue),
+            tables.Streams.LastOfType(StreamId.Journal, EventTypes.SecretDeleted, long.MaxValue));
+        if (sequence == 0)
+        {
+            return null;
+        }
+
+        StoredEvent row = tables.Events.Read(sequence, 1).Single();
+        EventId id = EventId.Parse(row.Id);
+        return EventRegistry.Decode(row.Type, row.SchemaVersion, row.Payload) switch
+        {
+            SecretSet set => new SecretChange(id, set.Kind, set.Name, set.Fingerprint),
+            SecretDeleted deleted => new SecretChange(id, deleted.Kind, deleted.Name, null),
+            _ => throw new JournalException(ErrorCodes.BatchInvalid, "The vault event could not be identified."),
+        };
+    }
 
     public void Dispose()
     {

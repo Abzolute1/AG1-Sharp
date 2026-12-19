@@ -59,10 +59,16 @@ To add an Anthropic key from a terminal, run the following command.
 ag1s provider add anthropic
 ```
 
-You type the key without it being shown; the provider checks it before it is kept, encrypted, in Windows' Credential Manager.
-It is never shown again and never reaches the model. The key unlocks that provider's models, each with the reasoning levels it
-really has. `ag1s provider list --models` shows what each provider unlocks; `ag1s provider remove anthropic` forgets a key. A
-server on your network that speaks OpenAI's API is added with `ag1s provider add openai-compatible --url http://192.168.1.20:8000/v1`.
+The prompt hides your key while you type. After the provider accepts the key, AG1 stores it in Windows
+Credential Manager. Values longer than 2,048 bytes are encrypted by Windows and kept in the local journal.
+AG1 uses the key to contact the provider and keeps it out of the model’s messages.
+
+If AG1 closes during a change, it checks the journal before using saved keys again. An unfinished change
+leaves the previous key in place. Once the journal records a replacement or deletion, AG1 finishes that
+change on the next use. If the journal opens read-only, pending changes wait until it is writable again.
+
+Use `ag1s provider list --models` to see the available models and `ag1s provider remove anthropic` to forget a key.
+A server on your network that speaks OpenAI's API is added with `ag1s provider add openai-compatible --url http://192.168.1.20:8000/v1`.
 
 ```
 ag1s model list                         the models you can use; * marks the one in use

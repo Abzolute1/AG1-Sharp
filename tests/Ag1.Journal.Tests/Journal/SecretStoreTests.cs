@@ -2,6 +2,7 @@ using Ag1.Contracts.Events;
 using Ag1.Domain.Errors;
 using Ag1.Domain.Ports;
 using Ag1.Domain.Primitives;
+using Ag1.Domain.Secrets;
 using Ag1.Journal.Tests.Support;
 using Ag1.Testing.Journals;
 
@@ -18,6 +19,52 @@ public sealed class SecretStoreTests
     private static readonly byte[] Cipher = [0x01, 0x02, 0x03, 0xfe];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task The_reserved_id_matches_only_the_change_that_committed_and_survives_the_next_epoch()
+    {
+        using TempJournal journal = TempJournal.Create();
+        SecretChange deletion;
+        await using (JournalWriter writer = await journal.OpenWriterAsync())
+        {
+            ISecretCipherStore store = writer;
+            Assert.Null(await store.LastChangeAsync(Ct));
+            var set = new SecretChange(store.NewChangeId(), "provider", "a", "a1b2c3d4");
+            await store.CommitAsync(set, Cipher, Ct);
+            Assert.Equal(set, await store.LastChangeAsync(Ct));
+
+            deletion = new SecretChange(store.NewChangeId(), "provider", "a", null);
+            Assert.NotEqual(set.Id, deletion.Id);
+            await Assert.ThrowsAsync<ArgumentException>(() => store.CommitAsync(deletion, Cipher, Ct).AsTask());
+            Assert.Equal(set, await store.LastChangeAsync(Ct));
+            await store.CommitAsync(deletion, null, Ct);
+        }
+
+        await using JournalWriter reopened = await journal.OpenWriterAsync();
+        ISecretCipherStore next = reopened;
+        Assert.Equal(deletion, await next.LastChangeAsync(Ct));
+        Assert.Null(await next.FindAsync("provider", "a", Ct));
+        await next.SetAsync("provider", "b", null, "0badc0de", Ct);
+        SecretChange? latest = await next.LastChangeAsync(Ct);
+        Assert.NotNull(latest);
+        Assert.NotEqual(deletion.Id, latest.Id);
+        Assert.Equal(("provider", "b", "0badc0de"), (latest.Kind, latest.Name, latest.Fingerprint));
+    }
+
+    [Fact]
+    public async Task A_read_only_journal_cannot_authorize_a_pending_vault_change()
+    {
+        using TempJournal journal = TempJournal.Create();
+        await using (JournalWriter writer = await journal.OpenWriterAsync())
+        {
+            await ((ISecretCipherStore)writer).SetAsync("provider", "a", null, "a1b2c3d4", Ct);
+        }
+
+        var refusal = new JournalException(ErrorCodes.HashChainBroken, "Read-only fixture.");
+        await using JournalWriter readOnly = await journal.OpenReadOnlyAsync(refusal);
+        JournalException error = await Assert.ThrowsAsync<JournalException>(() => ((ISecretCipherStore)readOnly).LastChangeAsync(Ct).AsTask());
+        Assert.Equal(ErrorCodes.JournalReadOnly, error.Code);
+    }
 
     [Fact]
     public async Task A_set_keeps_the_ciphertext_and_records_it_on_the_journal_stream_and_a_delete_removes_both()

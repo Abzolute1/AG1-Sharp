@@ -1,4 +1,6 @@
+using Ag1.Domain.Ids;
 using Ag1.Domain.Ports;
+using Ag1.Domain.Secrets;
 
 namespace Ag1.Security.Windows.Tests.Support;
 
@@ -14,12 +16,22 @@ internal sealed class MemoryCipherStore : ISecretCipherStore
 
     public bool LoseReply { get; set; }
 
+    public bool RecoveryUnavailable { get; set; }
+
     public Task? PendingWrite { get; set; }
 
     /// <summary>The ciphertext kept for <paramref name="kind"/>/<paramref name="name"/>, or null.</summary>
     public byte[]? Row(string kind, string name) => _rows.GetValueOrDefault((kind, name));
 
-    public ValueTask SetAsync(string kind, string name, ReadOnlyMemory<byte>? ciphertext, string fingerprint, CancellationToken cancellationToken)
+    private int _sequence;
+    private SecretChange? _latest;
+
+    public EventId NewChangeId() => new((UInt128)Interlocked.Increment(ref _sequence));
+
+    public ValueTask<SecretChange?> LastChangeAsync(CancellationToken cancellationToken) =>
+        RecoveryUnavailable ? ValueTask.FromException<SecretChange?>(new IOException("Recovery unavailable.")) : ValueTask.FromResult(_latest);
+
+    public ValueTask CommitAsync(SecretChange change, ReadOnlyMemory<byte>? ciphertext, CancellationToken cancellationToken)
     {
         if (RefuseWrites)
         {
@@ -31,6 +43,7 @@ internal sealed class MemoryCipherStore : ISecretCipherStore
             return new ValueTask(pending);
         }
 
+        var (_, kind, name, fingerprint) = change;
         if (ciphertext is { } cipher)
         {
             _rows[(kind, name)] = cipher.ToArray();
@@ -40,22 +53,11 @@ internal sealed class MemoryCipherStore : ISecretCipherStore
             _rows.Remove((kind, name));
         }
 
-        Records.Add($"set {kind}/{name} {fingerprint}");
+        _latest = change;
+        Records.Add(fingerprint is null ? $"deleted {kind}/{name}" : $"set {kind}/{name} {fingerprint}");
         return LoseReply ? ValueTask.FromException(new IOException("Lost journal reply.")) : ValueTask.CompletedTask;
     }
 
     public ValueTask<byte[]?> FindAsync(string kind, string name, CancellationToken cancellationToken) =>
         ValueTask.FromResult(_rows.TryGetValue((kind, name), out byte[]? cipher) ? cipher.ToArray() : null);
-
-    public ValueTask DeletedAsync(string kind, string name, CancellationToken cancellationToken)
-    {
-        if (RefuseWrites)
-        {
-            throw new IOException("Simulated journal failure.");
-        }
-
-        _rows.Remove((kind, name));
-        Records.Add($"deleted {kind}/{name}");
-        return ValueTask.CompletedTask;
-    }
 }
