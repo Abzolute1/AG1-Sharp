@@ -2,7 +2,7 @@ using Ag1.Contracts.Ipc;
 
 namespace Ag1.Desktop.Presentation.Conversation;
 
-/// <summary>Images belong to an open editor, not to a conversation. Only a save or attach makes a copy outside the editor.</summary>
+/// <summary>Local edit history for one draft. The conversation stores completed results independently.</summary>
 public sealed class ImageVersions
 {
     /// <summary>Keep the most recent canvases, independent of provider or connection.</summary>

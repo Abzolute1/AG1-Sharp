@@ -1,9 +1,14 @@
 using Ag1.Contracts.Ipc;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Ag1.Desktop.Presentation.Conversation;
 
 public sealed partial class ConversationViewModel
 {
+    /// <summary>Whether the owner is waiting for an image rather than a language-model reply.</summary>
+    [ObservableProperty]
+    public partial bool IsRenderingImage { get; private set; }
+
     /// <summary>
     /// Reserve the same send slot and owner bubble as a text turn. An image stays bound to this chat
     /// during navigation. It can never enter the queue, steer a model or be replayed after reconnect.
@@ -26,6 +31,7 @@ public sealed partial class ConversationViewModel
         bool saved = false;
         try
         {
+            _batch.Then(() => IsRenderingImage = true);
             BeginSend(request.Prompt, pends: true);
             ImageCanvasBody canvas = await new ImageEditorClient(_connection)
                 .RenderAsync(request with { SessionId = _sessionId }, stop.Token).ConfigureAwait(false);
@@ -39,6 +45,7 @@ public sealed partial class ConversationViewModel
             {
                 _batch.Then(() =>
                 {
+                    IsRenderingImage = false;
                     IsSending = false;
                     IsRunning = Transcript.Open is not null;
                     if (!saved)

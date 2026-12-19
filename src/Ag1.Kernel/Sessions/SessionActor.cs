@@ -16,7 +16,7 @@ namespace Ag1.Kernel.Sessions;
 /// session's state. Everything that changes the session goes through the mailbox and so happens in order; the
 /// one thing that does not wait its turn is cancelling the turn that is running.
 /// </summary>
-public sealed partial class SessionActor : IAsyncDisposable, ISessionGoalHost
+public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
 {
     private readonly SessionMailbox _mailbox;
     private readonly KernelPorts _ports;
@@ -46,6 +46,14 @@ public sealed partial class SessionActor : IAsyncDisposable, ISessionGoalHost
         _goals = new SessionGoals(this);
         _mailbox = new SessionMailbox(SessionId, ReloadIfStaleAsync);
     }
+
+    /// <summary>Runs an image-only turn in the same mailbox as chat messages. Only the finished image is journaled.</summary>
+    public Task<TurnId> CreateImageAsync(
+        string prompt,
+        bool edited,
+        Func<CancellationToken, Task<(ReadOnlyMemory<byte> Png, int Width, int Height)>> draw,
+        CancellationToken cancellationToken) =>
+        SessionImages.CreateAsync(_mailbox, _journal, _ports, stop => Volatile.Write(ref _turn, stop), prompt, edited, draw, cancellationToken);
 
     /// <summary>The session.</summary>
     public SessionId SessionId => _journal.Record.SessionId;

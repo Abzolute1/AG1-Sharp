@@ -14,18 +14,12 @@ internal sealed partial class ImageEditorView : UserControl
 {
     private readonly ImageVersions _versions = new();
     private readonly ImageBrushSurface _brush;
-    private readonly ShellViewModel? _shell;
-    private readonly DisplayPreferences? _preferences;
-    private ImageComposer? _slot;
-    private CancellationTokenSource? _operation;
-    private object? _confirmOldest;
-    private bool _confirmClose;
-    private bool _busyDrawing;
-    private string? _restore;
+    private readonly ImageEditorActions _actions;
+    internal ImageComposer? Slot { get; private set; }
     private bool Cloud => Service.SelectedIndex == 1;
     private bool Selected => _versions.Selection is { Count: > 0 };
-    private bool Busy => _operation is not null;
-    private string Prompt => _slot?.Input.Text ?? string.Empty;
+    private bool Busy => _actions.Busy;
+    internal string Prompt => Slot?.Input.Text ?? string.Empty;
     internal ImageBar Bar { get; } = new();
     internal bool Keep => Busy || _versions.Unsaved || Selected;
     internal string Hint => _versions.Current is null ? "Describe an image" : Selected ? "Describe the change to the selection" : "Describe what to change";
@@ -33,19 +27,20 @@ internal sealed partial class ImageEditorView : UserControl
     public ImageEditorView()
     {
         InitializeComponent();
+        _actions = new ImageEditorActions(this, _versions);
         _brush = new ImageBrushSurface(Surface, Tint, [BrushOutline, BrushRing], () => (int)Radius.Value, () => Eraser.IsChecked == true, Changed);
         Viewport.SizeChanged += (_, _) => Fit();
         Radius.ValueChanged += (_, _) => _brush.UpdateBrush();
         SizeChanged += (_, _) => Layout();
         Loaded += (_, _) => Layout();
         Bar.OpenButton.Click += (_, _) => Open();
-        Bar.LeaveButton.Click += (_, _) => Leave();
+        Bar.LeaveButton.Click += (_, _) => _actions.Leave();
         Bar.SendButton.Click += (_, _) => Send();
         Bar.StopButton.Click += (_, _) => Cancel();
         Bar.OptionsButton.Click += (_, _) => OptionsShown(Settings.Visibility != Visibility.Visible);
         Expand.Click += (_, _) => PaintShown(Painting.Visibility != Visibility.Visible);
-        SaveButton.Click += (_, _) => Faults.Run(SaveAsync);
-        AttachButton.Click += (_, _) => Faults.Run(AttachAsync);
+        SaveButton.Click += (_, _) => Faults.Run(_actions.SaveAsync);
+        AttachButton.Click += (_, _) => Faults.Run(_actions.AttachAsync);
         BackButton.Click += (_, _) => Move(-1);
         NextButton.Click += (_, _) => Move(1);
         NewButton.Click += (_, _) =>
@@ -66,8 +61,7 @@ internal sealed partial class ImageEditorView : UserControl
 
     internal ImageEditorView(ShellViewModel shell, DisplayPreferences preferences) : this()
     {
-        _shell = shell;
-        _preferences = preferences;
+        _actions.Bind(shell, preferences);
         Port.Text = preferences.ImagePort.ToString(CultureInfo.InvariantCulture);
         Provider();
         Present();
@@ -75,24 +69,97 @@ internal sealed partial class ImageEditorView : UserControl
 
     internal void Connect(ImageComposer slot)
     {
-        _slot = slot;
+        Slot = slot;
         Consent.IsChecked = false;
-        RestoreDraft();
+        _actions.RestoreDraft();
         Buttons();
         Layout();
     }
 
     internal void Disconnect()
     {
-        _slot = null;
+        Slot = null;
         Consent.IsChecked = false;
     }
 
-    private void FocusInput() => _slot?.Input.Focus(FocusState.Programmatic);
+    internal void FocusInput() => Slot?.Input.Focus(FocusState.Programmatic);
+
+    internal void Open() => Faults.Run(_actions.OpenFileAsync);
+
+    internal void Send()
+    {
+        if (Busy || string.IsNullOrWhiteSpace(Prompt))
+        {
+            return;
+        }
+
+        if (Bar.SendButton.IsEnabled)
+        {
+            Faults.Run(_actions.RenderAsync);
+            return;
+        }
+
+        Say(Prompt.Trim().Length > ImageStudio.MaxPrompt ? "Shorten the description to 4,000 characters."
+            : !Cloud ? "Choose a local port from 1024 to 65535."
+            : string.IsNullOrWhiteSpace(Model.Text) ? "Enter the OpenAI image model ID."
+            : "Confirm this request before sending it to OpenAI.");
+    }
+
+    internal void Escape()
+    {
+        if (Busy)
+        {
+            Cancel();
+        }
+        else if (Settings.Visibility == Visibility.Visible)
+        {
+            OptionsShown(false);
+        }
+        else if (Painting.Visibility == Visibility.Visible)
+        {
+            PaintShown(false);
+        }
+        else
+        {
+            _actions.Leave();
+        }
+    }
+
+    internal void Cancel()
+    {
+        _actions.Cancel();
+        Buttons();
+    }
+
+    internal ImageRenderBody TakeRequest(string typed)
+    {
+        _ = ValidPort(out int port);
+        ImageRenderBody request = _versions.Request(Cloud, typed, SizeOfRequest(), port, Model.Text, Consent.IsChecked == true);
+        Consent.IsChecked = false;
+        Settings.Visibility = Painting.Visibility = Visibility.Collapsed;
+        return request;
+    }
+
+    internal void ShowImage()
+    {
+        Settings.Visibility = Visibility.Collapsed;
+        Present();
+    }
+
+    internal void Say(string text)
+    {
+        Feedback.Text = text;
+        Status.Visibility = Visible(text.Length > 0);
+        Buttons();
+        if (text.Length > 0)
+        {
+            Status.StartBringIntoView();
+        }
+    }
 
     private void Layout()
     {
-        if (_slot is null || ActualWidth < 1)
+        if (Slot is null || ActualWidth < 1)
         {
             return;
         }
@@ -100,7 +167,7 @@ internal sealed partial class ImageEditorView : UserControl
         double height = (XamlRoot?.Content as FrameworkElement)?.ActualHeight ?? 720;
         Scroller.MaxHeight = Math.Clamp(height * 0.45, 96, 400);
         Viewport.Height = Math.Clamp(Scroller.MaxHeight - 158, 140, 248);
-        _slot.Input.MaxHeight = Math.Clamp(height * 0.20, 60, 180);
+        Slot.Input.MaxHeight = Math.Clamp(height * 0.20, 60, 180);
         bool narrow = ActualWidth < 598;
         Options.ColumnSpacing = narrow ? 0 : 8;
         Place(Service, 0, narrow);
@@ -246,8 +313,7 @@ internal sealed partial class ImageEditorView : UserControl
     private void Changed()
     {
         Consent.IsChecked = false;
-        _confirmOldest = null;
-        _confirmClose = false;
+        _actions.ResetConfirmations();
         if (!Busy)
         {
             Feedback.Text = string.Empty;
@@ -262,15 +328,15 @@ internal sealed partial class ImageEditorView : UserControl
         bool image = _versions.Current is not null;
         bool options = Settings.Visibility == Visibility.Visible;
         bool painting = Painting.Visibility == Visibility.Visible;
-        if (_slot is { } slot)
+        if (Slot is { } slot)
         {
             slot.Input.PlaceholderText = Hint;
             slot.Input.IsReadOnly = Busy;
             AttachButton.Visibility = Visible(slot.Attach is not null);
         }
 
-        Consent.Visibility = Visible(Cloud && !_busyDrawing);
-        Preview.Visibility = Visible(!_busyDrawing && _versions.Count > 0);
+        Consent.Visibility = Visible(Cloud && !_actions.Drawing);
+        Preview.Visibility = Visible(!_actions.Drawing && _versions.Count > 0);
         Scroller.IsEnabled = !Busy;
         Bar.OpenButton.IsEnabled = Bar.OptionsButton.IsEnabled = Bar.LeaveButton.IsEnabled = !Busy;
         BackButton.IsEnabled = _versions.CanGoBack;
@@ -284,7 +350,7 @@ internal sealed partial class ImageEditorView : UserControl
             && (Cloud ? Consent.IsChecked == true && !string.IsNullOrWhiteSpace(Model.Text) : ValidPort(out _));
         Bar.SendButton.Visibility = Visible(!Busy);
         Bar.StopButton.Visibility = Visible(Busy);
-        Bar.StopButton.IsEnabled = _operation?.IsCancellationRequested != true;
+        Bar.StopButton.IsEnabled = _actions.CanStop;
         string shape = Sizes.SelectedIndex switch { 1 => "Landscape", 2 => "Portrait", 3 => "1024 × 1024", _ => "Square" };
         string model = Cloud ? "OpenAI" : string.Equals(Port.Text, "7860", StringComparison.Ordinal) ? "Local" : "Local " + Port.Text;
         Bar.Description.Text = options ? "Done" : model + " · " + shape;
@@ -296,7 +362,7 @@ internal sealed partial class ImageEditorView : UserControl
         ImageInfo.Text = _versions.Current is { } frame
             ? string.Create(CultureInfo.InvariantCulture, $"{frame.Width} × {frame.Height}{(frame.Resized ? " · Resized locally" : string.Empty)}") : string.Empty;
         PaintHint.Text = Selected ? "Only the painted area will change." : "Paint the area to change, or leave it empty to edit the whole image.";
-        Visibility = Visible(!_busyDrawing && (options || Cloud || _versions.Count > 0) || Status.Visibility == Visibility.Visible);
+        Visibility = Visible(!_actions.Drawing && (options || Cloud || _versions.Count > 0) || Status.Visibility == Visibility.Visible);
     }
 
     private bool ValidPort(out int port) =>

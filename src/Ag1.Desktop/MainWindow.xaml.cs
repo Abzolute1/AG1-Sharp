@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.Presentation.Hosting;
 using Ag1.Desktop.Presentation.Pages;
@@ -32,9 +31,6 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
     private readonly Dictionary<string, FrameworkElement> _pages = new(StringComparer.Ordinal);
     private readonly PaletteHost _palette;
     private readonly string _buildId;
-    private readonly ChatStartPresenter _start;
-    private bool _choosing;
-    private bool _watchingModels;
 
     internal MainWindow(IHostConnector connector, IUiDispatcher ui, string buildId, DisplayPreferences preferences)
     {
@@ -58,8 +54,8 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         // The ScaleHost measures one child. Keep the test counter inside that child's layout.
         MotionCount.Attach(Root);
 #endif
-        _start = new ChatStartPresenter(Shell, Nav, preferences, StartScreen, ui, this, Composer);
-        Context = new ShellContext(Shell, Nav, preferences, new Presentation.TaskPane.SessionOverview(), this) { Start = _start };
+        var start = new ChatStartPresenter(Shell, Nav, preferences, StartScreen, ui, this, Composer);
+        Context = new ShellContext(Shell, Nav, preferences, new Presentation.TaskPane.SessionOverview(), this) { Start = start };
         _placement = WindowPlacement.Apply(this, preferences);
         _theme = new ThemeApplier(Application.Current.Resources, Root, preferences.Theme);
         WindowChrome.Apply(this, TopBar, () => Sidebar.Settle());
@@ -80,7 +76,6 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
             if (string.Equals(args.PropertyName, nameof(ShellViewModel.Conversation), StringComparison.Ordinal))
             {
                 _follow.Resume();
-                ShowFirstRun();
             }
         };
         Composer.Attach(Context, _follow.Resume);
@@ -125,44 +120,8 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
     /// <inheritdoc />
     public nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
-    /// <summary>
-    /// The first screen (2026-12-03): with no model at all, the calm screen of two choices; with a model, the start (2026-12-12), whose
-    /// first send makes the chat. Decided again whenever the models change while the choices show, so that adding a key or a local model
-    /// leads to the start.
-    /// </summary>
-    public async Task FirstRunAsync()
-    {
-        HostSetupBody? setup = await Shell.SetupAsync(CancellationToken.None).ConfigureAwait(true);
-        FirstRunStep step = FirstRun.Of(setup, Shell.Sessions.Count);
-        _choosing = step == FirstRunStep.Choices;
-        ShowFirstRun();
-        _start.Use(setup, Shell.Sessions.Count);
-
-        if (_choosing && !_watchingModels && Shell.ModelsPage is { } models)
-        {
-            _watchingModels = true;
-            models.Profiles.CollectionChanged += (_, _) =>
-            {
-                if (_choosing)
-                {
-                    Faults.Run(FirstRunAsync);
-                }
-            };
-        }
-    }
-
-    /// <summary>The choices show while they are wanted and no page is open over them.</summary>
-    private void ShowFirstRun()
-    {
-        if (_choosing && Shell.SelectedSession is null && Nav.Page.Length == 0)
-        {
-            FirstRunScreen.Show();
-        }
-        else
-        {
-            FirstRunScreen.Hide();
-        }
-    }
+    /// <summary>Review setup when the Host connects. The choices yield to the chat as soon as it opens.</summary>
+    public Task FirstRunAsync() => FirstRunScreen.RefreshAsync();
 
 #if DEBUG
     /// <summary>Starts the debug build's scroll recorder for an unseen window's test (<see cref="ScrollProbe"/>).</summary>
@@ -287,7 +246,6 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         }
 
         string page = Nav.Page;
-        ShowFirstRun();
         FrameworkElement? shown = page.Length == 0 ? null : PageFor(page);
         foreach (FrameworkElement made in _pages.Values)
         {
