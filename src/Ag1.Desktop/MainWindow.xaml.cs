@@ -49,6 +49,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         // Whether the local model server outlives the desktop (Settings, Models, Local models), known before the composer is made and takes
         // back a server an earlier run kept.
         Hosting.LocalModelServer.Follow(preferences);
+        preferences.ImageEngine = Hosting.QwenImageProcess.Controller(Path.Combine(SingleInstance.DataDirectory(), "desktop"));
         InitializeComponent();
 #if DEBUG
         // The ScaleHost measures one child. Keep the test counter inside that child's layout.
@@ -137,6 +138,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         _placement.Keep();
         StartScreen.Images.Editor?.Cancel();
         Composer.Dispose();
+        _preferences.ImageEngine?.Dispose();
         _theme.Dispose();
         Nav.PropertyChanged -= OnNavigated;
         _ = Shell.DisposeAsync().AsTask();

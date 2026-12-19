@@ -142,7 +142,7 @@
     <Setter Property="PasswordRevealMode" Value="Hidden" />
     <Setter Property="PasswordChar" Value="&#x2022;" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Padding" Value="8,4,8,4" />
+    <Setter Property="Padding" Value="8,8,8,4" />
     <Setter Property="UseSystemFocusVisuals" Value="False" />
   </Style>
   <Style x:Key="Ag1SettingsTextBox" TargetType="TextBox">
@@ -151,7 +151,7 @@
     <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Padding" Value="8,4,8,4" />
+    <Setter Property="Padding" Value="8,8,8,4" />
     <Setter Property="UseSystemFocusVisuals" Value="False" />
   </Style>
   <!-- A choice typed into or read from a long list (fonts, levels): dressed as the bordered dropdown is, transparent on its edge with its

@@ -82,6 +82,15 @@ public sealed class StudioWireTests
     }
 
     [Fact]
+    public void An_unavailable_managed_engine_cannot_send_a_photo_to_any_server()
+    {
+        var unavailable = new ImageRenderBody(ImageStudio.Local, "Change the sleeve", 512, 512, Port: 0, Source: new byte[] { 1, 2, 3 });
+        var fault = Assert.Throws<Ag1Exception>(() => StudioWire.Origin(unavailable));
+        Assert.Contains("Local models", fault.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing was sent", fault.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Invalid_models_unconfirmed_uploads_and_crossed_settings_are_refused()
     {
         var paid = new ImageRenderBody(ImageStudio.OpenAi, "Test", 1024, 1024, Model: "gpt-image-2", SendToOpenAi: true);

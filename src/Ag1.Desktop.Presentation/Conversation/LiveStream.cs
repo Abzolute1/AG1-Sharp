@@ -12,6 +12,10 @@ internal sealed class LiveStream
 {
     private readonly List<Entry> _entries = [];
     private int _started;
+    private TurnPlaces? _recorded;
+
+    /// <summary>A journal read can overtake text still in the pipe, especially after a resync.</summary>
+    public bool Recorded(EntryKind kind) => _recorded?.Holds(kind, Base + _started) == true;
 
     /// <summary>The pieces, in order.</summary>
     public IReadOnlyList<Entry> Entries => _entries;
@@ -62,6 +66,7 @@ internal sealed class LiveStream
     public void Prune(TurnItem record)
     {
         TurnPlaces places = TurnPlaces.Of(record);
+        _recorded = record.IsOpen ? places : null;
         foreach (Entry entry in _entries)
         {
             entry.Calls.RemoveAll(call => call.Index < places.Calls && !places.IsRunning(call.Index));

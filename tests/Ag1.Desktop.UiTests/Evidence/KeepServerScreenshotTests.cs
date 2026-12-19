@@ -8,7 +8,7 @@ namespace Ag1.Desktop.UiTests.Evidence;
 /// <summary>
 /// Pictures of Models → Local models' "Model server" group for the owner's review (2026-12-13): the switch "Keep the model server running
 /// when AG1 closes" off and on with no server of AG1's, and on with a kept server running (a stand-in, written down as an earlier run of
-/// AG1 leaves it, so the app takes it back as it starts and offers "Stop the server"); dark and light, 100% and 150%. On the way it checks
+/// AG1 leaves it, so the app takes it back as it starts and offers "Stop chat server"); dark and light, 100% and 150%. On the way it checks
 /// what a picture cannot: the switch's state, its line, the state words and the stop action by automation id. The stand-in is a Windows
 /// PowerShell that waits on its input, started here and ended here by id. Written to the folder <c>AG1_KEEP_SERVER_OUT</c> names, and
 /// skipped without it.
@@ -76,9 +76,9 @@ public sealed class KeepServerScreenshotTests
 
             Assert.Equal("Keep the model server running when AG1 closes", (await app.ElementAsync("localmodels.server.keep", Ct)).Name);
             string line = (await app.ElementAsync("localmodels.server.keep.line", Ct)).Name;
-            Assert.StartsWith(keep ? "The server keeps running after you close AG1" : "The server AG1 started stops when you close AG1", line, StringComparison.Ordinal);
+            Assert.Equal(keep ? "The chat model stays in memory for a faster start next time." : "Closing AG1 stops its chat server and frees memory.", line);
             string words = (await app.ElementAsync("localmodels.server.state", Ct)).Name;
-            Assert.Equal(server is null ? "No server AG1 started is running." : "A server AG1 started is running.", words);
+            Assert.Equal(server is null ? "AG1’s chat server is off." : "AG1’s chat server is running.", words);
             Assert.Equal(server is not null, Element.Find(app.Uia, app.Window, "localmodels.server.stop") is not null);
 
             WindowCapture capture = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));

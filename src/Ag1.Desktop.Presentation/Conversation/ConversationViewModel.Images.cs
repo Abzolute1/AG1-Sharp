@@ -48,8 +48,12 @@ public sealed partial class ConversationViewModel
         bool saved = false;
         try
         {
-            _batch.Then(() => IsRenderingImage = true);
             BeginSend(request.Prompt, pends: true);
+            _batch.Then(() =>
+            {
+                IsRenderingImage = true;
+                Transcript.Pending.Rendering(request.Prompt, request.Source is not null || request.Previous is not null);
+            });
             ImageCanvasBody canvas = await new ImageEditorClient(_connection)
                 .RenderAsync(request with { SessionId = _sessionId }, stop.Token).ConfigureAwait(false);
             saved = canvas.SavedTurn is not null;
@@ -62,6 +66,7 @@ public sealed partial class ConversationViewModel
             {
                 _batch.Then(() =>
                 {
+                    Transcript.Pending.Rendered();
                     IsRenderingImage = false;
                     IsSending = false;
                     IsRunning = Transcript.Open is not null;

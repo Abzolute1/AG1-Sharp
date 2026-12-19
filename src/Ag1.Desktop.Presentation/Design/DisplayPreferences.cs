@@ -145,6 +145,12 @@ public sealed partial class DisplayPreferences : ObservableObject
     [ObservableProperty]
     public partial ImagePreferences Images { get; set; } = new();
 
+    /// <summary>Optional image engine for this window. No server state or temporary port is saved.</summary>
+    public Shell.ImageServerControl? ImageEngine { get; set; }
+
+    /// <summary>The destination at Send. An installed engine overrides only the local port.</summary>
+    public ImagePreferences ImagesForSend => ImageEngine?.ForSend(Images) ?? Images;
+
     /// <summary>Last selected WebUI port on this PC.</summary>
     public int ImagePort
     {

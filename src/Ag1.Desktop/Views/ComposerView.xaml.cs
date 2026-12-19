@@ -298,7 +298,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     {
         if (!await ComposerSend.SendAsync(conversation, message.Prompt, EnsureLocalModelAsync, plan, files, goal, queue,
             images: message.Pasted is [] or [{ IsImage: true }] && string.Equals(message.Prompt, message.Typed, StringComparison.Ordinal)
-                ? Context?.Preferences.Images.ChatTool() : null, imageAttached: message.Pasted is [{ IsImage: true }]).ConfigureAwait(true))
+                ? Context?.Preferences.ImagesForSend.ChatTool() : null, imageAttached: message.Pasted is [{ IsImage: true }]).ConfigureAwait(true))
         {
             ReturnDraft(conversation.SessionId, message.Typed);
             conversation.Attachments.Restore(message.Pasted, picked);

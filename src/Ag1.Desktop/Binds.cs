@@ -167,10 +167,10 @@ internal static class Binds
     internal static string SelectedWorkspace(SessionItem? selected) => selected?.WorkspaceId ?? string.Empty;
 
     /// <summary>The selected session's state in the top bar (D5): its state in words and how long ago it was active, never the Host's word.</summary>
-    internal static string SelectedState(SessionItem? selected) => selected?.StateLine ?? string.Empty;
+    internal static string SelectedState(SessionItem? selected, bool rendering) => rendering ? "Working" : selected?.StateLine ?? string.Empty;
 
     /// <summary>The selected session's state for the state's tooltip, in the same plain words with when it was last active; null without a session.</summary>
-    internal static string? SelectedStateDetail(SessionItem? selected) => selected is null
+    internal static string? SelectedStateDetail(SessionItem? selected, bool rendering) => rendering ? "Waiting for the image model" : selected is null
         ? null
         : selected.LastActivityUtc is { } last ? selected.StateWords + ", last active " + last.ToLocalTime().ToString("f", System.Globalization.CultureInfo.CurrentCulture) : selected.StateWords;
 

@@ -63,7 +63,17 @@ internal sealed record Element(IUIAutomationElement Native, string AutomationId,
 
     private static List<Element> Visible(Uia uia, IUIAutomationElement root, IUIAutomationCondition condition)
     {
-        IUIAutomationElementArray found = root.FindAllBuildCache(TreeScope.TreeScope_Descendants, condition, uia.Snapshot);
+        IUIAutomationElementArray found;
+        try
+        {
+            found = root.FindAllBuildCache(TreeScope.TreeScope_Descendants, condition, uia.Snapshot);
+        }
+        catch (System.Runtime.InteropServices.COMException changed) when (changed.HResult == ElementNotAvailable)
+        {
+            // The whole snapshot can go stale just as the pending bubble is replaced by a saved picture.
+            // Retry the read once. No UI action is repeated and a missing window still fails.
+            found = root.FindAllBuildCache(TreeScope.TreeScope_Descendants, condition, uia.Snapshot);
+        }
         var elements = new List<Element>(found.Length);
         for (int index = 0; index < found.Length; index++)
         {

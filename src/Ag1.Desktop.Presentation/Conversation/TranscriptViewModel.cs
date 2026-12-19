@@ -23,7 +23,7 @@ public sealed class TranscriptViewModel
     {
         ArgumentNullException.ThrowIfNull(time);
         _time = time;
-        Pending = new PendingPrompt(this);
+        Pending = new PendingPrompt(this, time);
     }
 
     /// <summary>The owner's message as it leaves, at the end until a turn of the Host's takes its place.</summary>
@@ -78,7 +78,7 @@ public sealed class TranscriptViewModel
     public void Text(string turnId, string text)
     {
         TurnViewModel turn = Turn(turnId, long.MaxValue);
-        if (!turn.IsOpen)
+        if (!turn.IsOpen || turn.Live.Recorded(LiveStream.EntryKind.Text))
         {
             return;
         }
@@ -117,7 +117,7 @@ public sealed class TranscriptViewModel
     public void Thinking(string turnId, string text)
     {
         TurnViewModel turn = Turn(turnId, long.MaxValue);
-        if (!turn.IsOpen)
+        if (!turn.IsOpen || turn.Live.Recorded(LiveStream.EntryKind.Thinking))
         {
             return;
         }

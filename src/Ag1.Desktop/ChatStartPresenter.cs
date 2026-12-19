@@ -31,7 +31,7 @@ internal sealed class ChatStartPresenter
         _preferences = preferences;
         (_shell, _nav, _view) = (shell, nav, view);
         _composer = composer;
-        _opening = new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences), () => preferences.Images.ChatTool());
+        _opening = new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences), () => preferences.ImagesForSend.ChatTool());
         Start = new ChatStart(_opening, ui, Greeting.FileIn(SingleInstance.DataDirectory()), Clock(), history: GreetingHistory.Load(GreetingHistory.FileIn(SingleInstance.DataDirectory())));
         _controls = new ComposerControls(shell, view.PickerParts, nav.Show);
         view.Images.Chat = OpenImageChatAsync;

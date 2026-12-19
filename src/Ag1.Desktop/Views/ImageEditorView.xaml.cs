@@ -19,8 +19,9 @@ internal sealed partial class ImageEditorView : UserControl
     internal ImageComposer? Slot { get; private set; }
     private readonly DisplayPreferences? _preferences;
     private bool _saved;
+    private string? _reportedDraft;
     internal bool Cloud { get; private set; }
-    private ImagePreferences Preferences => _preferences?.Images ?? new ImagePreferences();
+    private ImagePreferences Preferences => _preferences?.ImagesForSend ?? new ImagePreferences();
     internal bool CanSwitch => !Busy && !_versions.Unsaved;
     private bool Selected => _versions.Selection is { Count: > 0 };
     internal bool Busy => _actions.Busy;
@@ -162,6 +163,8 @@ internal sealed partial class ImageEditorView : UserControl
 
     internal void Say(string text)
     {
+        // WinUI can deliver TextChanged after restoring an interrupted draft. Keep the notice until the owner edits it.
+        _reportedDraft = !Busy && text.Length > 0 ? Prompt : null;
         Feedback.Text = text;
         Status.Visibility = Visible(text.Length > 0);
         Buttons();
@@ -260,7 +263,7 @@ internal sealed partial class ImageEditorView : UserControl
 
     internal void PromptChanged()
     {
-        if (!Busy)
+        if (!Busy && !string.Equals(_reportedDraft, Prompt, StringComparison.Ordinal))
         {
             Changed();
         }
@@ -271,6 +274,7 @@ internal sealed partial class ImageEditorView : UserControl
         _actions.ResetConfirmations();
         if (!Busy)
         {
+            _reportedDraft = null;
             Feedback.Text = string.Empty;
             Status.Visibility = Visibility.Collapsed;
         }

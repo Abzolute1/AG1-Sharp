@@ -121,7 +121,8 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
         string typed = view.Prompt;
         ImageRenderBody request = view.TakeRequest(typed);
         _busyDrawing = true;
-        return WorkAsync(request.Source is null ? "Creating image…" : "Editing image…", async token =>
+        // The transcript owns the one live line. Keep the message field and Stop in the ordinary toolbar.
+        return WorkAsync(string.Empty, async token =>
         {
             ConversationViewModel? conversation = await open(view, token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();
@@ -204,8 +205,9 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
         {
             result = await action(stop.Token).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (Exception failure) when (failure is OperationCanceledException || (stop.IsCancellationRequested && failure is HostCallException or IOException))
         {
+            // Stop can win on either side of the pipe. Keep the same recovery advice in both cases.
             result = _busyDrawing ? "Stopped. A request already sent may still finish at the provider." : string.Empty;
         }
         catch (HostCallException refused)

@@ -72,7 +72,7 @@ internal sealed class ImageSettings(bool cloud) : ISettingsTopicView
             }
         };
 
-        const string Name = "Use local images in chat";
+        const string Name = "Let chat models make images";
         ToggleSwitch toggle = Switch(Name, "settings.images.local", preferences.Images.LocalChat,
             on => preferences.Images = preferences.Images with { LocalChat = on });
         var size = SettingsControls.Dropdown(
@@ -80,10 +80,16 @@ internal sealed class ImageSettings(bool cloud) : ISettingsTopicView
             preferences.Images.LocalSize, index => preferences.Images = preferences.Images with { LocalSize = index },
             208, "settings.images.local.size", "Local image size");
 
-        return SettingsParts.Group("Local images",
-            SettingsParts.Setting(Name, "Let chat models create and edit pictures using this PC. AG1 uses a reference image when the server supports it. You can also choose Local image in the model menu.", toggle),
-            SettingsParts.Setting("Server port", description, port),
-            SettingsParts.Setting("Local image size", "Choose the starting size for a new picture.", size));
+        var rows = new List<UIElement>();
+        if (preferences.ImageEngine is { } engine)
+        {
+            rows.Add(QwenImageSection.Row(engine, port, description, Details));
+        }
+
+        rows.Add(SettingsParts.Setting(Name, "Use this PC to create and edit pictures. A hosted chat model can still receive your photos. For a fully local edit, choose Local image in the model menu.", toggle));
+        rows.Add(SettingsParts.Setting("Server port", description, port));
+        rows.Add(SettingsParts.Setting("Local image size", "Choose the starting size for a new picture.", size));
+        return SettingsParts.Group("Local images", [.. rows]);
     }
 
     private static StackPanel OpenAi(DisplayPreferences preferences)

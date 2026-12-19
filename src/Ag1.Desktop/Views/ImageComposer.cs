@@ -14,13 +14,14 @@ namespace Ag1.Desktop.Views;
 /// <summary>One message field and one toolbar. The optional area selector is only shown for a picture the owner opens.</summary>
 internal sealed class ImageComposer
 {
-    private readonly Grid _details;
+    private readonly ImageDraftPanel _details = new();
     private string _hint = string.Empty;
     private double _inputMax;
 
     public ImageComposer(TextBox input, Grid details, Border card)
     {
-        (Input, _details) = (input, details);
+        Input = input;
+        details.Children.Add(_details);
         Input.TextChanged += (_, _) => Editor?.PromptChanged();
         Input.Paste += (_, args) =>
         {

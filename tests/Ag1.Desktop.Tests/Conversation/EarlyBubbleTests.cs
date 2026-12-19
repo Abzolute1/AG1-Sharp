@@ -181,6 +181,60 @@ public sealed class EarlyBubbleTests
         turnEnds.SetResult(new TurnResultBody(First, TurnOutcome.EndTurn, 1, "Done.", BlockedOnApproval: false));
     }
 
+    [Theory]
+    [InlineData(false, "Creating image")]
+    [InlineData(true, "Editing image")]
+    public async Task A_direct_image_shows_one_live_line_until_the_result_arrives(bool editing, string expected)
+    {
+        var image = new TaskCompletionSource<ImageCanvasBody>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(script => script
+            .Answer(UiMethods.ConversationRead, new ConversationBody([], More: false))
+            .Answer<ImageRenderBody, ImageCanvasBody>(ImageMethods.Render, _ => image.Task));
+        var ui = new InlineUi();
+        await using var chat = new ConversationViewModel(host.Connection, ui, TypedId.Format(Session));
+        await chat.LoadAsync(Ct);
+        var request = new ImageRenderBody(ImageStudio.Local, "A cow with cloud wings", 512, 512, Port: 7860);
+        Task<ImageCanvasBody> sent = chat.RenderImageAsync(editing ? request with { Source = new byte[] { 1 } } : request, Ct);
+
+        try
+        {
+            await host.UntilAsync(ImageMethods.Render, 1);
+            await InlineUi.UntilAsync(chat, static view => view.IsRenderingImage, Ct);
+            Assert.True(chat.IsRunning);
+            List<TranscriptBlock> blocks = ui.Read(() => chat.Transcript.Blocks.ToList());
+            Assert.Equal(request.Prompt, Assert.IsType<PromptBlock>(blocks[0]).Text);
+            var line = Assert.IsType<StatusBlock>(blocks[1]);
+            Assert.Equal(expected, line.AutomationName);
+            line.Tick(line.Since.AddMinutes(6));
+            Assert.Equal(expected, line.Text);
+            Assert.Equal(2, blocks.Count);
+        }
+        finally
+        {
+            image.TrySetResult(new ImageCanvasBody(1, 1, new byte[] { 1 }, 1, 1, new byte[4], false));
+        }
+
+        await sent;
+        await InlineUi.UntilAsync(chat, static view => !view.IsRenderingImage && !view.IsRunning, Ct);
+        Assert.Empty(ui.Read(() => chat.Transcript.Blocks.ToList()));
+    }
+
+    [Fact]
+    public void A_saved_image_takes_the_pending_turn_without_leaving_a_stale_status()
+    {
+        var transcript = new TranscriptViewModel(TimeProvider.System);
+        Assert.True(transcript.Pending.Show("An otter"));
+        transcript.Pending.Rendering("An otter", editing: false);
+        transcript.Pending.Rendering("An otter", editing: true);
+        Assert.Single(transcript.Blocks.OfType<StatusBlock>());
+        transcript.Text(TypedId.Format(First), "Done");
+        Assert.Null(transcript.Pending.Block);
+        Assert.Single(transcript.Blocks.OfType<PromptBlock>());
+        Assert.DoesNotContain(transcript.Blocks, static block => block.TurnId is PendingPrompt.TurnId);
+        transcript.Pending.Rendered();
+        Assert.Single(transcript.Blocks.OfType<StatusBlock>());
+    }
+
     private static Envelope Journal(string type) =>
         new(EnvelopeKind.Event, 0, UiMethods.JournalEvent, IpcBody.Encode(new JournalEventBody(11, StreamId.ForSession(Session).ToString(), 2, type, 1, DateTimeOffset.UnixEpoch, IpcBody.Encode(new EmptyBody()))));
 

@@ -33,6 +33,7 @@ internal static class StudioWire
 
         return request.Service switch
         {
+            ImageStudio.Local when request.Port is 0 => throw Invalid("The image server isn’t ready. Check Local images in Settings under Local models. Nothing was sent."),
             ImageStudio.Local when request.Model is null && request.SendToOpenAi != true && request.Port is >= 1024 and <= 65535
                 && (request.Width, request.Height) is (512, 512) or (768, 512) or (512, 768) or (1024, 1024)
                 => string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{request.Port}"),

@@ -1,0 +1,37 @@
+namespace Ag1.Desktop.Presentation.Shell;
+
+/// <summary>
+/// The opt-in, offline Windows x64 CPU bundle. No program, arguments or checksums come from the model or a workspace.
+/// sd-master-7138cbe-bin-win-cpu-x64.zip is from leejet/stable-diffusion.cpp release master-1265-7138cbe.
+/// Weights are from unsloth/Qwen-Image-2.1-Turbo-GGUF, Qwen/Qwen3-VL-8B-Instruct-GGUF and Comfy-Org/Qwen-Image-2.1.
+/// </summary>
+internal static class QwenImageManifest
+{
+    internal readonly record struct Entry(string File, long Length, string Sha256, string? Option = null);
+
+    public static IReadOnlyList<Entry> Files { get; } =
+    [
+        new("bin/ggml-base.dll", 745_984L, "DB8EF3DDB359ED4A52B1271AB84AE180403265B1170CECACDC97EBEA958E78AC"),
+        new("bin/ggml-cpu-alderlake.dll", 993_280L, "42DDFABADBB9F5061172247EB1AFA0657B2D42926D1298F54FD8E4FF42823D22"),
+        new("bin/ggml-cpu-cannonlake.dll", 1_038_336L, "929D7581707C60220BEDF9CB2D17B92D0AE67E3CB1FE029F5F027DD75121C58A"),
+        new("bin/ggml-cpu-cascadelake.dll", 1_039_872L, "A58EA0741FC801C75C9ABD68EF83D6FF19FD7149175B86572EDC4298532BD0D2"),
+        new("bin/ggml-cpu-haswell.dll", 994_304L, "B70FBC57A047124DDEC50E7FCC9E6C4AB190F124BFEEA451B63A4927D0F0450E"),
+        new("bin/ggml-cpu-icelake.dll", 1_039_872L, "AA6C427A6DA7DC4A3ABDEF878116BDC7FA331C07EF4F0768EFC33A9006306459"),
+        new("bin/ggml-cpu-sandybridge.dll", 1_014_784L, "B9ABC0BA63DD417CA8A5A796D9E60F82FC475119EAD1E9845BE8C139E24C5787"),
+        new("bin/ggml-cpu-skylakex.dll", 1_038_336L, "992C2935FD78B0B8458FB486310301D511B3CF3E0801D367D360209E18E871D4"),
+        new("bin/ggml-cpu-sse42.dll", 852_992L, "D53B4BBF83BF37A8E973DF1546451A68214450B2F02221EBFFA8B7812C5C0915"),
+        new("bin/ggml-cpu-x64.dll", 854_016L, "971C88D0A477E4153CCC7653A7FBCB0B61C9F85C2BBB8F55884CF0AA9CF16D93"),
+        new("bin/ggml.dll", 58_368L, "DCF017D02E4F80DE29C2651FF794527EDD90E24D14E2503298DC1A5A0F87BDEA"),
+        new("bin/libsharpyuv.dll", 24_576L, "1B2D7532A0BD7DE472D5119EA74A652BA3E80281698BB8CD0EA4AE88070BA103"),
+        new("bin/libwebp.dll", 373_248L, "B6F917757B968588E3D1C7EEAFEA9F003D622991BBCE918AFB33428E0BD5C394"),
+        new("bin/libwebpdemux.dll", 20_480L, "6F1DAD4E64E2EC10E486BF88CF45FA87B296C3E5B9A1068790D3162BA4D74651"),
+        new("bin/libwebpmux.dll", 41_984L, "2ECCF59F2EF89E5C832F44289D3CB3DF98C00423C0CB75F77612044A52435D27"),
+        new("bin/sd-server.exe", 4_027_392L, "84CE6E9FA505F3D0FC59966966567317439B7D8B3E24191FC675E25A71C8491B"),
+        new("bin/stable-diffusion.dll", 38_849_536L, "C6DE4D77769FEF1EECA4C5C46CE6818B290E4995F06A9B7E957A349220900189"),
+        new("bin/webm.dll", 328_192L, "BB182915B77D1987742F25544169BABDB276A8A99304F136288BE0F82468DE3C"),
+        new("models/qwen-image-2.1-turbo-Q4_K_M.gguf", 4_199_565_120L, "8940E8B522AF886E0C0F5AFDDF720E82DD223CB9A43580B5F61C4D740452AC20", "--diffusion-model"),
+        new("models/Qwen3VL-8B-Instruct-Q4_K_M.gguf", 5_027_784_800L, "67D1659BFE71B89D50B45A4AD1A9E5B997E5BB16CE5DA66A6A6167ABD569E9E2", "--llm"),
+        new("models/mmproj-Qwen3VL-8B-Instruct-F16.gguf", 1_159_029_824L, "CA524100EBF825C9A870DB1C580D03879E0DA0AB2541697E2458E64891CF9D38", "--llm_vision"),
+        new("models/qwen_image_2.1_vae_bf16.safetensors", 675_509_688L, "BB21F7473051E1AC368515DD3F2E15CD44D7A11748EE8823E1DDCA3E4876B7C9", "--vae"),
+    ];
+}

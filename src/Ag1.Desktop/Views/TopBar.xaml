@@ -105,8 +105,8 @@
       <TextBlock
           Style="{StaticResource Ag1TextMeta}"
           VerticalAlignment="Center"
-          Text="{x:Bind local:Binds.SelectedState(Context.Shell.SelectedSession), Mode=OneWay, FallbackValue=''}"
-          ToolTipService.ToolTip="{x:Bind local:Binds.SelectedStateDetail(Context.Shell.SelectedSession), Mode=OneWay, FallbackValue=''}"
+          Text="{x:Bind local:Binds.SelectedState(Context.Shell.SelectedSession, Context.Shell.Conversation.IsRenderingImage), Mode=OneWay, FallbackValue=''}"
+          ToolTipService.ToolTip="{x:Bind local:Binds.SelectedStateDetail(Context.Shell.SelectedSession, Context.Shell.Conversation.IsRenderingImage), Mode=OneWay, FallbackValue=''}"
           Visibility="{x:Bind local:ShellBinds.ShowingSession(Context.Shell.State, Context.Shell.SelectedSession, Context.Nav.ShowingPage), Mode=OneWay, FallbackValue=Collapsed}"
           AutomationProperties.AutomationId="session.state" />
       <!-- The mockup board (P9.0b, plan revision 177), offered in one click while the session's mockups folder holds any. -->

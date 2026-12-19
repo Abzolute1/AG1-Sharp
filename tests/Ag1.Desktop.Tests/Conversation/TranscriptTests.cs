@@ -107,6 +107,30 @@ public sealed class TranscriptTests
     }
 
     [Fact]
+    public void Late_pieces_after_a_resync_cannot_restart_a_recorded_answer_but_the_next_step_still_streams()
+    {
+        var transcript = new TranscriptViewModel(new FakeTimeProvider());
+        transcript.Apply([Open()]);
+        transcript.Text(Id, "Fir");
+        transcript.DropStream();
+        transcript.Apply([Open(Answer(1, "First.", Call("c1", "read", "a.md", "running")) with { Thinking = "Ready." })]);
+
+        // The journal reply arrived before the tail of the overflowed text queue.
+        transcript.Thinking(Id, "dy.");
+        transcript.Text(Id, "st.");
+        Assert.Empty(transcript.Open!.Live.Entries);
+        Assert.Equal("First.", transcript.Blocks.OfType<AnswerBlock>().Single().Document.ToString());
+        Assert.Equal("Ready.", transcript.Blocks.OfType<ThinkingBlock>().Single().Text);
+
+        transcript.Tool(Id, new LiveToolItem("read", "started", "a.md"));
+        transcript.Tool(Id, new LiveToolItem("read", "done", string.Empty));
+        transcript.Thinking(Id, "Next.");
+        transcript.Text(Id, "Second.");
+        Assert.Equal(["First.", "Second."], transcript.Blocks.OfType<AnswerBlock>().Select(static block => block.Document.ToString()), StringComparer.Ordinal);
+        Assert.Equal(["Ready.", "Next."], transcript.Blocks.OfType<ThinkingBlock>().Select(static block => block.Text), StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void A_notice_shows_at_the_end_and_the_next_good_read_takes_it_away()
     {
         var transcript = new TranscriptViewModel(new FakeTimeProvider());

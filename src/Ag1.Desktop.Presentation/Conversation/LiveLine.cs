@@ -10,6 +10,11 @@ namespace Ag1.Desktop.Presentation.Conversation;
 /// </summary>
 internal static class LiveLine
 {
+    /// <summary>The same activity for an image model and a chat model calling its image tool.</summary>
+    public static LiveText Image(bool editing) => editing
+        ? new(LiveSource.EditingImage, "Editing image", string.Empty)
+        : new(LiveSource.CreatingImage, "Creating image", string.Empty);
+
     /// <summary>The line of <paramref name="turn"/>, the calls of its last group being <paramref name="calls"/>.</summary>
     public static LiveText Of(TurnViewModel turn, IReadOnlyList<ToolCallItem> calls, bool asking)
     {
@@ -40,9 +45,9 @@ internal static class LiveLine
             case LiveSource.Reading:
                 return new(LiveSource.Reading, "Reading the conversation", string.Create(CultureInfo.CurrentCulture, $"{turn.Reading.Processed:N0} of {turn.Reading.Total:N0} tokens"));
             case LiveSource.CreatingImage:
-                return new(LiveSource.CreatingImage, "Creating image", string.Empty);
+                return Image(editing: false);
             case LiveSource.EditingImage:
-                return new(LiveSource.EditingImage, "Editing image", string.Empty);
+                return Image(editing: true);
             case LiveSource.ServerAway:
                 return new(LiveSource.ServerAway, "The model server on this PC is not answering yet", "waiting for it to start");
         }

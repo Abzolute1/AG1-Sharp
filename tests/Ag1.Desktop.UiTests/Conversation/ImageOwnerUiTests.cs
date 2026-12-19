@@ -29,7 +29,7 @@ public sealed class ImageOwnerUiTests
         byte[] sample = await ImageCodec.EncodeAsync(Enumerable.Repeat((byte)190, 512 * 512 * 4).ToArray(), 512, 512, "image/png");
         var creating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var editing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        server.Respond(call => Answer(call, sample, dedicated ? null : call.Target is "/sdapi/v1/img2img" ? editing : creating));
+        server.Respond(call => Answer(call, sample, call.Target is "/sdapi/v1/img2img" ? editing : creating));
         ProviderProfile local = ProviderProfile.LocalDefault with { Id = "image-chat", BaseUrl = new Uri(server.Origin) };
         await using DesktopHost host = await DesktopHost.StartAsync(new ProviderComposition(local, new SystemResolver(), new ProviderConnector(), new EmptyVault(), [server.Origin]), Ct);
         string session = await host.CreateSessionAsync(transcript: null);
@@ -55,7 +55,7 @@ public sealed class ImageOwnerUiTests
         }
 
         ImageEditorUiTests.AssertOrdinary(app);
-        await SendAsync(app, dedicated ? "A landscape at sunset" : "Create an image of a cow with cloud wings", dedicated ? null : creating, "Creating image");
+        await SendAsync(app, dedicated ? "A landscape at sunset" : "Create an image of a cow with cloud wings", creating, "Creating image");
         const string Picture = ".image1.picture";
         IReadOnlyList<Element> first = await WaitForImageAsync(app, server);
         string initial = first.First(static e => e.AutomationId.EndsWith(Picture, StringComparison.Ordinal)).AutomationId;
@@ -63,7 +63,7 @@ public sealed class ImageOwnerUiTests
         Assert.Equal(string.Empty, (await app.ElementAsync("composer.input", Ct)).ValueText);
         ImageEditorUiTests.AssertOrdinary(app);
         Keep(app, dedicated ? "dedicated" : "chat");
-        await SendAsync(app, "No, make their arm robotic", dedicated ? null : editing, "Editing image");
+        await SendAsync(app, "No, make their arm robotic", editing, "Editing image");
         await app.UntilAsync(shown => shown.Any(e => e.AutomationId.EndsWith(Picture, StringComparison.Ordinal)
             && !string.Equals(initial, e.AutomationId, StringComparison.Ordinal)), "the edited picture in chat", Ct);
         await app.ElementAsync("composer.send", Ct);
@@ -93,6 +93,54 @@ public sealed class ImageOwnerUiTests
         Assert.StartsWith("No, make their arm robotic", edit.RootElement.GetProperty("prompt").GetString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Stop_returns_the_draft_and_message_field_after_the_first_image_opens_a_chat()
+    {
+        await using var server = new FixtureServer();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.Respond(call =>
+        {
+            if (call.Target is "/sdapi/v1/txt2img")
+            {
+                received.TrySetResult();
+            }
+
+            return Answer(call, [1, 2, 3], release);
+        });
+
+        await using DesktopHost host = await DesktopHost.StartAsync(new ProviderComposition(null, new SystemResolver(), new ProviderConnector(), new EmptyVault(), [server.Origin]), Ct);
+        string preferences = DisplayPreferences.FileIn(host.Options.DataDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(preferences)!);
+        await File.WriteAllTextAsync(preferences, string.Create(CultureInfo.InvariantCulture, $"images.port={server.Port}\nwindow=20,20,1280,800,False\n"), Ct);
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_PANELS"] = "fresh" };
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, environment, Ct);
+        const string Prompt = "A cow with cloud wings";
+        (await app.ElementAsync("start.box", Ct)).SetValue(Prompt);
+        (await app.ElementAsync("firstrun.images", Ct)).Invoke();
+        await ImageEditorUiTests.ChosenAsync(app, "start.model");
+        try
+        {
+            (await app.ElementAsync("start.send", Ct)).Invoke();
+            await received.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            Assert.Equal("Creating image", (await app.ElementAsync("conversation.live.now", Ct)).Name);
+            Assert.Equal("Working", (await app.ElementAsync("session.state", Ct)).Name);
+            (await app.ElementAsync("composer.stop", Ct)).Invoke();
+            await app.UntilAsync(static shown => shown.Any(static e => e.AutomationId is "composer.send")
+                && shown.All(static e => e.AutomationId is not ("conversation.live.now" or "conversation.prompt.pending")), "draft restored", Ct);
+            Assert.Equal(Prompt, (await app.ElementAsync("composer.input", Ct)).ValueText);
+            Assert.StartsWith("Stopped", (await app.ElementAsync("image.status", Ct)).Name, StringComparison.Ordinal);
+            (await app.ElementAsync("composer.input", Ct)).SetValue("New description");
+            await app.UntilAsync(static shown => shown.All(static e => e.AutomationId is not "image.status"), "notice cleared on edit", Ct);
+            Assert.DoesNotContain(server.Requests, static call => call.Target is "/v1/chat/completions");
+            Assert.Single(server.Requests, static call => call.Target is "/sdapi/v1/txt2img");
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
     private static async Task SendAsync(DesktopApp app, string message, TaskCompletionSource? finish = null, string? activity = null)
     {
         (await app.ElementAsync("composer.input", Ct)).SetValue(message);
@@ -107,6 +155,9 @@ public sealed class ImageOwnerUiTests
             var visible = await app.UntilAsync(shown => shown.Any(e => e.AutomationId is "conversation.live.now"
                 && string.Equals(e.Name, activity, StringComparison.Ordinal)), "current image activity", Ct);
             Assert.Single(visible, static e => e.AutomationId is "conversation.live.now");
+            await app.ElementAsync("composer.input", Ct);
+            await app.ElementAsync("composer.stop", Ct);
+            Assert.Null(Element.Find(app.Uia, app.Window, "image.status"));
             ImageEditorUiTests.AssertOrdinary(app);
         }
         finally

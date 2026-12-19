@@ -7,7 +7,7 @@ namespace Ag1.Desktop.Tests.Pages;
 
 /// <summary>
 /// Models → Local models' "Keep the model server running when AG1 closes" (2026-12-13): off at first, its two quiet lines, kept in the
-/// desktop's own preferences at once; whose server runs, in words, "started outside AG1" among them; and "Stop the server" only for one
+/// desktop's own preferences at once; whose server runs, in words, "started outside AG1" among them; and "Stop chat server" only for one
 /// AG1 started, never reaching another.
 /// </summary>
 public sealed class LocalServerSwitchTests : IDisposable
@@ -26,11 +26,11 @@ public sealed class LocalServerSwitchTests : IDisposable
 
         Assert.False(model.Keep);
         Assert.Equal("Keep the model server running when AG1 closes", LocalServerSwitch.Name);
-        Assert.Equal("The server AG1 started stops when you close AG1, and its GPU memory is freed.", model.Line);
+        Assert.Equal("Closing AG1 stops its chat server and frees memory.", model.Line);
 
         model.Keep = true;
 
-        Assert.Equal("The server keeps running after you close AG1, so the next start is instant. It keeps its GPU memory until you stop it.", model.Line);
+        Assert.Equal("The chat model stays in memory for a faster start next time.", model.Line);
         Assert.Equal([nameof(LocalServerSwitch.Keep), nameof(LocalServerSwitch.Line)], changed);
         Assert.True(preferences.KeepServer);
         Assert.True(DisplayPreferences.Load(File).KeepServer);
@@ -52,9 +52,9 @@ public sealed class LocalServerSwitchTests : IDisposable
     }
 
     [Theory]
-    [InlineData(LocalServerState.Started, "A server AG1 started is running.", true)]
-    [InlineData(LocalServerState.Outside, "The server running now was started outside AG1. AG1 never stops it.", false)]
-    [InlineData(LocalServerState.None, "No server AG1 started is running.", false)]
+    [InlineData(LocalServerState.Started, "AG1’s chat server is running.", true)]
+    [InlineData(LocalServerState.Outside, "This chat server was started outside AG1. Closing AG1 leaves it running.", false)]
+    [InlineData(LocalServerState.None, "AG1’s chat server is off.", false)]
     public void The_state_is_said_in_words_and_Stop_is_offered_only_for_a_server_AG1_started(LocalServerState state, string words, bool canStop)
     {
         int stops = 0;
@@ -77,8 +77,8 @@ public sealed class LocalServerSwitchTests : IDisposable
 
         model.Stop();
 
-        Assert.Equal(("The server AG1 started was stopped. Its GPU memory is free.", LocalServerState.None, false), (model.Note, model.State, model.CanStop));
-        Assert.Equal("Stop the server", LocalServerSwitch.StopName);
+        Assert.Equal(("AG1 stopped its chat server.", LocalServerState.None, false), (model.Note, model.State, model.CanStop));
+        Assert.Equal("Stop chat server", LocalServerSwitch.StopName);
     }
 
     [Fact]

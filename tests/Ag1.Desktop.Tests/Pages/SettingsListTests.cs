@@ -98,7 +98,9 @@ public sealed class SettingsListTests
     [InlineData("brave", "connections.web", "Brave Search key")]
     [InlineData("region", "connections.web", "Search")]
     [InlineData("favicon", "connections.web", "Site icons")]
-    [InlineData("keep server", "models.local", "Model server")]
+    [InlineData("Qwen Image", "models.local", "Local images")]
+    [InlineData("turbo", "models.local", "Local images")]
+    [InlineData("keep server", "models.local", "Chat model server")]
     public void This_week_s_settings_are_found_by_their_headings(string query, string page, string heading)
     {
         SettingsHit hit = SettingsIndex.Find(query).Single(found => string.Equals(found.Page.Page, page, StringComparison.Ordinal));

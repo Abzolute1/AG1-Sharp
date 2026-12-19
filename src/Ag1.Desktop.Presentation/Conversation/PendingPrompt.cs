@@ -16,7 +16,10 @@ public sealed class PendingPrompt
     private long _after;
     private volatile bool _taken;
 
-    internal PendingPrompt(TranscriptViewModel transcript) => _transcript = transcript;
+    private readonly TimeProvider _time;
+    private StatusBlock? _image;
+
+    internal PendingPrompt(TranscriptViewModel transcript, TimeProvider time) => (_transcript, _time) = (transcript, time);
 
     /// <summary>The early bubble while it shows; null otherwise.</summary>
     public PromptBlock? Block { get; private set; }
@@ -30,8 +33,31 @@ public sealed class PendingPrompt
     /// <summary>A message leaves for the Host: until a turn takes it, it is not taken. Any thread.</summary>
     internal void Leaves() => _taken = false;
 
-    /// <summary>How many blocks it adds at the transcript's end: one while it shows.</summary>
-    internal int Count => Block is null ? 0 : 1;
+    /// <summary>The owner's early bubble and any image activity below it.</summary>
+    internal int Count => Block is null ? 0 : _image is null ? 1 : 2;
+
+    /// <summary>Direct image models have no assistant turn in the journal until the picture is saved.</summary>
+    internal void Rendering(string text, bool editing)
+    {
+        if (Block is null || _image is not null || !string.Equals(text, Text, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        DateTimeOffset now = _time.GetUtcNow();
+        _image = new StatusBlock(TurnId);
+        _image.Show(LiveLine.Image(editing), now, now, now);
+        _transcript.Blocks.Insert(_transcript.Blocks.Count - (_transcript.HasNotice ? 1 : 0), _image);
+    }
+
+    internal void Rendered()
+    {
+        if (_image is { } image)
+        {
+            _image = null;
+            _transcript.Blocks.Remove(image);
+        }
+    }
 
     /// <summary>
     /// Shows <paramref name="text"/> as the owner's message at the transcript's end, after the newest turn the Host has recorded; false
@@ -61,6 +87,7 @@ public sealed class PendingPrompt
             return false;
         }
 
+        Rendered();
         _transcript.Blocks.Remove(block);
         (Block, Text) = (null, null);
         return true;
