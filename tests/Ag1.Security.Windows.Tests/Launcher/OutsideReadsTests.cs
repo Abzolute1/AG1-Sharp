@@ -33,7 +33,9 @@ public sealed class OutsideReadsTests
         string hosts = Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts");
         string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
 
-        RunResult read = await PowerShellAsync(fixture, grant, tier, $"(Get-Content -LiteralPath '{hosts}' -TotalCount 1).Length -gt 0");
+        // Match the system-module initialization of a Windows PowerShell shell request.
+        const string WindowsModules = "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management'),($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility') -ErrorAction Stop;";
+        RunResult read = await PowerShellAsync(fixture, grant, tier, WindowsModules + $"(Get-Content -LiteralPath '{hosts}' -TotalCount 1).Length -gt 0");
         RunResult listed = await PowerShellAsync(fixture, grant, tier, $"[IO.Directory]::GetFileSystemEntries('{programs}').Length -gt 0");
 
         Assert.True(read.Exit.ExitCode == 0 && string.Equals(read.Output.Trim(), "True", StringComparison.Ordinal), read.Error);

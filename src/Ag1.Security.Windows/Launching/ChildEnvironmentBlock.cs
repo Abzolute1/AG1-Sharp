@@ -29,7 +29,7 @@ internal static partial class ChildEnvironmentBlock
 
     /// <summary>The names of the allowlisted block, which no added variable may replace.</summary>
     public static readonly IReadOnlySet<string> Allowlisted = new HashSet<string>(
-        ["SystemRoot", "windir", "ComSpec", "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "PATH", "USERPROFILE", "HOME",
+        ["SystemRoot", "windir", "ComSpec", "PSModulePath", "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "PATH", "USERPROFILE", "HOME",
             "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "AG1S_TIER", "AG1S_SESSION", .. MachineFolders, .. ToolchainVariables.Names],
         StringComparer.OrdinalIgnoreCase);
 
@@ -82,6 +82,9 @@ internal static partial class ChildEnvironmentBlock
             ["SystemRoot"] = windows,
             ["windir"] = windows,
             ["ComSpec"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"),
+            // The redirected profile has no per-user module index. Resolve built-in PowerShell
+            // commands from the system installation without importing the caller's search path.
+            ["PSModulePath"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "Modules"),
             ["PATHEXT"] = ".COM;.EXE;.BAT;.CMD",
             ["NUMBER_OF_PROCESSORS"] = Environment.ProcessorCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["PROCESSOR_ARCHITECTURE"] = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "ARM64" : "AMD64",

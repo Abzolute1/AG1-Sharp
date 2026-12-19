@@ -17,7 +17,7 @@ public sealed class EnvironmentTests
 {
     private static readonly string[] Allowlist =
     [
-        "AG1S_SESSION", "AG1S_TIER", "APPDATA", "ComSpec", "HOME", "LOCALAPPDATA", "NUMBER_OF_PROCESSORS", "OS", "PATH",
+        "AG1S_SESSION", "AG1S_TIER", "APPDATA", "ComSpec", "PSModulePath", "HOME", "LOCALAPPDATA", "NUMBER_OF_PROCESSORS", "OS", "PATH",
         "PATHEXT", "PROCESSOR_ARCHITECTURE", "SystemRoot", "TEMP", "TMP", "USERPROFILE", "windir",
 
         // The machine's folders and the toolchain settings (audit 2026-12-02, T1, T2, T16): no secret, every one fixed.
@@ -53,6 +53,7 @@ public sealed class EnvironmentTests
             .Select(static line => line.Split('=', 2))
             .ToDictionary(static parts => parts[0], static parts => parts[1], StringComparer.Ordinal);
         Assert.Equal(Allowlist.Order(StringComparer.Ordinal), variables.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "Modules"), variables["PSModulePath"], StringComparer.OrdinalIgnoreCase);
         Assert.DoesNotContain("must-not-reach-the-child", run.Output, StringComparison.Ordinal);
         foreach (string redirected in (string[])["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "DOTNET_CLI_HOME", "GIT_CONFIG_GLOBAL", "GOPATH", "CARGO_HOME", "GOMODCACHE"])
         {

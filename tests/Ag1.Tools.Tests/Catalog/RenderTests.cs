@@ -273,6 +273,7 @@ public sealed class RenderTests
                 new ApprovalField(
                     "Command line",
                     "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \""
+                    + "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management'),($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility') -ErrorAction Stop;"
                     + "$null=New-PSDrive -Name ws -PSProvider FileSystem -Root ([Environment]::CurrentDirectory);Set-Location -LiteralPath 'ws:\\src';"
                     + "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;$PSDefaultParameterValues['Out-File:Encoding']='utf8';Remove-Item \\\"a b.txt\\\"\"",
                     Detail: true),
