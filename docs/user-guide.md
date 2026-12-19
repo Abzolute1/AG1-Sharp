@@ -192,31 +192,45 @@ It doesn’t change what the model generates or how many tokens it uses.
 
 ## Create and edit images
 
-Choose **Images** on the welcome screen or the landscape icon beside the message box. You can work without
-a chat model. The editor starts with a local provider each time you open it.
+Use the message box in your chat. You can ask a supported chat model to make a picture, or choose an
+image model directly. With an image model selected, every message is a picture request. You can start
+with **Local image** on the welcome screen without adding a chat model.
 
-- **Local WebUI** uses the checkpoint loaded in [Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API).
-  Start WebUI with its API enabled. Enter its port, usually 7860. AG1 contacts only the selected port at
-  `127.0.0.1` for this request. Use a server you trust with your prompt and images.
-- **OpenAI** uses the [Images API](https://developers.openai.com/api/docs/guides/image-generation).
-  Add your OpenAI key under **Settings → Models**. Select OpenAI in the editor, check the model ID and
-  confirm each request. Generating and editing can incur charges outside AG1’s cost totals. AG1 blocks
-  these requests while a spending limit is active. Stopping the wait cannot guarantee that the provider
-  stops processing or billing the request. AG1 never retries it automatically.
+### Choose where images are made
 
-To generate an image, choose a size, describe the picture and select **Generate image**. To edit a picture,
-open a still PNG, JPEG, WebP or BMP up to 8 MB, or use a result from the editor. Large images are resized
-locally to fit within 1,536 pixels per side and 1,572,864 pixels in total. Check the working dimensions
-below the picture.
+- **On this PC.** Open **Settings → Local models → Local images**. For a WebUI-compatible server
+  running on this PC, set **Server port** to its API port and choose **Local image size**. AG1 uses
+  `127.0.0.1` and defaults to port 7860. Use a server you trust. If you already have a configured
+  **Qwen Image 2.1 Turbo** installation, choose **Start** in the same section. AG1 verifies its files
+  before launch and manages the port. Choose **Stop** to release memory. The installer does not include
+  model weights.
+- **OpenAI.** Add your OpenAI API key in **Settings → Models**. Under **OpenAI Images**, enable
+  **Use OpenAI Images** and choose the model and default size. This enables the **OpenAI Image** entry
+  in the model menu and image generation in supported OpenAI chats. API charges are separate from a
+  ChatGPT subscription. AG1 blocks paid image requests while a spending limit is active. Stopping a
+  request in AG1 cannot guarantee that the provider stops processing or billing it.
 
-Paint over the area to change. Adjust the brush size, erase part of a selection or undo the last stroke.
-Describe the change and choose **Edit selection**. AG1 preserves the working image’s pixels outside the
-selection. Clear the selection to edit the whole image. **The provider receives the full working image
-even when you paint only a small area.** The editor removes the original file’s embedded metadata.
+To send your description straight to the image provider, select **Local image** or **OpenAI Image**
+in the model menu below the message. To stay with a compatible chat model and let it use your local
+server, turn on **Let chat models make images** in **Local images**. Ask directly, for example,
+“Create an image of a cow with wings made of clouds.” The picture appears in the conversation.
 
-Use the arrows to revisit recent versions and their selections. The editor keeps up to five canvases
-while it is open. Use **Save as** to keep a PNG. In an existing chat, **Attach to chat** adds a temporary
-copy to the draft for you to review. Sending that draft shares it with the chat model.
+### Change a picture
+
+Paste a picture, drop it into the message box or attach it with **+**. Send a description of the change.
+For example, “Give me a red flannel shirt. Keep my face, pose and background the same.” A new attachment
+takes precedence over the previous picture. A supported provider can edit a still PNG, JPEG, WebP or
+BMP. The import limit is 20 MB. AG1 may resize large images on this PC before sending them.
+
+For a follow-up, type the next change in the same chat, such as “Make the shirt blue instead.”
+To work from an earlier result, select **Edit** on that picture. You can paint a selection to limit the
+change or leave it clear to edit the whole picture. A text instruction alone cannot guarantee that every
+other detail stays identical. **Save as…** exports a copy. Your original file stays untouched.
+
+**Where your photo goes.** An edit can send the entire working image, your prompt and the selection
+to the image provider, even when you select a small area. A hosted chat model can also receive attached
+photos when it uses a local image tool. For a fully local edit, select **Local image** directly and
+use a local server that processes images on this PC.
 
 ## Project instructions
 
@@ -294,10 +308,18 @@ first, as a card that says it comes from AG1, not the model: press "Plan first" 
 `ag1s session send <session> --prompt "Plan first"`. The answer works after a restart of AG1 too. `ag1s plan offer off` (or the
 switch in Settings → Models) turns the offer off for every goal; a script passes `--no-plan-offer` to `ag1s run` instead,
 and its goal starts as given with nothing recorded as declined. The dev runner `build\Invoke-DevSupervisedRun.ps1` passes it unless
-you give `-PlanOffer`. A goal never completes on
-its own word: its tests must pass at the end, on the source as it is then. Tests are certified for .NET (`dotnet test`) and
-Node (`node --test`) projects. When a goal ends in review, answer it with `ag1s goal review <session> accept` or `return`;
-`ag1s goal cancel <session>` abandons it.
+you give `-PlanOffer`.
+
+AG1 checks the latest result for each build or test attached to the goal. A passing result from an earlier
+attempt cannot replace a later failure. After changing the source, the agent must run the checks again.
+AG1 can account for a known failure that was present before the work began. A check you mark as mandatory
+must pass. For example, add `--requirement "parser=dotnet.test:Parser tests pass"` to a .NET goal.
+A drop in the test count can send the work to review. If the check configuration changed after an
+update, review the new configuration before resuming.
+
+AG1 supports .NET (`dotnet test`) and Node (`node --test`) projects. When a goal ends in review,
+answer it with `ag1s goal review <session> accept` or `return`. Use `ag1s goal cancel <session>`
+to abandon it.
 
 `ag1s session list` shows each goal's state in words: planning, its plan waits for your approval, working, checking its work,
 waits for your review, stalled (and why, such as no progress in three turns in a row), paused by you, paused at a limit of its
@@ -683,8 +705,9 @@ jobs in Full access, or MCP servers configured for full rights. A remote MCP ser
 - The chosen model receives your prompts, context and tool results. These can include project files. If you choose
   a local model, network features such as GitHub, MCP, web tools and downloads can still contact other services.
   Review the permissions of tools, commands and servers before using them with sensitive files.
-- Opening a file in [Images](#create-and-edit-images) decodes it locally. Editing sends the prompt, full
-  working image and any selection to the chosen image provider. This provider is separate from your chat model.
+- [Image edits](#create-and-edit-images) can send the prompt, the entire working image and any selection
+  to your image provider. Your chat provider can also receive attached photos. Choose **Local image** directly
+  to use a trusted local renderer without sending your photo to a hosted chat model.
 - `web_search` sends the search words to DuckDuckGo (`html.duckduckgo.com`, then `lite.duckduckgo.com`) and, when DuckDuckGo
   cannot answer or the question is about something recent, to Bing (`www.bing.com`). With a Brave Search key you added under
   Settings → Web search, Brave (`api.search.brave.com`) is asked first; the key stays in Windows' credential store and is sent
