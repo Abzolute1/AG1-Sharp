@@ -70,7 +70,7 @@ public sealed class RenderTests
         Assert.Equal("docs: 3 entries\ndir   guide/\nfile  guide/intro.md  1234\nlink  latest\n", Catalog.Render(Receipt("ls", ls), Result));
         Assert.StartsWith("(workspace root): 0 entries; more were not listed (list a subfolder, or use find with a pattern)\n", Catalog.Render(Receipt("ls", new LsData(string.Empty, [], Truncated: true)), Result), StringComparison.Ordinal);
         Assert.Equal(
-            "1 matching lines; 4 files searched; 1 skipped (not text or too large); stopped at the match limit (narrow the pattern, the glob or the path)\nsrc/a.cs:12:     return x; // NOTE\n",
+            "1 matching line; 4 files searched; 1 skipped (not text or too large); stopped at the match limit (narrow the pattern, the glob or the path)\nsrc/a.cs:12:     return x; // NOTE\n",
             Catalog.Render(Receipt("grep", grep), Result));
         Assert.Equal("0 matching lines; 2 files searched\n", Catalog.Render(Receipt("grep", new GrepData([], 2, 0, Truncated: false)), Result));
         Assert.Equal("2 paths\ndocs/a.md\nreadme.md\n", Catalog.Render(Receipt("find", find), Result));

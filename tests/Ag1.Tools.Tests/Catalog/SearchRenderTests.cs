@@ -19,6 +19,20 @@ public sealed class SearchRenderTests
     private static readonly Sha256Digest After = Sha256Digest.Compute("after"u8);
 
     [Fact]
+    public void Reaching_the_size_limit_before_the_first_result_is_not_a_miss()
+    {
+        var partial = new GrepData([], 1, 0, Truncated: true)
+        {
+            FirstOmittedFile = "report.csv",
+            FirstOmittedLine = 42,
+            SizeLimited = true,
+        };
+        Assert.Null(Catalog.LevelOf(Receipt("grep", partial)));
+        Assert.Contains("First omitted match at report.csv:42. Results for this file are incomplete.", Render("grep", partial), StringComparison.Ordinal);
+        Assert.Equal("0 matching lines; 1 file searched\n", Render("grep", partial with { Truncated = false }));
+    }
+
+    [Fact]
     public void Context_lines_are_marked_with_dashes_and_gaps_with_a_separator_line()
     {
         var grep = new GrepData(
@@ -46,7 +60,7 @@ public sealed class SearchRenderTests
         var none = new GrepData([], 5, 0, Truncated: false, GrepData.CountOutput, []);
 
         Assert.Equal("2 matching files; 5 files searched; stopped at the file limit (narrow the pattern, the glob or the path)\na.cs\nb.cs\n", Render("grep", files));
-        Assert.Equal("1 matching files; 5 files searched\na.cs:3\n", Render("grep", counts));
+        Assert.Equal("1 matching file; 5 files searched\na.cs:3\n", Render("grep", counts));
         Assert.Equal(new ToolLevel("notice", "No line matched."), Catalog.LevelOf(Receipt("grep", none)));
         Assert.Null(Catalog.LevelOf(Receipt("grep", counts)));
     }

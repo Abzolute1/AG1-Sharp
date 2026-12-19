@@ -63,7 +63,7 @@ internal sealed class GrepSpec : ToolSpec
 
     /// <inheritdoc />
     public override ToolLevel? Level(ToolReceipt receipt) =>
-        ToolJson.ReadData<GrepData>(receipt.Data) is { Matches.Count: 0, Files: null or { Count: 0 } } ? new ToolLevel("notice", "No line matched.") : null;
+        ToolJson.ReadData<GrepData>(receipt.Data) is { Truncated: false, Matches.Count: 0, Files: null or { Count: 0 } } ? new ToolLevel("notice", "No line matched.") : null;
 
     public override string Render(ToolReceipt receipt)
     {
@@ -75,9 +75,32 @@ internal sealed class GrepSpec : ToolSpec
         bool listsFiles = data.Files is not null;
         var text = new StringBuilder();
         int found = listsFiles ? data.Files!.Count : data.Matches.Count(static match => !match.IsContext);
-        text.Append(CultureInfo.InvariantCulture, $"{found} matching {(listsFiles ? "files" : "lines")}; {data.FilesSearched} files searched");
+        string matched = listsFiles ? (found == 1 ? "file" : "files") : (found == 1 ? "line" : "lines");
+        string searched = data.FilesSearched == 1 ? "file" : "files";
+        text.Append(CultureInfo.InvariantCulture, $"{found} matching {matched}; {data.FilesSearched} {searched} searched");
         text.Append(data.FilesSkipped > 0 ? string.Create(CultureInfo.InvariantCulture, $"; {data.FilesSkipped} skipped (not text or too large)") : string.Empty);
-        text.Append(data.Truncated ? $"; stopped at the {(listsFiles ? "file" : "match")} limit (narrow the pattern, the glob or the path)" : string.Empty).Append('\n');
+        if (data.Truncated)
+        {
+            string limit = data.SizeLimited ? "result size" : listsFiles ? "file" : "match";
+            text.Append(CultureInfo.InvariantCulture, $"; stopped at the {limit} limit");
+            if (data.FirstOmittedFile is { } path)
+            {
+                if (data.FirstOmittedLine is { } line)
+                {
+                    text.Append(CultureInfo.InvariantCulture, $". First omitted match at {path}:{line}. Results for this file are incomplete. Include it when continuing the search.");
+                }
+                else
+                {
+                    text.Append(CultureInfo.InvariantCulture, $". First omitted file is {path}. Narrow the search to see more.");
+                }
+            }
+            else
+            {
+                text.Append(" (narrow the pattern, the glob or the path)");
+            }
+        }
+
+        text.Append('\n');
         CoverageText.Append(text, data.Coverage);
         if (listsFiles)
         {

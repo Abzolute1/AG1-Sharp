@@ -113,10 +113,10 @@ public sealed class IgnoredSearchTests : IDisposable
         GrepData data = run.Data<GrepData>();
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], data.Matches.Select(static match => match.Line));
         Assert.Equal([3, 6, 11], data.Matches.Where(static match => !match.IsContext).Select(static match => match.Line));
-        Assert.StartsWith("3 matching lines; 1 files searched\nctx.txt-1- 1\nctx.txt-2- 2\nctx.txt:3: hit 3\n", run.Text, StringComparison.Ordinal);
+        Assert.StartsWith("3 matching lines; 1 file searched\nctx.txt-1- 1\nctx.txt-2- 2\nctx.txt:3: hit 3\n", run.Text, StringComparison.Ordinal);
 
         ToolRun gap = await _bench.RunAsync("grep", """{"pattern":"hit 3|hit 11","path":"ctx.txt","context":1}""");
-        Assert.Equal("2 matching lines; 1 files searched\nctx.txt-2- 2\nctx.txt:3: hit 3\nctx.txt-4- 4\n--\nctx.txt-10- 10\nctx.txt:11: hit 11\n", gap.Text);
+        Assert.Equal("2 matching lines; 1 file searched\nctx.txt-2- 2\nctx.txt:3: hit 3\nctx.txt-4- 4\n--\nctx.txt-10- 10\nctx.txt:11: hit 11\n", gap.Text);
     }
 
     [Fact]

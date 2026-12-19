@@ -48,7 +48,12 @@ internal sealed class GrepTool : ITool
             }
         }
 
-        return ToolOutcome.Read(new GrepData(search.Matches, search.FilesSearched, search.FilesSkipped, search.Full, output, string.Equals(output, GrepData.ContentOutput, StringComparison.Ordinal) ? null : search.Files, state.Coverage()));
+        return ToolOutcome.Read(new GrepData(search.Matches, search.FilesSearched, search.FilesSkipped, search.Full, output, string.Equals(output, GrepData.ContentOutput, StringComparison.Ordinal) ? null : search.Files, state.Coverage())
+        {
+            FirstOmittedFile = search.FirstOmittedFile,
+            FirstOmittedLine = search.FirstOmittedLine,
+            SizeLimited = search.SizeLimited,
+        });
     }
 
     /// <summary>The files to search: the one file the path names, or every file below the directory it names.</summary>
@@ -78,6 +83,22 @@ internal sealed class GrepTool : ITool
 
         /// <summary>Whether a result was found that no longer fits: the search is over and incomplete.</summary>
         public bool Full { get; private set; }
+
+        public string? FirstOmittedFile { get; private set; }
+
+        public int? FirstOmittedLine { get; private set; }
+
+        public bool SizeLimited { get; private set; }
+
+        private void Omitted(string path, int? line)
+        {
+            // Keep even a very deep path from consuming the result's header or displacing matches.
+            if (TextFile.ByteCount(path) <= HeaderReserveBytes / 4)
+            {
+                FirstOmittedFile = path;
+                FirstOmittedLine = line;
+            }
+        }
 
         public void Add(WalkedFile file)
         {
@@ -109,6 +130,10 @@ internal sealed class GrepTool : ITool
             {
                 Files.Add(new GrepFile(file.WorkspacePath, onlyOne ? 0 : count));
             }
+            else if (count > 0)
+            {
+                Omitted(file.WorkspacePath, null);
+            }
         }
 
         /// <summary>The matching lines of one file, each with up to <c>context</c> lines before and after it.</summary>
@@ -125,6 +150,7 @@ internal sealed class GrepTool : ITool
                     if (_matched == most)
                     {
                         Full = true;
+                        Omitted(path, number);
                         return;
                     }
 
@@ -132,12 +158,14 @@ internal sealed class GrepTool : ITool
                     {
                         if (!Show(path, earlier.Number, earlier.Line, isContext: true))
                         {
+                            Omitted(path, number);
                             return;
                         }
                     }
 
                     if (!Show(path, number, line, isContext: false))
                     {
+                        Omitted(path, number);
                         return;
                     }
 
@@ -183,6 +211,7 @@ internal sealed class GrepTool : ITool
             if (count == most || _bytes > budgetBytes)
             {
                 Full = true;
+                SizeLimited = count != most;
                 return false;
             }
 

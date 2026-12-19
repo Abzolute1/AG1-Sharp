@@ -30,6 +30,54 @@ public sealed class SearchTests : IDisposable
     public void Dispose() => _bench.Dispose();
 
     [Fact]
+    public async Task The_first_omitted_match_can_be_in_the_middle_of_the_last_file_shown()
+    {
+        _bench.Files.Write("counts.txt", "hit 1\nignore\nhit 2\nother\nuntouched\nhit 3\n");
+        ToolRun grep = await _bench.RunAsync("grep", """{"pattern":"hit","path":"counts.txt","maxMatches":2,"context":1}""");
+        GrepData data = grep.Data<GrepData>();
+        Assert.True(data.Truncated);
+        Assert.False(data.SizeLimited);
+        Assert.Equal(("counts.txt", 6), (data.FirstOmittedFile, data.FirstOmittedLine));
+        Assert.StartsWith("2 matching lines; 1 file searched; stopped at the match limit. First omitted match at counts.txt:6.", grep.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("hit 3", grep.Text, StringComparison.Ordinal);
+        Assert.True(data.Matches[^1].IsContext);
+
+        ToolRun exact = await _bench.RunAsync("grep", """{"pattern":"hit","path":"counts.txt","maxMatches":3}""");
+        Assert.False(exact.Data<GrepData>().Truncated);
+        Assert.Null(exact.Data<GrepData>().FirstOmittedFile);
+        Assert.DoesNotContain("omitted", exact.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("files")]
+    [InlineData("count")]
+    public async Task A_file_limit_marks_the_first_omitted_file_without_inventing_a_line(string output)
+    {
+        _bench.Files.Write("a1.txt", "limittest\nlimittest\n");
+        _bench.Files.Write("a2.txt", "limittest\n");
+        ToolRun run = await _bench.RunAsync("grep", $$"""{"pattern":"limittest","glob":"a?.txt","output":"{{output}}","maxMatches":1}""");
+        GrepData data = run.Data<GrepData>();
+        Assert.True(data.Truncated);
+        Assert.Null(data.FirstOmittedLine);
+        Assert.Equal("a2.txt", data.FirstOmittedFile);
+        Assert.Contains("First omitted file is a2.txt.", run.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_byte_limit_identifies_the_missing_line_without_leaking_its_content_or_exceeding_the_budget()
+    {
+        string line = "sized " + new string('a', 386);
+        _bench.Files.Write("wide.txt", string.Concat(Enumerable.Repeat(line + "\n", 100)));
+        ToolRun run = await _bench.RunAsync("grep", """{"pattern":"sized","path":"wide.txt","maxMatches":100}""");
+        GrepData data = run.Data<GrepData>();
+        Assert.True(data.SizeLimited);
+        Assert.Equal("wide.txt", data.FirstOmittedFile);
+        Assert.Equal(data.Matches.Count + 1, data.FirstOmittedLine);
+        Assert.Contains("stopped at the result size limit", run.Text, StringComparison.Ordinal);
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(run.Text), 1, Ag1.Tools.ToolLimits.ResultBytes);
+    }
+
+    [Fact]
     public void The_fixture_holds_thirty_queries()
     {
         Assert.Equal(15, GrepIds.Count);
