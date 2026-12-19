@@ -29,7 +29,7 @@ internal static class DownloadBodies
     public static DownloadBody Resting(DownloadRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        long done = record.Files.Sum(static file => file.Done ? file.Bytes ?? Length(file.Destination) : Length(file.PartPath()));
+        long done = record.Files.Sum(static file => file.Done ? file.Bytes ?? Length(file.Destination) : file.CreatedByDownload is false ? 0 : Length(file.PartPath()));
         long? total = record.Files.All(static file => file.Bytes is not null) ? record.Files.Sum(static file => file.Bytes!.Value) : null;
         int current = record.Files.TakeWhile(static file => file.Done).Count() + 1;
         return Body(record, done, 0, null, current, total);

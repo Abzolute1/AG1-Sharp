@@ -28,6 +28,35 @@ public sealed class LlamaDownloadTests : IDisposable
     public void Dispose() => TestManifest.DeleteFolder(_root);
 
     [Fact]
+    public async Task A_backend_that_cannot_be_registered_does_not_leave_a_phantom_default_and_can_be_resumed()
+    {
+        ServeLatest("b12939");
+        (BackendStore store, DownloadEngine engine, LlamaMethods llama) = Compose();
+        // Load the current registry before simulating a failure to replace it.
+        Assert.Empty(store.List().Backends);
+        string blocked = Directory.CreateDirectory(Path.Combine(_root, "local", "backends.json")).FullName;
+        DownloadBody started = await llama.DownloadAsync(new LlamaRequestBody(Latest: true), TestContext.Current.CancellationToken);
+        await engine.WhenSettledAsync(started.Id);
+
+        DownloadBody failed = engine.Get(started.Id);
+        Assert.Equal(DownloadStages.Failed, failed.Stage);
+        Assert.True(failed.Resumable);
+        Assert.Empty(store.List().Backends);
+        Assert.Null(store.List().DefaultId);
+        Assert.Empty(Directory.EnumerateDirectories(store.Root));
+        int requests = _server.Requests.Count;
+        Directory.Delete(blocked);
+
+        engine.Resume(started.Id);
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Ready, engine.Get(started.Id).Stage);
+        Assert.Equal(requests, _server.Requests.Count);
+        BackendEntry added = Assert.Single(store.List().Backends);
+        Assert.Equal(added.Id, store.List().DefaultId);
+        Assert.Equal(added.Folder, Assert.Single(Directory.EnumerateDirectories(store.Root)));
+    }
+
+    [Fact]
     public void The_tested_build_is_pinned_with_a_checksum_for_every_file()
     {
         LlamaRelease tested = LlamaReleases.Tested;

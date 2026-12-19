@@ -35,18 +35,27 @@ internal sealed class DownloadFetcher(IEgressClient egress, TimeProvider time)
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(progress);
         ArgumentNullException.ThrowIfNull(remember);
-        long have = File.Exists(file.PartPath()) ? new FileInfo(file.PartPath()).Length : 0;
-        if (file.Bytes is { } size && have > size)
+        bool exists = File.Exists(file.PartPath());
+        if (exists && (file.CreatedByDownload is false || !file.Unchanged(file.PartPath())))
         {
-            have = Truncate(file, 0);
+            throw new DownloadFailure($"A file named {file.Name}.part already exists. Move it away before resuming. It was left untouched.", resumable: true);
+        }
+
+        long have = exists ? new FileInfo(file.PartPath()).Length : 0;
+        if (file.Bytes is { } size && have >= size)
+        {
+            if (exists && have == size && file.Sha256 is not null)
+            {
+                progress(have, size);
+                return file;
+            }
+
+            // A failed stream can leave exactly the advertised length without having ended
+            // cleanly. Without a checksum this does not authorize promotion on restart.
+            have = 0;
         }
 
         progress(have, file.Bytes);
-        if (file.Bytes is { } whole && have == whole)
-        {
-            return file;
-        }
-
         if (have > 0 && file.Sha256 is null
             && (!System.Net.Http.Headers.EntityTagHeaderValue.TryParse(file.ETag, out var validator)
                 || validator.IsWeak || string.Equals(validator.Tag, "*", StringComparison.Ordinal)))
@@ -92,20 +101,11 @@ internal sealed class DownloadFetcher(IEgressClient egress, TimeProvider time)
 
                 if (file.Bytes is { } listed && total is { } offered && listed != offered)
                 {
-                    Truncate(file, 0);
-                    throw new DownloadFailure($"The server offers {offered:N0} bytes for {file.Name}, but its source lists {listed:N0}; nothing was kept. The source may have changed the file.", resumable: false);
-                }
-
-                if (have == 0)
-                {
-                    // Never associate the old bytes with the replacement's entity tag.
-                    Truncate(file, 0);
+                    throw new DownloadFailure($"The server offers {offered:N0} bytes for {file.Name}, but its source lists {listed:N0}. Any partial file was left alone. Check the source before resuming.", resumable: true);
                 }
 
                 file = file with { ETag = tag, Bytes = file.Bytes ?? total };
-                await remember(file).ConfigureAwait(false);
-                await CopyAsync(response.Body, file, have, progress, cancellationToken).ConfigureAwait(false);
-                return file;
+                return await ReceiveAsync(file, response.Body, have, exists, progress, remember, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -182,47 +182,50 @@ internal sealed class DownloadFetcher(IEgressClient egress, TimeProvider time)
         throw new DownloadFailure($"{file.Name} was sent on more than {MaxRedirects} times; nothing was fetched.", resumable: false);
     }
 
-    /// <summary>Copies the body into the part from <paramref name="start"/>, reporting each chunk; nothing for <see cref="Idle"/> stops it.</summary>
-    private async Task CopyAsync(Stream body, DownloadFile file, long start, Action<long, long?> progress, CancellationToken cancellationToken)
+    /// <summary>Only errors while reading the response indicate a lost connection. A disk error stays a disk error.</summary>
+    private static async ValueTask<int> ReadBodyAsync(Stream body, byte[] buffer, long have, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await body.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception lost) when (lost is IOException or Ag1Exception or HttpRequestException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new DownloadFailure($"The connection was lost after {Sizes.Words(have)}. Resume to continue from there.", resumable: true, lost);
+        }
+    }
+
+    /// <summary>Copies the body from <paramref name="start"/> and reports each chunk. A pause longer than <see cref="Idle"/> stops it.</summary>
+    private async Task CopyAsync(FileStream part, Stream body, DownloadFile file, long start, Action<long, long?> progress, CancellationToken cancellationToken)
     {
         using var idle = new CancellationTokenSource(Idle, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, idle.Token);
-        var part = new FileStream(file.PartPath(), FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, Chunk, FileOptions.Asynchronous);
-        await using (part.ConfigureAwait(false))
+        byte[] buffer = new byte[Chunk];
+        long have = start;
+        try
         {
-            part.SetLength(start);
-            part.Position = start;
-            byte[] buffer = new byte[Chunk];
-            long have = start;
-            try
+            int read;
+            while ((read = await ReadBodyAsync(body, buffer, have, linked.Token).ConfigureAwait(false)) > 0)
             {
-                int read;
-                while ((read = await body.ReadAsync(buffer, linked.Token).ConfigureAwait(false)) > 0)
+                if (file.Bytes is { } expected && read > expected - have)
                 {
-                    if (file.Bytes is { } expected && read > expected - have)
-                    {
-                        throw new DownloadFailure($"The server sent more than the expected size of {file.Name}. Resume to try again.", resumable: true);
-                    }
-
-                    await part.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                    have += read;
-                    idle.CancelAfter(Idle);
-                    progress(have, file.Bytes);
+                    throw new DownloadFailure($"The server sent more than the expected size of {file.Name}. Resume to try again.", resumable: true);
                 }
-            }
-            catch (OperationCanceledException stalled) when (idle.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-            {
-                throw new DownloadFailure($"The download stalled: nothing came for {Idle.TotalSeconds:0} seconds. Resume to continue from {Sizes.Words(have)}.", resumable: true, stalled);
-            }
-            catch (Exception lost) when (lost is IOException or Ag1Exception or HttpRequestException && !cancellationToken.IsCancellationRequested)
-            {
-                throw new DownloadFailure($"The connection was lost after {Sizes.Words(have)}. Resume to continue from there.", resumable: true, lost);
-            }
 
-            if (file.Bytes is { } size && have < size)
-            {
-                throw new DownloadFailure($"The server ended {file.Name} after {Sizes.Words(have)} of {Sizes.Words(size)}. Resume to continue from there.", resumable: true);
+                await part.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                have += read;
+                idle.CancelAfter(Idle);
+                progress(have, file.Bytes);
             }
+        }
+        catch (OperationCanceledException stalled) when (idle.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new DownloadFailure($"The download stalled: nothing came for {Idle.TotalSeconds:0} seconds. Resume to continue from {Sizes.Words(have)}.", resumable: true, stalled);
+        }
+
+        if (file.Bytes is { } size && have < size)
+        {
+            throw new DownloadFailure($"The server ended {file.Name} after {Sizes.Words(have)} of {Sizes.Words(size)}. Resume to continue from there.", resumable: true);
         }
     }
 
@@ -248,15 +251,25 @@ internal sealed class DownloadFetcher(IEgressClient egress, TimeProvider time)
         throw new DownloadFailure("The server returned an inconsistent byte range. The partial file was preserved. Resume to try again.", resumable: true);
     }
 
-    private static long Truncate(DownloadFile file, long length)
+    private async Task<DownloadFile> ReceiveAsync(DownloadFile file, Stream body, long have, bool exists, Action<long, long?> progress, Func<DownloadFile, Task> remember, CancellationToken cancellationToken)
     {
-        if (File.Exists(file.PartPath()))
+        // Recheck under a single write handle. A file could have changed while the server replied.
+        var part = new FileStream(file.PartPath(), exists ? FileMode.Open : FileMode.CreateNew, FileAccess.Write, FileShare.Read, Chunk, FileOptions.Asynchronous);
+        await using (part.ConfigureAwait(false))
         {
-            using var part = new FileStream(file.PartPath(), FileMode.Open, FileAccess.Write, FileShare.Read);
-            part.SetLength(length);
-        }
+            if (exists && (!file.Unchanged(file.PartPath()) || (have != 0 && part.Length != have)))
+            {
+                throw new DownloadFailure($"The partial file for {file.Name} changed. Move it away before resuming. It was left untouched.", resumable: true);
+            }
 
-        return length;
+            // Never attach a new tag to bytes from an older version, even if the host closes here.
+            part.SetLength(have);
+            part.Position = have;
+            file = file with { CreatedByDownload = true, SavedBytes = null, SavedWriteTicks = null };
+            await remember(file).ConfigureAwait(false);
+            await CopyAsync(part, body, file, have, progress, cancellationToken).ConfigureAwait(false);
+            return file.Bytes is null ? file with { Bytes = part.Length } : file;
+        }
     }
 
     private static DownloadFailure Status(int status, string name) => status switch

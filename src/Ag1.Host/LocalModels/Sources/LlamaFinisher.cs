@@ -31,36 +31,35 @@ internal sealed class LlamaFinisher(BackendStore backends) : IDownloadFinisher
         return Task.Run(() => UnpackOrClean(record, cancellationToken), cancellationToken);
     }
 
-    /// <summary>Unpacks; what a failed or stopped unpacking left in its temporary folder is deleted, so nothing half made stays.</summary>
+    /// <summary>Only the temporary folder created by this attempt is ever cleaned up.</summary>
     private DownloadOutcome UnpackOrClean(DownloadRecord record, CancellationToken cancellationToken)
     {
+        string temporary = Path.Combine(backends.Root, ".unpacking-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(temporary);
         try
         {
-            return Unpack(record, cancellationToken);
+            return Unpack(record, temporary, cancellationToken);
         }
-        catch
+        finally
         {
-            string temporary = Path.Combine(backends.Root, ".unpacking-" + record.Id);
-            if (Directory.Exists(temporary))
+            try
             {
-                Directory.Delete(temporary, recursive: true);
+                if (Directory.Exists(temporary))
+                {
+                    Directory.Delete(temporary, recursive: true);
+                }
             }
-
-            throw;
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // A cleanup failure cannot undo an installation or hide its original failure.
+            }
         }
     }
 
-    private DownloadOutcome Unpack(DownloadRecord record, CancellationToken cancellationToken)
+    private DownloadOutcome Unpack(DownloadRecord record, string temporary, CancellationToken cancellationToken)
     {
         string tag = record.Details["tag"];
         string flavour = record.Details["flavour"];
-        string temporary = Path.Combine(backends.Root, ".unpacking-" + record.Id);
-        if (Directory.Exists(temporary))
-        {
-            Directory.Delete(temporary, recursive: true);
-        }
-
-        Directory.CreateDirectory(temporary);
         long unpacked = 0;
         foreach (DownloadFile file in record.Files)
         {
@@ -70,27 +69,46 @@ internal sealed class LlamaFinisher(BackendStore backends) : IDownloadFinisher
         string server = ServerFolder(temporary) ?? throw new DownloadFailure($"The download of llama.cpp {tag} held no {BackendFolders.ServerName}; nothing was kept.", resumable: false);
         File.WriteAllBytes(Path.Combine(server, BackendFolders.MarkerName), JsonSerializer.SerializeToUtf8Bytes(new BackendMarker(1, tag, flavour, [.. record.Files.Select(static file => file.Name)]), LocalJsonContext.Default.BackendMarker));
         string final = Unused(Path.Combine(backends.Root, $"llama.cpp-{tag}-{Slug(flavour)}"));
-        Directory.Move(server, final);
-        if (Directory.Exists(temporary))
-        {
-            Directory.Delete(temporary, recursive: true);
-        }
-
         (IReadOnlyList<BackendEntry> existing, string? defaultId) = backends.List();
         bool makeDefault = existing.FirstOrDefault(backend => string.Equals(backend.Id, defaultId, StringComparison.Ordinal)) is not { Owned: false };
-        BackendEntry added = backends.Add(final, record.Details.GetValueOrDefault("name"), record.Details.GetValueOrDefault("description"), owned: true, makeDefault).Backend;
-        foreach (DownloadFile file in record.Files)
+        BackendEntry added;
+        cancellationToken.ThrowIfCancellationRequested();
+        Directory.Move(server, final);
+        try
         {
-            File.Delete(file.Destination);
+            added = backends.Add(final, record.Details.GetValueOrDefault("name"), record.Details.GetValueOrDefault("description"), owned: true, makeDefault).Backend;
+        }
+        catch
+        {
+            // Registration is the commit point. Put this attempt back in its own temporary
+            // folder for cleanup. The verified downloads stay in place for a retry.
+            Directory.Move(final, server);
+            throw;
         }
 
-        string? staging = Path.GetDirectoryName(record.Files[0].Destination);
-        if (staging is not null && Directory.Exists(staging) && !Directory.EnumerateFileSystemEntries(staging).Any())
-        {
-            Directory.Delete(staging);
-        }
-
+        RemoveArchives(record);
         return new DownloadOutcome(added.Id, makeDefault ? $"{added.Name} is ready and is the default backend." : $"{added.Name} is ready; your own build stays the default.");
+    }
+
+    private static void RemoveArchives(DownloadRecord record)
+    {
+        try
+        {
+            foreach (DownloadFile file in record.Files.Where(static file => file.CreatedByDownload == true))
+            {
+                File.Delete(file.Destination);
+            }
+
+            string? staging = Path.GetDirectoryName(record.Files[0].Destination);
+            if (staging is not null && Directory.Exists(staging) && !Directory.EnumerateFileSystemEntries(staging).Any())
+            {
+                Directory.Delete(staging);
+            }
+        }
+        catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+        {
+            // The backend is already registered. A leftover archive is not a failed installation.
+        }
     }
 
     /// <summary>

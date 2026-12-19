@@ -24,6 +24,7 @@ internal sealed class DownloadEngine : IAsyncDisposable
     private readonly DownloadFetcher _fetcher;
     private readonly TimeProvider _time;
     private readonly Func<string, long> _freeSpace;
+    private bool _restored;
     private readonly Action<DownloadBody> _publish;
     private readonly Dictionary<string, IDownloadFinisher> _finishers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (DownloadLive Live, CancellationTokenSource Stop, Task Run)> _running = new(StringComparer.Ordinal);
@@ -42,13 +43,6 @@ internal sealed class DownloadEngine : IAsyncDisposable
         _time = time;
         _freeSpace = freeSpace;
         _publish = publish;
-
-        // A download that was moving when the Host stopped is stopped now, with what it fetched kept.
-        DownloadsFile state = _file.Value;
-        if (state.Downloads?.Any(static record => IsMoving(record.Stage)) == true)
-        {
-            Save(state with { Downloads = [.. state.Downloads.Select(static record => IsMoving(record.Stage) ? record with { Stage = DownloadStages.Stopped, Reason = "AG1 Sharp closed while this was running. Resume to continue from what was fetched.", Resumable = true } : record)] });
-        }
     }
 
     /// <summary>The folder for files fetched before they are unpacked: one folder per download.</summary>
@@ -62,7 +56,7 @@ internal sealed class DownloadEngine : IAsyncDisposable
     {
         lock (_gate)
         {
-            return [.. (_file.Value.Downloads ?? []).Reverse().Select(Body)];
+            return [.. (State().Downloads ?? []).Reverse().Select(Body)];
         }
     }
 
@@ -86,10 +80,11 @@ internal sealed class DownloadEngine : IAsyncDisposable
                 throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, $"{running.Title} is already downloading; one download of the same thing runs at a time.");
             }
 
-            DownloadsFile state = _file.Value;
+            DownloadsFile state = State();
             RequireExclusive(template, state.Downloads ?? []);
             DownloadRecord record = template with { Id = "d" + state.Next.ToString(CultureInfo.InvariantCulture), Stage = DownloadStages.Resolving, CreatedUtc = _time.GetUtcNow() };
-            Save(state with { Downloads = [.. state.Downloads ?? [], record], Next = state.Next + 1 });
+            record = record with { Files = [.. record.Files.Select(static file => file with { CreatedByDownload = false, SavedBytes = null, SavedWriteTicks = null })] };
+            Save(state with { Downloads = [.. state.Downloads ?? [], record], Next = state.Next + 1 }, mustCommit: true);
             return Launch(record);
         }
     }
@@ -135,7 +130,7 @@ internal sealed class DownloadEngine : IAsyncDisposable
                 throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, $"Another download of {record.Title} is running; one runs at a time.");
             }
 
-            RequireExclusive(record, _file.Value.Downloads ?? []);
+            RequireExclusive(record, State().Downloads ?? []);
             return Launch(record);
         }
     }
@@ -145,6 +140,12 @@ internal sealed class DownloadEngine : IAsyncDisposable
 
     private static void RequireExclusive(DownloadRecord record, IReadOnlyList<DownloadRecord> others)
     {
+        if (record.Files.Count == 0 || record.ExtraBytes < 0 || record.Files.Any(static item => item.Bytes is < 0)
+            || record.Files.Sum(static item => (decimal)(item.Bytes ?? 0)) + record.ExtraBytes + DownloadJob.Margin > long.MaxValue)
+        {
+            throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, "The source did not provide a usable file list or download size.");
+        }
+
         var paths = Paths(record).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (paths.Count != record.Files.Count * 2)
         {
@@ -168,7 +169,7 @@ internal sealed class DownloadEngine : IAsyncDisposable
         lock (_gate)
         {
             record = Find(id);
-            DownloadsFile state = _file.Value;
+            DownloadsFile state = State();
             if (_running.ContainsKey(id))
             {
                 throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, "The download resumed. Stop it before discarding it.");
@@ -176,8 +177,19 @@ internal sealed class DownloadEngine : IAsyncDisposable
 
             DownloadRecord[] remaining = [.. (state.Downloads ?? []).Where(one => !string.Equals(one.Id, id, StringComparison.Ordinal))];
             var shared = remaining.SelectMany(Paths).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            DeleteUnshared(record, shared);
-            Save(state with { Downloads = remaining });
+            // Check the list is writable and commit the stopped state first. If cleanup or the
+            // final save fails, the entry still exists and a retry tolerates already removed files.
+            Save(state, mustCommit: true);
+            try
+            {
+                DeleteUnshared(record, shared);
+            }
+            catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
+            {
+                throw new Ag1Exception(ErrorCodes.LocalSaveFailed, "Could not remove the download files. Close any program using them and try discarding again.", busy);
+            }
+
+            Save(state with { Downloads = remaining }, mustCommit: true);
         }
 
         return List();
@@ -185,24 +197,32 @@ internal sealed class DownloadEngine : IAsyncDisposable
 
     private void DeleteUnshared(DownloadRecord record, HashSet<string> shared)
     {
-        // Its parts; and what it fetched into the staging folder, which nothing else uses. A model fetched into its folder stays.
-        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Staging)) + Path.DirectorySeparatorChar;
-        foreach (DownloadFile file in record.Files)
+        // A completed transfer leaves no partial file we can safely claim later.
+        // An older record without ownership information is not proof that a file is ours.
+        if (record.Stage is DownloadStages.Ready)
         {
-            if (!shared.Contains(Path.GetFullPath(file.PartPath())))
-            {
-                File.Delete(file.PartPath());
-            }
-
-            if (!shared.Contains(Path.GetFullPath(file.Destination)) && Path.GetFullPath(file.Destination).StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            {
-                File.Delete(file.Destination);
-            }
+            return;
         }
 
-        foreach (string folder in record.Files.Select(static file => Path.GetDirectoryName(Path.GetFullPath(file.Destination))!).Distinct(StringComparer.OrdinalIgnoreCase))
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Staging)) + Path.DirectorySeparatorChar;
+        var touched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DownloadFile file in record.Files)
         {
-            if ((folder + Path.DirectorySeparatorChar).StartsWith(root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+            string path = Path.GetFullPath(file.Done ? file.Destination : file.PartPath());
+            if (file.CreatedByDownload != true || shared.Contains(path) || file.SavedBytes is null
+                || (file.Done && !path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                || !file.Unchanged(path))
+            {
+                continue;
+            }
+
+            File.Delete(path);
+            touched.Add(Path.GetDirectoryName(path)!);
+        }
+
+        foreach (string folder in touched)
+        {
+            if (folder.StartsWith(root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
             {
                 Directory.Delete(folder);
             }
@@ -247,15 +267,21 @@ internal sealed class DownloadEngine : IAsyncDisposable
         {
             await started.Task.ConfigureAwait(false);
             Task ticker = TickAsync(live, stop.Token);
-            await job.RunAsync(stop.Token).ConfigureAwait(false);
-            lock (_gate)
+            try
             {
-                _running.Remove(record.Id);
+                await job.RunAsync(stop.Token).ConfigureAwait(false);
             }
+            finally
+            {
+                lock (_gate)
+                {
+                    _running.Remove(record.Id);
+                }
 
-            await stop.CancelAsync().ConfigureAwait(false);
-            await ticker.ConfigureAwait(false);
-            stop.Dispose();
+                await stop.CancelAsync().ConfigureAwait(false);
+                stop.Dispose();
+                await ticker.ConfigureAwait(false);
+            }
         });
         _running[record.Id] = (live, stop, run);
         started.SetResult();
@@ -282,11 +308,32 @@ internal sealed class DownloadEngine : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Under the engine lock, recover downloads once on first successful access. A temporary
+    /// sharing violation must not prevent host startup or replace the saved list with an empty one.
+    /// </summary>
+    private DownloadsFile State()
+    {
+        DownloadsFile state = _file.Value;
+        if (!_restored)
+        {
+            if (state.Downloads?.Any(static record => IsMoving(record.Stage)) == true)
+            {
+                state = state with { Downloads = [.. state.Downloads.Select(static record => IsMoving(record.Stage) ? record with { Stage = DownloadStages.Stopped, Reason = "AG1 Sharp closed while this was running. Resume to continue from what was fetched.", Resumable = true } : record)] };
+                Save(state);
+            }
+
+            _restored = true;
+        }
+
+        return state;
+    }
+
     private void Remember(DownloadRecord record)
     {
         lock (_gate)
         {
-            DownloadsFile state = _file.Value;
+            DownloadsFile state = State();
             Save(state with { Downloads = [.. (state.Downloads ?? []).Select(one => string.Equals(one.Id, record.Id, StringComparison.Ordinal) ? record : one)] });
         }
     }
@@ -295,18 +342,23 @@ internal sealed class DownloadEngine : IAsyncDisposable
         _running.TryGetValue(record.Id, out var job) ? job.Live.Body() : DownloadBodies.Resting(record);
 
     private DownloadRecord Find(string id) =>
-        _file.Value.Downloads?.FirstOrDefault(record => string.Equals(record.Id, id, StringComparison.Ordinal))
+        State().Downloads?.FirstOrDefault(record => string.Equals(record.Id, id, StringComparison.Ordinal))
         ?? throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, $"There is no download '{id}'. 'ag1s local download list' lists them.");
 
-    private void Save(DownloadsFile state)
+    private void Save(DownloadsFile state, bool mustCommit = false)
     {
         try
         {
-            _file.Write(state);
+            _file.Write(state, keepOnFailure: !mustCommit);
         }
-        catch (IOException)
+        catch (IOException failed)
         {
-            // Kept in memory and written with the next change; a download goes on without its record.
+            if (mustCommit)
+            {
+                throw new Ag1Exception(ErrorCodes.LocalSaveFailed, "The download list could not be saved. Check disk space and folder permissions, then try again.", failed);
+            }
+
+            // An in-progress transfer can retain volatile progress and retry persistence on the next change.
         }
     }
 }

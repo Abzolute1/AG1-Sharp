@@ -1,12 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Ag1.Domain.Errors;
 
 namespace Ag1.Host.LocalModels;
 
 /// <summary>
 /// One of the Host's own JSON files under <c>local\</c>, read once and written whole, then moved into place, so a crash leaves the old
-/// file or the new one and never half of either. A file that cannot be read is put aside as <c>.unreadable</c> (never deleted) and
-/// the store starts empty; a write that fails keeps the change in memory, and throws, so the caller can say it was not saved.
+/// file or the new one and never half of either. Invalid JSON is put aside in a fresh backup and
+/// the store starts empty. Failed saves leave the committed state intact unless the caller explicitly retains volatile progress.
 /// </summary>
 /// <typeparam name="T">The file's form.</typeparam>
 internal sealed class JsonFile<T>
@@ -33,31 +34,53 @@ internal sealed class JsonFile<T>
     /// <summary>Its content, read at the first use.</summary>
     public T Value => _value ??= Load();
 
-    /// <summary>Replaces its content and writes it.</summary>
-    /// <exception cref="IOException">It could not be written; the change is kept in memory.</exception>
-    public void Write(T value)
+    /// <summary>Commits a replacement before exposing it. Only resumable downloads retain volatile progress when persistence fails.</summary>
+    /// <exception cref="IOException">The replacement could not be committed.</exception>
+    public void Write(T value, bool keepOnFailure = false)
     {
-        _value = value;
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
-        string temporary = _path + ".new";
+        if (keepOnFailure)
+        {
+            _value = value;
+        }
+
+        string temporary = _path + "." + System.IO.Path.GetRandomFileName();
+        bool created = false;
         try
         {
-            File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(value, _type));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                JsonSerializer.Serialize(file, value, _type);
+                file.Flush(flushToDisk: true);
+            }
+
             File.Move(temporary, _path, overwrite: true);
+            created = false;
+            _value = value;
         }
         catch (UnauthorizedAccessException denied)
         {
             throw new IOException($"{_path} could not be written: {denied.Message}", denied);
         }
+        finally
+        {
+            if (created)
+            {
+                try
+                {
+                    File.Delete(temporary);
+                }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                    // The original failure is the one the owner needs to see.
+                }
+            }
+        }
     }
 
     private T Load()
     {
-        if (!File.Exists(_path))
-        {
-            return _empty();
-        }
-
         try
         {
             if (JsonSerializer.Deserialize(File.ReadAllBytes(_path), _type) is { } read && _known(read))
@@ -65,20 +88,37 @@ internal sealed class JsonFile<T>
                 return read;
             }
         }
-        catch (Exception unreadable) when (unreadable is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException)
         {
-            // Put aside below.
+            return _empty();
+        }
+        catch (JsonException)
+        {
+            // Only invalid or unsupported content is put aside. An access error may be temporary.
+        }
+        catch (Exception unavailable) when (unavailable is IOException or UnauthorizedAccessException)
+        {
+            throw Unavailable(unavailable);
+        }
+
+        string backup = _path + ".unreadable";
+        if (File.Exists(backup) || Directory.Exists(backup))
+        {
+            backup += "." + System.IO.Path.GetRandomFileName();
         }
 
         try
         {
-            File.Move(_path, _path + ".unreadable", overwrite: true);
+            File.Move(_path, backup, overwrite: false);
         }
         catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
         {
-            // It stays where it is; the next write replaces it.
+            throw Unavailable(kept);
         }
 
         return _empty();
     }
+
+    private Ag1Exception Unavailable(Exception cause) =>
+        new(ErrorCodes.LocalSaveFailed, $"Could not open {System.IO.Path.GetFileName(_path)}. The file was left in place. Check that you have access and try again.", cause);
 }

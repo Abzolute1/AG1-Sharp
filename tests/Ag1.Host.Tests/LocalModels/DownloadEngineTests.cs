@@ -28,12 +28,285 @@ public sealed class DownloadEngineTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_failed_discard_can_be_retried_after_the_busy_file_is_released(bool listLocked)
+    {
+        _server.Serve(Url, _content).CutAt = 1_048_576;
+        await using DownloadEngine engine = Engine();
+        DownloadBody started = engine.Start(Record(Sha(_content)));
+        await engine.WhenSettledAsync(started.Id);
+        string path = Destination + ".part";
+        string locked = listLocked ? Path.Combine(_root, "local", "downloads.json") : path;
+        using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Ag1Exception blocked = await Assert.ThrowsAsync<Ag1Exception>(() => engine.DiscardAsync(started.Id));
+            Assert.Equal(ErrorCodes.LocalSaveFailed, blocked.Code);
+            Assert.True(File.Exists(path));
+            Assert.Equal(started.Id, Assert.Single(engine.List()).Id);
+        }
+
+        await using DownloadEngine reopened = Engine();
+        Assert.Equal(started.Id, Assert.Single(reopened.List()).Id);
+        Assert.Empty(await reopened.DiscardAsync(started.Id));
+        Assert.False(File.Exists(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_different_part_left_while_stopped_is_neither_resumed_nor_discarded(bool resume)
+    {
+        _server.Serve(Url, _content).CutAt = 1_048_576;
+        await using DownloadEngine first = Engine();
+        DownloadBody started = first.Start(Record(Sha(_content)));
+        await first.WhenSettledAsync(started.Id);
+        string path = Destination + ".part";
+        byte[] replacement = Content(1_048_576, seed: 11);
+        await File.WriteAllBytesAsync(path, replacement, Ct);
+        File.SetLastWriteTimeUtc(path, new DateTime(2024, 2, 3, 4, 5, 6, DateTimeKind.Utc));
+
+        await using DownloadEngine after = Engine();
+        if (resume)
+        {
+            after.Resume(started.Id);
+            await after.WhenSettledAsync(started.Id);
+            Assert.Equal(DownloadStages.Failed, after.Get(started.Id).Stage);
+            Assert.Single(_server.Requests);
+        }
+
+        await after.DiscardAsync(started.Id);
+        Assert.True(File.Exists(path));
+        Assert.Equal(replacement, await File.ReadAllBytesAsync(path, Ct));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task A_different_staged_file_left_while_stopped_is_never_discarded(bool resume, bool sameLength)
+    {
+        const string second = "https://github.com/ggml-org/llama.cpp/releases/download/b1/other.zip";
+        _server.Serve(Url, _content);
+        _server.Serve(second, _content).CutAt = 1_048_576;
+        await using DownloadEngine first = Engine();
+        string path = Path.Combine(first.Staging, "build", "file.zip");
+        DownloadRecord record = Record(Sha(_content));
+        DownloadFile file = record.Files[0] with { Destination = path };
+        DownloadFile other = file with { Url = second, Destination = path + ".other", Name = "other.zip" };
+        DownloadBody started = first.Start(record with { Files = [file, other] });
+        await first.WhenSettledAsync(started.Id);
+        Assert.True(File.Exists(path));
+        byte[] replacement = Content(sameLength ? _content.Length : 1_024, seed: 11);
+        await File.WriteAllBytesAsync(path, replacement, Ct);
+        File.SetLastWriteTimeUtc(path, new DateTime(2024, 2, 3, 4, 5, 6, DateTimeKind.Utc));
+
+        await using DownloadEngine after = Engine();
+        if (resume)
+        {
+            after.Resume(started.Id);
+            await after.WhenSettledAsync(started.Id);
+            Assert.Equal(DownloadStages.Failed, after.Get(started.Id).Stage);
+        }
+
+        await after.DiscardAsync(started.Id);
+        Assert.True(File.Exists(path));
+        Assert.Equal(replacement, await File.ReadAllBytesAsync(path, Ct));
+        Assert.False(File.Exists(other.PartPath()));
+    }
+
+    [Fact]
+    public async Task Discarding_an_unstarted_transfer_leaves_existing_directories_alone()
+    {
+        await using DownloadEngine engine = Engine(freeSpace: 0);
+        string folder = Path.Combine(engine.Staging, "build");
+        Directory.CreateDirectory(folder);
+        DownloadRecord record = Record(Sha(_content));
+        DownloadBody started = engine.Start(record with { Files = [record.Files[0] with { Destination = Path.Combine(folder, "file.zip") }] });
+        await engine.WhenSettledAsync(started.Id);
+        await engine.DiscardAsync(started.Id);
+        Assert.True(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task A_transfer_cannot_start_without_a_durable_record_for_its_files()
+    {
+        _server.Serve(Url, _content);
+        string folder = Directory.CreateDirectory(Path.Combine(_root, "local")).FullName;
+        string path = Path.Combine(folder, "downloads.json");
+        await File.WriteAllTextAsync(path, """{"version":1}""", Ct);
+        await using DownloadEngine engine = Engine();
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Empty(engine.List());
+            Ag1Exception failure = Assert.Throws<Ag1Exception>(() => engine.Start(Record(Sha(_content))));
+            Assert.Equal(ErrorCodes.LocalSaveFailed, failure.Code);
+            Assert.Empty(_server.Requests);
+            Assert.Empty(engine.List());
+        }
+
+        DownloadBody started = engine.Start(Record(Sha(_content)));
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Ready, engine.Get(started.Id).Stage);
+    }
+
+    [Fact]
+    public async Task A_paused_multi_file_download_rechecks_already_installed_files_after_restart()
+    {
+        const string second = "https://github.com/ggml-org/llama.cpp/releases/download/b1/other.zip";
+        _server.Serve(Url, _content);
+        _server.Serve(second, _content).CutAt = 1_048_576;
+        string path = Path.Combine(_root, "staging", "other.zip");
+        DownloadRecord record = Record(Sha(_content));
+        DownloadFile other = record.Files[0] with { Name = "other.zip", Url = second, Destination = path };
+        await using DownloadEngine first = Engine();
+        DownloadBody started = first.Start(record with { Files = [record.Files[0], other] });
+        await first.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Failed, first.Get(started.Id).Stage);
+        Assert.True(File.Exists(Destination));
+        byte[] changed = Content(_content.Length, seed: 6);
+        await File.WriteAllBytesAsync(Destination, changed, Ct);
+
+        await using DownloadEngine after = Engine();
+        after.Resume(started.Id);
+        await after.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Failed, after.Get(started.Id).Stage);
+        Assert.Equal(changed, await File.ReadAllBytesAsync(Destination, Ct));
+        File.Delete(Destination);
+        after.Resume(started.Id);
+        await after.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Ready, after.Get(started.Id).Stage);
+        Assert.Equal(Sha(_content), Sha(await File.ReadAllBytesAsync(Destination, Ct)));
+        Assert.Equal(Sha(_content), Sha(await File.ReadAllBytesAsync(path, Ct)));
+    }
+
+    [Fact]
+    public async Task An_unrelated_partial_file_cannot_be_promoted_overwritten_or_discarded()
+    {
+        _server.Serve(Url, _content);
+        Directory.CreateDirectory(Path.GetDirectoryName(Destination)!);
+        byte[] owners = Content(_content.Length, seed: 19);
+        await File.WriteAllBytesAsync(Destination + ".part", owners, Ct);
+        await using DownloadEngine engine = Engine();
+        DownloadBody started = engine.Start(Record(sha256: null));
+        await engine.WhenSettledAsync(started.Id);
+
+        Assert.Equal(DownloadStages.Failed, engine.Get(started.Id).Stage);
+        Assert.Empty(_server.Requests);
+        await engine.DiscardAsync(started.Id);
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(owners, await File.ReadAllBytesAsync(Destination + ".part", Ct));
+    }
+
+    [Fact]
+    public async Task Discarding_a_refused_staging_file_cannot_delete_the_preexisting_file()
+    {
+        await using DownloadEngine engine = Engine();
+        string path = Path.Combine(engine.Staging, "build", "file.zip");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        byte[] owners = Content(_content.Length, seed: 3);
+        await File.WriteAllBytesAsync(path, owners, Ct);
+        DownloadRecord record = Record(Sha(_content));
+        DownloadBody started = engine.Start(record with { Files = [record.Files[0] with { Destination = path }] });
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Failed, engine.Get(started.Id).Stage);
+        await engine.DiscardAsync(started.Id);
+
+        Assert.True(File.Exists(path));
+        Assert.Equal(owners, await File.ReadAllBytesAsync(path, Ct));
+        Assert.Empty(_server.Requests);
+    }
+
+    [Fact]
+    public async Task Discarding_history_leaves_files_created_after_the_transfer_alone()
+    {
+        _server.Serve(Url, _content);
+        await using DownloadEngine engine = Engine();
+        DownloadBody started = engine.Start(Record(Sha(_content)));
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Ready, engine.Get(started.Id).Stage);
+        await File.WriteAllTextAsync(Destination + ".part", "another download", Ct);
+
+        await engine.DiscardAsync(started.Id);
+        Assert.True(File.Exists(Destination + ".part"));
+        Assert.Equal("another download", await File.ReadAllTextAsync(Destination + ".part", Ct));
+    }
+
+    [Fact]
+    public async Task An_interruption_after_the_last_byte_needs_a_clean_end_or_a_digest_before_promotion()
+    {
+        FakeReleaseServer.Asset asset = _server.Serve(Url, _content, etag: null);
+        asset.CutAt = _content.Length;
+        await using DownloadEngine engine = Engine();
+        DownloadBody started = engine.Start(Record(sha256: null));
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Failed, engine.Get(started.Id).Stage);
+        Assert.False(File.Exists(Destination));
+
+        byte[] changed = Content(_content.Length, seed: 3);
+        _server.Serve(Url, changed, etag: null);
+        engine.Resume(started.Id);
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Ready, engine.Get(started.Id).Stage);
+        Assert.Equal(2, _server.Requests.Count);
+        Assert.Null(_server.Requests[^1].Range);
+        Assert.Equal(changed, await File.ReadAllBytesAsync(Destination, Ct));
+    }
+
+    [Fact]
+    public async Task An_unknown_size_is_checked_again_when_the_response_names_it()
+    {
+        _server.Serve(Url, _content);
+        await using DownloadEngine engine = Engine(DownloadJob.Margin + (1L << 20));
+        DownloadRecord record = Record(Sha(_content));
+        DownloadBody started = engine.Start(record with { Files = [record.Files[0] with { Bytes = null }] });
+        await engine.WhenSettledAsync(started.Id);
+        DownloadBody failed = engine.Get(started.Id);
+
+        Assert.Equal(DownloadStages.Failed, failed.Stage);
+        Assert.True(failed.Resumable);
+        Assert.Contains("not enough free space", failed.Reason, StringComparison.Ordinal);
+        Assert.False(File.Exists(Destination));
+        Assert.True(!File.Exists(Destination + ".part") || new FileInfo(Destination + ".part").Length == 0);
+    }
+
+    [Fact]
+    public async Task Space_lost_during_a_transfer_stops_it_and_can_be_recovered_by_resuming()
+    {
+        byte[] content = Content((12 << 20) + 71);
+        FakeReleaseServer.Asset asset = _server.Serve(Url, content);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        asset.Hold = waiting;
+        asset.HoldAt = 1 << 20;
+        long free = DownloadJob.Margin + content.Length;
+        await using DownloadEngine engine = Engine(measured: _ => Interlocked.Read(ref free));
+        DownloadRecord record = Record(Sha(content));
+        DownloadBody started = engine.Start(record with { Files = [record.Files[0] with { Bytes = content.Length }] });
+        await asset.Held.Task.WaitAsync(Ct);
+        Interlocked.Exchange(ref free, DownloadJob.Margin - 1);
+        waiting.SetResult();
+        await engine.WhenSettledAsync(started.Id);
+        DownloadBody failed = engine.Get(started.Id);
+
+        Assert.Equal(DownloadStages.Failed, failed.Stage);
+        Assert.Contains("not enough free space", failed.Reason, StringComparison.Ordinal);
+        long kept = new FileInfo(Destination + ".part").Length;
+        Assert.InRange(kept, 1, content.Length - 1);
+        Interlocked.Exchange(ref free, DownloadJob.Margin + content.Length - kept);
+        engine.Resume(started.Id);
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Ready, engine.Get(started.Id).Stage);
+        Assert.Equal(FormattableString.Invariant($"bytes={kept}-"), _server.Requests[^1].Range);
+        Assert.Equal(Sha(content), Sha(await File.ReadAllBytesAsync(Destination, Ct)));
+    }
+
     [Fact]
     public async Task A_file_is_fetched_through_a_redirect_verified_moved_into_place_and_reported_at_every_stage()
     {
         _server.Redirect(Url, "https://release-assets.githubusercontent.com/signed/file.zip?token=1");
         _server.Serve("https://release-assets.githubusercontent.com/signed/file.zip?token=1", _content);
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
 
         DownloadBody started = engine.Start(Record(Sha(_content)));
         await engine.WhenSettledAsync(started.Id);
@@ -53,7 +326,7 @@ public sealed class DownloadEngineTests : IDisposable
     {
         _server.Redirect(Url, "https://elsewhere.example.com/file.zip");
         _server.Serve("https://elsewhere.example.com/file.zip", _content);
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
 
         DownloadBody started = engine.Start(Record(Sha(_content)));
         await engine.WhenSettledAsync(started.Id);
@@ -70,7 +343,7 @@ public sealed class DownloadEngineTests : IDisposable
     {
         FakeReleaseServer.Asset asset = _server.Serve(Url, _content);
         asset.CutAt = 1_048_576;
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
 
         DownloadBody started = engine.Start(Record(Sha(_content)));
         await engine.WhenSettledAsync(started.Id);
@@ -95,7 +368,7 @@ public sealed class DownloadEngineTests : IDisposable
     {
         FakeReleaseServer.Asset asset = _server.Serve(Url, _content);
         asset.CutAt = 1_048_576;
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
         DownloadBody started = engine.Start(Record(sha256: null));
         await engine.WhenSettledAsync(started.Id);
         byte[] saved = await File.ReadAllBytesAsync(Destination + ".part", Ct);
@@ -133,13 +406,13 @@ public sealed class DownloadEngineTests : IDisposable
         const int Length = 32 * 1024 * 1024;
         FakeReleaseServer.Asset asset = _server.Serve(Url, Content(Length), tag);
         asset.CutAt = 11 * 1024 * 1024;
-        DownloadEngine before = Engine();
+        await using DownloadEngine before = Engine();
         DownloadBody started = before.Start(Record(sha256: null) with { Files = [new DownloadFile(Url, "file.zip", Destination, Length, null)] });
         await before.WhenSettledAsync(started.Id);
         Assert.True(before.Get(started.Id).Resumable);
 
         asset.Content = Content(Length, seed: 7);
-        DownloadEngine after = Engine();
+        await using DownloadEngine after = Engine();
         after.Resume(started.Id);
         await after.WhenSettledAsync(started.Id);
 
@@ -153,7 +426,7 @@ public sealed class DownloadEngineTests : IDisposable
     {
         FakeReleaseServer.Asset asset = _server.Serve(Url, _content);
         asset.CutAt = 1_048_576;
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
         DownloadBody started = engine.Start(Record(sha256: null));
         await engine.WhenSettledAsync(started.Id);
 
@@ -172,7 +445,7 @@ public sealed class DownloadEngineTests : IDisposable
     {
         FakeReleaseServer.Asset asset = _server.Serve(Url, _content);
         asset.CutAt = 2_000_000;
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
         DownloadBody started = engine.Start(Record(Sha(_content)));
         await engine.WhenSettledAsync(started.Id);
 
@@ -189,7 +462,7 @@ public sealed class DownloadEngineTests : IDisposable
     public async Task A_file_that_does_not_match_its_checksum_is_deleted_and_never_put_in_place()
     {
         _server.Serve(Url, _content);
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
 
         DownloadBody started = engine.Start(Record(Sha(Content(10))));
         await engine.WhenSettledAsync(started.Id);
@@ -208,7 +481,7 @@ public sealed class DownloadEngineTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Destination)!);
         byte[] owners = Content(_content.Length, seed: 9);
         await File.WriteAllBytesAsync(Destination, owners, Ct);
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
 
         DownloadBody started = engine.Start(Record(Sha(_content)));
         await engine.WhenSettledAsync(started.Id);
@@ -224,7 +497,7 @@ public sealed class DownloadEngineTests : IDisposable
     public async Task Without_the_free_space_nothing_is_fetched_and_the_owner_is_told_how_much_is_needed()
     {
         _server.Serve(Url, _content);
-        DownloadEngine engine = Engine(freeSpace: 100L << 20);
+        await using DownloadEngine engine = Engine(freeSpace: 100L << 20);
 
         DownloadBody started = engine.Start(Record(Sha(_content), extra: 1L << 30));
         await engine.WhenSettledAsync(started.Id);
@@ -241,7 +514,7 @@ public sealed class DownloadEngineTests : IDisposable
         FakeReleaseServer.Asset asset = _server.Serve(Url, _content);
         asset.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         asset.HoldAt = 1_048_576;
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
 
         DownloadBody started = engine.Start(Record(Sha(_content)));
         await asset.Held.Task.WaitAsync(Ct);
@@ -263,12 +536,12 @@ public sealed class DownloadEngineTests : IDisposable
         FakeReleaseServer.Asset asset = _server.Serve(Url, _content);
         asset.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         asset.HoldAt = 2_097_152;
-        DownloadEngine before = Engine();
+        await using DownloadEngine before = Engine();
         DownloadBody started = before.Start(Record(Sha(_content)));
         await asset.Held.Task.WaitAsync(Ct);
 
         // A second Host on the same folder, as after a crash: the first never wrote its end.
-        DownloadEngine after = Engine();
+        await using DownloadEngine after = Engine();
         DownloadBody found = after.Get(started.Id);
         await before.CancelAsync(started.Id);
         after.Resume(started.Id);
@@ -286,7 +559,7 @@ public sealed class DownloadEngineTests : IDisposable
         FakeReleaseServer.Asset asset = _server.Serve(Url, _content);
         asset.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         asset.HoldAt = 1_048_576;
-        DownloadEngine engine = Engine();
+        await using DownloadEngine engine = Engine();
         DownloadBody started = engine.Start(Record(Sha(_content)));
         await asset.Held.Task.WaitAsync(Ct);
 
@@ -339,9 +612,9 @@ public sealed class DownloadEngineTests : IDisposable
     private DownloadRecord Record(string? sha256, long extra = 0) =>
         new(string.Empty, "test", "file.zip", "file.zip", DownloadStages.Resolving, [new DownloadFile(Url, "file.zip", Destination, _content.Length, sha256)], Hosts, extra, new Dictionary<string, string>(StringComparer.Ordinal), default);
 
-    private DownloadEngine Engine(long freeSpace = long.MaxValue)
+    private DownloadEngine Engine(long freeSpace = long.MaxValue, Func<string, long>? measured = null)
     {
-        var engine = new DownloadEngine(Path.Combine(_root, "local"), _server, TimeProvider.System, _ => freeSpace, report =>
+        var engine = new DownloadEngine(Path.Combine(_root, "local"), _server, TimeProvider.System, measured ?? (_ => freeSpace), report =>
         {
             lock (_gate)
             {
