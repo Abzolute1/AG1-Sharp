@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Tools;
@@ -147,7 +148,9 @@ public sealed class HostLogTests : IDisposable
         var paths = new Ag1.Journal.JournalPaths(bench.Options.JournalDirectory);
         string log = Path.Combine(HostEnvironment.LogDirectory(bench.Options.DataDirectory), HostEnvironment.LogFileName);
 
-        await bench.RestartAsync(() => StampVersionSixteen(paths.Database));
+        long current = 0;
+        await bench.RestartAsync(() => current = StampVersionSixteen(paths.Database));
+        Assert.True(current >= 19);
         string copy = Assert.Single(Directory.GetFiles(paths.Backups));
         await bench.RestartAsync();
         await bench.StopAsync();
@@ -155,16 +158,20 @@ public sealed class HostLogTests : IDisposable
         string[] lines = [.. (await File.ReadAllLinesAsync(log, Ct)).Where(line => line.Contains("schema was upgraded", StringComparison.Ordinal))];
         string line = Assert.Single(lines);
         Assert.Contains("INFO ", line, StringComparison.Ordinal);
-        Assert.EndsWith("start: the journal's schema was upgraded from version 16 to 18; the file as it was is copied to " + copy, line, StringComparison.Ordinal);
+        string expected = string.Create(CultureInfo.InvariantCulture, $"start: the journal's schema was upgraded from version 16 to {current}; the file as it was is copied to {copy}");
+        Assert.EndsWith(expected, line, StringComparison.Ordinal);
     }
 
     /// <summary>Stamps the journal as a build of version 16 wrote it; version 17 changed no table, so the stamp is all.</summary>
-    private static void StampVersionSixteen(string database)
+    private static long StampVersionSixteen(string database)
     {
         using var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString());
         connection.Open();
+        using var read = new Microsoft.Data.Sqlite.SqliteCommand("PRAGMA user_version;", connection);
+        long current = Assert.IsType<long>(read.ExecuteScalar());
         using var command = new Microsoft.Data.Sqlite.SqliteCommand("PRAGMA user_version = 16; UPDATE meta SET value = '16' WHERE key = 'schema_version';", connection);
         command.ExecuteNonQuery();
+        return current;
     }
 
     [Fact]
