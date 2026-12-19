@@ -1,15 +1,13 @@
 namespace Ag1.Desktop.Presentation.Design;
 
 /// <summary>
-/// The surface ladder, borders and control states of the depth research (research notes, sections 2.1,
-/// 2.2 and 2.6): fields sit below the page and controls above it, so depth runs both ways without a shadow. Graphite's values are the
-/// research's exactly; Tokyo's and Light's are derived from their own tokens by the same steps of the page towards the foreground,
-/// so the sixteen tokens of contract 9 never change. Every value is <c>#rrggbb</c>, or <c>#aarrggbb</c> for an overlay.
+/// Shared surfaces for controls, navigation and settings. Tokyo and Light derive their own steps from the theme tokens.
+/// Values are <c>#rrggbb</c> or <c>#aarrggbb</c> for an overlay.
 /// </summary>
-/// <param name="RowHover">A list or nav row under the pointer (ΔL +.028 on the page).</param>
-/// <param name="RowPressed">A row, or a control, while pressed (ΔL +.054).</param>
-/// <param name="Control">A control at rest, a selected row and a popover (ΔL +.070).</param>
-/// <param name="ControlHover">A control, or a menu row, under the pointer (ΔL +.099).</param>
+/// <param name="RowHover">A list or navigation row under the pointer.</param>
+/// <param name="RowPressed">A row or control while pressed.</param>
+/// <param name="Control">A control at rest.</param>
+/// <param name="ControlHover">A control or menu row under the pointer.</param>
 /// <param name="ControlDisabled">A control that cannot be used now; also the fill of a row opened in place.</param>
 /// <param name="FaintBorder">Section rules and the separators between like items in a list.</param>
 /// <param name="ControlBorder">A secondary button's and a segmented frame's edge at rest.</param>
@@ -42,27 +40,25 @@ public sealed record ThemeSurfaces(
     string SwitchOn)
 {
     /// <summary>
-    /// Graphite's ladder, the neutral greys of the owner's Cursor screenshot (2026-12-03): a hovered row #1c1c1c, a button #262626 and a
-    /// step lighter under the pointer, hairlines #262626, edges #2c2c2c, Settings' panels #1c1c1c and the switch's blue. No top light:
-    /// Cursor's controls are flat.
+    /// Graphite separates rows with a fine rule and gives fields their own stronger outline.
     /// </summary>
     public static ThemeSurfaces Graphite { get; } = new(
-        RowHover: "#1c1c1c",
-        RowPressed: "#202020",
+        RowHover: "#272727",
+        RowPressed: "#222222",
         Control: "#262626",
-        ControlHover: "#2e2e2e",
-        ControlDisabled: "#1a1a1a",
-        FaintBorder: "#262626",
-        ControlBorder: "#2c2c2c",
-        ControlBorderHover: "#3a3a3a",
-        FieldBorderHover: "#5c5c5c",
+        ControlHover: "#333333",
+        ControlDisabled: "#202020",
+        FaintBorder: "#2b2b2b",
+        ControlBorder: "#383838",
+        ControlBorderHover: "#505050",
+        FieldBorderHover: "#626262",
         Focus: "#a6a6a6",
         Highlight: "#00ffffff",
         QuietHover: "#0fffffff",
         QuietPressed: "#0affffff",
         PrimaryPressed: "#d6d6d6",
-        Panel: "#1c1c1c",
-        SwitchOn: "#2f7de1");
+        Panel: "#212121",
+        SwitchOn: "#1484ef");
 
     /// <summary>The ladder of <paramref name="theme"/>.</summary>
     public static ThemeSurfaces Of(ThemeTokens theme)

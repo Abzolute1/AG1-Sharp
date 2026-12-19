@@ -44,13 +44,11 @@ public sealed record ThemeTokens(
     public const string PlanModeAccent = "#52b8ac";
 
     /// <summary>
-    /// Graphite, the dark default: since 2026-12-03 the neutral greys the owner asked for from their Cursor screenshot ("cleaner and
-    /// less playful"): the chrome #101010, the page #141414, raised surfaces #1f1f1f, a selected row #232323, borders #2c2c2c, body text
-    /// #ededed and secondary #a6a6a6. No grey carries a tint.
+    /// Graphite uses a neutral reading surface, a slightly lighter sidebar and a clear foreground for text.
     /// </summary>
     public static ThemeTokens Graphite { get; } = new(
-        "Graphite", "#141414", "#ededed", "#101010", "#1f1f1f", "#1f1f1f", "#232323", "#232323", "#a6a6a6", "#2c2c2c",
-        "#ededed", "#141414", "#a6a6a6", "#ef8e92", "#181818", "#78a9f0", PlanModeAccent);
+        "Graphite", "#181818", "#f1f1f1", "#1d1d1d", "#282828", "#242424", "#252525", "#2e2e2e", "#ababab", "#303030",
+        "#ededed", "#181818", "#a6a6a6", "#ef8e92", "#202020", "#78a9f0", PlanModeAccent);
 
     /// <summary>Tokyo, a blue dark theme; its on-primary is the plan's 4.9:1 correction of AG1's white.</summary>
     public static ThemeTokens Tokyo { get; } = new(

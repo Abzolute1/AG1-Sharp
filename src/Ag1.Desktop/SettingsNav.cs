@@ -7,9 +7,7 @@ using Microsoft.UI.Xaml.Media;
 namespace Ag1.Desktop;
 
 /// <summary>
-/// Settings' one list (the v13 boards, Cursor's layout): every page as a 30 px row of a 16 px icon and a word on the chrome's dark, the shown
-/// one on the selected row's fill with its words and icon in the foreground; while "Search settings" holds words, the pages and the
-/// settings that match them instead, each setting indented under its page.
+/// The navigation keeps one set of page actions. Search shows matching settings below each matching page.
 /// </summary>
 internal static class SettingsNav
 {
@@ -28,8 +26,22 @@ internal static class SettingsNav
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(count);
         list.Children.Clear();
+        string? previous = null;
         foreach (SettingsSection page in SettingsSection.All)
         {
+            if (!string.Equals(page.Category, previous, StringComparison.Ordinal))
+            {
+                var heading = new TextBlock
+                {
+                    Text = page.Category,
+                    Style = Style("Ag1SettingsCategory"),
+                    Margin = new Thickness(8, previous is null ? 4 : 18, 8, 6),
+                };
+                AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+                list.Children.Add(heading);
+                previous = page.Category;
+            }
+
             list.Children.Add(Row(page, string.Equals(page.Page, shown, StringComparison.Ordinal), count(page.Page), chosen));
         }
     }
@@ -83,9 +95,9 @@ internal static class SettingsNav
     public static Button Back(Action back)
     {
         ArgumentNullException.ThrowIfNull(back);
-        var row = new Button { Style = Style("Ag1SettingsNav"), Content = Words(Icon(BackIcon, 16), "Back", shown: false) };
+        var row = new Button { Style = Style("Ag1SettingsNav"), Content = Words(Icon(BackIcon, 16), "Back to app", shown: false) };
         AutomationProperties.SetAutomationId(row, "settings.back");
-        AutomationProperties.SetName(row, "Back to the session");
+        AutomationProperties.SetName(row, "Back to app");
         row.Click += (_, _) => back();
         return row;
     }
@@ -105,7 +117,7 @@ internal static class SettingsNav
                 continue;
             }
 
-            words.ColumnSpacing = narrow ? 0 : 12;
+            words.ColumnSpacing = narrow ? 0 : 9;
             foreach (TextBlock text in words.Children.OfType<TextBlock>())
             {
                 text.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
@@ -126,7 +138,7 @@ internal static class SettingsNav
                 _ = words.Children.Remove(previous);
             }
 
-            if (count is { } number)
+            if (count is > 0 and { } number)
             {
                 var counted = new TextBlock { Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture), Style = Style("Ag1TextHelp"), VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(counted, 2);
@@ -134,7 +146,7 @@ internal static class SettingsNav
             }
         }
 
-        AutomationProperties.SetName(row, page.Label + (count is { } many ? ", " + many.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty));
+        AutomationProperties.SetName(row, page.Label + (count is > 0 and { } many ? ", " + many.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty));
     }
 
     private static Grid Row(SettingsSection page, bool shown, int? count, Action<string> chosen)
@@ -164,7 +176,7 @@ internal static class SettingsNav
 
     private static Grid Words(Microsoft.UI.Xaml.Shapes.Path icon, string label, bool shown)
     {
-        var words = new Grid { ColumnSpacing = 12 };
+        var words = new Grid { ColumnSpacing = 9 };
         words.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         words.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         words.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -173,7 +185,7 @@ internal static class SettingsNav
         var text = new TextBlock
         {
             Text = label,
-            Style = Style("Ag1TextInterface"),
+            Style = Style("Ag1SettingsNavLabel"),
             Foreground = Brush(shown ? "Ag1ForegroundBrush" : "Ag1SoftForegroundBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.NoWrap,

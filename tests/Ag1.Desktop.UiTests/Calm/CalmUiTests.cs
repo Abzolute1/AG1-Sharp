@@ -103,7 +103,9 @@ public sealed class CalmUiTests
 
         if (reduced)
         {
-            await File.WriteAllTextAsync(DisplayPreferences.FileIn(host.Options.DataDirectory), "motion.reduced=True\n", Ct);
+            string path = DisplayPreferences.FileIn(host.Options.DataDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "motion.reduced=True\n", Ct);
         }
 
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_MOTION"] = motion }, Ct);

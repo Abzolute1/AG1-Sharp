@@ -137,7 +137,7 @@ internal static class SettingsControls
         row.Children.Add(less);
         row.Children.Add(value44);
         row.Children.Add(more);
-        var frame = new Border { BorderBrush = SettingsParts.Brush("Ag1ControlBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Height = 28, Child = row };
+        var frame = new Border { BorderBrush = SettingsParts.Brush("Ag1ControlBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Height = 32, Child = row };
         AutomationProperties.SetAutomationId(frame, automationId);
         AutomationProperties.SetName(frame, name);
         return frame;
@@ -152,14 +152,14 @@ internal static class SettingsControls
             PlaceholderText = placeholder,
             BorderThickness = new Thickness(0),
             Background = SettingsParts.Brush("Ag1TransparentBrush"),
-            Padding = new Thickness(0, 4, 0, 0),
-            MinHeight = 0,
-            Height = 28,
+            Padding = new Thickness(0, 4, 0, 4),
+            MinWidth = 0,
+            MinHeight = 32,
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             FontSize = 13,
         };
-        foreach (string key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" })
+        foreach (string key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused", "TextControlElevationBorderBrush", "TextControlElevationBorderFocusedBrush" })
         {
             field.Resources[key] = SettingsParts.Brush("Ag1TransparentBrush");
         }
@@ -170,7 +170,7 @@ internal static class SettingsControls
         AutomationProperties.SetAutomationId(field, automationId);
         AutomationProperties.SetName(field, placeholder);
         field.TextChanged += (_, _) => typed(field.Text);
-        var content = new Grid { ColumnSpacing = 8, Padding = new Thickness(8, 0, 4, 0) };
+        var content = new Grid { ColumnSpacing = 8, Padding = new Thickness(12, 0, 8, 0) };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Microsoft.UI.Xaml.Shapes.Path icon = SettingsNav.Icon(SettingsNav.SearchIcon, 14);
@@ -181,11 +181,11 @@ internal static class SettingsControls
         content.Children.Add(field);
         var well = new Border
         {
-            Height = 30,
-            Background = SettingsParts.Brush("Ag1BackgroundBrush"),
+            MinHeight = 34,
+            Background = SettingsParts.Brush("Ag1TransparentBrush"),
             BorderBrush = SettingsParts.Brush("Ag1ControlBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(18),
             Child = content,
         };
         field.GotFocus += (_, _) => well.BorderBrush = SettingsParts.Brush("Ag1FocusBrush");

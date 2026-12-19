@@ -40,16 +40,16 @@
   <x:Double x:Key="Ag1PanelWidth">288</x:Double>
   <x:Double x:Key="Ag1PanelLabelWidth">76</x:Double>
   <x:Double x:Key="Ag1PageWidth">640</x:Double>
-  <!-- Settings (the depth research, 2.5): a 240 px nav column, 48 px to the content, content at most 720 px; under 880 px of
+  <!-- Settings (the depth research, 2.5): a 260 px nav column, 32 px gutters, content at most 768 px; under 880 px of
        window the nav column folds into a menu. -->
-  <x:Double x:Key="Ag1SettingsNavWidth">240</x:Double>
-  <x:Double x:Key="Ag1SettingsContentWidth">720</x:Double>
+  <x:Double x:Key="Ag1SettingsNavWidth">260</x:Double>
+  <x:Double x:Key="Ag1SettingsContentWidth">768</x:Double>
   <x:Double x:Key="Ag1SettingsTabHeight">44</x:Double>
   <!-- Settings' controls (the craft audit of 2026-12-11): one height for every button, dropdown, choice and field, so a field and the
        button beside it share their top and bottom edges; one width for a choice at a row's end, so the choices of a panel share their
        left edge; one width for a field that takes a key or an address; and the indent of what opens under a row that starts with a
        mark (16 px of row, the 32 px mark, 12 px to the name), so an opened field starts on the row's name. -->
-  <x:Double x:Key="Ag1SettingsControlHeight">28</x:Double>
+  <x:Double x:Key="Ag1SettingsControlHeight">32</x:Double>
   <x:Double x:Key="Ag1SettingsChoiceWidth">200</x:Double>
   <x:Double x:Key="Ag1SettingsFieldWidth">360</x:Double>
   <!-- A quiet (words-only) button's inset: where it stands at a row's edge, it is drawn out by as much, so its words, not its unseen

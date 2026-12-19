@@ -22,9 +22,9 @@
   <SolidColorBrush x:Key="Ag1PlanAccentBrush" Color="{StaticResource Ag1PlanAccentColor}" />
 
   <!-- The derived shades (ThemeShades). -->
-  <SolidColorBrush x:Key="Ag1SubtleForegroundBrush" Color="#8a8a8a" />
+  <SolidColorBrush x:Key="Ag1SubtleForegroundBrush" Color="#919191" />
   <SolidColorBrush x:Key="Ag1SoftForegroundBrush" Color="#d2d2d2" />
-  <SolidColorBrush x:Key="Ag1StrongBorderBrush" Color="#333333" />
+  <SolidColorBrush x:Key="Ag1StrongBorderBrush" Color="#3b3b3b" />
   <SolidColorBrush x:Key="Ag1DisabledForegroundBrush" Color="#646464" />
   <SolidColorBrush x:Key="Ag1HoverBrush" Color="#0fededed" />
   <!-- The light backing of an MCP server's logo drawn on a clear ground (D-P8-56), in every theme. -->
@@ -39,25 +39,23 @@
   <SolidColorBrush x:Key="Ag1WarningBrush" Color="#e0ad5a" />
   <SolidColorBrush x:Key="Ag1TransparentBrush" Color="Transparent" />
 
-  <!-- The surface ladder, borders and control states (ThemeSurfaces): fields sit below the page on the sidebar's well, controls rise
-       above it; one step of fill replaces a border for hover and selection. Settings' panels and the switch's one colour are here too.
-       They start at Graphite's and follow the theme like the shades. -->
-  <SolidColorBrush x:Key="Ag1RowHoverBrush" Color="#1c1c1c" />
-  <SolidColorBrush x:Key="Ag1RowPressedBrush" Color="#202020" />
+  <!-- Control and navigation states match ThemeSurfaces, including the first frame before applying user preferences. -->
+  <SolidColorBrush x:Key="Ag1RowHoverBrush" Color="#272727" />
+  <SolidColorBrush x:Key="Ag1RowPressedBrush" Color="#222222" />
   <SolidColorBrush x:Key="Ag1ControlBrush" Color="#262626" />
-  <SolidColorBrush x:Key="Ag1ControlHoverBrush" Color="#2e2e2e" />
-  <SolidColorBrush x:Key="Ag1ControlDisabledBrush" Color="#1a1a1a" />
-  <SolidColorBrush x:Key="Ag1FaintBorderBrush" Color="#262626" />
-  <SolidColorBrush x:Key="Ag1ControlBorderBrush" Color="#2c2c2c" />
-  <SolidColorBrush x:Key="Ag1ControlBorderHoverBrush" Color="#3a3a3a" />
-  <SolidColorBrush x:Key="Ag1FieldBorderHoverBrush" Color="#5c5c5c" />
+  <SolidColorBrush x:Key="Ag1ControlHoverBrush" Color="#333333" />
+  <SolidColorBrush x:Key="Ag1ControlDisabledBrush" Color="#202020" />
+  <SolidColorBrush x:Key="Ag1FaintBorderBrush" Color="#2b2b2b" />
+  <SolidColorBrush x:Key="Ag1ControlBorderBrush" Color="#383838" />
+  <SolidColorBrush x:Key="Ag1ControlBorderHoverBrush" Color="#505050" />
+  <SolidColorBrush x:Key="Ag1FieldBorderHoverBrush" Color="#626262" />
   <SolidColorBrush x:Key="Ag1FocusBrush" Color="#a6a6a6" />
   <SolidColorBrush x:Key="Ag1HighlightBrush" Color="#00ffffff" />
   <SolidColorBrush x:Key="Ag1QuietHoverBrush" Color="#0fffffff" />
   <SolidColorBrush x:Key="Ag1QuietPressedBrush" Color="#0affffff" />
   <SolidColorBrush x:Key="Ag1PrimaryPressedBrush" Color="#d6d6d6" />
-  <SolidColorBrush x:Key="Ag1PanelBrush" Color="#1c1c1c" />
-  <SolidColorBrush x:Key="Ag1SwitchOnBrush" Color="#2f7de1" />
+  <SolidColorBrush x:Key="Ag1PanelBrush" Color="#212121" />
+  <SolidColorBrush x:Key="Ag1SwitchOnBrush" Color="#1484ef" />
 
   <!-- Colours the same in every theme: a switch's knob, the shade under a popover's open level, and the context bar's three kinds
        (Session-v11: messages, tool results, tools; the rest of the bar is the theme's greys). -->

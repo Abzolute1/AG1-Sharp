@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using Ag1.Contracts.Ipc;
+using Ag1.Desktop.Presentation.Pages;
 using Ag1.Testing;
 using Windows.Win32.UI.Accessibility;
 
@@ -159,7 +160,9 @@ internal sealed class DesktopApp : IAsyncDisposable
 
     /// <summary>The visible element with <paramref name="automationId"/>, once an event shows it.</summary>
     public Task<Element> ElementAsync(string automationId, CancellationToken cancellationToken) =>
-        Uia.UntilAsync(() => Element.Find(Uia, Window, automationId), TimeSpan.FromSeconds(30), "'" + automationId + "'", cancellationToken);
+        SettingsSection.All.Any(page => string.Equals(page.AutomationId, automationId, StringComparison.Ordinal))
+            ? SettingsScroll.WithinAsync(this, "settings.navigation", item => string.Equals(item.AutomationId, automationId, StringComparison.Ordinal), automationId, cancellationToken)
+            : Uia.UntilAsync(() => Element.Find(Uia, Window, automationId), TimeSpan.FromSeconds(30), "'" + automationId + "'", cancellationToken);
 
     /// <summary>Waits until <paramref name="holds"/> is true of the window's visible elements.</summary>
     public Task<IReadOnlyList<Element>> UntilAsync(Func<IReadOnlyList<Element>, bool> holds, string what, CancellationToken cancellationToken) =>
