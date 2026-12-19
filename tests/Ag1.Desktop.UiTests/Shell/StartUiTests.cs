@@ -251,7 +251,10 @@ public sealed class StartUiTests
         await File.WriteAllTextAsync(preferences, "theme=Graphite\nimages.localChat=True\nwindow=20,20,1280,800,False\n", Ct);
         var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["AG1S_DESKTOP_PANELS"] = "fresh", ["AG1S_DESKTOP_PASTE_PROBE"] = "1", ["TMP"] = temp, ["TEMP"] = temp,
+            ["AG1S_DESKTOP_PANELS"] = "fresh",
+            ["AG1S_DESKTOP_PASTE_PROBE"] = "1",
+            ["TMP"] = temp,
+            ["TEMP"] = temp,
         };
         await using DesktopApp app = await DesktopApp.LaunchAsync(data, unseen: true, environment, Ct);
         await app.ElementAsync("start.attachment.remove", Ct);
