@@ -97,7 +97,7 @@ public sealed class PreviewUiTests
 
         // 1. The error, read from the console; repaired, reloaded, a clean console and the page's own words.
         string opened = await ResultAsync("c2");
-        Assert.True(opened.StartsWith("Opened hello.html. The console has 1 error and 0 warnings; read them with console.", StringComparison.Ordinal), opened + "\n" + await ResultAsync("c3"));
+        Assert.True(opened.StartsWith("Opened hello.html. The console has 1 error and 0 warnings; read them with console.", StringComparison.Ordinal), await ResultAsync("c3") + "\n" + opened.Split('\n')[0]);
         Assert.Contains("[error] ReferenceError: documnt is not defined", await ResultAsync("c3"), StringComparison.Ordinal);
         string reloaded = await ResultAsync("c5");
         Assert.StartsWith("Reloaded hello.html. The console has no errors or warnings.", reloaded, StringComparison.Ordinal);

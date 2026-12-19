@@ -173,7 +173,29 @@ internal sealed class McpServerRowView : UserControl
         return head;
     }
 
-    private void OnRowChanged(object? sender, PropertyChangedEventArgs args) => DispatcherQueue.TryEnqueue(Show);
+    private void OnRowChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        DispatcherQueue.TryEnqueue(Show);
+        if (args.PropertyName is nameof(McpServerRow.IsOpen) or nameof(McpServerRow.IsRemoving))
+        {
+            // Expanding a server near the bottom of Settings should expose its details. The
+            // removal question belongs beside the active buttons even on a short display.
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (IsLoaded && _row.IsOpen)
+                {
+                    if (_row.IsRemoving)
+                    {
+                        _removeWords.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+                    }
+                    else if (args.PropertyName is nameof(McpServerRow.IsOpen))
+                    {
+                        _header.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+                    }
+                }
+            });
+        }
+    }
 
     private void OnLogo(object? sender, EventArgs args)
     {

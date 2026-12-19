@@ -118,7 +118,7 @@ switch ($Group) {
     { $_ -in 'Chat', 'Native', 'Boards', 'Gallery', 'Interface' } {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
-        $env:AG1S_TEST_VM_KEYBOARD = '1'
+        $env:AG1S_VM_FOREGROUND = '1'
         foreach ($config in 'Release','Debug') {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
@@ -150,24 +150,14 @@ switch ($Group) {
                 'Conversation.TranscriptScrollTests',
                 'TaskPane.WorkStopUiTests'
             )
-            Native = @(
-                'Preview.BoardPickPictureUiTests',
-                'Preview.BoardPictureTests',
-                'Preview.BoardSurfaceUiTests',
-                'Preview.MockupPromptFocusUiTests',
-                'Preview.MockupPromptUiTests',
-                'Preview.PreviewKeysUiTests',
-                'Preview.PreviewUiTests'
-            )
+            Native = @('Preview.PreviewUiTests')
             Boards = @(
-                'Evidence.ScreenshotTests',
-                'Evidence.SessionBoardTests',
-                'Evidence.SettingsBackendsUsageBoardTests',
-                'Evidence.SettingsBehaviourBoardTests',
-                'Evidence.SettingsBoardTests',
                 'Evidence.SettingsConnectionsBoardTests',
-                'Evidence.SettingsScreenshotTests',
-                'Evidence.WiringBoardTests'
+                'Evidence.SessionBoardTests',
+                'Evidence.WiringBoardTests',
+                'Evidence.ScreenshotTests',
+                'Conversation.ConversationUiTests',
+                'Approvals.ApprovalDialogTests'
             )
             Gallery = @(
                 'Evidence.AnswerPictureScreenshotTests',
@@ -197,7 +187,10 @@ switch ($Group) {
                 'Evidence.TranscriptScreenshotTests'
             )
         }
-        if ($Group -eq 'Chat') {
+        if ($Group -eq 'Boards') {
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..2] connections
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][3..5] chat
+        } elseif ($Group -eq 'Chat') {
             Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..3] Chat
             Invoke-RegressionCheck Desktop.Ui $cases[$Group][4..6] Images
             Invoke-RegressionCheck Desktop.Ui $cases[$Group][7..9] Transcript

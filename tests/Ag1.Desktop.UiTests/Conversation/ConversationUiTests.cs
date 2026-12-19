@@ -23,7 +23,7 @@ public sealed class ConversationUiTests
         await using DesktopHost host = await DesktopHost.StartAsync(Ct);
         string session = await host.CreateSessionAsync(DesktopHost.Script(ModelScript.Say("Hello from the model.")));
         await host.SelectTranscriptModelAsync(session);
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
+        await using DesktopApp app = await Keyboard.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         Element composer = await app.ElementAsync("composer.input", Ct);
 

@@ -156,10 +156,27 @@ internal sealed class McpAddFormView : UserControl
         return new ContentControl { Content = new Border { Style = SettingsParts.Style("Ag1SegmentFrame"), Child = choices }, IsTabStop = false, HorizontalAlignment = HorizontalAlignment.Left };
     }
 
+    private void ChangeKind(bool program)
+    {
+        if (_form.IsProgram != program)
+        {
+            // Empty password controls synchronously, before the next layout can relabel them.
+            Forget();
+            _form.IsProgram = program;
+        }
+    }
+
     private void Wire()
     {
-        _program.Checked += (_, _) => _form.IsProgram = true;
-        _address.Checked += (_, _) => _form.IsProgram = false;
+        Loaded += (_, _) =>
+        {
+            if (_form.IsOpen)
+            {
+                _ = _name.Focus(FocusState.Programmatic);
+            }
+        };
+        _program.Checked += (_, _) => ChangeKind(program: true);
+        _address.Checked += (_, _) => ChangeKind(program: false);
         _name.TextChanged += (_, _) => _form.Name = _name.Text;
         _path.TextChanged += (_, _) => _form.Program = _path.Text;
         _arguments.TextChanged += (_, _) => _form.Arguments = _arguments.Text;
@@ -215,6 +232,8 @@ internal sealed class McpAddFormView : UserControl
             _secrets.Children.Add(row);
             _ = name.Focus(FocusState.Programmatic);
         }
+
+        Show();
     });
 
     private Grid SecretRow(McpSecretField field, out TextBox name, out PasswordBox value)
@@ -260,6 +279,11 @@ internal sealed class McpAddFormView : UserControl
             ? "For a key or token the program reads from its environment. Each value goes to Windows' credential vault and is never shown again."
             : "For a key or token the address asks for, such as Authorization with Bearer and your token as its value. Each value goes to Windows' credential vault and is never shown again.";
         _addSecret.Content = form.AddSecretWords;
+        if (_boxes.Count > 0)
+        {
+            _secretsHelp.Text += " Switching between a program and an address clears these fields.";
+        }
+
         foreach ((_, TextBox name, PasswordBox value) in _boxes.Values)
         {
             name.PlaceholderText = form.IsProgram ? "API_TOKEN" : "Authorization";
@@ -272,6 +296,8 @@ internal sealed class McpAddFormView : UserControl
         _folder.ItemsSource = _page.Folders;
         _folder.SelectedItem = _page.Folders.FirstOrDefault(folder => folder.WorkspaceId == form.TestFolder);
         _folder.IsEnabled = can && !form.IsTesting;
+        IsEnabled = !form.IsBusy;
+        _cancel.IsEnabled = !form.IsTesting;
         _add.IsEnabled = can && !form.IsTesting;
         _add.Content = form.IsBusy ? "Adding…" : "Add server";
         _test.IsEnabled = can && !form.IsTesting;
@@ -305,7 +331,7 @@ internal sealed class McpAddFormView : UserControl
     /// <summary>Reads every secret's box once, empties them at once, and sends the form.</summary>
     private void Send()
     {
-        if (_form.IsBusy)
+        if (_form.IsBusy || _form.IsTesting)
         {
             return;
         }

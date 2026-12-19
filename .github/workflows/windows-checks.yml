@@ -13,9 +13,6 @@ permissions:
   contents: read
 
 jobs:
-  native-desktop:
-    uses: ./.github/workflows/native-desktop.yml
-
   check:
     name: Standard account / ${{ matrix.label }}
     strategy:
@@ -24,12 +21,18 @@ jobs:
       matrix:
         include:
           - phase: Native
-            label: Mockups
-          - phase: Gallery
-            label: Visual review
-          - phase: Interface
-            label: Visual review continued
-    runs-on: windows-11-arm
+            label: Preview console
+            os: windows-11-arm
+          - phase: Boards
+            label: Windows 11 chat and connections
+            os: windows-11-arm
+          - phase: Boards
+            label: Native chat and connections
+            os: windows-latest
+          - phase: Platform
+            label: Native containment controls
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - name: Check out

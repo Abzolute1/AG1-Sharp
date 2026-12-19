@@ -64,9 +64,20 @@ internal sealed class Uia : IDisposable, IUIAutomationEventHandler, IUIAutomatio
                 signal = _changed.Task;
             }
 
-            if (probe() is { } found)
+            try
             {
-                return found;
+                if (probe() is { } found)
+                {
+                    return found;
+                }
+            }
+            catch (System.Runtime.InteropServices.COMException error) when (error.HResult == unchecked((int)0x80131505)
+                && TimeProvider.System.GetElapsedTime(started) < timeout)
+            {
+                // UIA may time out enumerating a tree that was just replaced. Re-read the
+                // current tree within the same deadline. Never repeat an input action.
+                cancellationToken.ThrowIfCancellationRequested();
+                continue;
             }
 
             TimeSpan left = timeout - TimeProvider.System.GetElapsedTime(started);
