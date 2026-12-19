@@ -31,7 +31,16 @@ internal sealed class SummaryAsker
         // Sent with the room the summary's input leaves, at least the output floor and at most the session's limit (row D-P8-95).
         int window = _scope.Options.Context.WindowTokens;
         int ceiling = _scope.Options.MaxOutputTokens;
-        int limit = Compiler.WorkingMemory.LimitFor(window, Compiler.WorkingMemory.DefaultMargin(window), estimate, Compiler.WorkingMemory.FloorOf(ceiling), ceiling);
+        int margin = Compiler.WorkingMemory.DefaultMargin(window);
+        int floor = Compiler.WorkingMemory.FloorOf(ceiling);
+        // A retry includes the validation problems. Split it before reserving budget or contacting the provider
+        // when the additional instructions would take the room left for the answer.
+        if (estimate > (long)window - margin - floor)
+        {
+            return Answer.Overflow;
+        }
+
+        int limit = Compiler.WorkingMemory.LimitFor(window, margin, estimate, floor, ceiling);
         var request = new ModelRequest(SystemPrompt.Text, messages, [entry.ToDefinition()], limit, _scope.Options.Effort);
         BudgetReserved? reserved;
         try

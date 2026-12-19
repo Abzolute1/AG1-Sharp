@@ -117,7 +117,37 @@ internal sealed class CompactionView
     public int TokensOf(string text) => _budget.EstimateTokens(text.Length);
 
     /// <summary>The estimated tokens of <paramref name="message"/>, everything it holds counted (V14).</summary>
-    public long TokensOf(ModelMessage message) => _budget.EstimateTokens(Projected.UnitsOf(message));
+    public long TokensOf(ModelMessage message) => SummaryTokens(message, _budget);
+
+    /// <summary>
+    /// SummaryInput expands archived tool results as user messages. They still contain tables, timestamps and
+    /// identifiers. On small local windows, count those digits and the template before grouping a summary part.
+    /// </summary>
+    internal static long SummaryTokens(ModelMessage message, ContextBudget budget)
+    {
+        int units = Projected.UnitsOf(message);
+        if (!budget.SmallLocalWindow)
+        {
+            return budget.EstimateTokens(units);
+        }
+
+        string text = message switch
+        {
+            UserMessage user => user.Text,
+            ToolResultMessage result => result.Content,
+            TailMessage tail => tail.Text,
+            _ => string.Empty,
+        };
+        int adjusted = WireCounter.LocalTextUnits(text);
+        int tokens = budget.EstimateTokens(units - text.Length + adjusted);
+        if (adjusted > text.Length)
+        {
+            // An average learned from prose can underestimate a freshly expanded, densely numbered archive.
+            tokens = Math.Max(tokens, (text.Length + 1) / 2);
+        }
+
+        return tokens + WireCounter.TemplateTokensPerMessage;
+    }
 
     /// <summary>The session's envelope boundary.</summary>
     public string Boundary => _boundary;

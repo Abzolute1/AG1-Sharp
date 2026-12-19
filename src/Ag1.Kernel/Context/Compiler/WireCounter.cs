@@ -76,9 +76,13 @@ internal abstract class WireCounter
     /// in dense results on calibrated small windows. Use the same estimate regardless
     /// of which state messages the wire keeps.
     /// </summary>
-    internal int ResultUnits(string text, ContextBudget budget)
+    internal int ResultUnits(string text, ContextBudget budget) =>
+        budget.SmallLocalWindow && Images == ImageWire.Local ? LocalTextUnits(text) : text.Length;
+
+    /// <summary>Archives expanded for compaction and their original tool results share this digit allowance.</summary>
+    internal static int LocalTextUnits(string text)
     {
-        if (!budget.SmallLocalWindow || Images != ImageWire.Local || text.Length < 256)
+        if (text.Length < 256)
         {
             return text.Length;
         }
