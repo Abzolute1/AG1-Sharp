@@ -9,57 +9,43 @@ using Microsoft.UI.Xaml.Controls;
 namespace Ag1.Desktop.Views.Transcript;
 
 /// <summary>
-/// The one live line at the end of an open turn (D-P8-65): the tesseract spinner, still when motion is off; what happens now, in
-/// the muted grey with a soft band of light passing through its letters (<see cref="Shimmer"/>); and the turn's time, counted each
-/// second from the turn's start and never restarted. A new meaning cross-fades in over the old one, in place and at the same height;
-/// a count or a size changes at once. Each second the line asks its block whether the model has been quiet too long, and when words
-/// wait their turn on screen it asks again when they are due. A screen reader hears the words when their meaning changes, never a count.
+/// One live status with a spinner, a subtle <see cref="Shimmer"/> and elapsed time. The label changes in place.
+/// Screen readers hear changes of meaning without a new announcement on every tick.
 /// </summary>
 internal sealed class StatusView : BlockView
 {
     private readonly TextBlock _text = Ui.Text("Ag1TextUi", string.Empty, "Ag1MutedForegroundBrush");
-    private readonly TextBlock _leaving = Ui.Text("Ag1TextUi", string.Empty, "Ag1MutedForegroundBrush");
     private readonly TextBlock _elapsed = Ui.Text("Ag1TextMeta");
-    private readonly Grid _lit = new();
-    private readonly Ag1.Desktop.Spinner.TesseractSpinner _ring = Ui.Spinner();
     private readonly Shimmer _shimmer;
     private DispatcherQueueTimer? _clock;
     private DispatcherQueueTimer? _due;
     private string _heard = string.Empty;
-    private string _head = string.Empty;
 
     public StatusView()
     {
-        foreach (TextBlock text in (TextBlock[])[_text, _leaving])
-        {
-            text.TextWrapping = TextWrapping.NoWrap;
-            text.TextTrimming = TextTrimming.CharacterEllipsis;
-            text.IsTextSelectionEnabled = false;
-            text.HorizontalAlignment = HorizontalAlignment.Left;
-            text.VerticalAlignment = VerticalAlignment.Center;
-            text.MaxWidth = 560;
-        }
-
+        _text.TextWrapping = TextWrapping.NoWrap;
+        _text.TextTrimming = TextTrimming.CharacterEllipsis;
+        _text.IsTextSelectionEnabled = false;
+        _text.HorizontalAlignment = HorizontalAlignment.Left;
+        _text.VerticalAlignment = VerticalAlignment.Center;
+        _text.MaxWidth = 560;
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_text, FontNumeralAlignment.Tabular);
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_elapsed, FontNumeralAlignment.Tabular);
         _elapsed.VerticalAlignment = VerticalAlignment.Center;
-        _lit.Children.Add(_text);
-
-        // The words leaving sit on a canvas, which takes no room: the line is as wide as the words it says now, and the old ones fade
-        // out where they were.
-        var leaving = new Canvas { IsHitTestVisible = false };
-        leaving.Children.Add(_leaving);
-        AutomationProperties.SetAccessibilityView(_leaving, AccessibilityView.Raw);
+        // The label alone can shrink. A long status must never cover the clock or draw over the next label.
         var words = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(leaving);
-        words.Children.Add(_lit);
-
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        line.Children.Add(_ring);
+        words.Children.Add(_text);
+        var line = new Grid { HorizontalAlignment = HorizontalAlignment.Left, ColumnSpacing = 8 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        SetColumn(words, 1);
+        SetColumn(_elapsed, 2);
+        line.Children.Add(Ui.Spinner());
         line.Children.Add(words);
         line.Children.Add(_elapsed);
         Children.Add(line);
-        _shimmer = new Shimmer(_lit, _text);
+        _shimmer = new Shimmer(words, _text);
 
         AutomationProperties.SetAutomationId(this, StatusBlock.AutomationId);
         AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Polite);
@@ -82,8 +68,6 @@ internal sealed class StatusView : BlockView
     {
         var status = (StatusBlock)block;
         _text.Text = status.Text;
-        _head = status.Head;
-        _leaving.Text = string.Empty;
         _heard = status.AutomationName;
         AutomationProperties.SetName(this, status.AutomationName);
         Elapsed(status);
@@ -115,7 +99,8 @@ internal sealed class StatusView : BlockView
         switch (property)
         {
             case nameof(StatusBlock.Text):
-                Words(status);
+                _text.Text = status.Text;
+                _shimmer.Relit();
                 break;
             case nameof(StatusBlock.AutomationName):
                 Announce(status);
@@ -144,24 +129,6 @@ internal sealed class StatusView : BlockView
 
     /// <summary>Whether the band passes: while the turn works, not while it waits for the person's answer, nor while the line is silent.</summary>
     private static bool Shines(StatusBlock status) => status.Source is not LiveSource.Asking && !status.IsHanded;
-
-    /// <summary>The new words: a count or a size in place, a new meaning cross-faded over the old.</summary>
-    private void Words(StatusBlock status)
-    {
-        string old = _text.Text;
-        bool meaning = !string.Equals(_head, status.Head, StringComparison.Ordinal);
-        _head = status.Head;
-        _text.Text = status.Text;
-        _shimmer.Relit();
-        if (!meaning || old.Length == 0 || !Motion.Enabled || Visibility == Visibility.Collapsed)
-        {
-            // A silent line comes back with its new words alone: "Thinking" never fades out under the reasoning that said it.
-            return;
-        }
-
-        _leaving.Text = old;
-        MotionMoves.CrossFade(_leaving, _lit);
-    }
 
     /// <summary>Tells a screen reader of a new meaning, never of a count.</summary>
     private void Announce(StatusBlock status)

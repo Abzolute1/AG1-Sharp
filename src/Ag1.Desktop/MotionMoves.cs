@@ -232,36 +232,6 @@ internal static class MotionMoves
     }
 
     /// <summary>
-    /// The running line's new words cross-fading over the old in place (D-P8-65): the old fade out over <see cref="Motion.Collapse"/>
-    /// and the new fade in over <see cref="Motion.Normal"/>, decelerating. At once when motion is off: the old are gone, the new shown.
-    /// </summary>
-    public static void CrossFade(UIElement going, UIElement coming)
-    {
-        ArgumentNullException.ThrowIfNull(going);
-        ArgumentNullException.ThrowIfNull(coming);
-        Visual old = ElementCompositionPreview.GetElementVisual(going);
-        Visual fresh = ElementCompositionPreview.GetElementVisual(coming);
-        if (!Motion.Enabled)
-        {
-            (old.Opacity, fresh.Opacity) = (0, 1);
-            return;
-        }
-
-        Compositor compositor = fresh.Compositor;
-        ScalarKeyFrameAnimation fadeOut = compositor.CreateScalarKeyFrameAnimation();
-        fadeOut.InsertKeyFrame(0f, 1f);
-        fadeOut.InsertKeyFrame(1f, 0f, compositor.CreateCubicBezierEasingFunction(new Vector2(0.7f, 0f), new Vector2(1f, 0.5f)));
-        fadeOut.Duration = Motion.Collapse;
-        ScalarKeyFrameAnimation fadeIn = compositor.CreateScalarKeyFrameAnimation();
-        fadeIn.InsertKeyFrame(0f, 0f);
-        fadeIn.InsertKeyFrame(1f, 1f, compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1f)));
-        fadeIn.Duration = Motion.Normal;
-        old.StartAnimation(nameof(Visual.Opacity), fadeOut);
-        fresh.StartAnimation(nameof(Visual.Opacity), fadeIn);
-        Motion.Began();
-    }
-
-    /// <summary>
     /// The running line's band of light (D-P8-65): <paramref name="travel"/>'s <c>Progress</c> goes from 0 to 1 over most of
     /// <paramref name="pass"/>, easing in and out, rests, and starts again, for as long as the band shows; <paramref name="gradient"/>'s
     /// offset follows it, read with the line's width and the band's from the same set, so a wider line never restarts the pass.

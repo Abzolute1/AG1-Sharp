@@ -27,7 +27,9 @@ public sealed class ImageOwnerUiTests
     {
         await using var server = new FixtureServer();
         byte[] sample = await ImageCodec.EncodeAsync(Enumerable.Repeat((byte)190, 512 * 512 * 4).ToArray(), 512, 512, "image/png");
-        server.Respond(call => Answer(call, sample));
+        var creating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.Respond(call => Answer(call, sample, dedicated ? null : call.Target is "/sdapi/v1/img2img" ? editing : creating));
         ProviderProfile local = ProviderProfile.LocalDefault with { Id = "image-chat", BaseUrl = new Uri(server.Origin) };
         await using DesktopHost host = await DesktopHost.StartAsync(new ProviderComposition(local, new SystemResolver(), new ProviderConnector(), new EmptyVault(), [server.Origin]), Ct);
         string session = await host.CreateSessionAsync(transcript: null);
@@ -53,7 +55,7 @@ public sealed class ImageOwnerUiTests
         }
 
         ImageEditorUiTests.AssertOrdinary(app);
-        await SendAsync(dedicated ? "A landscape at sunset" : "Create an image of a cow with cloud wings");
+        await SendAsync(app, dedicated ? "A landscape at sunset" : "Create an image of a cow with cloud wings", dedicated ? null : creating, "Creating image");
         const string Picture = ".image1.picture";
         IReadOnlyList<Element> first = await WaitForImageAsync(app, server);
         string initial = first.First(static e => e.AutomationId.EndsWith(Picture, StringComparison.Ordinal)).AutomationId;
@@ -61,7 +63,7 @@ public sealed class ImageOwnerUiTests
         Assert.Equal(string.Empty, (await app.ElementAsync("composer.input", Ct)).ValueText);
         ImageEditorUiTests.AssertOrdinary(app);
         Keep(app, dedicated ? "dedicated" : "chat");
-        await SendAsync("No, make their arm robotic");
+        await SendAsync(app, "No, make their arm robotic", dedicated ? null : editing, "Editing image");
         await app.UntilAsync(shown => shown.Any(e => e.AutomationId.EndsWith(Picture, StringComparison.Ordinal)
             && !string.Equals(initial, e.AutomationId, StringComparison.Ordinal)), "the edited picture in chat", Ct);
         await app.ElementAsync("composer.send", Ct);
@@ -79,7 +81,7 @@ public sealed class ImageOwnerUiTests
         }
         else
         {
-            await SendAsync("Write a prompt to generate an image of a cow");
+            await SendAsync(app, "Write a prompt to generate an image of a cow");
             await app.UntilAsync(static shown => shown.Any(static e => e.Name.Contains("Here is a text prompt.", StringComparison.Ordinal)), "a text response", Ct);
         }
 
@@ -89,11 +91,27 @@ public sealed class ImageOwnerUiTests
         Assert.False(edit.RootElement.TryGetProperty("mask", out _));
         Assert.Equal(1, edit.RootElement.GetProperty("init_images").GetArrayLength());
         Assert.StartsWith("No, make their arm robotic", edit.RootElement.GetProperty("prompt").GetString(), StringComparison.Ordinal);
+    }
 
-        async Task SendAsync(string message)
+    private static async Task SendAsync(DesktopApp app, string message, TaskCompletionSource? finish = null, string? activity = null)
+    {
+        (await app.ElementAsync("composer.input", Ct)).SetValue(message);
+        (await app.ElementAsync("composer.send", Ct)).Invoke();
+        if (finish is null)
         {
-            (await app.ElementAsync("composer.input", Ct)).SetValue(message);
-            (await app.ElementAsync("composer.send", Ct)).Invoke();
+            return;
+        }
+
+        try
+        {
+            var visible = await app.UntilAsync(shown => shown.Any(e => e.AutomationId is "conversation.live.now"
+                && string.Equals(e.Name, activity, StringComparison.Ordinal)), "current image activity", Ct);
+            Assert.Single(visible, static e => e.AutomationId is "conversation.live.now");
+            ImageEditorUiTests.AssertOrdinary(app);
+        }
+        finally
+        {
+            finish.TrySetResult();
         }
     }
 
@@ -118,11 +136,12 @@ public sealed class ImageOwnerUiTests
         WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(240)).Save(Path.Combine(folder, state + ".png"));
     }
 
-    private static FixtureAnswer Answer(FixtureRequest call, byte[] png)
+    private static FixtureAnswer Answer(FixtureRequest call, byte[] png, TaskCompletionSource? finish)
     {
         if (call.Target is "/sdapi/v1/img2img" or "/sdapi/v1/txt2img")
         {
-            return FixtureAnswer.Text(200, "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}");
+            var answer = FixtureAnswer.Text(200, "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}");
+            return finish is null ? answer : answer with { BeforeChunk = (_, stop) => finish.Task.WaitAsync(stop) };
         }
 
         if (call.Target is "/v1/models")
