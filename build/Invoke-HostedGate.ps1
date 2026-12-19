@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [switch]$Release,
-    [ValidateSet('P8', 'P5', 'DesktopX64', 'Arm64', 'Platform', 'Contained', 'Desktop', 'Gallery', 'Native')]
+    [ValidateSet('P8', 'P5', 'DesktopX64', 'Arm64', 'Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'TurnChecks')]
     [string]$Phase = 'P8',
     [switch]$Diagnostics,
     [string]$DesktopEvidence,

@@ -39,10 +39,10 @@ public sealed class ScreenTests
         using PaintedWindow painted = PaintedWindow.Show(0x3c, 0xa7, 0x5e);
         string[] at = ["screen", "--x", painted.Centre.X.ToString(System.Globalization.CultureInfo.InvariantCulture), "--y", painted.Centre.Y.ToString(System.Globalization.CultureInfo.InvariantCulture)];
 
-        string control = Line(await OutsideAsync(at), "PIXEL");
+        await WaitForControlAsync(painted, at);
         RunResult contained = await fixture.RunAsync(ContainmentFixture.Request(grant, ContainmentTier.Write, fixture.NewSession(), ProbeToolchain.ProbePath, at));
 
-        Assert.EndsWith("colour:" + painted.Colour, control, StringComparison.Ordinal);
+        Assert.Equal("PIXEL dc:0 copy:0 colour:" + painted.Colour, Line(await OutsideAsync(at), "PIXEL"));
         Assert.DoesNotContain(painted.Colour, Line(contained.Output, "PIXEL"), StringComparison.Ordinal);
     }
 
@@ -84,6 +84,29 @@ public sealed class ScreenTests
             Assert.StartsWith("ATTACH station:5 ", Line(output, "ATTACH"), StringComparison.Ordinal);
             Assert.DoesNotContain(painted.Colour, Line(output, "PIXEL"), StringComparison.Ordinal);
         }
+    }
+
+    // CreateWindowEx returns before the desktop compositor finishes revealing the window. Wait only for the
+    // outside control. The contained read runs exactly once and a second outside read must still see the colour.
+    private static async Task WaitForControlAsync(PaintedWindow painted, string[] at)
+    {
+        string expected = "PIXEL dc:0 copy:0 colour:" + painted.Colour;
+        TimeProvider time = TimeProvider.System;
+        long start = time.GetTimestamp();
+        string control;
+        do
+        {
+            control = Line(await OutsideAsync(at), "PIXEL");
+            if (string.Equals(expected, control, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), time, Ct);
+        }
+        while (time.GetElapsedTime(start) < TimeSpan.FromSeconds(10));
+
+        Assert.Equal(expected, control);
     }
 
     /// <summary>The probe run as the user, outside every container: the control.</summary>

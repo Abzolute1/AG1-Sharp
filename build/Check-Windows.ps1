@@ -86,7 +86,9 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
 "Interactive $([Environment]::UserInteractive), session $([Diagnostics.Process]::GetCurrentProcess().SessionId), cores $([Environment]::ProcessorCount), Windows $([Environment]::OSVersion.Version)"
 switch ($Group) {
     Platform {
-        Invoke-RegressionCheck Security.Windows @('Launcher.ScreenTests') screen -Coverage
+        foreach ($n in 1..3) {
+            Invoke-RegressionCheck Security.Windows @('Launcher.ScreenTests') "screen$n" -Coverage
+        }
         Invoke-RegressionCheck Host @('LocalModels.LlamaDownloadTests','Ipc.DevSwitchHostTests','Images.ChatImageProviderTests','Images.ConversationImageToolTests','Images.StudioPipeTests','Images.StudioServiceTests') host -Coverage
     }
     Contained {

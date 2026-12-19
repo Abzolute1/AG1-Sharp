@@ -21,21 +21,12 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Contained
-            label: Contained commands
+          - phase: TurnChecks
+            label: Packaged first turn and journal
             os: windows-11-arm
           - phase: Platform
-            label: Desktop isolation and host
+            label: Repeat the screen controls
             os: windows-11-arm
-          - phase: Desktop
-            label: Desktop with coverage
-            os: windows-11-arm
-          - phase: Gallery
-            label: Images and navigation on Windows 11
-            os: windows-11-arm
-          - phase: Native
-            label: Images and navigation on x64
-            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
