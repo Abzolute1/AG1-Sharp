@@ -291,6 +291,45 @@
     <Setter Property="Padding" Value="16,0,16,0" />
   </Style>
 
+  <!-- A disabled arrow uses a quiet fill so it stays visible on the message surface. -->
+  <Style x:Key="Ag1SendButton" TargetType="Button" BasedOn="{StaticResource Ag1PrimaryButton}">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <local:FadeSurface x:Name="Circle" CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}" Control.IsTemplateFocusTarget="True">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualState x:Name="Normal" />
+                <VisualState x:Name="PointerOver">
+                  <VisualState.Setters>
+                    <Setter Target="Circle.Background" Value="{StaticResource Ag1PrimaryHoverBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <VisualState.Setters>
+                    <Setter Target="Circle.Background" Value="{StaticResource Ag1PrimaryPressedBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Disabled">
+                  <VisualState.Setters>
+                    <Setter Target="Circle.Background" Value="{StaticResource Ag1MutedForegroundBrush}" />
+                  </VisualState.Setters>
+                </VisualState>
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+          </local:FadeSurface>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Windows' minimise, maximise and close, drawn by the app at 46 by 40 px; close turns the destructive colour's text. -->
   <Style x:Key="Ag1CaptionButton" TargetType="Button" BasedOn="{StaticResource Ag1ButtonBase}">
     <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />

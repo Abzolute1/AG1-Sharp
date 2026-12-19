@@ -3,11 +3,7 @@ using System.Globalization;
 namespace Ag1.Desktop.Presentation.Design;
 
 /// <summary>
-/// The shades the v11 design draws with beyond contract 9's sixteen tokens (the owner's approval of 2026-12-02), each derived
-/// from one theme's tokens so that the tokens themselves never change (Graphite's are the Cursor set's own, 2026-12-03): a third, quieter text level; a text level between the
-/// foreground and the secondary text; a stronger hairline for fields; a disabled text; the hover and pressed overlays of a
-/// quiet control; the text selection; and the two counts of a diff, the only colour the design allows. Every value is
-/// <c>#rrggbb</c>, or <c>#aarrggbb</c> for an overlay.
+/// Supporting colours for secondary text, fields, interaction states and change summaries.
 /// </summary>
 /// <param name="Subtle">Meta text and labels: as far from the secondary text towards the background as 4.5:1 allows.</param>
 /// <param name="Soft">Text a step under the foreground: halfway between it and the secondary text.</param>
@@ -40,13 +36,12 @@ public sealed record ThemeShades(
     public const string LightWarning = "#8a5a00";
 
     /// <summary>
-    /// Graphite's shades, the neutral set of the owner's Cursor screenshot (2026-12-03): the tertiary text #8a8a8a, the unselected nav
-    /// words #d2d2d2, a field's hairline #333333, a neutral selection, the primary a step brighter under the pointer.
+    /// Graphite keeps its quietest text legible on cards as well as on the page.
     /// </summary>
     public static ThemeShades Graphite { get; } = new(
-        Subtle: "#8a8a8a",
+        Subtle: "#919191",
         Soft: "#d2d2d2",
-        StrongBorder: "#333333",
+        StrongBorder: "#3b3b3b",
         Disabled: "#646464",
         Hover: "#0fededed",
         Pressed: "#1aededed",

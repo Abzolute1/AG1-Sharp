@@ -4,6 +4,7 @@ using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.Presentation.Shell;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Testing;
+using Windows.Win32.Foundation;
 
 namespace Ag1.Desktop.UiTests.Evidence;
 
@@ -36,6 +37,8 @@ public sealed class StartScreenshotTests
                 }
             }
 
+            looks.Add("new", nameof(ThemeChoice.Graphite), 125);
+            looks.Add("new", nameof(ThemeChoice.Light), 125);
             looks.Add("first", nameof(ThemeChoice.Graphite), 100);
             looks.Add("first", nameof(ThemeChoice.Light), 100);
             return looks;
@@ -59,7 +62,8 @@ public sealed class StartScreenshotTests
         });
         string preferences = DisplayPreferences.FileIn(host.DataDirectory);
         Directory.CreateDirectory(Path.GetDirectoryName(preferences)!);
-        await File.WriteAllTextAsync(preferences, string.Create(CultureInfo.InvariantCulture, $"theme={theme}\nui.scale={scale}\nwindow=20,20,1280,800,False\n"), Ct);
+        bool varied = state is "night" or "evening";
+        await File.WriteAllTextAsync(preferences, string.Create(CultureInfo.InvariantCulture, $"theme={theme}\nui.scale={scale}\nstart.greetings={varied}\nwindow=20,20,1280,800,False\n"), Ct);
         // A fresh open, as a person's: both side panels closed (the rig keeps them open for other tests).
         var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_START_HOUR"] = string.Equals(state, "night", StringComparison.Ordinal) ? "0" : "20", ["AG1S_DESKTOP_PANELS"] = "fresh" };
 
@@ -91,9 +95,46 @@ public sealed class StartScreenshotTests
             WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400)).Save(Path.Combine(Root, "evening-dark-100-sidebar.png"));
         }
 
-        Assert.Contains(greeting.Name, string.Equals(state, "night", StringComparison.Ordinal) ? Greetings.Night : Greetings.Evening, StringComparer.Ordinal);
+        if (varied)
+        {
+            Assert.Contains(greeting.Name, string.Equals(state, "night", StringComparison.Ordinal) ? Greetings.Night : Greetings.Evening, StringComparer.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(ChatStart.Heading, greeting.Name, StringComparer.Ordinal);
+        }
+
+        if (string.Equals(state, "new", StringComparison.Ordinal))
+        {
+            await CheckDockAsync(app);
+            const string draft = "A draft should survive when the window gets smaller.";
+            box.SetValue(draft);
+            foreach (var size in new[] { PolishCapture.Sizes[0], PolishCapture.Sizes[2] })
+            {
+                PolishCapture.Resize(app, size);
+                WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(300)).Save(Path.Combine(Root, name + "-" + size.Name + ".png"));
+                await CheckDockAsync(app);
+                Assert.True((await app.ElementAsync("start.send", Ct)).Enabled);
+            }
+        }
+
         Assert.False(host.WasCalled(UiMethods.SessionCreate));
         Assert.Equal(first, !File.Exists(Greeting.FileIn(host.DataDirectory)));
         Assert.True(capture.Colours > 16, $"The window drew {capture.Colours} colours.");
+    }
+    private static async Task CheckDockAsync(DesktopApp app)
+    {
+        RECT window = app.Window.CurrentBoundingRectangle;
+        RECT project = (await app.ElementAsync("start.project", Ct)).Native.CurrentBoundingRectangle;
+        RECT input = (await app.ElementAsync("start.box", Ct)).Native.CurrentBoundingRectangle;
+        RECT tools = (await app.ElementAsync("start.images", Ct)).Native.CurrentBoundingRectangle;
+        RECT access = (await app.ElementAsync("start.access", Ct)).Native.CurrentBoundingRectangle;
+        RECT model = (await app.ElementAsync("start.model", Ct)).Native.CurrentBoundingRectangle;
+        RECT send = (await app.ElementAsync("start.send", Ct)).Native.CurrentBoundingRectangle;
+        Assert.True(project.bottom <= input.top && input.bottom <= tools.top + 1, "The project, input and toolbar have separate space.");
+        Assert.True(tools.right <= access.left && access.right <= model.left && model.right <= send.left, "The toolbar fits without overlap.");
+        Assert.True(model.right > model.left && input.left < input.right && send.right <= window.right, "The picker, input and send button fit.");
+        Assert.InRange(Math.Abs((send.right - send.left) - (send.bottom - send.top)), 0, 1);
+        Assert.InRange(window.bottom - send.bottom, 1, (window.bottom - window.top) / 6);
     }
 }

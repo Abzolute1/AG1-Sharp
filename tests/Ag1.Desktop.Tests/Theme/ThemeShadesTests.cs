@@ -32,12 +32,11 @@ public sealed class ThemeShadesTests
     }
 
     [Fact]
-    public void Graphites_shades_are_the_Cursor_set_and_the_derived_ones_are_as_quiet_as_contrast_allows()
+    public void Graphite_keeps_tertiary_text_quiet_and_readable_on_cards()
     {
         ThemeShades graphite = ThemeShades.Of(ThemeTokens.Graphite);
 
-        // The owner's Cursor screenshot (2026-12-03): tertiary text #8a8a8a, unselected nav words #d2d2d2.
-        Assert.Equal(("#8a8a8a", "#d2d2d2", "#333333"), (graphite.Subtle, graphite.Soft, graphite.StrongBorder));
+        Assert.Equal(("#919191", "#d2d2d2", "#3b3b3b"), (graphite.Subtle, graphite.Soft, graphite.StrongBorder));
         Assert.Equal(("#0fededed", "#1aededed"), (graphite.Hover, graphite.Pressed));
         Assert.Equal(("#6cc28f", ThemeTokens.Graphite.Destructive), (graphite.Added, graphite.Removed));
 

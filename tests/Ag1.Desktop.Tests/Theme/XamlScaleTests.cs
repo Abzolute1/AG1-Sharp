@@ -81,10 +81,9 @@ public sealed class XamlScaleTests
         Assert.False(Scales.IsTypeSize(18) || Scales.IsTypeSize(13.5) || Scales.IsTypeSize(22));
         Assert.False(Scales.IsRadius(5));
 
-        // v11 squares the radii and adds the 11 px label: 12, 16 and 20 are off the scale. Stage D softens it (the owner preferred
-        // the picker and settings mockups): 10 for the composer, sheets, menus and the palette is on it now, and the switch's own
-        // 7 and 9, round by design; nothing else between.
-        Assert.False(Scales.IsRadius(12) || Scales.IsRadius(16) || Scales.IsRadius(20) || Scales.IsRadius(2) || Scales.IsRadius(3));
+        // Larger radii are reserved for the circular send and the two surfaces of the composer.
+        Assert.False(Scales.IsRadius(12) || Scales.IsRadius(18) || Scales.IsRadius(20) || Scales.IsRadius(2) || Scales.IsRadius(3));
+        Assert.True(Scales.IsRadius(14) && Scales.IsRadius(16) && Scales.IsRadius(22) && Scales.IsTypeSize(28));
         Assert.True(Scales.IsRadius(10) && Scales.IsRadius(7) && Scales.IsRadius(9));
         Assert.True(Scales.IsSpacing(0) && Scales.IsSpacing(32) && Scales.IsRadius(0) && Scales.IsRadius(4) && Scales.IsRadius(8) && Scales.IsTypeSize(11) && Scales.IsTypeSize(14) && Scales.IsTypeSize(16) && Scales.IsTypeSize(24));
     }

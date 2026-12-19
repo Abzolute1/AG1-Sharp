@@ -5,9 +5,7 @@ using Ag1.Testing;
 namespace Ag1.Desktop.Tests.Theme;
 
 /// <summary>
-/// The surface ladder of the depth research (research notes, 2.1, 2.2 and 2.6): Graphite's values are the
-/// research's exactly, the shared brushes start at them, every theme derives its own without touching contract 9's tokens, and every
-/// text the ladder carries reaches 4.5:1.
+/// Theme surfaces and brushes stay in sync and keep text readable against each state.
 /// </summary>
 public sealed class ThemeSurfacesTests
 {
@@ -19,7 +17,7 @@ public sealed class ThemeSurfacesTests
         ThemeSurfaces graphite = ThemeSurfaces.Of(ThemeTokens.Graphite);
 
         Assert.Equal(("#1d1d1d", "#181818", "#282828", "#2e2e2e", "#303030"), (ThemeTokens.Graphite.Sidebar, ThemeTokens.Graphite.Background, ThemeTokens.Graphite.Card, ThemeTokens.Graphite.Accent, ThemeTokens.Graphite.Border));
-        Assert.Equal(("#272727", "#303030", "#262626", "#333333"), (graphite.RowHover, graphite.RowPressed, graphite.Control, graphite.ControlHover));
+        Assert.Equal(("#272727", "#222222", "#262626", "#333333"), (graphite.RowHover, graphite.RowPressed, graphite.Control, graphite.ControlHover));
         Assert.Equal(("#2b2b2b", "#383838", "#505050", "#626262", "#a6a6a6"), (graphite.FaintBorder, graphite.ControlBorder, graphite.ControlBorderHover, graphite.FieldBorderHover, graphite.Focus));
         Assert.Equal(("#202020", "#00ffffff", "#0fffffff", "#0affffff", "#d6d6d6"), (graphite.ControlDisabled, graphite.Highlight, graphite.QuietHover, graphite.QuietPressed, graphite.PrimaryPressed));
 
@@ -126,13 +124,15 @@ public sealed class ThemeSurfacesTests
     }
 
     [Fact]
-    public void Controls_rise_above_the_page_and_fields_sink_below_it_in_the_dark_themes()
+    public void Dark_themes_distinguish_navigation_from_the_page_and_lift_controls_on_hover()
     {
         foreach (ThemeTokens theme in ThemeTokens.All.Where(static theme => Contrast.Luminance(theme.Background) < 0.5))
         {
             ThemeSurfaces surfaces = ThemeSurfaces.Of(theme);
             double page = Contrast.Luminance(theme.Background);
-            Assert.True(Contrast.Luminance(theme.Sidebar) < page, theme.Name + ": the well is below the page");
+            double navigation = Contrast.Luminance(theme.Sidebar);
+            Assert.True(ReferenceEquals(theme, ThemeTokens.Graphite) ? navigation > page : navigation < page, theme.Name + ": navigation has its own surface");
+            Assert.True(Contrast.Luminance(surfaces.RowHover) > navigation, theme.Name + ": hover lifts a navigation row");
             Assert.True(Contrast.Luminance(surfaces.RowHover) > page, theme.Name + ": a hovered row rises");
             Assert.True(Contrast.Luminance(surfaces.Control) > Contrast.Luminance(surfaces.RowPressed), theme.Name + ": a control at rest stands above a pressed one");
             Assert.True(Contrast.Luminance(surfaces.ControlHover) > Contrast.Luminance(surfaces.Control), theme.Name + ": hover lifts a control");

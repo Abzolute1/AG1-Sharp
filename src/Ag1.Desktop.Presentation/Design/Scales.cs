@@ -10,19 +10,19 @@ public static class Scales
     public const int SpacingUnit = 4;
 
     /// <summary>
-    /// The radii of v11's softer scale (stage D, from the picker and settings mockups the owner preferred): 4 for inline code and
-    /// small chips; 6 for rows, icon buttons and blocks; 8 for buttons and fields; 10 for the composer, sheets, menus and the palette.
+    /// Radii for inline content (4), rows (6), fields (8), panels (10), circular send (14),
+    /// the workspace strip (16) and the message composer (22).
     /// </summary>
-    public static IReadOnlyList<int> Radii { get; } = [4, 6, 8, 10];
+    public static IReadOnlyList<int> Radii { get; } = [4, 6, 8, 10, 14, 16, 22];
 
     /// <summary>The switch's radii, round by design: 9 for its 18 px track and 7 for its 14 px knob (stage D: "a normal rounded switch").</summary>
     public static IReadOnlyList<int> SwitchRadii { get; } = [7, 9];
 
     /// <summary>
     /// The type sizes, in pixels: 11 px uppercase labels, 12 px meta and help, 13 px interface, 14 px names, labels and lead text, 15 px
-    /// reading text, 16 px section headings, 17 px titles of the session view, 24 px page titles (the depth research's ramp, section 2.4).
+    /// reading text, 16 px section headings, 17 px titles of the session view, 24 px page titles and the 28 px new chat prompt.
     /// </summary>
-    public static IReadOnlyList<int> TypeSizes { get; } = [11, 12, 13, 14, 15, 16, 17, 24];
+    public static IReadOnlyList<int> TypeSizes { get; } = [11, 12, 13, 14, 15, 16, 17, 24, 28];
 
     /// <summary>The sidebar's width.</summary>
     public const int SidebarWidth = 256;

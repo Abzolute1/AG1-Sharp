@@ -23,6 +23,20 @@ internal sealed partial class ChatStartView : UserControl
     {
         InitializeComponent();
         Visibility = Visibility.Collapsed;
+        Upper.SizeChanged += (_, args) =>
+        {
+            double space = args.NewSize.Height;
+            Mark.Visibility = space >= 192 ? Visibility.Visible : Visibility.Collapsed;
+            Welcome.Margin = new Thickness(0, Math.Clamp((space - 144) * 0.20, 4, 144), 0, 0);
+        };
+        Screen.SizeChanged += (_, args) =>
+        {
+            double width = args.NewSize.Width;
+            Dock.Padding = width < 500 ? new Thickness(12, 0, 12, 8) : new Thickness(24, 0, 24, 12);
+            ComputerLabel.Visibility = width < 400 ? Visibility.Collapsed : Visibility.Visible;
+            Box.MaxHeight = Math.Clamp(args.NewSize.Height * 0.38, 60, 240);
+        };
+        Card.SizeChanged += (_, args) => AccessPicker.MaxWidth = Math.Clamp(args.NewSize.Width * 0.30, 56, 156);
         foreach (string point in ChatStart.Points)
         {
             PointList.Children.Add(new TextBlock { Text = point, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Style = (Style)Application.Current.Resources["Ag1TextCaption"] });
@@ -86,6 +100,7 @@ internal sealed partial class ChatStartView : UserControl
         }
         string project = start.Place is { Length: > 3 } place && place.StartsWith("In ", StringComparison.Ordinal) ? place[3..] : "Choose project";
         ProjectLabel.Text = project;
+        ToolTipService.SetToolTip(ProjectPickerButton, project);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ProjectPickerButton, start.WorkspaceId is null ? "Choose project" : "Project: " + project);
         Problem.Text = start.Notice ?? string.Empty;
         Problem.Visibility = start.Notice is null ? Visibility.Collapsed : Visibility.Visible;

@@ -15,7 +15,7 @@
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <Style x:Key="Ag1SettingsTitle" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextBase}">
-    <Setter Property="FontSize" Value="23" />
+    <Setter Property="FontSize" Value="24" />
     <Setter Property="LineHeight" Value="30" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="TextWrapping" Value="Wrap" />
@@ -35,7 +35,7 @@
   <Style x:Key="Ag1SettingsSection" TargetType="Border">
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Margin" Value="0,36,0,14" />
+    <Setter Property="Margin" Value="0,36,0,12" />
   </Style>
   <Style x:Key="Ag1SettingsFirstSection" TargetType="Border" BasedOn="{StaticResource Ag1SettingsSection}" />
   <Style x:Key="Ag1SettingsHeading" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextUiMedium}">
@@ -56,7 +56,7 @@
     <Setter Property="LineHeight" Value="18" />
     <Setter Property="Foreground" Value="{StaticResource Ag1MutedForegroundBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="Margin" Value="0,3,0,0" />
+    <Setter Property="Margin" Value="0,4,0,0" />
   </Style>
   <!-- A field's label: 12/16 in the secondary colour, 8 px above its field (the boards' "API key", "How it connects"). -->
   <Style x:Key="Ag1SettingsLabel" TargetType="TextBlock" BasedOn="{StaticResource Ag1TextBase}">
@@ -133,9 +133,7 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
 
-  <!-- Fields: 32 px like the buttons beside them (they were 30, so a field's edges stood a pixel out from its Save), a 6 px radius, the well and the field's edges (Controls.xaml's keys). A key's field never
-       reveals what it holds, so it is set in the interface font like the address field beside it: the code font only ever drew its
-       placeholder, in a face no other placeholder uses (the craft audit of 2026-12-11). -->
+  <!-- Input and adjacent button edges share a common minimum. WinUI can grow the input for larger text. -->
   <Style x:Key="Ag1SettingsField" TargetType="PasswordBox">
     <Setter Property="MinHeight" Value="{StaticResource Ag1SettingsControlHeight}" />
     <Setter Property="CornerRadius" Value="8" />
@@ -144,7 +142,7 @@
     <Setter Property="PasswordRevealMode" Value="Hidden" />
     <Setter Property="PasswordChar" Value="&#x2022;" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Padding" Value="10,4,8,4" />
+    <Setter Property="Padding" Value="8,4,8,4" />
     <Setter Property="UseSystemFocusVisuals" Value="False" />
   </Style>
   <Style x:Key="Ag1SettingsTextBox" TargetType="TextBox">
@@ -153,7 +151,7 @@
     <Setter Property="FontFamily" Value="{StaticResource Ag1InterfaceFont}" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Padding" Value="10,4,8,4" />
+    <Setter Property="Padding" Value="8,4,8,4" />
     <Setter Property="UseSystemFocusVisuals" Value="False" />
   </Style>
   <!-- A choice typed into or read from a long list (fonts, levels): dressed as the bordered dropdown is, transparent on its edge with its

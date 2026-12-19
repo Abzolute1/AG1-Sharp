@@ -34,6 +34,7 @@ internal sealed class ModelMenu
     {
         _shell = shell;
         _parts = parts;
+        parts.Card.SizeChanged += (_, _) => ShowEffort();
         _showPage = showPage;
         _sheet = new MenuSheet(parts.ModelButton, parts.Card, Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedRight, MenuSheet.Narrow, Main) { OwnKeys = Number };
 
@@ -168,11 +169,19 @@ internal sealed class ModelMenu
         string effort = Status is not null ? string.Empty
             : _choices.Reasoning.Kind == ReasoningKind.Toggle ? (_choices.EffortIndex == 1 ? "Thinking" : string.Empty)
             : _choices.EffortLabel;
-        _parts.ModelLabel.Text = label;
+        _parts.ModelLabel.Text = Status is null && Read && _choices.Current is { } selected
+            && !_choices.Profiles.Any(profile => !profile.InUse && string.Equals(profile.ComposerName, selected.ComposerName, StringComparison.OrdinalIgnoreCase))
+                ? selected.ComposerName : label;
         _parts.ModelEffort.Text = effort;
-        _parts.ModelEffort.Visibility = effort.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowEffort();
         AutomationProperties.SetName(_parts.ModelButton, "Model: " + label + (effort.Length > 0 ? ", effort: " + effort : string.Empty));
         ToolTipService.SetToolTip(_parts.ModelButton, LocalProblem ?? (_choices.Current is { } current ? current.Name + " · " + current.Detail : null));
+    }
+
+    private void ShowEffort()
+    {
+        _parts.ModelEffort.Visibility = _parts.Card.ActualWidth >= 440 && _parts.ModelEffort.Text.Length > 0
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>The menu's first page.</summary>

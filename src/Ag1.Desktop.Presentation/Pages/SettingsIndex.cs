@@ -18,6 +18,8 @@ public static class SettingsIndex
         new("settings", "Dates and numbers", "language locale format region time"),
         new("settings", "Version", "build release about"),
         new("appearance", "Colour theme", "color dark light graphite palette"),
+        new("appearance", "Time of day greetings", "home screen new chat start welcome heading"),
+        new("appearance", "Show model thinking", "reasoning hide thought process"),
         new("appearance", "Interface size", "zoom scale bigger smaller ui"),
         new("appearance", "Text size", "font size conversation chat reading"),
         new("appearance", "Code text size", "font size monospace diff command"),

@@ -108,7 +108,7 @@ public sealed class SettingsWordsTests
         Assert.Null(SettingsSection.Of("record"));
         Assert.DoesNotContain(SettingsSection.All, static area => string.Equals(area.Page, "gallery", StringComparison.Ordinal));
         Assert.Equal(
-            ["General", "Appearance", "Models", "Local models", "Usage and cost", "Access", "Agents", "Memories", "Working memory", "Skills", "MCP servers", "GitHub", "Web search", "Folders and tools", "Keyboard", "About"],
+            ["General", "Appearance", "Keyboard", "Models", "Local models", "Agents", "Usage and cost", "Memories", "Working memory", "Skills", "MCP servers", "GitHub", "Web search", "Access", "Folders and tools", "About"],
             SettingsSection.Areas.Select(static area => area.Label),
             StringComparer.Ordinal);
     }

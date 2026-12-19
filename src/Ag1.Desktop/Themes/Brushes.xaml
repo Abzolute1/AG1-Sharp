@@ -22,9 +22,9 @@
   <SolidColorBrush x:Key="Ag1PlanAccentBrush" Color="{StaticResource Ag1PlanAccentColor}" />
 
   <!-- The derived shades (ThemeShades). -->
-  <SolidColorBrush x:Key="Ag1SubtleForegroundBrush" Color="#8a8a8a" />
+  <SolidColorBrush x:Key="Ag1SubtleForegroundBrush" Color="#919191" />
   <SolidColorBrush x:Key="Ag1SoftForegroundBrush" Color="#d2d2d2" />
-  <SolidColorBrush x:Key="Ag1StrongBorderBrush" Color="#333333" />
+  <SolidColorBrush x:Key="Ag1StrongBorderBrush" Color="#3b3b3b" />
   <SolidColorBrush x:Key="Ag1DisabledForegroundBrush" Color="#646464" />
   <SolidColorBrush x:Key="Ag1HoverBrush" Color="#0fededed" />
   <!-- The light backing of an MCP server's logo drawn on a clear ground (D-P8-56), in every theme. -->
@@ -39,11 +39,9 @@
   <SolidColorBrush x:Key="Ag1WarningBrush" Color="#e0ad5a" />
   <SolidColorBrush x:Key="Ag1TransparentBrush" Color="Transparent" />
 
-  <!-- The surface ladder, borders and control states (ThemeSurfaces): fields sit below the page on the sidebar's well, controls rise
-       above it; one step of fill replaces a border for hover and selection. Settings' panels and the switch's one colour are here too.
-       They start at Graphite's and follow the theme like the shades. -->
+  <!-- Control and navigation states match ThemeSurfaces, including the first frame before applying user preferences. -->
   <SolidColorBrush x:Key="Ag1RowHoverBrush" Color="#272727" />
-  <SolidColorBrush x:Key="Ag1RowPressedBrush" Color="#303030" />
+  <SolidColorBrush x:Key="Ag1RowPressedBrush" Color="#222222" />
   <SolidColorBrush x:Key="Ag1ControlBrush" Color="#262626" />
   <SolidColorBrush x:Key="Ag1ControlHoverBrush" Color="#333333" />
   <SolidColorBrush x:Key="Ag1ControlDisabledBrush" Color="#202020" />
@@ -56,6 +54,8 @@
   <SolidColorBrush x:Key="Ag1QuietHoverBrush" Color="#0fffffff" />
   <SolidColorBrush x:Key="Ag1QuietPressedBrush" Color="#0affffff" />
   <SolidColorBrush x:Key="Ag1PrimaryPressedBrush" Color="#d6d6d6" />
+  <SolidColorBrush x:Key="Ag1ComposerBrush" Color="#363636" />
+  <SolidColorBrush x:Key="Ag1ComposerBorderBrush" Color="#424242" />
   <SolidColorBrush x:Key="Ag1PanelBrush" Color="#212121" />
   <SolidColorBrush x:Key="Ag1SwitchOnBrush" Color="#1484ef" />
 

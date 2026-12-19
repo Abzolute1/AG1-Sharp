@@ -25,7 +25,25 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     public ComposerView()
     {
         InitializeComponent();
+        SizeChanged += (_, args) => Dock.Padding = args.NewSize.Width < 500
+            ? new Microsoft.UI.Xaml.Thickness(12, 8, 12, 8) : new Microsoft.UI.Xaml.Thickness(24, 12, 24, 12);
+        Card.SizeChanged += (_, args) => LayoutActions(args.NewSize.Width);
         _attachments = new ComposerAttachments(this, AttachedFiles, AttachedProblem, AttachedStrip);
+    }
+
+    // Keep send, steer, queue and stop reachable together when the task or preview pane takes the remaining room.
+    private void LayoutActions(double width)
+    {
+        bool narrow = width < 488;
+        Toolbar.RowSpacing = narrow ? 4 : 0;
+        Grid.SetRow(ModelPicker, narrow ? 1 : 0);
+        Grid.SetColumn(ModelPicker, narrow ? 0 : 3);
+        Grid.SetColumnSpan(ModelPicker, narrow ? 4 : 1);
+        Grid.SetRow(SendActions, narrow ? 1 : 0);
+        Grid.SetRow(ContextAmount, 0);
+        Grid.SetColumnSpan(ContextAmount, narrow ? 2 : 1);
+        ModelPicker.HorizontalAlignment = narrow ? Microsoft.UI.Xaml.HorizontalAlignment.Left : Microsoft.UI.Xaml.HorizontalAlignment.Right;
+        AccessPicker.MaxWidth = Math.Clamp(width - 164, 60, 156);
     }
 
     /// <summary>The window's shared state; null until the window attaches it.</summary>
@@ -171,7 +189,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         controls.ModelProblem = launch.Problem;
         ModelStarting.Visibility = launch.IsStarting ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
         CancelLoadButton.Visibility = ModelStarting.Visibility;
-        ToolTipService.SetToolTip(ModelPicker, launch.Problem);
+        ToolTipService.SetToolTip(ModelPicker, launch.Problem ?? (controls.CurrentModel is { } current ? current.Name + " · " + current.Detail : null));
         string line = launch.Detail ?? launch.Problem ?? string.Empty;
         LocalNoteText.Text = line;
         LocalNote.Visibility = line.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;

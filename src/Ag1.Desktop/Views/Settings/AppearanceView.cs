@@ -73,7 +73,8 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
         _page.Children.Add(SettingsParts.Group("Theme", Theme()));
         _thinking = SettingsControls.Switch(!Preferences.ThinkingHidden, "settings.thinking", "Show model thinking", on => _context?.ShowThinking(on));
         _page.Children.Add(SettingsParts.Group("Conversation",
-            SettingsParts.Setting("Show model thinking", "Show reasoning the model shares in all chats, including earlier replies. Hiding it keeps the activity indicator and leaves model effort unchanged.", _thinking)));
+            SettingsParts.Setting("Time of day greetings", "Vary the heading when you start a chat.", SettingsControls.Switch(Preferences.VaryGreetings, "settings.greetings", "Time of day greetings", on => Preferences.VaryGreetings = on)),
+            SettingsParts.Setting("Show model thinking", "Show the reasoning a model shares, including in earlier replies. You’ll still see when it’s working if you turn this off.", _thinking)));
         _page.Children.Add(SettingsParts.Group(
             "Size",
             SettingsParts.Setting("Interface size", "Scales everything: text, rows, buttons and spacing.", ScaleSlider()),
@@ -290,6 +291,7 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
         }
 
         Preferences.Appearance = Appearance.Default;
+        Preferences.VaryGreetings = false;
         context.ShowThinking(true);
         if (Preferences.Theme != ThemeChoice.Graphite)
         {

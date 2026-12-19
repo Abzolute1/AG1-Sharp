@@ -25,6 +25,7 @@ public sealed partial class DisplayPreferences : ObservableObject
     private const string CultureKey = "culture";
     private const string FolderKey = "sessions.folder";
     private const string ProjectsKey = "projects.folder";
+    private const string GreetingsKey = "start.greetings";
     private const string ThinkingOpenKey = "thinking.open";
     private const string ThinkingHiddenKey = "thinking.hidden";
     private const string ThinkingWindowKey = "thinking.window";
@@ -140,6 +141,10 @@ public sealed partial class DisplayPreferences : ObservableObject
     [ObservableProperty]
     public partial bool ThinkingOpen { get; set; }
 
+    /// <summary>Vary the heading on a new chat with the time of day.</summary>
+    [ObservableProperty]
+    public partial bool VaryGreetings { get; set; }
+
     /// <summary>Hide reasoning in every chat, without changing the model's effort or the session record.</summary>
     [ObservableProperty]
     public partial bool ThinkingHidden { get; set; }
@@ -182,10 +187,12 @@ public sealed partial class DisplayPreferences : ObservableObject
         (string culture, string folder, string projects, bool thinking, bool live, bool todo) = (string.Empty, string.Empty, string.Empty, false, true, true);
         bool keepServer = false;
         bool hideThinking = false;
+        bool greetings = false;
         try
         {
             foreach ((string key, string value) in ReadPairs(file))
             {
+                greetings |= string.Equals(key, GreetingsKey, StringComparison.Ordinal) && bool.TryParse(value, out bool vary) && vary;
                 hideThinking |= string.Equals(key, ThinkingHiddenKey, StringComparison.Ordinal) && bool.TryParse(value, out bool hides) && hides;
                 keepServer |= string.Equals(key, KeepServerKey, StringComparison.Ordinal) && bool.TryParse(value, out bool keeps) && keeps;
                 if (string.Equals(key, ThemeKey, StringComparison.Ordinal) && Enum.TryParse(value, ignoreCase: false, out ThemeChoice chosen) && Enum.IsDefined(chosen))
@@ -240,7 +247,7 @@ public sealed partial class DisplayPreferences : ObservableObject
         }
 
         var preferences = new DisplayPreferences(file, theme, width, open, overview, notifications, sidebar, window, hidden, menu, appearance);
-        preferences.SetLoaded(culture, folder, projects, thinking, live, todo, keepServer, hideThinking);
+        preferences.SetLoaded(culture, folder, projects, thinking, live, todo, keepServer, hideThinking, greetings);
         return preferences;
     }
 
@@ -288,6 +295,8 @@ public sealed partial class DisplayPreferences : ObservableObject
 
     partial void OnThinkingOpenChanged(bool value) => Save();
 
+    partial void OnVaryGreetingsChanged(bool value) => Save();
+
     partial void OnThinkingHiddenChanged(bool value) => Save();
 
     partial void OnThinkingWindowChanged(bool value) => Save();
@@ -316,10 +325,11 @@ public sealed partial class DisplayPreferences : ObservableObject
     };
 
     /// <summary>The values read from the file, put in place without writing it again.</summary>
-    private void SetLoaded(string culture, string folder, string projects, bool thinking, bool window, bool todo, bool keepServer, bool hideThinking)
+    private void SetLoaded(string culture, string folder, string projects, bool thinking, bool window, bool todo, bool keepServer, bool hideThinking, bool greetings)
     {
         _reading = true;
         ThinkingHidden = hideThinking;
+        VaryGreetings = greetings;
         (Culture, NewSessionFolder, ProjectsFolder, ThinkingOpen, ThinkingWindow, TodoOpen, KeepServer) = (culture, folder, projects, thinking, window, todo, keepServer);
         _reading = false;
     }
@@ -343,6 +353,7 @@ public sealed partial class DisplayPreferences : ObservableObject
                 + (Window is { } place ? WindowKey + "=" + place + "\n" : string.Empty)
                 + (HideFromCapture ? CaptureHiddenKey + "=True\n" : string.Empty)
                 + (ThinkingOpen ? ThinkingOpenKey + "=True\n" : string.Empty)
+                + (VaryGreetings ? GreetingsKey + "=True\n" : string.Empty)
                 + (ThinkingHidden ? ThinkingHiddenKey + "=True\n" : string.Empty)
                 + (ThinkingWindow ? string.Empty : ThinkingWindowKey + "=False\n")
                 + (TodoOpen ? string.Empty : TodoOpenKey + "=False\n")
