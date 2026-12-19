@@ -57,7 +57,18 @@ public sealed class KeepServerScreenshotTests
         try
         {
             await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: true, new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_SAMPLES"] = "1" }, Ct);
+            // At 150% a compact display folds the sidebar. Exercise the toggle before
+            // capturing the model-server controls at their specified review size.
+            if (scale == 150)
+            {
+                PolishCapture.Resize(app, ("compact", 960, 768));
+                Element toggle = await app.ElementAsync("shell.toggle-sidebar", Ct);
+                await app.UntilAsync(static shown => shown.All(static element => element.AutomationId is not "sidebar.settings"), "the compact sidebar to fold", Ct);
+                toggle.Invoke();
+            }
+
             (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
+            PolishCapture.Resize(app, ("server", 1800, 1125));
             (await app.ElementAsync("settings.models", Ct)).Invoke();
             (await app.ElementAsync("settings.topic.local", Ct)).Invoke();
             await app.ElementAsync("localmodels.model.qwen36-35b", Ct);

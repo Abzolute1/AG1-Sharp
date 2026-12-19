@@ -52,6 +52,12 @@ internal sealed class ContainedToolHost : IAsyncDisposable
                 string message = await reader.ReadToEndAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
                 string[] clues = ["access", "denied", "permission", "granted", "workspace", "failed", "program", "path", "Windows", "open", "Console", "Error", "config", "file", "System.", "Exception", "AppContainer", "directory", "workspace handle"];
                 string indicators = string.Join(' ', clues.Where(item => message.Contains(item, StringComparison.OrdinalIgnoreCase)));
+                string detail = message.Trim();
+                const string prefix = "GetFinalPathNameByHandle failed with error ";
+                if (detail.StartsWith(prefix, StringComparison.Ordinal) && int.TryParse(detail[prefix.Length..].TrimEnd('.'), out int code))
+                {
+                    indicators += $" GetFinalPathNameByHandle={code}";
+                }
                 throw new InvalidOperationException($"Test helper startup exit=0x{ended.ExitCode:X8}, timeout={ended.TimedOut}, stderr length={message.Length}, indicators={indicators}", failure);
             }
             finally

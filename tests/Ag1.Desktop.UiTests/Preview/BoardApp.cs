@@ -14,7 +14,7 @@ internal static class BoardApp
     }
 
     /// <summary>The app, unseen, connected to <paramref name="host"/> as the owner, its board probe on.</summary>
-    public static async Task<DesktopApp> LaunchAsync(DesktopHost host, CancellationToken cancellationToken)
+    public static async Task<DesktopApp> LaunchAsync(DesktopHost host, CancellationToken cancellationToken, Action<DesktopApp>? arrange = null)
     {
         var probe = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -24,6 +24,7 @@ internal static class BoardApp
         DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: true, probe, cancellationToken);
         try
         {
+            arrange?.Invoke(app);
             await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "shell.host-status", StringComparison.Ordinal) && element.Name.EndsWith(", owner", StringComparison.Ordinal)), "the owner role", cancellationToken);
             return app;
         }

@@ -51,7 +51,10 @@ public sealed class PreviewTabsReviewTests
         await File.AppendAllTextAsync(DisplayPreferences.FileIn(host.Options.DataDirectory), $"theme={theme}\nui.scale={scale}\n", Ct);
         TestClient owner = await host.OwnerClientAsync();
         _ = await owner.CallAsync<ProviderSetKeyBody, ProviderBody>(UiMethods.ProviderSetKey, new ProviderSetKeyBody("anthropic", "sk-ant-evidence-0000000000"u8.ToArray()));
-        await using DesktopApp app = await BoardApp.LaunchAsync(host, Ct);
+        // Leave the same logical room for four tabs at both scales. The final
+        // small window below checks overflow and the close button separately.
+        await using DesktopApp app = await BoardApp.LaunchAsync(host, Ct,
+            window => PolishCapture.Resize(window, ("tabs", 1600 * scale / 100, 1000 * scale / 100)));
         await host.PreviewAttached.WaitAsync(TimeSpan.FromSeconds(60), Ct);
         string session = await host.CreateSessionAsync(DesktopHost.Script(
             Open("c1", Pages[0].File), ModelScript.Say("The home page is open."),

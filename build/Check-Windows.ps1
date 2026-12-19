@@ -163,24 +163,45 @@ switch ($Group) {
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
+            Gallery = @(
+                'Evidence.KeepServerScreenshotTests',
+                'Evidence.PreviewTabsReviewTests',
+                'Evidence.PolishAuditTests'
+            )
+            Sessions = @(
+                'Parity.ParityTests',
+                'Accessibility.AutomationTreeTests',
+                'Ownership.DesktopOwnerTests',
+                'Parity.ParityJournalTests',
+                'Settings.SettingsFocusUiTests',
+                'Shell.CaptionButtonsUiTests',
+                'Shell.FolderChooserUiTests',
+                'Shell.GoalUiTests',
+                'Shell.HelloUiTests',
+                'Shell.SecretsUiTests',
+                'Shell.ShellUiTests',
+                'Shell.SingleInstanceUiTests',
+                'Shell.StartUiTests',
+                'Theme.ThemeChoiceUiTests'
+            )
             Chat = @(
-                'Accessibility.KeyboardTests',
-                'Conversation.ConversationUiTests',
-                'Approvals.ApprovalDialogTests',
-                'Evidence.SheetScreenshotTests',
-                'Evidence.TodoReviewTests'
+                'Conversation.ImageEditorUiTests',
+                'Conversation.ImageOwnerUiTests',
+                'Conversation.SvgDrawingUiTests',
+                'Conversation.ThinkingFoldUiTests',
+                'Conversation.ThinkingWindowUiTests',
+                'Conversation.TranscriptScrollTests',
+                'TaskPane.WorkStopUiTests'
             )
-            Boards = @(
-                'Evidence.WiringBoardTests',
-                'Evidence.SessionBoardTests',
-                'Evidence.ScreenshotTests',
-                'Evidence.OutputsPanelTests'
+            Interface = @(
+                'Evidence.SettingsConnectionsBoardTests',
+                'Evidence.SettingsBackendsUsageBoardTests',
+                'Evidence.SettingsBehaviourBoardTests',
+                'Evidence.SettingsBoardTests',
+                'Evidence.SettingsScreenshotTests'
             )
-            Preview = @(
-                'Accessibility.KeyboardTests',
-                'Evidence.SessionBoardTests',
-                'Evidence.SheetScreenshotTests',
-                'Evidence.TodoReviewTests'
+            Native = @(
+                'Calm.CalmUiTests'
             )
         }
         foreach ($class in $cases[$Group]) {
