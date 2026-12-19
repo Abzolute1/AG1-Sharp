@@ -39,7 +39,8 @@ internal static class ArrivalReduction
         SetAsideLargest(pass, from, Rung.ResultStub);
         if (pass.Options.SetAsideAll)
         {
-            // Stubs that still leave the request too large become one-line markers, the largest first; the artifacts keep every byte.
+            // A short result can cost less than a preview but more than a marker. Include those
+            // results in this last pass too. Raise still requires a saving and a stored artifact.
             SetAsideLargest(pass, 0, Rung.MetadataEvicted);
         }
     }
@@ -56,7 +57,7 @@ internal static class ArrivalReduction
         // every result again for each eviction. Equal costs keep the earlier message first.
         IEnumerable<Slot> candidates = pass.Slots.Skip(from).Where(slot =>
             slot is { LeaseHeld: false, Item: ResultItem result } && slot.Rung < rung
-            && (rung > Rung.ResultStub ? slot.IsStub : ContextCompiler.Bytes(result) >= ContextCompiler.ResultStubBytes));
+            && (rung > Rung.ResultStub ? result.Stored is not null : ContextCompiler.Bytes(result) >= ContextCompiler.ResultStubBytes));
         foreach (Slot slot in candidates.OrderByDescending(static slot => slot.Tokens))
         {
             pass.Raise(slot, rung);

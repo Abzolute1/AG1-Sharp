@@ -114,7 +114,7 @@ public sealed class LadderTests
         Assert.Equal(result.Reductions.Where(static entry => entry.Rung >= Rung.ResultStub && entry.Rung <= Rung.MetadataEvicted).Max(static entry => entry.Seq), evicted.Seq);
         var oldest = (ResultItem)branch.Items.Single(item => item.Seq == evicted.Seq);
         string marker = result.Projection.OfType<ToolResultMessage>().Single(message => string.Equals(message.ToolCallId, oldest.CallId, StringComparison.Ordinal)).Content;
-        Assert.Contains($"[stored result evicted: 1 artifact, 6000 bytes. {Projector.SearchHint}]\nartifact: {oldest.Stored!.ArtifactId}\n", marker, StringComparison.Ordinal);
+        Assert.Contains($"[stored result evicted: 6000 bytes]\nartifact: {oldest.Stored!.ArtifactId}\n", marker, StringComparison.Ordinal);
         Assert.StartsWith("<untrusted source=\"stub:read\"", marker, StringComparison.Ordinal);
         Assert.DoesNotContain(StubText.Header, marker, StringComparison.Ordinal);
         Assert.DoesNotContain(result.Reductions, static entry => entry.Rung > Rung.MetadataEvicted);

@@ -37,18 +37,19 @@ internal static class Projector
         _ => throw new ArgumentException("The branch holds a message of a kind the compiler does not know.", nameof(item)),
     };
 
-    /// <summary>The one line that stands for a stub that was evicted (R4). It still names the artifact, so nothing is lost.</summary>
+    /// <summary>Each R4 marker keeps the exact size and the retrievable ID. Explain search once
+    /// in the catalog rather than repeating it for every result of a parallel tool call.</summary>
     public static string EvictedLine(StubSource stored)
     {
         Span<char> line = stackalloc char[256];
         return TryEvicted(stored, line, out int length)
             ? new string(line[..length])
-            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[stored result evicted: 1 artifact, {stored.Bytes} bytes. {SearchHint}]\nartifact: {stored.ArtifactId}\n");
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[stored result evicted: {stored.Bytes} bytes]\nartifact: {stored.ArtifactId}\n");
     }
 
     private static bool TryEvicted(StubSource stored, Span<char> line, out int length) =>
         line.TryWrite(System.Globalization.CultureInfo.InvariantCulture,
-            $"[stored result evicted: 1 artifact, {stored.Bytes} bytes. {SearchHint}]\nartifact: {stored.ArtifactId}\n", out length);
+            $"[stored result evicted: {stored.Bytes} bytes]\nartifact: {stored.ArtifactId}\n", out length);
 
     /// <summary>
     /// The message of the skills kept in view after a marker (skills of 2026-12-10, <see cref="SkillPins"/>): the harness's words and the

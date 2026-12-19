@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Ag1.Contracts.Events;
 using Ag1.Contracts.Model;
 using Ag1.Domain.Errors;
@@ -29,12 +30,14 @@ internal static class ContextCompiler
     public static CompileResult Compile(IReadOnlyList<BranchItem> branch, IReadOnlyDictionary<long, Rung> ledger, CompileOptions options)
     {
         Slot[] slots = Load(branch, ledger, options);
-        Dictionary<string, Pair> callers = MarkPairs(slots);
         var pass = new ReductionPass(slots, options);
 
         // Within a turn the scheduler allows no rewrite (context pass 2B): over its target, the view is sent as it is and only grows.
         bool pressure = pass.OverTarget && options.Permit != Working.RewritePermit.AppendOnly;
         bool free = options.Canonical || options.Permit == Working.RewritePermit.Cold;
+        // Rounds and segments are the only consumers of the links. Keep validating every
+        // pair, but allocate the per-answer result lists only when those passes can run.
+        Dictionary<string, Pair> callers = MarkPairs(slots, linkResults: pressure);
         int leased = Protect(slots, pressure, options, callers);
         SkillPins.Mark(slots, options);
         pass.ShapeArrivals(free);
@@ -154,7 +157,7 @@ internal static class ContextCompiler
     /// A result may be reduced only when exactly one call has its id and it is the only result for that id; a call's arguments only when
     /// the call has exactly one result. Anything else is left exactly as it is. Returns the answer that holds each call id, the first.
     /// </summary>
-    private static Dictionary<string, Pair> MarkPairs(Slot[] slots)
+    private static Dictionary<string, Pair> MarkPairs(Slot[] slots, bool linkResults)
     {
         var pairs = new Dictionary<string, Pair>(slots.Length / 4, StringComparer.Ordinal);
         foreach (Slot slot in slots)
@@ -166,15 +169,15 @@ internal static class ContextCompiler
                 {
                     if (blocks[index] is ToolCallBlock call)
                     {
-                        Pair prior = pairs.GetValueOrDefault(call.Id);
-                        pairs[call.Id] = new Pair(prior.Caller ?? slot, prior.Result, prior.Duplicate || prior.Caller is not null);
+                        ref Pair prior = ref CollectionsMarshal.GetValueRefOrAddDefault(pairs, call.Id, out _);
+                        prior = new Pair(prior.Caller ?? slot, prior.Result, prior.Duplicate || prior.Caller is not null);
                     }
                 }
             }
             else if (slot.Item is ResultItem result)
             {
-                Pair prior = pairs.GetValueOrDefault(result.CallId);
-                pairs[result.CallId] = new Pair(prior.Caller, Result: true, prior.Duplicate || prior.Result);
+                ref Pair prior = ref CollectionsMarshal.GetValueRefOrAddDefault(pairs, result.CallId, out _);
+                prior = new Pair(prior.Caller, Result: true, prior.Duplicate || prior.Result);
             }
         }
 
@@ -197,7 +200,7 @@ internal static class ContextCompiler
             {
                 Pair pair = pairs[result.CallId];
                 slot.Paired = pair.Caller is not null && !pair.Duplicate;
-                if (slot.Paired && pair.Caller is { Paired: true } answer && answer.Index < slot.Index)
+                if (linkResults && slot.Paired && pair.Caller is { Paired: true } answer && answer.Index < slot.Index)
                 {
                     answer.Results.Add(slot);
                 }

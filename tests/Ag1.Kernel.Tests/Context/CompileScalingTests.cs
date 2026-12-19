@@ -35,8 +35,8 @@ public sealed class CompileScalingTests
     /// <summary>A linear compile grows about tenfold from 2,000 to 20,000 messages; a quadratic one about a hundredfold.</summary>
     private const double MostGrowth = 35;
 
-    // This fixture sends the same 589 messages at either size. The archive nevertheless grows from
-    // 1,412 to 19,412 messages (0.65 to 9 MB). Reducing a small compile to a few milliseconds makes
+    // The shorter R4 markers keep 21 more rounds in view (673 messages, up from 589). The archive nevertheless grows from
+    // 1,328 to 19,328 messages (0.6 to 9 MB). Reducing a small compile to a few milliseconds makes
     // a wall-clock ratio below the growth in input a poor sole arbiter. Retain that guard for slow
     // runs. A faster run must finish the entire large compile inside 100 ms and remain near-linear.
     // For both routes require sub-ninefold allocation growth AND fixed memory ceilings, which do not
@@ -160,9 +160,9 @@ public sealed class CompileScalingTests
     {
         CompileResult result = compiled.Result!;
         int messages = stored.Messages.Count;
-        int archived = messages - 588;
-        Assert.Equal(589, result.Projection.Count);
-        Assert.Equal(messages - 442, result.Reductions.Count);
+        int archived = messages - 672;
+        Assert.Equal(673, result.Projection.Count);
+        Assert.Equal(messages - 505, result.Reductions.Count);
         Assert.Equal(archived, result.Reductions.Count(static entry => entry.Rung == Rung.SegmentArchived));
         Archive archive = Assert.Single(result.Markers).Archive!;
         Archive expected = Archive.Of("check", Archive.Custody, 1,
@@ -171,9 +171,10 @@ public sealed class CompileScalingTests
         Assert.True(expected.Content.AsSpan().SequenceEqual(archive.Content));
         Assert.Equal(result.Reductions.Select(static entry => entry.Seq).Order(),
             compiled.Events.OfType<ContextReduced>().SelectMany(static change => change.Entries).Select(static entry => entry.MessageSeq));
+        // Full materialization with CountingRenderer (no optimized measurement) is the reference.
         string expectedDigest = messages == Small
-            ? "sha256:fae5ff2f97ad5dc8bb5df310443f54d3889a99b5d947b241331e97d537031f8e"
-            : "sha256:d5b663ead3b5784f6396b3f1b8ab6617f003a3920b7231e9adb87798959607f4";
+            ? "sha256:eb7fed5f15b61c08ccce1ea93345909a82fe9524c814309d7a7c874a223c00a3"
+            : "sha256:27ccac7689baa75ea40ef7271fb3b0e60f1445517bb6db9a693cb7771e8b259f";
         Assert.Equal(expectedDigest, compiled.Digest.ToString(), StringComparer.Ordinal);
     }
 

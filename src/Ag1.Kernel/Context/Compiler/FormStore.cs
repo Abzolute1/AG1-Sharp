@@ -12,7 +12,7 @@ namespace Ag1.Kernel.Context.Compiler;
 internal sealed class FormStore
 {
     private static readonly Projected Absent = new(null);
-    // Restored originals are dense and one-based. Keep them out of the sparse reduction index.
+    // Originals are dense and one-based, including messages appended after a restore. Keep them out of the sparse reduction index.
     private Projected?[] _originals = [];
     private readonly Dictionary<(long Seq, Rung Rung), Projected> _forms = [];
     private readonly Dictionary<ModelMessage, Projected> _byMessage = new(ReferenceEqualityComparer.Instance);
@@ -32,6 +32,14 @@ internal sealed class FormStore
     /// <summary>Takes in a form that exists: a message as it was written, or a recorded form at a rung.</summary>
     public Projected Add(long seq, Rung rung, Projected form)
     {
+        if (rung == Rung.Verbatim && seq > _originals.Length && seq <= ContextBudget.MaxMessages)
+        {
+            // Growing live sessions have the same dense sequence numbers as recovered ones.
+            // Bound the index even for a caller supplying arbitrary positions.
+            int capacity = Math.Clamp(_originals.Length * 2, 32, ContextBudget.MaxMessages);
+            Array.Resize(ref _originals, Math.Max((int)seq, capacity));
+        }
+
         if (Original(seq, rung))
         {
             _originals[seq - 1] = form;

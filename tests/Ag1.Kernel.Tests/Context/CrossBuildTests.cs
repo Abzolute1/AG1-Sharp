@@ -184,7 +184,7 @@ public sealed class CrossBuildTests
         Assert.NotEmpty(fresh);
         Assert.All(fresh, static stub => Assert.DoesNotContain("\nsalient:\n", stub.Content, StringComparison.Ordinal));
         Assert.Contains(fresh, stub => artifacts.Any(artifact => stub.Content.Contains($"artifact: {artifact.ArtifactId}\n", StringComparison.Ordinal)
-            && (stub.Content.Contains(string.Create(CultureInfo.InvariantCulture, $": 1 artifact, {artifact.Bytes} bytes."), StringComparison.Ordinal)
+            && (stub.Content.Contains(string.Create(CultureInfo.InvariantCulture, $": {artifact.Bytes} bytes]"), StringComparison.Ordinal)
                 || (stub.Content.Contains(string.Create(CultureInfo.InvariantCulture, $"size: {artifact.Bytes} bytes\n"), StringComparison.Ordinal)
                     && stub.Content.Contains($"sha256: {Convert.ToHexStringLower(artifact.Sha256.ToArray())}\n", StringComparison.Ordinal)))));
     }

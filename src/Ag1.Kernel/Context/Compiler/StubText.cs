@@ -36,7 +36,10 @@ internal static class StubText
             return string.Create(CultureInfo.InvariantCulture, $"{PageHeader}\nartifact: {source.ArtifactId}\npage: bytes {page.Offset} to {page.Offset + page.Bytes} of {page.Total}\n{PageRetrieval}\n");
         }
 
-        return Detail(source, Preview(source.Text ?? string.Empty), SalientLines.For(source.Tool, source.Text ?? string.Empty));
+        string content = source.Text ?? string.Empty;
+        return string.Equals(source.Tool, "read", StringComparison.Ordinal)
+            ? Read(source, content)
+            : Detail(source, Preview(content), SalientLines.For(source.Tool, content));
     }
 
     /// <summary>A file read already identifies the file. No lines beyond its two ends are needed.</summary>
@@ -45,7 +48,7 @@ internal static class StubText
         Span<char> line = stackalloc char[ReadBuffer];
         return TryRead(source, content, line, out int written)
             ? new string(line[..written])
-            : Detail(source, Preview(content), []);
+            : Detail(source, Preview(FileExcerpt(source, content)), []);
     }
 
     internal const int ReadBuffer = 2048;
@@ -54,12 +57,36 @@ internal static class StubText
     internal static bool TryRead(StubSource source, ReadOnlySpan<char> content, Span<char> line, out int written)
     {
         Span<char> buffer = stackalloc char[(2 * PreviewUnits) + Gap.Length];
-        int count = Preview(content, buffer);
+        int count = Preview(FileExcerpt(source, content), buffer);
         string? file = source.FileReference;
         string? lines = file is null ? null : source.LineRange;
         return line.TryWrite(CultureInfo.InvariantCulture,
             $"{Header}\nartifact: {source.ArtifactId}\ntool: {source.Tool}\nsize: {source.Bytes} bytes\nsha256: {source.Sha256}\n{(file is null ? "" : "source: ")}{file}{(lines is null ? "" : " lines ")}{lines}{(file is null ? "" : "\n")}preview: {buffer[..count]}\n{Retrieval}\n",
             out written);
+    }
+
+    // Read already has a source line with the complete path and digest. Keep the beginning
+    // of the file in view instead of repeating that header. Only elide an exact match,
+    // preserving line ranges, continuation offsets, encoding warnings and arbitrary text.
+    private static ReadOnlySpan<char> FileExcerpt(StubSource source, ReadOnlySpan<char> content)
+    {
+        int end = content.IndexOf('\n');
+        if (source.FileReference is not { } file || !file.StartsWith("file:", StringComparison.Ordinal)
+            || !content.StartsWith("path: ", StringComparison.Ordinal) || end <= "path: ".Length)
+        {
+            return content;
+        }
+
+        ReadOnlySpan<char> reference = file.AsSpan("file:".Length);
+        ReadOnlySpan<char> path = content["path: ".Length..end];
+        ReadOnlySpan<char> next = content[(end + 1)..];
+        const string header = "sha256: ";
+        const string separator = "@sha256:";
+        int hash = path.Length + separator.Length;
+        return reference.Length == hash + 64 && reference.StartsWith(path) && reference[path.Length..].StartsWith(separator, StringComparison.Ordinal)
+            && next.Length > header.Length + 64 && next[header.Length + 64] == '\n' && next.StartsWith(header, StringComparison.Ordinal)
+            && next.Slice(header.Length, 64).SequenceEqual(reference[hash..])
+                ? next[(header.Length + 65)..] : content;
     }
 
     private static string Detail(StubSource source, string preview, IReadOnlyList<string> salient)

@@ -107,7 +107,9 @@ public sealed class PassTwoSessionTests
         var simulation = new Simulation(Simulation.OptionsFor(36_000, 1_024, ProviderProtocol.OpenAiCompat));
         simulation.Prompt("Read them all.");
         CompiledContext? compiled = null;
-        for (int round = 0; round < 60 && compiled?.Result?.Markers.Any(static marker => marker.Kind == MarkerKind.Catalog && marker.Archive is not null) != true; round++)
+        // Compact R4 markers can keep all sixty original rounds visible. Keep filling the
+        // same window until an archive actually exists before checking its summary input.
+        for (int round = 0; round < 120 && compiled?.Result?.Markers.Any(static marker => marker.Kind == MarkerKind.Catalog && marker.Archive is not null) != true; round++)
         {
             compiled = simulation.Compile(new ContextTail(SessionMode.Interactive, Tainted: false, []));
             simulation.Send(compiled);
