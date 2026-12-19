@@ -3,6 +3,7 @@ using System.Text.Json;
 using Ag1.Contracts.Events;
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Design;
+using Ag1.Desktop.UiTests.Conversation;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Domain.Ids;
 using Ag1.Host.Images;
@@ -127,7 +128,7 @@ public sealed class StartUiTests
     [InlineData(false, 100)]
     [InlineData(true, 125)]
     [InlineData(true, 150)]
-    public async Task Image_mode_uses_the_same_draft_and_the_first_send_opens_its_own_chat(bool ready, int scale)
+    public async Task An_image_model_uses_the_same_draft_and_plain_follow_ups_in_its_own_chat(bool ready, int scale)
     {
         var scene = new BoardScene(TimeProvider.System.GetUtcNow());
         byte[] pixels = Enumerable.Repeat((byte)255, 128 * 128 * 4).ToArray();
@@ -156,7 +157,7 @@ public sealed class StartUiTests
         if (ready)
         {
             (await app.ElementAsync("start.box", Ct)).SetValue(description);
-            (await app.ElementAsync("start.images", Ct)).Invoke();
+            await ImageEditorUiTests.LocalAsync(app, "start.model");
         }
         else
         {
@@ -168,87 +169,143 @@ public sealed class StartUiTests
             await app.UntilAsync(static shown => !shown.Any(static e => e.AutomationId is "firstrun.provider"), "the setup choices to move out of the way", Ct);
         }
 
-        await app.ElementAsync("image.tools", Ct);
-        await app.ElementAsync("image.send", Ct);
+        await ImageEditorUiTests.ChosenAsync(app, "start.model");
         Assert.Equal(description, (await app.ElementAsync("start.box", Ct)).ValueText);
-        Assert.Null(Element.Find(app.Uia, app.Window, "start.model"));
-        Assert.Null(Element.Find(app.Uia, app.Window, "image.prompt"));
         Assert.False(host.WasCalled(UiMethods.SessionCreate));
+        ImageEditorUiTests.AssertOrdinary(app);
         KeepImage(app, "ready", scale);
-        (await app.ElementAsync("image.options", Ct)).Invoke();
-        await app.ElementAsync("image.port", Ct);
-        KeepImage(app, "options", scale);
-        await CheckOptionsAsync(app);
-        (await app.ElementAsync("image.options", Ct)).Invoke();
-        (await app.ElementAsync("image.send", Ct)).Invoke();
-        await app.ElementAsync("image.expand", Ct);
-        KeepImage(app, "edit", scale);
-        Element? input = Element.Find(app.Uia, app.Window, "composer.input");
-        string? inputText = input?.ValueText;
-        string? message = input is null ? DescribeInputs(app) : null;
-        Assert.Equal(1, Volatile.Read(ref made));
-        ImageRenderBody call = IpcBody.Decode<ImageRenderBody>(Assert.Single(host.Calls, static c => string.Equals(c.Method, ImageMethods.Render, StringComparison.Ordinal)).Body);
-        Assert.Equal(Made, call.SessionId);
-        Assert.Equal(description, call.Prompt);
-        Assert.False(host.WasCalled(UiMethods.PromptSend));
+        await CheckStartButtonsAsync(app);
+        (await app.ElementAsync("start.send", Ct)).Invoke();
+        await WaitForRenderAsync(1);
+        await ImageEditorUiTests.ChosenAsync(app, "composer.model");
         Assert.Null(Element.Find(app.Uia, app.Window, "start.box"));
-        await CheckBrushAsync(app, scale);
-        Assert.True(input is not null, message);
-        Assert.Equal(string.Empty, inputText);
-        await app.ElementAsync("composer.input", Ct);
-    }
+        Assert.Equal(string.Empty, (await app.ElementAsync("composer.input", Ct)).ValueText);
+        KeepImage(app, "continuation", scale);
+        (await app.ElementAsync("composer.input", Ct)).SetValue("No, make their arm robotic");
+        (await app.ElementAsync("composer.send", Ct)).Invoke();
+        await WaitForRenderAsync(2);
+        (await app.ElementAsync("composer.input", Ct)).SetValue("Create a new image of a boat");
+        (await app.ElementAsync("composer.send", Ct)).Invoke();
+        await WaitForRenderAsync(3);
+        Assert.Equal(1, Volatile.Read(ref made));
+        ImageRenderBody[] calls = [.. host.Calls.Where(static c => c.Method is ImageMethods.Render).Select(static c => IpcBody.Decode<ImageRenderBody>(c.Body))];
+        Assert.Equal(3, calls.Length);
+        Assert.Equal(description, calls[0].Prompt);
+        Assert.Null(calls[0].Source);
+        Assert.Equal(sample, calls[1].Source!.Value.ToArray());
+        Assert.Null(calls[2].Source);
+        Assert.All(calls, static call => Assert.Equal(Made, call.SessionId));
+        Assert.All(calls, static call => Assert.Null(call.Mask));
+        Assert.False(host.WasCalled(UiMethods.PromptSend));
 
-    private static async Task CheckBrushAsync(DesktopApp app, int scale)
-    {
-        (await app.ElementAsync("image.expand", Ct)).Invoke();
-        await app.ElementAsync("image.canvas", Ct);
-        await app.ElementAsync("image.radius", Ct);
-        await app.ElementAsync("image.erase", Ct);
-        KeepImage(app, "brush", scale);
-        (await app.ElementAsync("image.close", Ct)).Invoke();
-        await app.ElementAsync("composer.send", Ct);
-    }
-
-    private static string DescribeInputs(DesktopApp app)
-    {
-        var all = app.Window.FindAll(Windows.Win32.UI.Accessibility.TreeScope.TreeScope_Descendants, app.Uia.Automation.CreateTrueCondition());
-        var fields = new List<string>();
-        for (int index = 0; index < all.Length; index++)
+        async Task WaitForRenderAsync(int count)
         {
-            Element item = Element.Of(all.GetElement(index));
-            if (item.ControlType == Windows.Win32.UI.Accessibility.UIA_CONTROLTYPE_ID.UIA_EditControlTypeId || item.HasKeyboardFocus)
-            {
-                var box = item.Native.CurrentBoundingRectangle;
-                fields.Add(string.Create(CultureInfo.InvariantCulture, $"{item.AutomationId} {item.ControlType} offscreen={item.Offscreen} focus={item.HasKeyboardFocus} {box.Width}x{box.Height}"));
-            }
+            await app.Uia.UntilAsync(() => host.Calls.Count(static c => c.Method is ImageMethods.Render) == count ? app.Window : null,
+                TimeSpan.FromSeconds(30), "an image request", Ct);
+            await app.ElementAsync("composer.send", Ct);
+            ImageEditorUiTests.AssertOrdinary(app);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task One_desktop_picture_can_be_the_first_message_without_a_special_composer(bool bitmap, bool dedicated)
+    {
+        const string prompt = "Make me have a flanell outfit, preserve my face and all other features";
+        var scene = new BoardScene(TimeProvider.System.GetUtcNow());
+        byte[] pixels = Enumerable.Repeat((byte)255, 128 * 128 * 4).ToArray();
+        byte[] photo = await ImageCodec.EncodeAsync(pixels, 128, 128, "image/png");
+        var canvas = new ImageCanvasBody(128, 128, photo, 128, 128, pixels, false);
+        var turn = TurnId.Parse("trn_0000000000000000000000000000000e");
+        int made = 0;
+        await using ScriptedHost host = ScriptedHost.Start(scripted =>
+        {
+            ServeStart(scene, scripted);
+            var setup = new HostSetupBody(true, 1, [], [], false, "sonnet");
+            scripted.Answer(UiMethods.HostStatus, new HostStatusBody("scripted", Environment.ProcessId, IpcProtocol.OwnerRole, 1, 1, 0, Offline: true, Setup: setup));
+            scripted.Answer<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, _ => new SessionListBody(Volatile.Read(ref made) == 0 ? [] : [Chat(scene)]))
+                .Answer<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, _ =>
+                {
+                    Interlocked.Increment(ref made);
+                    return Chat(scene);
+                })
+                .Answer<ImagePrepareBody, ImageCanvasBody>(ImageMethods.Prepare, _ => canvas)
+                .Answer<ImageRenderBody, ImageCanvasBody>(ImageMethods.Render, _ => canvas with { SavedTurn = turn })
+                .Answer<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, _ => new TurnResultBody(turn, TurnOutcome.EndTurn, 1, "Done.", BlockedOnApproval: false));
+        });
+        string data = host.DataDirectory;
+        string temp = Directory.CreateDirectory(Path.Combine(data, "tmp")).FullName;
+        string path = Path.Combine(data, "test-photo.png");
+        await File.WriteAllBytesAsync(path, photo, Ct);
+        if (bitmap)
+        {
+            await File.WriteAllTextAsync(Path.Combine(data, "test-bitmap"), "1", Ct);
         }
 
-        return "Image composer input was missing. Fields and focus in scripted chat: " + string.Join(", ", fields);
-    }
-
-    private static async Task CheckOptionsAsync(DesktopApp app)
-    {
-        Element provider = await app.ElementAsync("image.service", Ct);
-        Element port = await app.ElementAsync("image.port", Ct);
-        Element size = await app.ElementAsync("image.size", Ct);
-        Element options = await app.ElementAsync("image.options", Ct);
-        Element send = await app.ElementAsync("image.send", Ct);
-        var left = provider.Native.CurrentBoundingRectangle;
-        var middle = port.Native.CurrentBoundingRectangle;
-        var right = size.Native.CurrentBoundingRectangle;
-        Assert.True(left.Width > 0 && middle.Width > 0 && right.Width > 0);
-        if (middle.top >= left.bottom)
+        string preferences = DisplayPreferences.FileIn(data);
+        Directory.CreateDirectory(Path.GetDirectoryName(preferences)!);
+        await File.WriteAllTextAsync(preferences, "theme=Graphite\nimages.localChat=True\nwindow=20,20,1280,800,False\n", Ct);
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            Assert.True(right.top > middle.bottom && Math.Abs(right.left - left.left) <= 1);
+            ["AG1S_DESKTOP_PANELS"] = "fresh", ["AG1S_DESKTOP_PASTE_PROBE"] = "1", ["TMP"] = temp, ["TEMP"] = temp,
+        };
+        await using DesktopApp app = await DesktopApp.LaunchAsync(data, unseen: true, environment, Ct);
+        await app.ElementAsync("start.attachment.remove", Ct);
+        (await app.ElementAsync("start.box", Ct)).SetValue(prompt);
+        await app.UntilAsync(static shown => shown.Any(static e => e.AutomationId is "start.send" && e.Enabled), "photo attached", Ct);
+        KeepImage(app, bitmap ? "paste" : "photo", 100);
+        ImageEditorUiTests.AssertOrdinary(app);
+        Assert.False(host.WasCalled(UiMethods.SessionCreate));
+        if (dedicated)
+        {
+            await CheckPhotoAsync(app);
+        }
+
+        (await app.ElementAsync("start.send", Ct)).Invoke();
+        string method = dedicated ? ImageMethods.Render : UiMethods.PromptSend;
+        await app.Uia.UntilAsync(() => host.WasCalled(method) ? app.Window : null, TimeSpan.FromSeconds(30), "the picture sent", Ct);
+        Assert.Equal(1, Volatile.Read(ref made));
+        Assert.Equal(photo, await File.ReadAllBytesAsync(path, Ct));
+        if (dedicated)
+        {
+            ImageRenderBody request = IpcBody.Decode<ImageRenderBody>(Assert.Single(host.Calls, static c => c.Method is ImageMethods.Render).Body);
+            Assert.Equal(prompt, request.Prompt);
+            Assert.Equal(photo, request.Source!.Value.ToArray());
+            Assert.Null(request.Mask);
+            Assert.False(host.WasCalled(UiMethods.PromptSend));
         }
         else
         {
-            Assert.True(middle.left > left.right && right.left > middle.right);
-            Assert.InRange(Math.Abs(left.top - middle.top) + Math.Abs(middle.top - right.top), 0, 2);
-            Assert.InRange(Math.Abs(left.bottom - middle.bottom) + Math.Abs(middle.bottom - right.bottom), 0, 2);
+            PromptSendBody request = IpcBody.Decode<PromptSendBody>(Assert.Single(host.Calls, static c => c.Method is UiMethods.PromptSend).Body);
+            Assert.Equal((Made, prompt, 7860), (request.SessionId, request.Prompt, request.Images?.LocalPort));
+            string sent = Assert.Single(request.Attachments!);
+            Assert.Equal(!bitmap, string.Equals(sent, path, StringComparison.OrdinalIgnoreCase));
+            Assert.True(File.Exists(sent));
+            Assert.False(host.WasCalled(ImageMethods.Render));
         }
+    }
 
-        Assert.True(send.Native.CurrentBoundingRectangle.left - options.Native.CurrentBoundingRectangle.right >= 4);
+    private static async Task CheckPhotoAsync(DesktopApp app)
+    {
+        await ImageEditorUiTests.LocalAsync(app, "start.model");
+        await app.UntilAsync(static shown => shown.All(static e => e.AutomationId is not "start.attachment.remove")
+            && shown.Any(static e => e.AutomationId is "start.send" && e.Enabled), "picture ready for local editing", Ct);
+        await app.ElementAsync("image.remove", Ct);
+        Assert.Null(Element.Find(app.Uia, app.Window, "image.save"));
+        Assert.Null(Element.Find(app.Uia, app.Window, "image.attach"));
+        Assert.Null(Element.Find(app.Uia, app.Window, "image.radius"));
+        KeepImage(app, "photo-local", 100);
+    }
+
+    private static async Task CheckStartButtonsAsync(DesktopApp app)
+    {
+        var plus = (await app.ElementAsync("start.attach", Ct)).Native.CurrentBoundingRectangle;
+        var access = (await app.ElementAsync("start.access", Ct)).Native.CurrentBoundingRectangle;
+        var model = (await app.ElementAsync("start.model", Ct)).Native.CurrentBoundingRectangle;
+        var send = (await app.ElementAsync("start.send", Ct)).Native.CurrentBoundingRectangle;
+        Assert.True(plus.right <= access.left && access.right <= model.left && model.right <= send.left);
     }
 
     private static void KeepImage(DesktopApp app, string state, int scale)

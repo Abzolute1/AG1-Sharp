@@ -46,7 +46,7 @@ public sealed class StudioPipeTests : IAsyncDisposable
     public async Task A_local_generation_and_edit_use_only_the_selected_loopback_server_and_no_key()
     {
         byte[] png = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
-        _server.Respond(_ => FixtureAnswer.Text(200, "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}"));
+        _server.Respond(call => call.Target is "/sdcpp/v1/capabilities" ? FixtureAnswer.Text(404, "WebUI") : FixtureAnswer.Text(200, "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}"));
         var vault = new InMemoryVault(Redactor.Shared);
         var resolver = new ScriptedResolver();
         var providers = new ProviderComposition(ProviderProfile.LocalDefault, resolver, new ProviderConnector(), vault, [_server.Origin]);
@@ -58,10 +58,10 @@ public sealed class StudioPipeTests : IAsyncDisposable
         ImageCanvasBody next = await SendAsync(owner, request with { Source = first.Png, Prompt = "Add a canoe" });
 
         Assert.Equal((512, 512), (next.Width, next.Height));
-        Assert.Equal(["/sdapi/v1/txt2img", "/sdapi/v1/img2img"], _server.Requests.Select(static call => call.Target), StringComparer.Ordinal);
+        Assert.Equal(["/sdapi/v1/txt2img", "/sdcpp/v1/capabilities", "/sdapi/v1/img2img"], _server.Requests.Select(static call => call.Target), StringComparer.Ordinal);
         Assert.All(_server.Requests, static call =>
         {
-            Assert.Equal("POST", call.Method);
+            Assert.Equal(call.Target is "/sdcpp/v1/capabilities" ? "GET" : "POST", call.Method);
             Assert.Null(call.Header("Authorization"));
         });
         Assert.Empty(resolver.Asked);
@@ -72,7 +72,7 @@ public sealed class StudioPipeTests : IAsyncDisposable
     public async Task A_chat_without_a_language_model_keeps_images_and_edits_across_restart()
     {
         byte[] png = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
-        _server.Respond(_ => FixtureAnswer.Text(200, "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}"));
+        _server.Respond(call => call.Target is "/sdcpp/v1/capabilities" ? FixtureAnswer.Text(404, "WebUI") : FixtureAnswer.Text(200, "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}"));
         await using HostBench bench = await LocalAsync();
         TestClient owner = await bench.ConnectAsync();
         SessionInfoBody session = await NewChatAsync(owner);
@@ -110,7 +110,8 @@ public sealed class StudioPipeTests : IAsyncDisposable
         Assert.Equal([false, true], events.OfType<SessionImageCreated>().Select(static i => i.Edited));
         Assert.Empty(events.OfType<TurnModelRequested>());
         Assert.Empty(events.OfType<ContextRecorded>());
-        Assert.Equal(2, _server.Requests.Count);
+        Assert.Equal(2, _server.Requests.Count(static call => call.Method is "POST"));
+        Assert.Single(_server.Requests, static call => call.Method is "GET" && call.Target is "/sdcpp/v1/capabilities");
     }
 
     [Fact]

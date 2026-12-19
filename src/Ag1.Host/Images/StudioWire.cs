@@ -24,6 +24,13 @@ internal static class StudioWire
             throw Invalid("Describe the image or change in 1 to 4,000 characters.");
         }
 
+        // sd-server reads this reserved extension inside a compatibility prompt as server options.
+        // Neither an owner description nor model-generated prose may change the fixed request.
+        if (request.Service is ImageStudio.Local && request.Prompt.Contains("sd_cpp_extra_args", StringComparison.OrdinalIgnoreCase))
+        {
+            throw Invalid("Remove the image server’s configuration tag from the description and try again.");
+        }
+
         return request.Service switch
         {
             ImageStudio.Local when request.Model is null && request.SendToOpenAi != true && request.Port is >= 1024 and <= 65535
@@ -39,15 +46,16 @@ internal static class StudioWire
         };
     }
 
-    public static EgressRequest Build(ImageRenderBody request, StudioEdit? edit)
+    public static EgressRequest Build(ImageRenderBody request, StudioEdit? edit, bool reference = false)
     {
         string origin = Origin(request);
         bool local = request.Service is ImageStudio.Local;
-        string route = local
+        bool webUi = local && !(reference && edit is { Mask: null });
+        string route = webUi
             ? edit is null ? "/sdapi/v1/txt2img" : "/sdapi/v1/img2img"
             : edit is null ? "/v1/images/generations" : "/v1/images/edits";
         string size = string.Create(CultureInfo.InvariantCulture, $"{request.Width}x{request.Height}");
-        (string type, byte[] data) = !local && edit is not null
+        (string type, byte[] data) = !webUi && edit is not null
             ? Multipart(request, size, edit)
             : (Json, JsonBody(request, size, edit));
         return new EgressRequest(
@@ -157,7 +165,11 @@ internal static class StudioWire
             Text("\r\n");
         }
 
-        Field("model", request.Model!);
+        if (request.Service is ImageStudio.OpenAi)
+        {
+            Field("model", request.Model!);
+        }
+
         Field("prompt", request.Prompt);
         Field("size", size);
         Field("n", "1");

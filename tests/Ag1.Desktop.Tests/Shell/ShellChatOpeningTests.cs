@@ -155,6 +155,52 @@ public sealed class ShellChatOpeningTests
         Assert.Equal(1, host.Count(UiMethods.PromptSend));
     }
 
+    [Theory]
+    [InlineData("Create an image of a cow with cloud wings", true)]
+    [InlineData("An illustration of a cow might help", true)]
+    [InlineData("What does image generation cost?", false)]
+    [InlineData("Write a prompt to generate an image of a cow", false)]
+    [InlineData("Just say hello", false)]
+    public async Task Image_tools_apply_to_the_first_ordinary_message_only_when_relevant(string words, bool enabled)
+    {
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(static script => Answers(script, prompt: static _ => Task.FromResult(Ended())));
+        var ui = new InlineUi();
+        await using var shell = new StandIn(host.Connection, ui);
+        var permission = new Contracts.Model.ImageTool(768, 512, 45789);
+        var opening = new ShellChatOpening(shell, static _ => Task.FromResult<string?>(null), () => permission);
+        var start = new ChatStart(opening, ui, greetingFile: null);
+        start.Show("chat", sessions: 0, workspaceId: null);
+        start.Text = words;
+        await start.SendAsync(Ct);
+        PromptSendBody sent = Assert.Single(host.Bodies<PromptSendBody>(UiMethods.PromptSend));
+        Assert.Equal(words, sent.Prompt);
+        Assert.Equal(enabled ? permission : null, sent.Images);
+    }
+
+    [Theory]
+    [InlineData("Make me have a flanell outfit, preserve my face and all other features", true)]
+    [InlineData("No, make their arm robotic", true)]
+    [InlineData("What is the person wearing?", false)]
+    public async Task The_first_picture_is_a_normal_attachment_and_only_an_edit_can_render(string words, bool edit)
+    {
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(static script => Answers(script, prompt: static _ => Task.FromResult(Ended())));
+        var ui = new InlineUi();
+        await using var shell = new StandIn(host.Connection, ui);
+        var opening = new ShellChatOpening(shell, static _ => Task.FromResult<string?>(null), static () => new Contracts.Model.ImageTool(512, 512, LocalPort: 7860));
+        var start = new ChatStart(opening, ui, greetingFile: null);
+        start.Show("chat", sessions: 0, workspaceId: null);
+        start.Picture = "portrait.png";
+        start.Text = words;
+        Assert.Equal(0, host.Count(UiMethods.SessionCreate) + host.Count(UiMethods.PromptSend));
+        await start.SendAsync(Ct);
+        var sent = Assert.Single(host.Bodies<PromptSendBody>(UiMethods.PromptSend));
+        Assert.Equal("portrait.png", Assert.Single(sent.Attachments!));
+        Assert.Equal(words, sent.Prompt);
+        Assert.Equal(edit, sent.Images is not null);
+        Assert.Null(sent.Images?.Source);
+        Assert.Null(start.Picture);
+    }
+
     private static void Answers(ScriptedConnection script, Func<PromptSendBody, Task<TurnResultBody>>? prompt)
     {
         script.Answer<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, static body => Task.FromResult(Info(body.WorkspaceId)))

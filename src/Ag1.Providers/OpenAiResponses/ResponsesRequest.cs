@@ -61,6 +61,14 @@ public static class ResponsesRequest
             writer.WriteString("model", profile.Model);
             ImageTool? images = request.ImageToolForTurn()?.NativeFor(profile) == true ? request.ImageToolForTurn() : null;
             WriteTools(writer, request.Tools, images);
+            if (images is null && request.FunctionForTurn() is { } required)
+            {
+                writer.WriteBoolean("parallel_tool_calls", value: false);
+                writer.WriteStartObject("tool_choice");
+                writer.WriteString("type", "function");
+                writer.WriteString("name", required);
+                writer.WriteEndObject();
+            }
             writer.WriteStartArray("input");
             // The project's instructions join the system prompt in its one developer message (2026-12-10), as on Chat Completions.
             string system = request.JoinedSystem();
@@ -73,10 +81,15 @@ public static class ResponsesRequest
             // 2026-12-02, V1): everything before it is then the history of the request before, byte for byte.
             // A function's output is sent as text here, so the pictures of tool results follow them as the harness's (row D-P8-106).
             IReadOnlyList<ModelMessage> messages = ToolPictures.Spread(request.Messages);
+            ModelMessage? editMessage = images?.Source is null ? null : messages.LastOrDefault(static item => item is UserMessage);
             for (int index = 0; index < messages.Count; index++)
             {
                 ModelMessage message = messages[index];
-                if (message is not TailMessage || index == messages.Count - 1)
+                if (ReferenceEquals(message, editMessage) && message is UserMessage target && images?.Source is { } picture)
+                {
+                    WriteSeen(writer, [picture], target.Text);
+                }
+                else if (message is not TailMessage || index == messages.Count - 1)
                 {
                     WriteMessage(writer, message);
                 }
@@ -136,7 +149,7 @@ public static class ResponsesRequest
             writer.WriteStartObject();
             writer.WriteString("type", "image_generation");
             writer.WriteString("model", images.OpenAiModel);
-            writer.WriteString("action", images.Required ? "generate" : "auto");
+            writer.WriteString("action", images.Source is not null ? "edit" : images.Required ? "generate" : "auto");
             writer.WriteEndObject();
         }
 

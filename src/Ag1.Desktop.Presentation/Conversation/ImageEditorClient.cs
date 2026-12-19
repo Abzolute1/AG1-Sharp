@@ -19,7 +19,7 @@ public sealed class ImageEditorClient
     {
         ArgumentNullException.ThrowIfNull(failure);
         return string.Equals(failure.Code, Domain.Errors.ErrorCodes.RoleNotPermitted.Value, StringComparison.Ordinal)
-            ? "Reopen Images from a visible AG1 window to generate or edit a picture."
+            ? "Return to the AG1 window that opened this chat to create or edit a picture."
             : failure.Message;
     }
 

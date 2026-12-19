@@ -40,7 +40,10 @@ internal sealed class StudioEdit
             return request.Mask is null ? null : throw BadMask();
         }
 
-        StudioPixels source = await StudioPixels.SourceAsync(file.ToArray()).ConfigureAwait(false);
+        // A painted mask is tied to a confirmed PNG canvas. A regular chat may carry a photograph.
+        StudioPixels source = request.Mask is null
+            ? (await StudioPixels.FitAsync(file).ConfigureAwait(false)).Pixels
+            : await StudioPixels.SourceAsync(file.ToArray()).ConfigureAwait(false);
         if (request.Mask is { } mask && (mask.Length != source.Width * source.Height
             || !mask.Span.Contains(byte.MaxValue) || mask.Span.ContainsAnyExcept((byte)0, byte.MaxValue)))
         {

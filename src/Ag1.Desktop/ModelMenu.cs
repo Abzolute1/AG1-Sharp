@@ -76,12 +76,22 @@ internal sealed class ModelMenu
     /// <summary>The menu opened: the composer starts the local model server when it is in use and does not answer (plan revision 139).</summary>
     public Action? MenuOpened { get; set; }
 
-    public Action? CreateImage { get; set; }
+    private Views.ImageComposer? _images;
+    private DisplayPreferences? _preferences;
+    private ImageModelMenu? _imageMenu;
+
+    public void IncludeImages(Views.ImageComposer images, DisplayPreferences preferences, Action<bool> select)
+    {
+        (_images, _preferences) = (images, preferences);
+        _imageMenu = new ImageModelMenu(_shell, _sheet, images, preferences, Key, select);
+        images.OnChange += Show;
+        Show();
+    }
 
     /// <summary>The model the selected session talks to was read again or chosen (images of 2026-12-04: whether it sees).</summary>
     public Action? Changed { get; set; }
 
-    private bool CanChoose => _shell.ModelsPage is { CanChoose: true } && _shell.SelectedSession is not { IsClosed: true };
+    private bool CanChoose => _images?.Editor?.CanSwitch != false && _shell.ModelsPage is { CanChoose: true } && _shell.SelectedSession is not { IsClosed: true };
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -165,6 +175,17 @@ internal sealed class ModelMenu
     /// <summary>The chip: the model's name, and the level in a muted word after it where the model has levels.</summary>
     private void Show()
     {
+        if (_images?.Editor is { } image)
+        {
+            string selectedName = image.Cloud ? "OpenAI Image" : "Local image";
+            _parts.ModelLabel.Text = selectedName;
+            _parts.ModelEffort.Text = string.Empty;
+            ShowEffort();
+            AutomationProperties.SetName(_parts.ModelButton, "Model: " + selectedName);
+            ToolTipService.SetToolTip(_parts.ModelButton, image.Cloud ? _preferences?.Images.Model : "Image model on this PC");
+            return;
+        }
+
         string label = Status ?? (!Read ? "Loading model…" : _choices is { InUse: null, Problem: not null } ? "Check model" : _choices.Label);
         // A model whose thinking is a plain on and off says "Thinking" while it is on, and nothing while it is off: "On" alone
         // beside a model's name says nothing (the session view of 2026-12-03).
@@ -203,15 +224,15 @@ internal sealed class ModelMenu
         for (int index = 0; index < main.Count; index++)
         {
             ModelChoice choice = main[index];
-            MenuRow row = MenuRow.Choice(choice.Name, choice.Where, choice.InUse, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), choice.AutomationId, choice.AccessibleName);
-            row.IsEnabled = canChoose && !_choices.FixedForNewChats;
+            MenuRow row = MenuRow.Choice(choice.Name, choice.Where, choice.InUse && _images?.Editor is null, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), choice.AutomationId, choice.AccessibleName);
+            row.IsEnabled = canChoose && (!_choices.FixedForNewChats || choice.InUse && _images?.Editor is not null);
             string id = choice.Id;
             row.Run = () => _sheet.Close(() => Faults.Run(() => ChooseAsync(target, id, effort: null)));
             page.Children.Add(row);
         }
 
-        bool levels = _choices.OffersEffort;
-        bool toggle = _choices.Reasoning.Kind == ReasoningKind.Toggle && _choices.Reasoning.Levels.Count == 2;
+        bool levels = _images?.Editor is null && _choices.OffersEffort;
+        bool toggle = _images?.Editor is null && _choices.Reasoning.Kind == ReasoningKind.Toggle && _choices.Reasoning.Levels.Count == 2;
         IReadOnlyList<(string Provider, IReadOnlyList<ModelChoice> Models)> more = _choices.More;
         if (levels || toggle || more.Count > 0)
         {
@@ -230,7 +251,7 @@ internal sealed class ModelMenu
             page.Children.Add(pages.ThinkingSwitch(canChoose));
         }
 
-        if (_choices.Current is { Ultra: true } && _shell.SelectedSession is { IsClosed: false } session)
+        if (_images?.Editor is null && _choices.Current is { Ultra: true } && _shell.SelectedSession is { IsClosed: false } session)
         {
             // Ultra (the owner's decision of 2026-12-03): only where the model offers it, never greyed out where it does not.
             page.Children.Add(MenuRow.Rule());
@@ -245,19 +266,14 @@ internal sealed class ModelMenu
         }
 
         page.Children.Add(MenuRow.Rule());
-        if (_shell.ModelsPage is { } models && models.Profiles.FirstOrDefault(static card => card.InUse) is { Profile.NeedsKey: true } needing && models.Secrets.EntryFor(needing.Id) is { Present: false })
+        if (_images?.Editor is null && _shell.ModelsPage is { } models && models.Profiles.FirstOrDefault(static card => card.InUse) is { Profile.NeedsKey: true } needing && models.Secrets.EntryFor(needing.Id) is { Present: false })
         {
             MenuRow key = MenuRow.Action("Set the API key…", "composer.model.key");
             key.Run = () => _sheet.Close(() => _showPage("models"));
             page.Children.Add(key);
         }
 
-        if (CreateImage is { } create && _shell.SelectedSession is not { IsClosed: true })
-        {
-            MenuRow images = MenuRow.Action("Create image", "composer.model.images");
-            images.Run = () => _sheet.Close(create);
-            page.Children.Add(images);
-        }
+        _imageMenu?.Append(page, target, _choices.Current is null);
 
         MenuRow manage = MenuRow.Action("Manage models…", "composer.model.manage");
         manage.Run = () => _sheet.Close(() => _showPage("models"));
@@ -277,12 +293,12 @@ internal sealed class ModelMenu
             notes.Add(MenuRow.Note(note, "composer.model.defaults"));
         }
 
-        if (LocalProblem is { } local)
+        if (_images?.Editor is null && LocalProblem is { } local)
         {
             notes.Add(MenuRow.Note(local, "composer.model.problem"));
         }
 
-        if (Read && _choices.Current is null && _shell.SelectedSession is { IsClosed: false })
+        if (_images?.Editor is null && Read && _choices.Current is null && _shell.SelectedSession is { IsClosed: false })
         {
             notes.Add(MenuRow.Note("Choose a model for this chat, then send your message", "composer.model.none"));
         }
@@ -330,6 +346,14 @@ internal sealed class ModelMenu
 
     private async Task ChooseAsync(string key, string profile, string? effort)
     {
+        if (CanApply(key) && effort is null && _images?.Editor is { } current
+            && string.Equals(profile, _choices.InUse, StringComparison.Ordinal))
+        {
+            current.Leave();
+            Changed?.Invoke();
+            return;
+        }
+
         if (!CanApply(key) || _shell.ModelsPage is not { } models || (effort is null && _choices.FixedForNewChats)
             || (effort is not null && (!string.Equals(profile, _choices.InUse, StringComparison.Ordinal) || string.Equals(effort, _choices.Effort, StringComparison.Ordinal))))
         {
@@ -350,6 +374,11 @@ internal sealed class ModelMenu
             if (CurrentRead(key, version))
             {
                 _choices = choices;
+                if (effort is null && string.Equals(profile, choices.InUse, StringComparison.Ordinal))
+                {
+                    _images?.Editor?.Leave();
+                }
+
                 Show();
                 Changed?.Invoke();
                 MenuOpened?.Invoke();

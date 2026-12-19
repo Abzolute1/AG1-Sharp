@@ -10,5 +10,5 @@ public interface IChatOpening
     /// Sends <paramref name="text"/> as the first message of <paramref name="sessionId"/>, through its conversation once it is open: false
     /// when it was not taken (refused, or the chat was left first), so that the words can be given back.
     /// </summary>
-    Task<bool> SendAsync(string sessionId, string text, CancellationToken cancellationToken);
+    Task<bool> SendAsync(string sessionId, string text, CancellationToken cancellationToken, string? picture = null);
 }

@@ -31,11 +31,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
             ? new Microsoft.UI.Xaml.Thickness(12, 8, 12, 8) : new Microsoft.UI.Xaml.Thickness(24, 12, 24, 12);
         Card.SizeChanged += (_, args) => LayoutActions(args.NewSize.Width);
         _attachments = new ComposerAttachments(this, AttachedFiles, AttachedProblem, AttachedStrip);
-        _images = new ImageComposer(Composer, Toolbar, ImagePanel, ImageActions, Card);
-        // Keep the editing surface and the prompt in reach even with a long task list.
-        // The underlying task and folder controls retain their own state while hidden.
-        _images.OnChange = () => ChatFolder.Visibility = ChatTodos.Visibility = _images.Editor is null
-            ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+        _images = new ImageComposer(Composer, ImagePanel, Card);
     }
 
     // Keep send, steer, queue and stop reachable together when the task or preview pane takes the remaining room.
@@ -44,8 +40,8 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         bool narrow = width < 488;
         Toolbar.RowSpacing = narrow ? 4 : 0;
         Grid.SetRow(ModelPicker, narrow ? 1 : 0);
-        Grid.SetColumn(ModelPicker, narrow ? 0 : 3);
-        Grid.SetColumnSpan(ModelPicker, narrow ? 4 : 1);
+        Grid.SetColumn(ModelPicker, narrow ? 0 : 2);
+        Grid.SetColumnSpan(ModelPicker, narrow ? 3 : 1);
         Grid.SetRow(SendActions, narrow ? 1 : 0);
         Grid.SetRow(ContextAmount, 0);
         Grid.SetColumnSpan(ContextAmount, narrow ? 2 : 1);
@@ -69,7 +65,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         _controls.ModelOpened = () => Faults.Run(EnsureLocalModelAsync);
         _controls.ModelChanged = _attachments.ShowBlind;
         ImageSessions = new ImageComposerSessions(context, _images, _attachments, sent);
-        _controls.CreateImage = ImageSessions.Open;
+        _controls.IncludeImages(_images, context.Preferences, ImageSessions.Open);
         Composer.Paste += _attachments.OnComposerPaste;
         PastedTexts.Shared ??= new PastedTexts(ComposerImages.PastedFolder, TimeProvider.System);
 #if DEBUG
@@ -81,8 +77,17 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         OpenLogButton.Click += (_, _) => Faults.Run(OpenLogAsync);
         SendButton.Click += (_, _) => Send();
         QueueButton.Click += (_, _) => Send(queue: true);
-        AttachButton.Click += (_, _) => Faults.Run(_attachments.AttachAsync);
-        ImagesButton.Click += (_, _) => ImageSessions.Open();
+        AttachButton.Click += (_, _) =>
+        {
+            if (_images.Editor is { } editor)
+            {
+                editor.Open();
+            }
+            else
+            {
+                Faults.Run(_attachments.AttachAsync);
+            }
+        };
         context.Shell.PropertyChanged += OnShellChanged;
         FollowDraft();
         FollowQueue();
@@ -102,7 +107,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     /// </summary>
     public Task<bool> EnsureLocalModelAsync()
     {
-        if (Context?.Shell is not { ModelsPage: { } models } shell || _controls is not { } controls || _launch is not { } launch)
+        if (_images.Editor is not null || Context?.Shell is not { ModelsPage: { } models } shell || _controls is not { } controls || _launch is not { } launch)
         {
             return Task.FromResult(true);
         }
@@ -137,8 +142,13 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         }
     }
 
-    internal void ReturnDraft(string sessionId, string typed)
+    internal void ReturnDraft(string sessionId, string typed, string? picture = null)
     {
+        if (picture is not null)
+        {
+            ImageSessions?.ReturnPhoto(sessionId, picture);
+        }
+
         if (Context?.Shell.Drafts.ReturnTo(sessionId, typed, Composer.Text) is { } restored)
         {
             Composer.Text = restored;
@@ -286,7 +296,9 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     /// </summary>
     internal async Task SendWhenReadyAsync(ConversationViewModel conversation, (string Prompt, string Typed, IReadOnlyList<AttachedFile> Pasted) message, bool plan, IReadOnlyList<string>? files, Presentation.Goals.GoalRequest? goal, AttachedFile? picked = null, bool queue = false)
     {
-        if (!await ComposerSend.SendAsync(conversation, message.Prompt, EnsureLocalModelAsync, plan, files, goal, queue).ConfigureAwait(true))
+        if (!await ComposerSend.SendAsync(conversation, message.Prompt, EnsureLocalModelAsync, plan, files, goal, queue,
+            images: message.Pasted is [] or [{ IsImage: true }] && string.Equals(message.Prompt, message.Typed, StringComparison.Ordinal)
+                ? Context?.Preferences.Images.ChatTool() : null, imageAttached: message.Pasted is [{ IsImage: true }]).ConfigureAwait(true))
         {
             ReturnDraft(conversation.SessionId, message.Typed);
             conversation.Attachments.Restore(message.Pasted, picked);
@@ -350,7 +362,11 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     /// <summary>Stops the current send, or a turn already running when this view opened.</summary>
     private void Stop()
     {
-        if (Context?.Shell.Conversation is { IsRunning: true } conversation)
+        if (_images.Editor is { Busy: true } image)
+        {
+            image.Cancel();
+        }
+        else if (Context?.Shell.Conversation is { IsRunning: true } conversation)
         {
             Faults.Run(conversation.StopAsync);
         }
@@ -363,7 +379,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     private void OnComposerKey(object _, KeyRoutedEventArgs args)
     {
         bool shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
-        if (_images.Handle(args, shift))
+        if (_images.HandleEscape(args))
         {
             return;
         }

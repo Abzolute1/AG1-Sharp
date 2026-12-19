@@ -33,7 +33,7 @@ public sealed record ImagePrepareBody(ReadOnlyMemory<byte> File);
 
 /// <summary>
 /// A single owner action. Local uses a loopback port and the loaded checkpoint. OpenAI requires its own model ID and
-/// explicit consent for this request. An edit supplies the canvas PNG and optionally one byte per pixel, 255 to replace
+/// explicit consent for this request. An edit supplies a photograph or a canvas PNG. A painted PNG has one byte per pixel, 255 to replace
 /// or zero to keep. A missing mask edits the entire canvas.
 /// </summary>
 public sealed record ImageRenderBody(

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Ag1.Desktop.Presentation.Conversation;
 using Ag1.Desktop.Presentation.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,6 +16,9 @@ namespace Ag1.Desktop.Views;
 internal sealed partial class ChatStartView : UserControl
 {
     private ChatStart? _start;
+    private ChatStartPictures? _pictures;
+
+    internal bool ReadingPicture => _pictures?.ReadingPicture == true;
     private Action? _send;
     private Action? _chooseProject;
     private Action? _useThisComputer;
@@ -22,7 +26,7 @@ internal sealed partial class ChatStartView : UserControl
     public ChatStartView()
     {
         InitializeComponent();
-        Images = new ImageComposer(Box, Toolbar, ImagePanel, ImageActions, Card);
+        Images = new ImageComposer(Box, ImagePanel, Card);
         Visibility = Visibility.Collapsed;
         Upper.SizeChanged += (_, args) =>
         {
@@ -62,11 +66,13 @@ internal sealed partial class ChatStartView : UserControl
     }
 
     /// <summary>Shows <paramref name="start"/>; <paramref name="send"/> sends what its box holds.</summary>
-    internal void Attach(ChatStart start, Action send, Action chooseProject, Action useThisComputer, Action openImages)
+    internal void Attach(ChatStart start, Action send, Action chooseProject, Action useThisComputer)
     {
         ArgumentNullException.ThrowIfNull(start);
-        ImagesButton.Click += (_, _) => openImages();
         (_start, _send, _chooseProject, _useThisComputer) = (start, send, chooseProject, useThisComputer);
+        _pictures = new ChatStartPictures(start, Box, Images, Settle, FocusBox);
+        _pictures.Wire(Card, ImagesButton, RemovePicture);
+        Images.Activity = Settle;
         start.PropertyChanged += OnChanged;
         Settle();
     }
@@ -78,9 +84,9 @@ internal sealed partial class ChatStartView : UserControl
     internal void ShowSetup(bool needsModel)
     {
         NeedsModel = needsModel;
-        string send = needsModel ? "Choose a model to send" : "Send the message";
+        string send = needsModel && Images.Editor is null ? "Choose a model to send" : "Send the message";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SendButton, send);
-        ToolTipService.SetToolTip(SendButton, needsModel ? send : "Send (Enter)");
+        ToolTipService.SetToolTip(SendButton, needsModel && Images.Editor is null ? send : "Send (Enter)");
         Settle();
     }
 
@@ -93,7 +99,16 @@ internal sealed partial class ChatStartView : UserControl
     /// <summary>Puts the keyboard in the box.</summary>
     internal void FocusBox() => Box.Focus(FocusState.Programmatic);
 
-    private void OnChanged(object? sender, PropertyChangedEventArgs args) => Settle();
+    private void OnChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        Settle();
+#if DEBUG
+        if (args.PropertyName is nameof(ChatStart.IsShown) && _start?.IsShown == true && _pictures is { } pictures)
+        {
+            Faults.Run(() => PasteProbe.FirstPictureAsync(pictures.ChoosePictureAsync));
+        }
+#endif
+    }
 
     internal void Settle()
     {
@@ -102,7 +117,8 @@ internal sealed partial class ChatStartView : UserControl
             return;
         }
 
-        GreetingLine.Text = Images.Editor is null ? start.Line : "What should we create?";
+        GreetingLine.Text = start.Line;
+        ShowPicture(start.Picture);
         if (!string.Equals(Box.Text, start.Text, StringComparison.Ordinal))
         {
             Box.Text = start.Text;
@@ -127,14 +143,47 @@ internal sealed partial class ChatStartView : UserControl
         {
             Box.IsReadOnly = start.IsSending;
         }
-        ProjectPickerButton.IsEnabled = !start.IsSending;
-        SendButton.IsEnabled = !start.IsSending && start.Text.Trim().Length > 0;
+        ModelPicker.IsEnabled = AccessPicker.IsEnabled = ThisComputer.IsEnabled =
+            ImagesButton.IsEnabled = RemovePicture.IsEnabled = ProjectPickerButton.IsEnabled = !start.IsSending && !ReadingPicture && Images.Editor?.Busy != true;
+        SendButton.IsEnabled = ImagesButton.IsEnabled && start.Text.Trim().Length > 0;
+    }
+
+    private void ShowPicture(string? path)
+    {
+        if (string.Equals(PictureThumb.Tag as string, path, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        PictureThumb.Tag = path;
+        PictureThumb.Source = null;
+        PictureName.Text = path is null ? string.Empty : Path.GetFileName(path);
+        PictureRow.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+        if (path is not null)
+        {
+            var file = new AttachedFile(PictureName.Text, path, path) { IsImage = true };
+            Faults.Run(async () =>
+            {
+                var image = new Image();
+                await ComposerImages.ThumbnailAsync(image, file).ConfigureAwait(true);
+                if (string.Equals(PictureThumb.Tag as string, path, StringComparison.Ordinal))
+                {
+                    PictureThumb.Source = image.Source;
+                }
+            });
+        }
     }
 
     private void OnKey(KeyRoutedEventArgs args)
     {
         bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
-        if (Images.Handle(args, shift) || args.Key != VirtualKey.Enter)
+        if (ReadingPicture && args.Key == VirtualKey.Enter)
+        {
+            args.Handled = true;
+            return;
+        }
+
+        if (Images.HandleEscape(args) || args.Key != VirtualKey.Enter)
         {
             return;
         }

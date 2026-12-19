@@ -26,6 +26,19 @@ public sealed class RequestTests
     private static readonly string[] Members = ["model", "tools", "messages", "stream", "stream_options", "max_tokens", "max_completion_tokens", "cache_prompt", "timings_per_token", "return_progress"];
     private static readonly string[] Forbidden = ["temperature", "top_p", "top_k", "seed", "n", "tool_choice", "parallel_tool_calls", "reasoning_effort", "reasoning_content", "thinking", "signature", "effort"];
 
+    [Fact]
+    public void Only_an_explicit_image_request_requires_one_function_call()
+    {
+        var image = Read with { Name = "generate_image" };
+        var request = new ModelRequest(System, [new UserMessage("Draw a cow")], [Ls], 1000, ModelEffort.None);
+        using JsonDocument body = JsonDocument.Parse(OpenAiRequest.Body(request.WithRequiredFunction(image), Local));
+        Assert.Equal("required", body.RootElement.GetProperty("tool_choice").GetString());
+        Assert.False(body.RootElement.GetProperty("parallel_tool_calls").GetBoolean());
+        Assert.Equal(1, body.RootElement.GetProperty("tools").GetArrayLength());
+        Assert.Equal(image.Name, body.RootElement.GetProperty("tools")[0].GetProperty("function").GetProperty("name").GetString());
+        Assert.DoesNotContain("tool_choice", Encoding.UTF8.GetString(OpenAiRequest.Body(request, Local)), StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, (ModelRequest Request, ProviderProfile Profile)> Scenarios()
     {
         static ModelRequest Of(IReadOnlyList<ToolDefinition> tools, params ModelMessage[] messages) => new(System, messages, tools, 4_096, ModelEffort.None);

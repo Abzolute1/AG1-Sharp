@@ -74,8 +74,10 @@ public sealed class PolishAuditTests
             {
                 Resize(app, Sizes[1]);
                 await OpenAsync(app, entry);
+                // A command posted by Invoke can still be behind the previous page’s last layout pass.
+                await WaitForHeadingAsync(app, title);
                 await ScrollAsync(app, 0);
-                await app.UntilAsync(visible => visible.Any(element => string.Equals(element.AutomationId, "settings.title", StringComparison.Ordinal) && string.Equals(element.Name, title, StringComparison.Ordinal)), title, Ct);
+                await app.UntilAsync(visible => visible.Any(element => element.AutomationId is "settings.title" && string.Equals(element.Name, title, StringComparison.Ordinal)), title, Ct);
                 foreach ((string Name, int Width, int Height) size in sizes)
                 {
                     Resize(app, size);

@@ -8,8 +8,8 @@ namespace Ag1.Desktop.Presentation.Design;
 /// revision 87, C32), whether the sidebar is shown, where the window was (v11, D6), which local models the model menu offers, and how the
 /// window looks and reads (<see cref="Design.Appearance"/>, Settings → Appearance, 2026-12-03). They are the desktop's own, since they change how things look and nothing the Host decides (plan
 /// revision 70, C3). They are kept in one file per user, <c>desktop\preferences.txt</c> under the data directory, one
-/// <c>name=value</c> line each; a file that cannot be read gives the defaults, a value out of range is ignored, and nothing
-/// in it reaches the Host.
+/// <c>name=value</c> line each; a file that cannot be read gives the defaults, a value out of range is ignored, and the Host validates each
+/// image request independently.
 /// </summary>
 public sealed partial class DisplayPreferences : ObservableObject
 {
@@ -25,7 +25,6 @@ public sealed partial class DisplayPreferences : ObservableObject
     private const string CultureKey = "culture";
     private const string FolderKey = "sessions.folder";
     private const string ProjectsKey = "projects.folder";
-    private const string ImagePortKey = "images.port";
     private const string GreetingsKey = "start.greetings";
     private const string ThinkingOpenKey = "thinking.open";
     private const string ThinkingHiddenKey = "thinking.hidden";
@@ -142,9 +141,16 @@ public sealed partial class DisplayPreferences : ObservableObject
     [ObservableProperty]
     public partial bool ThinkingOpen { get; set; }
 
-    /// <summary>Last local image port used successfully. Choosing a cloud service is never automatic.</summary>
+    /// <summary>The owner's choices for generating images in ordinary chat.</summary>
     [ObservableProperty]
-    public partial int ImagePort { get; set; } = 7860;
+    public partial ImagePreferences Images { get; set; } = new();
+
+    /// <summary>Last selected WebUI port on this PC.</summary>
+    public int ImagePort
+    {
+        get => Images.Port;
+        set => Images = Images with { Port = value };
+    }
 
     /// <summary>Vary the heading on a new chat with the time of day.</summary>
     [ObservableProperty]
@@ -193,12 +199,12 @@ public sealed partial class DisplayPreferences : ObservableObject
         bool keepServer = false;
         bool hideThinking = false;
         bool greetings = false;
-        int imagePort = 7860;
+        var images = new ImagePreferences();
         try
         {
             foreach ((string key, string value) in ReadPairs(file))
             {
-                imagePort = ReadImagePort(key, value, imagePort);
+                images = images.Read(key, value);
                 greetings |= string.Equals(key, GreetingsKey, StringComparison.Ordinal) && bool.TryParse(value, out bool vary) && vary;
                 hideThinking |= string.Equals(key, ThinkingHiddenKey, StringComparison.Ordinal) && bool.TryParse(value, out bool hides) && hides;
                 keepServer |= string.Equals(key, KeepServerKey, StringComparison.Ordinal) && bool.TryParse(value, out bool keeps) && keeps;
@@ -254,13 +260,9 @@ public sealed partial class DisplayPreferences : ObservableObject
         }
 
         var preferences = new DisplayPreferences(file, theme, width, open, overview, notifications, sidebar, window, hidden, menu, appearance);
-        preferences.SetLoaded(culture, folder, projects, thinking, live, todo, keepServer, hideThinking, greetings, imagePort);
+        preferences.SetLoaded(culture, folder, projects, thinking, live, todo, keepServer, hideThinking, greetings, images);
         return preferences;
     }
-
-    private static int ReadImagePort(string key, string value, int fallback) =>
-        string.Equals(key, ImagePortKey, StringComparison.Ordinal) && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port is >= 1024 and <= 65535
-            ? port : fallback;
 
     private static IEnumerable<(string Key, string Value)> ReadPairs(string file)
     {
@@ -306,7 +308,7 @@ public sealed partial class DisplayPreferences : ObservableObject
 
     partial void OnThinkingOpenChanged(bool value) => Save();
 
-    partial void OnImagePortChanged(int value) => Save();
+    partial void OnImagesChanged(ImagePreferences value) => Save();
 
     partial void OnVaryGreetingsChanged(bool value) => Save();
 
@@ -338,11 +340,11 @@ public sealed partial class DisplayPreferences : ObservableObject
     };
 
     /// <summary>The values read from the file, put in place without writing it again.</summary>
-    private void SetLoaded(string culture, string folder, string projects, bool thinking, bool window, bool todo, bool keepServer, bool hideThinking, bool greetings, int imagePort)
+    private void SetLoaded(string culture, string folder, string projects, bool thinking, bool window, bool todo, bool keepServer, bool hideThinking, bool greetings, ImagePreferences images)
     {
         _reading = true;
         ThinkingHidden = hideThinking;
-        ImagePort = imagePort;
+        Images = images;
         VaryGreetings = greetings;
         (Culture, NewSessionFolder, ProjectsFolder, ThinkingOpen, ThinkingWindow, TodoOpen, KeepServer) = (culture, folder, projects, thinking, window, todo, keepServer);
         _reading = false;
@@ -367,7 +369,7 @@ public sealed partial class DisplayPreferences : ObservableObject
                 + (Window is { } place ? WindowKey + "=" + place + "\n" : string.Empty)
                 + (HideFromCapture ? CaptureHiddenKey + "=True\n" : string.Empty)
                 + (ThinkingOpen ? ThinkingOpenKey + "=True\n" : string.Empty)
-                + (ImagePort == 7860 ? string.Empty : ImagePortKey + "=" + ImagePort.ToString(CultureInfo.InvariantCulture) + "\n")
+                + Images.Lines()
                 + (VaryGreetings ? GreetingsKey + "=True\n" : string.Empty)
                 + (ThinkingHidden ? ThinkingHiddenKey + "=True\n" : string.Empty)
                 + (ThinkingWindow ? string.Empty : ThinkingWindowKey + "=False\n")

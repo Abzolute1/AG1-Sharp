@@ -31,31 +31,57 @@ internal sealed class ChatStartPresenter
         _preferences = preferences;
         (_shell, _nav, _view) = (shell, nav, view);
         _composer = composer;
-        _opening = new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences));
+        _opening = new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences), () => preferences.Images.ChatTool());
         Start = new ChatStart(_opening, ui, Greeting.FileIn(SingleInstance.DataDirectory()), Clock(), history: GreetingHistory.Load(GreetingHistory.FileIn(SingleInstance.DataDirectory())));
-        _controls = new ComposerControls(shell, view.PickerParts, nav.Show) { CreateImage = Images };
+        _controls = new ComposerControls(shell, view.PickerParts, nav.Show);
         view.Images.Chat = OpenImageChatAsync;
         view.Images.OnChange = () =>
         {
-            _view.Settle();
+            _view.ShowSetup(_view.NeedsModel);
             Settle();
         };
+        _controls.IncludeImages(view.Images, preferences, SelectImage);
         _folders = new StartFolderPicker(shell, preferences, commands, Start, view, SelectWorkspace);
-        view.Attach(Start, Send, () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer, Images);
+        view.Attach(Start, Send, () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer);
         shell.PropertyChanged += OnChanged;
         nav.PropertyChanged += OnChanged;
 
         // A failed first send belongs to the opened chat even after a switch.
-        Start.Returned += (_, returned) => composer.ReturnDraft(returned.SessionId, returned.Text);
+        Start.Returned += (_, returned) => composer.ReturnDraft(returned.SessionId, returned.Text, returned.Picture);
     }
 
     /// <summary>The start's state.</summary>
     internal ChatStart Start { get; }
 
-    internal bool NeedsModel => _view.NeedsModel;
+    internal bool NeedsModel => _view.NeedsModel && _view.Images.Editor is null;
 
     private void Send()
     {
+        if (_view.ReadingPicture)
+        {
+            return;
+        }
+
+        if (_view.Images.Editor is { } image)
+        {
+            if (Start.Picture is null)
+            {
+                image.Send();
+            }
+            else if (!image.Busy)
+            {
+                Start.SetFolderNotice("The selected picture could not be opened for editing. Choose a different picture or remove it.");
+            }
+
+            return;
+        }
+
+        if (Start.Picture is not null && _controls.CurrentModel is { Vision: false } blind)
+        {
+            Start.SetFolderNotice(Contracts.Model.ImageWords.CannotSee(blind.Name));
+            return;
+        }
+
         if (NeedsModel)
         {
             if (!string.IsNullOrWhiteSpace(Start.Text))
@@ -95,14 +121,37 @@ internal sealed class ChatStartPresenter
     }
 
     /// <summary>The owner may choose an image provider even without a text model.</summary>
-    internal void Images()
+    internal void Images() => SelectImage(cloud: false);
+
+    private void SelectImage(bool cloud)
     {
-        if (_shell.State != ConnectionState.Connected || _shell.SelectedSession is not null || Start.IsSending)
+        if (_shell.State != ConnectionState.Connected || _shell.SelectedSession is not null || Start.IsSending || _view.ReadingPicture)
         {
             return;
         }
 
-        _view.Images.Begin(_shell, _preferences);
+        ImageEditorView editor = _view.Images.Begin(_shell, _preferences, cloud);
+        if (Start.Picture is { } path)
+        {
+            Faults.Run(async () =>
+            {
+                bool loaded = await editor.LoadPathAsync(path).ConfigureAwait(true);
+                if (ReferenceEquals(editor, _view.Images.Editor) && string.Equals(Start.Picture, path, StringComparison.Ordinal))
+                {
+                    if (loaded)
+                    {
+                        Start.Picture = null;
+                        Start.SetFolderNotice(null);
+                    }
+                    else
+                    {
+                        editor.Leave();
+                        Start.SetFolderNotice("Couldn’t prepare that picture for editing. Your original is still attached.");
+                    }
+                }
+            });
+        }
+
         _view.FocusBox();
     }
 

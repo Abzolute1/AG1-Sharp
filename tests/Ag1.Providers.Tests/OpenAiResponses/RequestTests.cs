@@ -25,6 +25,25 @@ public sealed class RequestTests
         "openai", ProviderProtocol.OpenAiResponses, new Uri("https://api.openai.com/v1"), "gpt-6.2-astra", 400_000, 128_000, SecretRef: "openai",
         Reasoning: new ReasoningWire("reasoning.effort", ["none", "low", "medium", "high", "xhigh"]));
 
+    [Fact]
+    public void Native_edits_include_the_previous_picture_on_the_latest_user_message_only()
+    {
+        byte[] bytes = [1, 2, 3];
+        var source = new ImagePart("previous.png", "image/png", Domain.Primitives.Sha256Digest.Compute(bytes), 512, 512);
+        var images = new ImageTool(512, 512, OpenAiModel: "gpt-image-2") { Required = true, Source = source.Filled(bytes) };
+        var request = new ModelRequest(System, [new UserMessage("Draw a cow"), new UserMessage("Make it golden"), new TailMessage("State")], [], 1_000, ModelEffort.None);
+        using JsonDocument sent = JsonDocument.Parse(ResponsesRequest.Body(request.WithImages(images), OpenAi));
+        var body = sent.RootElement;
+        Assert.Equal("edit", body.GetProperty("tools")[0].GetProperty("action").GetString());
+        var input = body.GetProperty("input");
+        Assert.Equal("Draw a cow", input[1].GetProperty("content").GetString());
+        JsonElement edit = input[2].GetProperty("content");
+        Assert.Equal("data:image/png;base64,AQID", edit[0].GetProperty("image_url").GetString());
+        Assert.Equal("Make it golden", edit[1].GetProperty("text").GetString());
+        Assert.Equal("State", input[3].GetProperty("content").GetString());
+        Assert.DoesNotContain("base64", Encoding.UTF8.GetString(ResponsesRequest.Body(request, OpenAi)), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

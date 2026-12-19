@@ -167,7 +167,7 @@ public sealed class ChatStartTests
             return Task.FromResult(Refusal is null ? ("ses_" + Opened.Count, (string?)null) : ((string?)null, Refusal));
         }
 
-        public Task<bool> SendAsync(string sessionId, string text, CancellationToken cancellationToken)
+        public Task<bool> SendAsync(string sessionId, string text, CancellationToken cancellationToken, string? picture = null)
         {
             Sent.Add((sessionId, text));
             return Task.FromResult(true);

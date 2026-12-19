@@ -29,8 +29,7 @@ internal sealed class PasteProbe
     /// <summary>Starts the probe when the test asked for it in an unseen window.</summary>
     public static void Start(ComposerView composer, string dataDirectory)
     {
-        bool unseen = UnseenWindow.Requested(Environment.GetEnvironmentVariable(Ag1.Contracts.Ipc.HostEnvironment.DataDirectoryVariable), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
-        if (!unseen || !string.Equals(Environment.GetEnvironmentVariable(Variable), "1", StringComparison.Ordinal))
+        if (!Requested)
         {
             return;
         }
@@ -42,6 +41,39 @@ internal sealed class PasteProbe
         probe._timer.Tick += (_, _) => probe.Poll();
         probe._timer.Start();
         Kept.Add(probe);
+    }
+
+    private static bool Requested => string.Equals(Environment.GetEnvironmentVariable(Variable), "1", StringComparison.Ordinal)
+        && UnseenWindow.Requested(Environment.GetEnvironmentVariable(Ag1.Contracts.Ipc.HostEnvironment.DataDirectoryVariable),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    // Only fixed files under this unseen test window's own temporary profile can stand in for a desktop drop or paste.
+    public static async Task FirstPictureAsync(Func<Windows.ApplicationModel.DataTransfer.DataPackageView?, Task> receive)
+    {
+        if (!Requested)
+        {
+            return;
+        }
+
+        string folder = SingleInstance.DataDirectory();
+        string path = Path.Combine(folder, "test-photo.png");
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+        if (File.Exists(Path.Combine(folder, "test-bitmap")))
+        {
+            package.SetBitmap(Windows.Storage.Streams.RandomAccessStreamReference.CreateFromFile(file));
+        }
+        else
+        {
+            package.SetStorageItems([file]);
+        }
+
+        await receive(package.GetView()).ConfigureAwait(true);
     }
 
     private void Poll()

@@ -15,15 +15,23 @@ internal sealed record StudioPixels(int Width, int Height, byte[] Data)
     public static async Task<ImageCanvasBody> OpenAsync(ImagePrepareBody request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        (StudioPixels image, bool resized) = await FitAsync(request.File).ConfigureAwait(false);
+        return await image.PreviewAsync(resized, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A chat photo is a prepared JPEG or PNG. The chat and editor have different upper bounds.
+    // Fit the upright pixels once, without first encoding a lossy JPEG a second time.
+    internal static async Task<(StudioPixels Pixels, bool Resized)> FitAsync(ReadOnlyMemory<byte> file)
+    {
         bool resized = false;
-        StudioPixels image = await DecodeAsync(request.File.ToArray(), (width, height) =>
+        StudioPixels image = await DecodeAsync(file.ToArray(), (width, height) =>
         {
             double scale = Math.Min((double)ImageStudio.MaxSide / Math.Max(width, height),
                 Math.Sqrt((double)ImageStudio.MaxPixels / ((long)width * height)));
             resized = scale < 1;
             return resized ? (Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale))) : (width, height);
         }).ConfigureAwait(false);
-        return await image.PreviewAsync(resized, cancellationToken).ConfigureAwait(false);
+        return (image, resized);
     }
 
     public static async Task<StudioPixels> DecodeAsync(byte[]? file, Func<int, int, (int Width, int Height)> fit)

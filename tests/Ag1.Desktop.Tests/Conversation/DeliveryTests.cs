@@ -102,6 +102,49 @@ public sealed class DeliveryTests
         Assert.Same(first, Assert.Single(queue.Items));
     }
 
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public async Task Only_plain_foreground_text_can_enable_images(bool queued, bool attached, bool expected)
+    {
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(script => script
+            .Answer(UiMethods.ConversationRead, new ConversationBody([], false))
+            .Answer(UiMethods.PromptSend, Done));
+        await using var chat = new ConversationViewModel(host.Connection, new InlineUi(), Session);
+        var tools = new Contracts.Model.ImageTool(512, 512, OpenAiModel: "gpt-image-2");
+        Assert.True(await ComposerSend.SendAsync(chat, "Draw me a cow with cloud wings", () => Task.FromResult(true),
+            plan: false, files: attached ? ["notes"] : null, goal: null, queue: queued, images: tools));
+        var sent = Assert.Single(host.Bodies<PromptSendBody>(UiMethods.PromptSend));
+        Assert.Equal(expected ? tools : null, sent.Images);
+        Assert.False(sent.Images?.Required ?? false);
+    }
+
+    [Theory]
+    [InlineData("No, make their arm robotic", false, true)]
+    [InlineData("no make their arm robotic", false, true)]
+    [InlineData("Make it blue", false, true)]
+    [InlineData("Create a new image of the coast", false, false)]
+    [InlineData("No, make their arm robotic", true, false)]
+    [InlineData("Make me have a flanell outfit, preserve my face and all other features", true, false)]
+    public async Task A_correction_uses_the_previous_result_unless_the_owner_attached_a_picture(string words, bool attach, bool previous)
+    {
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(script => script
+            .Answer(UiMethods.ConversationRead, new ConversationBody([], false))
+            .Answer(UiMethods.PromptSend, Done));
+        await using var chat = new ConversationViewModel(host.Connection, new InlineUi(), Session);
+        var picture = new ConversationImageBody(Contracts.Model.AnswerPictures.ModelImage + "1", Domain.Primitives.Sha256Digest.Compute([7]), 512, 512, "image/png");
+        var answer = new AnswerItem("first", 1, "", false, "", false, [], 1, 1, Images: [picture]);
+        chat.Turns.Add(new TurnItem("first", 1, "Create a portrait", false, [answer], TurnOutcome.EndTurn, 2));
+        var tools = new Contracts.Model.ImageTool(512, 512, LocalPort: 7860);
+        Assert.True(await ComposerSend.SendAsync(chat, words, () => Task.FromResult(true), plan: false,
+            files: attach ? ["photo.png"] : null, goal: null, images: tools, imageAttached: attach));
+        var sent = Assert.Single(host.Bodies<PromptSendBody>(UiMethods.PromptSend));
+        Assert.Equal(words, sent.Prompt);
+        Assert.NotNull(sent.Images);
+        Assert.Equal(previous ? picture.Digest : null, sent.Images.Source?.Digest);
+    }
+
     private static Task<ScriptedConnection> WithGoalAsync(TurnResultBody result, ConversationTurnBody turn) =>
         ScriptedConnection.OpenAsync(script => script
             .Answer(UiMethods.ConversationRead, new ConversationBody([turn], false))

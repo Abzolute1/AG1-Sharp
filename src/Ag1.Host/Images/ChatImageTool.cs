@@ -2,7 +2,6 @@ using System.Text.Json;
 using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Model;
 using Ag1.Domain.Errors;
-using Ag1.Domain.Providers;
 
 namespace Ag1.Host.Images;
 
@@ -20,7 +19,7 @@ internal static class ChatImageTool
 
     private static readonly ToolDefinition Tool = new(Name, Description, JsonElement.Parse(Schema));
 
-    public static ImageTool? ForMessage(bool owner, PromptSendBody message)
+    public static ImageTool? ForMessage(bool owner, PromptSendBody message, ImagePart? attached = null)
     {
         if (message.Images is not { } tool)
         {
@@ -32,13 +31,12 @@ internal static class ChatImageTool
             throw new Ag1Exception(ErrorCodes.RoleNotPermitted, "Image generation is available only to the owner of this chat.");
         }
 
-        if (message.Attachments is { Count: > 0 } || message.Offer is not null)
+        if (message.Offer is not null || message.Attachments is { Count: > 0 } && attached is null)
         {
             return null;
         }
 
-        ImagePurpose purpose = ImageIntent.Read(message.Prompt);
-        if (purpose is not (ImagePurpose.AskModel or ImagePurpose.Create))
+        if (ChatImageSource.ForMessage(tool, message.Prompt, message.Attachments?.Count ?? 0) is not { } permission)
         {
             return null;
         }
@@ -58,7 +56,8 @@ internal static class ChatImageTool
             return null;
         }
 
-        return tool with { Required = purpose == ImagePurpose.Create };
+        ImageTool selected = attached is null ? permission : permission with { Source = attached };
+        return selected.Source is not null ? selected.WithDirections(message.Prompt) : selected;
     }
 
     public static ModelRequest OfferLocal(ModelRequest request, bool required)
@@ -69,14 +68,20 @@ internal static class ChatImageTool
         }
 
         // The local endpoint is a Host capability. The model receives just one string parameter.
-        return request.WithImages(null) with
+        if (!required)
         {
-            Tools = required ? [Tool] : [.. request.Tools, Tool],
-            System = required ? request.System + "\n\nFor this picture request use generate_image exactly once. "
-                + "Supply the complete visual description. The tool displays the image, so do not invent a file, a link or an image in text." : request.System,
+            return request.WithImages(null) with { Tools = [.. request.Tools, Tool] };
+        }
+
+        return request.WithRequiredFunction(Tool) with
+        {
+            System = request.System + (request.ImageToolForTurn()?.Source is null
+                ? "\n\nFor this picture request use generate_image exactly once. "
+                : "\n\nThe tool will edit the supplied image in this chat. Use generate_image exactly once. Change only what the user requested. Preserve identity, face, pose, composition and details elsewhere unless the user asks to change them. ")
+                + "Supply the complete visual description. The tool displays the image, so do not invent a file, a link or an image in text.",
         };
     }
 
     public static ImageRenderBody LocalRequest(ImageTool tool, string prompt) =>
-        new(ImageStudio.Local, prompt, tool.Width, tool.Height, Port: tool.LocalPort);
+        new(ImageStudio.Local, tool.EditDescription(prompt, ImageStudio.MaxPrompt), tool.Width, tool.Height, Port: tool.LocalPort, Source: tool.Source?.Bytes());
 }

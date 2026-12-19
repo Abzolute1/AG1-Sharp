@@ -8,7 +8,7 @@ using Ag1.Host.Metering;
 namespace Ag1.Host.Images;
 
 /// <summary>
-/// One explicit owner action at a time. Independent from model tools and conversation history. No background
+/// One image request at a time across chat tools and dedicated image models. No background
 /// retry, provider fallback, automatic attachment, local file writes or remote storage lookup.
 /// </summary>
 internal sealed class StudioService(
@@ -17,7 +17,9 @@ internal sealed class StudioService(
     UsageLimitStore limits,
     TimeProvider time)
 {
-    internal static readonly TimeSpan Deadline = TimeSpan.FromMinutes(5);
+    // Reference conditioning and CPU offload can take longer than a cloud request.
+    internal static readonly TimeSpan Deadline = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan CloudDeadline = TimeSpan.FromMinutes(5);
     private const int MaxResponse = 12 * 1024 * 1024;
     private int _running;
 
@@ -41,10 +43,9 @@ internal sealed class StudioService(
 
         try
         {
-            using var timeout = new CancellationTokenSource(Deadline, time);
+            using var timeout = new CancellationTokenSource(local ? Deadline : CloudDeadline, time);
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             StudioEdit? edit = await StudioEdit.PrepareAsync(request, stop.Token).ConfigureAwait(false);
-            EgressRequest wire = StudioWire.Build(request, edit);
             if (!local)
             {
                 CheckImageCharges();
@@ -52,7 +53,10 @@ internal sealed class StudioService(
 
             stop.Token.ThrowIfCancellationRequested();
             IEgressClient client = local ? localFor(origin) : openAi;
-            byte[] image = await RequestAsync(client, wire, local, stop.Token).ConfigureAwait(false);
+            bool reference = local && edit is { Mask: null }
+                && await LocalImageFeatures.ReferencesAsync(client, origin, time, stop.Token).ConfigureAwait(false);
+            EgressRequest wire = StudioWire.Build(request, edit, reference);
+            byte[] image = await RequestAsync(client, wire, local, reference, stop.Token).ConfigureAwait(false);
             stop.Token.ThrowIfCancellationRequested();
             StudioPixels result = await StudioPixels.OutputAsync(image, request.Width, request.Height).ConfigureAwait(false);
             if (edit is not null)
@@ -78,7 +82,7 @@ internal sealed class StudioService(
             (error is not Ag1Exception failure || failure.Code == ErrorCodes.ProviderConnectFailed || failure.Code == ErrorCodes.ProviderUnavailable))
         {
             throw new Ag1Exception(ErrorCodes.ProviderConnectFailed, local
-                ? "Check that Stable Diffusion WebUI is running with its API enabled on the selected port."
+                ? "Start your local image server and check its port in Settings under Local models. AG1 did not retry."
                 : "The connection to OpenAI ended. Check your account before trying again. AG1 did not retry.", error);
         }
         catch (Exception error) when (error is COMException or ArgumentException or InvalidOperationException)
@@ -91,7 +95,7 @@ internal sealed class StudioService(
         }
     }
 
-    private static async Task<byte[]> RequestAsync(IEgressClient client, EgressRequest request, bool local, CancellationToken cancellationToken)
+    private static async Task<byte[]> RequestAsync(IEgressClient client, EgressRequest request, bool local, bool reference, CancellationToken cancellationToken)
     {
         await using EgressResponse response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.Status != 200)
@@ -99,8 +103,9 @@ internal sealed class StudioService(
             throw response.Status switch
             {
                 401 or 403 => new Ag1Exception(ErrorCodes.ProviderAuthentication, local
-                    ? "WebUI refused access. AG1 sends no credentials to local image servers."
+                    ? "The image server refused access. AG1 sends no credentials to local image servers."
                     : "OpenAI refused access. Check your saved key and permission to use this image model."),
+                404 when reference => new Ag1Exception(ErrorCodes.ProviderRejected, "The local server advertised image references but has no editing endpoint. Check the server version. AG1 did not retry."),
                 404 => new Ag1Exception(ErrorCodes.ProviderRejected, local
                     ? "The WebUI image API was not found on this port." : "Check the image model ID and access on your account."),
                 429 => new Ag1Exception(ErrorCodes.ProviderCapacity, "The image provider is at its limit. Check usage before retrying."),
@@ -110,6 +115,6 @@ internal sealed class StudioService(
 
         byte[] raw = await ImageBytes.ReadAtMostAsync(response.Body, MaxResponse, cancellationToken).ConfigureAwait(false)
             ?? throw new Ag1Exception(ErrorCodes.ProviderResponseMalformed, "The image response exceeded 12 MB. Try a smaller size.");
-        return StudioWire.Read(raw, local);
+        return StudioWire.Read(raw, local && !reference);
     }
 }

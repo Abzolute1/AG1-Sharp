@@ -1,11 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Ag1.Contracts.Events;
 using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Model;
 using Ag1.Domain.Errors;
 using Ag1.Domain.Ids;
 using Ag1.Domain.Ports;
+using Ag1.Domain.Primitives;
 using Ag1.Domain.Providers;
 using Ag1.Host.Images;
 using Ag1.Host.Metering;
@@ -53,6 +55,7 @@ public sealed class ChatImageProviderTests : IDisposable
             new ToolCallEnd("abc"), new Usage(21, 7), new Stop(StopReason.ToolUse));
         List<ModelEvent> events = await CollectAsync(WithRenderer(model, local), Ask);
         Assert.Equal("generate_image", Assert.Single(model.Request!.Tools).Name);
+        Assert.Equal("generate_image", model.Request.FunctionForTurn());
         Assert.Null(model.Request.ImageToolForTurn());
         Assert.Equal("A cow with wings of clouds", Assert.Single(local.Prompts));
         Assert.Equal(new Usage(21, 7), Assert.Single(events.OfType<Usage>()));
@@ -138,6 +141,49 @@ public sealed class ChatImageProviderTests : IDisposable
         Assert.Empty(local.Prompts);
     }
 
+    [Fact]
+    public async Task Edit_references_stay_in_the_same_chat_and_only_the_local_renderer_gets_the_pixels()
+    {
+        byte[] png = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
+        var picture = new ConversationImageBody(AnswerPictures.ModelImage + "1", Sha256Digest.Compute(png), 512, 512, "image/png");
+        var source = Assert.IsType<ImagePart>(ChatImageSource.From([picture]));
+        var answer = new ConversationAnswerBody(1, "", false, "", false, [], StopReason.EndTurn, 0, 0, 0, Images: [picture]);
+        var turn = new ConversationTurnBody(new TurnId(1), 1, "Draw a cow", false, [answer], TurnOutcome.EndTurn, 2);
+        var page = new ConversationBody([turn], false);
+        var message = Owner with { Prompt = "Give the cow cloud wings", Images = Local with { Source = source } };
+        var tool = Assert.IsType<ImageTool>(ChatImageTool.ForMessage(owner: true, message));
+        Assert.True(tool.Required);
+        Assert.Equal(source, ChatImageEdit.Check(page, tool));
+        Assert.Throws<Ag1Exception>(() => ChatImageEdit.Check(page with { Turns = [] }, tool));
+        Assert.Throws<Ag1Exception>(() => ChatImageEdit.Check(page with { Turns = [turn with { Outcome = TurnOutcome.Failed }] }, tool));
+        Assert.Throws<Ag1Exception>(() => ChatImageEdit.Check(page, tool with { Source = source with { Digest = Sha256Digest.Compute([1]) } }));
+        var correction = message with { Prompt = "No, make their arm robotic", Attachments = ["portrait.png"] };
+        Assert.Null(ChatImageTool.ForMessage(owner: true, correction));
+        var attached = source with { Name = "portrait.png" };
+        var fromUpload = Assert.IsType<ImageTool>(ChatImageTool.ForMessage(owner: true, correction, attached));
+        Assert.Equal(attached, fromUpload.Source);
+        var outfit = correction with { Prompt = "Make me have a flanell outfit, preserve my face and all other features" };
+        var dressing = Assert.IsType<ImageTool>(ChatImageTool.ForMessage(owner: true, outfit, attached));
+        Assert.Equal(attached, dressing.Source);
+        Assert.StartsWith(outfit.Prompt, ChatImageTool.LocalRequest(dressing, "Red flannel shirt.").Prompt, StringComparison.Ordinal);
+        Assert.Equal(outfit.Prompt, ChatImageTool.LocalRequest(dressing, new string('a', ImageStudio.MaxPrompt)).Prompt);
+        Assert.True(fromUpload.Required);
+        Assert.Null(ChatImageTool.ForMessage(owner: true, correction with { Prompt = "Describe this picture" }, attached));
+        Assert.Null(ChatImageTool.ForMessage(owner: true, correction with { Attachments = ["a", "b"] }, attached));
+        Assert.Null(ChatImageSource.From([picture, picture]));
+        Assert.Null(ChatImageSource.From([picture with { Target = "photo.png" }]));
+        Assert.Null(ChatImageSource.From([picture with { MediaType = "image/svg+xml" }]));
+        Assert.Null(ChatImageTool.ForMessage(owner: true, message with { Prompt = "Create a new picture of the ocean" })!.Source);
+        var local = new ImageServer(png, edit: true);
+        var model = new Model(new ToolCallStart("a", "generate_image"), new ToolCallArgsDelta("a", "{\"prompt\":\"Cow with cloud wings\"}"),
+            new ToolCallEnd("a"), new Stop(StopReason.ToolUse));
+        List<ModelEvent> events = await CollectAsync(WithRenderer(model, local), Ask.WithImages(tool with { Source = source.Filled(png) }));
+        Assert.Equal("Give the cow cloud wings\n\nCow with cloud wings", Assert.Single(local.Prompts));
+        Assert.Null(model.Request!.ImageToolForTurn());
+        Assert.Null(Assert.Single(model.Request.Messages.OfType<UserMessage>()).Images);
+        Assert.Single(events.OfType<ImageOutput>());
+    }
+
     private ChatImageProvider WithRenderer(Model model, ImageServer local) =>
         new(model, new StudioService(local, _ => local, new UsageLimitStore(_folder), TimeProvider.System));
 
@@ -168,15 +214,26 @@ public sealed class ChatImageProviderTests : IDisposable
         }
     }
 
-    private sealed class ImageServer(byte[] png) : IEgressClient
+    private sealed class ImageServer(byte[] png, bool edit = false) : IEgressClient
     {
         public List<string> Prompts { get; } = [];
 
         public Task<EgressResponse> SendAsync(EgressRequest request, CancellationToken cancellationToken)
         {
-            Assert.Equal("http://127.0.0.1:7860/sdapi/v1/txt2img", request.Uri.AbsoluteUri);
+            if (request.Method is "GET")
+            {
+                Assert.True(edit);
+                Assert.Null(request.Body);
+                Assert.Empty(request.SecretHeaders);
+                Assert.Equal("http://127.0.0.1:7860/sdcpp/v1/capabilities", request.Uri.AbsoluteUri);
+                return Task.FromResult(new EgressResponse(404, [], new MemoryStream(), new MemoryStream()));
+            }
+
+            Assert.Equal("http://127.0.0.1:7860/sdapi/v1/" + (edit ? "img2img" : "txt2img"), request.Uri.AbsoluteUri);
             Assert.Empty(request.SecretHeaders);
             using JsonDocument document = JsonDocument.Parse(request.Body!.Value);
+            Assert.Equal(edit, document.RootElement.TryGetProperty("init_images", out _));
+            Assert.False(document.RootElement.TryGetProperty("mask", out _));
             Prompts.Add(document.RootElement.GetProperty("prompt").GetString()!);
             string body = "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}";
             return Task.FromResult(new EgressResponse(200, [], new MemoryStream(Encoding.UTF8.GetBytes(body)), new MemoryStream()));

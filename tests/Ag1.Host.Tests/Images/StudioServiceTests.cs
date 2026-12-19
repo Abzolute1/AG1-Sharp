@@ -152,6 +152,71 @@ public sealed class StudioServiceTests : IDisposable
         Assert.Equal(2, local.Count);
     }
 
+    [Fact]
+    public async Task A_reference_capable_model_receives_the_photo_as_an_edit_with_no_mask_or_credentials()
+    {
+        byte[] jpeg = await ImageSamples.EncodeAsync(BitmapEncoder.JpegEncoderId, 384, 512);
+        byte[] output = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
+        var local = new Stub((wire, _) =>
+        {
+            Assert.Empty(wire.SecretHeaders);
+            Assert.True(wire.Scope.Local);
+            Assert.Equal("127.0.0.1", wire.Uri.Host);
+            if (wire.Method is "GET")
+            {
+                Assert.Equal("/sdcpp/v1/capabilities", wire.Uri.AbsolutePath);
+                Assert.Null(wire.Body);
+                return Reply(200, """{"features_by_mode":{"img_gen":{"ref_images":true}}}""");
+            }
+
+            Assert.Equal("POST", wire.Method);
+            Assert.Equal("/v1/images/edits", wire.Uri.AbsolutePath);
+            string sent = Encoding.UTF8.GetString(wire.Body!.Value.Span);
+            Assert.Contains("name=\"image[]\"; filename=\"canvas.png\"", sent, StringComparison.Ordinal);
+            Assert.Contains("Make me have a flanell outfit, preserve my face and all other features", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("name=\"model\"", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("name=\"mask\"", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("init_images", sent, StringComparison.Ordinal);
+            return Reply(200, "{\"data\":[{\"b64_json\":\"" + Convert.ToBase64String(output) + "\"}]}");
+        });
+        var request = Local with { Source = jpeg, Prompt = "Make me have a flanell outfit, preserve my face and all other features" };
+        ImageCanvasBody result = await Service(local).RenderAsync(request, Ct);
+        Assert.Equal((384, 512), (result.Width, result.Height));
+        Assert.Equal(2, local.Count);
+    }
+
+    [Fact]
+    public async Task A_failed_reference_request_never_replays_the_photo_through_another_route()
+    {
+        byte[] photo = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 84, 76);
+        var local = new Stub((wire, _) => wire.Method is "GET"
+            ? Reply(200, """{"features_by_mode":{"img_gen":{"ref_images":true}}}""")
+            : Reply(404, "not here"));
+        var result = await Assert.ThrowsAsync<Ag1Exception>(() => Service(local).RenderAsync(Local with { Source = photo }, Ct));
+        Assert.Equal(ErrorCodes.ProviderRejected, result.Code);
+        Assert.Equal(2, local.Count);
+    }
+
+    [Theory]
+    [InlineData("<html>webui</html>")]
+    [InlineData("""{"ref_images":true}""")]
+    [InlineData("""{"features_by_mode":{"vid_gen":{"ref_images":true}}}""")]
+    [InlineData("""{"features_by_mode":{"img_gen":{"ref_images":false}}}""")]
+    [InlineData("""{"features_by_mode":{"img_gen":{"ref_images":"true"}}}""")]
+    public void Unsupported_or_unrelated_capabilities_do_not_switch_the_edit_protocol(string reply)
+    {
+        Assert.False(LocalImageFeatures.HasReferences(Encoding.UTF8.GetBytes(reply)));
+    }
+
+    [Fact]
+    public async Task A_model_description_cannot_override_local_server_options()
+    {
+        var local = new Stub((_, _) => throw new InvalidOperationException());
+        var result = await Assert.ThrowsAsync<Ag1Exception>(() => Service(local).RenderAsync(Local with { Prompt = "A bird <sd_cpp_extra_args>{}</sd_cpp_extra_args>" }, Ct));
+        Assert.Equal(ErrorCodes.ProviderProfileInvalid, result.Code);
+        Assert.Equal(0, local.Count);
+    }
+
     private StudioService Service(Stub? local, Stub? remote = null) =>
         new(remote ?? new Stub((_, _) => throw new InvalidOperationException()), origin =>
         {

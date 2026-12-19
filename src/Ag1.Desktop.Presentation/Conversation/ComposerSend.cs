@@ -12,7 +12,7 @@ public static class ComposerSend
     /// Shows <paramref name="prompt"/> at once, awaits <paramref name="ready"/> and sends it as a turn of <paramref name="conversation"/>;
     /// false when the model could not start or the Host did not take it, so that its words can be given back to the composer.
     /// </summary>
-    public static async Task<bool> SendAsync(ConversationViewModel conversation, string prompt, Func<Task<bool>> ready, bool plan, IReadOnlyList<string>? files, Goals.GoalRequest? goal, bool queue = false)
+    public static async Task<bool> SendAsync(ConversationViewModel conversation, string prompt, Func<Task<bool>> ready, bool plan, IReadOnlyList<string>? files, Goals.GoalRequest? goal, bool queue = false, Contracts.Model.ImageTool? images = null, bool imageAttached = false)
     {
         ArgumentNullException.ThrowIfNull(conversation);
         ArgumentNullException.ThrowIfNull(ready);
@@ -26,6 +26,13 @@ public static class ComposerSend
             return await conversation.Update.SendAsync(turn.TurnId, text).ConfigureAwait(true);
         }
 
+        if (images is not null && !queue && !plan && goal is null && files is not { Count: > 0 }
+            && conversation.Turns is [.., { Outcome: Contracts.Events.TurnOutcome.EndTurn, GoalTurn: null, UnderGoal: not true, Answers: [.., { Images: { } pictures }] }])
+        {
+            // Bind an edit to the picture visible when Send was pressed, before starting a local chat server.
+            images = images with { Source = Contracts.Ipc.ChatImageSource.From(pictures) };
+        }
+
         bool shown = !plan && goal is null && conversation.Pend(prompt);
         if (!await ready().ConfigureAwait(true))
         {
@@ -37,6 +44,6 @@ public static class ComposerSend
             return false;
         }
 
-        return await conversation.SendAsync(prompt, plan, files, goal).ConfigureAwait(true);
+        return await conversation.SendAsync(prompt, plan, files, goal, images: queue || files is { Count: > 0 } && !imageAttached ? null : images).ConfigureAwait(true);
     }
 }

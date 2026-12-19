@@ -130,7 +130,7 @@ public sealed class StartScreenshotTests
         RECT title = (await app.ElementAsync("start.greeting", Ct)).Native.CurrentBoundingRectangle;
         RECT project = (await app.ElementAsync("start.project", Ct)).Native.CurrentBoundingRectangle;
         RECT input = (await app.ElementAsync("start.box", Ct)).Native.CurrentBoundingRectangle;
-        RECT tools = (await app.ElementAsync("start.images", Ct)).Native.CurrentBoundingRectangle;
+        RECT tools = (await app.ElementAsync("start.attach", Ct)).Native.CurrentBoundingRectangle;
         RECT access = (await app.ElementAsync("start.access", Ct)).Native.CurrentBoundingRectangle;
         RECT model = (await app.ElementAsync("start.model", Ct)).Native.CurrentBoundingRectangle;
         RECT send = (await app.ElementAsync("start.send", Ct)).Native.CurrentBoundingRectangle;

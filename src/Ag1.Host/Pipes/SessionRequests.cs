@@ -49,6 +49,9 @@ internal sealed class SessionRequests
     /// <summary>The files attached to prompts (2026-12-03); none for a Host composed without them, which refuses an attachment.</summary>
     public PromptFiles? Files { get; set; }
 
+    /// <summary>Checks a reference against the latest completed reply inside the session's turn slot.</summary>
+    public Images.ChatImageEdit? ImageEdits { get; init; }
+
     /// <summary>The owner's labels, for the methods that refuse a deleted session.</summary>
     public SessionLabels Labels => _labels;
 
@@ -68,15 +71,16 @@ internal sealed class SessionRequests
             case UiMethods.PromptSend:
                 PromptSendBody prompt = IpcBody.Decode<PromptSendBody>(request.Body);
                 RequireNotDeleted(prompt.SessionId);
-                Contracts.Model.ImageTool? images = Images.ChatImageTool.ForMessage(from.IsOwner, prompt);
+                PromptSendBody original = prompt;
                 prompt = prompt with { Prompt = Skills.SkillPrompts.Place(_sessions.Models?.Skills, from.IsOwner, prompt.Prompt, prompt.SessionId) };
-                string text = prompt.Attachments is not { Count: > 0 } ? prompt.Prompt
-                    : Files is { } files ? await files.PromptAsync(from.IsOwner, prompt.SessionId, prompt.Prompt, prompt.Attachments, cancellationToken).ConfigureAwait(false)
+                (string text, Contracts.Model.ImagePart? attached) = prompt.Attachments is not { Count: > 0 } ? (prompt.Prompt, null)
+                    : Files is { } files ? await files.PrepareAsync(from.IsOwner, prompt.SessionId, prompt.Prompt, prompt.Attachments, cancellationToken).ConfigureAwait(false)
                     : throw new Ag1Exception(ErrorCodes.MethodUnavailable, "This Host takes no attached files.");
+                Contracts.Model.ImageTool? images = Images.ChatImageTool.ForMessage(from.IsOwner, original, attached);
                 // A reply of an offer is the owner's own press: from any other connection, or with files, the message is the sender's words.
                 OfferPick? pick = from.IsOwner && prompt.Offer is { } offer && prompt.Attachments is not { Count: > 0 } ? new OfferPick(offer.TurnId, offer.Choice) : null;
                 return IpcBody.Encode(await TurnAsync(from, prompt.SessionId, (actor, stop) => images is null
-                    ? actor.PromptAsync(text, pick, stop) : actor.PromptWithImagesAsync(text, images, stop), cancellationToken).ConfigureAwait(false));
+                    ? actor.PromptAsync(text, pick, stop) : PromptWithImagesAsync(actor, prompt.SessionId, text, images, attached, stop), cancellationToken).ConfigureAwait(false));
             case UiMethods.GoalStart:
                 // A goal starts as a turn of its session, attended as a prompt is (plan revision 43, G2).
                 GoalStartBody goal = IpcBody.Decode<GoalStartBody>(request.Body);
@@ -140,6 +144,18 @@ internal sealed class SessionRequests
     {
         RequireNotDeleted(sessionId);
         (await _sessions.LoadAsync(sessionId, cancellationToken).ConfigureAwait(false)).Presenter.Attach(from);
+    }
+
+    private async Task<TurnResult> PromptWithImagesAsync(SessionActor actor, SessionId session, string text, Contracts.Model.ImageTool images, Contracts.Model.ImagePart? attached, CancellationToken stop)
+    {
+        if (images.Source is not null)
+        {
+            images = ImageEdits is { } edits
+                ? await edits.CheckAsync(session, images, attached, stop).ConfigureAwait(false)
+                : throw new Ag1Exception(ErrorCodes.MethodUnavailable, "This chat cannot edit the last image.");
+        }
+
+        return await actor.PromptWithImagesAsync(text, images, stop).ConfigureAwait(false);
     }
 
     /// <summary>Reserve the chat before loading it, so a second image request cannot wait and then send.</summary>
