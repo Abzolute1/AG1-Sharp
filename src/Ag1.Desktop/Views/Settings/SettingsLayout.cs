@@ -90,4 +90,30 @@ internal static class SettingsLayout
             action.HorizontalAlignment = stacked ? HorizontalAlignment.Left : normal;
         }
     }
+
+    /// <summary>The arrow keys move along the segments, as in any segmented choice.</summary>
+    internal static void OnSegmentKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        int step = args.Key switch
+        {
+            Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Up => -1,
+            Windows.System.VirtualKey.Right or Windows.System.VirtualKey.Down => 1,
+            _ => 0,
+        };
+        if (sender is not RadioButton { Parent: Panel group } current)
+        {
+            return;
+        }
+
+        int at = group.Children.IndexOf(current) + step;
+        if (step == 0 || at < 0 || at >= group.Children.Count)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        var next = (RadioButton)group.Children[at];
+        _ = next.Focus(FocusState.Keyboard);
+        next.IsChecked = true;
+    }
 }

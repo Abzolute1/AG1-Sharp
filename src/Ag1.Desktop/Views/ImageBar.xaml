@@ -2,7 +2,7 @@
     x:Class="Ag1.Desktop.Views.ImageBar"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    AutomationProperties.AutomationId="image.tools">
+    AutomationProperties.Name="Image tools" AutomationProperties.AutomationId="image.tools">
   <Grid Padding="8,0,8,8" ColumnSpacing="4">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="Auto" />

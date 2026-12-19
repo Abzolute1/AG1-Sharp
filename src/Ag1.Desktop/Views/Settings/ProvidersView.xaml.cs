@@ -20,6 +20,9 @@ internal sealed partial class ProvidersView : UserControl, ISettingsTopicView
     private ShellContext? _context;
     private ProvidersViewModel? _providers;
 
+    private void OnProviderSize(object sender, SizeChangedEventArgs args) => ProviderLayout.Header((Grid)sender, args.NewSize.Width);
+    private void OnFieldSize(object sender, SizeChangedEventArgs args) => ProviderLayout.Fields((Grid)sender, args.NewSize.Width);
+
     public ProvidersView()
     {
         InitializeComponent();

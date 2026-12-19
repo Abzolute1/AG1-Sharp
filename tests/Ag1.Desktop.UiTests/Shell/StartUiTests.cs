@@ -165,6 +165,7 @@ public sealed class StartUiTests
         }
 
         await app.ElementAsync("image.tools", Ct);
+        await app.ElementAsync("image.send", Ct);
         Assert.Equal(description, (await app.ElementAsync("start.box", Ct)).ValueText);
         Assert.Null(Element.Find(app.Uia, app.Window, "start.model"));
         Assert.Null(Element.Find(app.Uia, app.Window, "image.prompt"));
@@ -185,6 +186,8 @@ public sealed class StartUiTests
         KeepImage(app, "edit", scale);
         (await app.ElementAsync("image.expand", Ct)).Invoke();
         await app.ElementAsync("image.canvas", Ct);
+        await app.ElementAsync("image.radius", Ct);
+        await app.ElementAsync("image.erase", Ct);
         KeepImage(app, "brush", scale);
         (await app.ElementAsync("image.close", Ct)).Invoke();
         await app.ElementAsync("composer.send", Ct);

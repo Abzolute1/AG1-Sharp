@@ -17,7 +17,7 @@ namespace Ag1.Desktop.Views.Settings;
 internal sealed class UsageView : UserControl, ISettingsTopicView
 {
     private readonly StackPanel _page = new();
-    private readonly RadioButtons _periods = new() { MaxColumns = 3 };
+    private readonly StackPanel _periods = new() { Orientation = Orientation.Horizontal };
     private readonly TextBlock _days = new() { Style = SettingsParts.Style("Ag1SettingsLine"), VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _figures = new();
     private readonly StackPanel _limits = new();
@@ -29,19 +29,20 @@ internal sealed class UsageView : UserControl, ISettingsTopicView
     public UsageView()
     {
         _limitsSection = new SpendLimitsSection(_limits);
-        _page.Children.Add(SettingsParts.Lead("What your model requests used and cost, counted on this PC as each answer arrives. Prices are the providers' published ones."));
-        var choice = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Margin = new Thickness(0, 20, 0, 0) };
+        _page.Children.Add(SettingsParts.Lead("Review requests and estimated costs on this PC using each provider’s published prices."));
+        StackPanel choice = Pair(20);
         foreach ((string words, UsagePeriod period, string id) in new[] { ("Today", UsagePeriod.Today, "today"), ("This week", UsagePeriod.Week, "week"), ("This month", UsagePeriod.Month, "month") })
         {
-            var item = new RadioButton { Content = words, Style = SettingsParts.Style("Ag1ChoiceRadio"), Tag = period };
+            var item = new RadioButton { Content = words, Style = SettingsParts.Style("Ag1ChoiceRadio"), Tag = period, GroupName = "usage.period" };
             AutomationProperties.SetAutomationId(item, "usage.period." + id);
             item.Checked += (_, _) => Choose(period);
-            _periods.Items.Add(item);
+            item.KeyDown += SettingsLayout.OnSegmentKey;
+            _periods.Children.Add(item);
         }
 
         AutomationProperties.SetName(_periods, "Which days to count");
         SettingsParts.Even(_periods);
-        choice.Children.Add(new ContentControl { Content = new Border { Style = SettingsParts.Style("Ag1SegmentFrame"), Child = _periods }, IsTabStop = false });
+        choice.Children.Add(new Border { Style = SettingsParts.Style("Ag1SegmentFrame"), Child = _periods, HorizontalAlignment = HorizontalAlignment.Left });
         AutomationProperties.SetAutomationId(_days, "usage.days");
         choice.Children.Add(_days);
         _page.Children.Add(choice);
@@ -138,7 +139,8 @@ internal sealed class UsageView : UserControl, ISettingsTopicView
         }
 
         _choosing = true;
-        _periods.SelectedIndex = (int)model.Period;
+        ((RadioButton)_periods.Children[(int)model.Period]).IsChecked = true;
+
         _choosing = false;
         _days.Text = model.PeriodWords;
         _figures.Children.Clear();
@@ -165,10 +167,22 @@ internal sealed class UsageView : UserControl, ISettingsTopicView
         }
     }
 
+    private static StackPanel Pair(double top)
+    {
+        var pair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Margin = new Thickness(0, top, 0, 0) };
+        pair.SizeChanged += (_, args) =>
+        {
+            bool stacked = args.NewSize.Width < 576;
+            pair.Orientation = stacked ? Orientation.Vertical : Orientation.Horizontal;
+            pair.Spacing = stacked ? 6 : 16;
+        };
+        return pair;
+    }
+
     private void ShowFigures(UsageViewModel model)
     {
-        var cost = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 24, 0, 0) };
-        var amount = new TextBlock { Text = model.Cost, Style = SettingsParts.Style("Ag1TextName"), FontSize = 24, VerticalAlignment = VerticalAlignment.Bottom };
+        StackPanel cost = Pair(24);
+        var amount = new TextBlock { Text = model.Cost, TextWrapping = TextWrapping.Wrap, Style = SettingsParts.Style("Ag1TextName"), FontSize = 24, VerticalAlignment = VerticalAlignment.Bottom };
         Typography.SetNumeralAlignment(amount, FontNumeralAlignment.Tabular);
         AutomationProperties.SetAutomationId(amount, "usage.cost");
         AutomationProperties.SetName(amount, "Cost: " + (model.Total is { } total ? UsageFigures.CostSpoken(total) : model.Cost));
@@ -225,22 +239,22 @@ internal sealed class UsageView : UserControl, ISettingsTopicView
     /// <summary>The period's figures in one frame, each a quiet label over its exact count.</summary>
     private static Border Strip(UsageViewModel model)
     {
-        var strip = new Grid { Padding = new Thickness(16, 12, 16, 12), ColumnSpacing = 16 };
+        var strip = new Grid { RowSpacing = 12, ColumnSpacing = 8 };
         int column = 0;
         foreach ((string label, string value) in model.Figures)
         {
-            strip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var cell = new StackPanel { Spacing = 2 };
-            cell.Children.Add(new TextBlock { Text = label, Style = SettingsParts.Style("Ag1TextHelp"), Foreground = SettingsParts.Brush("Ag1SubtleForegroundBrush"), TextWrapping = TextWrapping.NoWrap });
-            var figure = new TextBlock { Text = value, Style = SettingsParts.Style("Ag1TextInterface"), FontSize = 15, TextWrapping = TextWrapping.NoWrap };
+            cell.Children.Add(new TextBlock { Text = label, Style = SettingsParts.Style("Ag1TextHelp"), Foreground = SettingsParts.Brush("Ag1SubtleForegroundBrush"), TextWrapping = TextWrapping.Wrap });
+            var figure = new TextBlock { Text = value, Style = SettingsParts.Style("Ag1TextInterface"), FontSize = 15, TextWrapping = TextWrapping.Wrap };
             Typography.SetNumeralAlignment(figure, FontNumeralAlignment.Tabular);
             cell.Children.Add(figure);
             AutomationProperties.SetName(cell, label + ": " + value);
             AutomationProperties.SetAutomationId(cell, "usage.figure." + column.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            Grid.SetColumn(cell, column++);
+            column++;
             strip.Children.Add(cell);
         }
 
+        UsageTable.Arrange(strip, summary: true);
         Border frame = SettingsParts.Frame([strip]);
         frame.Margin = new Thickness(0, 16, 0, 8);
         return frame;
