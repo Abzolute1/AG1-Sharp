@@ -26,7 +26,7 @@ public sealed class SingleInstanceUiTests
         (await app.ElementAsync("sidebar.session." + first, Ct)).Select();
         await app.ElementAsync("sidebar.session." + second, Ct);
 
-        var start = new ProcessStartInfo(DesktopApp.Executable(), [Presentation.Shell.RecentWorkspaces.Argument, host.WorkspaceIdOf(second)]) { UseShellExecute = false };
+        var start = new ProcessStartInfo(app.LaunchPath, [Presentation.Shell.RecentWorkspaces.Argument, host.WorkspaceIdOf(second)]) { UseShellExecute = false };
         start.Environment[HostEnvironment.DataDirectoryVariable] = host.Options.DataDirectory;
         start.Environment["AG1S_DESKTOP_UNSEEN"] = "1";
         OwnersScreen.MustBeFree();

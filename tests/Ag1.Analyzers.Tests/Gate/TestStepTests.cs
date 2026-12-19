@@ -31,7 +31,7 @@ public sealed class TestStepTests
     }
 
     [Fact]
-    public void Only_desktop_tests_need_a_temporary_directory_on_the_checkout_volume()
+    public void The_UI_rig_keeps_the_test_accounts_private_temporary_directories()
     {
         using var fixture = new GateFixture();
         var step = new TestStep("G5", "Ag1.Desktop.UiTests", "screens", coverage: false)
@@ -39,14 +39,10 @@ public sealed class TestStepTests
             Environment = static _ => new Dictionary<string, string>(StringComparer.Ordinal) { ["SCREEN"] = "path" },
         };
         GateContext context = fixture.NewContext();
-        string other = fixture.Root.StartsWith("D:", StringComparison.OrdinalIgnoreCase) ? @"C:\Temp" : @"D:\Temp";
-
-        Assert.False(step.BuildCommand(context, fixture.Root).Environment!.ContainsKey("TEMP"));
-        IReadOnlyDictionary<string, string> changes = step.BuildCommand(context, other).Environment!;
+        IReadOnlyDictionary<string, string> changes = step.BuildCommand(context).Environment!;
         Assert.Equal("path", changes["SCREEN"]);
-        Assert.Equal(changes["TEMP"], changes["TMP"], StringComparer.Ordinal);
-        Assert.True(Directory.Exists(changes["TEMP"]));
-        Assert.StartsWith(context.GateDirectory + Path.DirectorySeparatorChar, changes["TEMP"], StringComparison.OrdinalIgnoreCase);
-        Assert.Null(new TestStep("G5", "Ag1.Security.Windows.Tests", "permissions", true).BuildCommand(context, other).Environment);
+        Assert.DoesNotContain("TEMP", changes.Keys, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("TMP", changes.Keys, StringComparer.OrdinalIgnoreCase);
+        Assert.Null(new TestStep("G5", "Ag1.Security.Windows.Tests", "permissions", true).BuildCommand(context).Environment);
     }
 }

@@ -42,7 +42,7 @@ internal sealed class TestStep : GateStep
     /// <summary>Variables the test run is given on top of the gate's environment, made from the gate's context; null for none.</summary>
     public Func<GateContext, IReadOnlyDictionary<string, string>>? Environment { get; init; }
 
-    internal CommandSpec BuildCommand(GateContext context, string? temp = null)
+    internal CommandSpec BuildCommand(GateContext context)
     {
         string results = context.Relative(Path.Combine(context.GateDirectory, "tests", _resultsName));
         string[] arguments = _coverage
@@ -60,22 +60,11 @@ internal sealed class TestStep : GateStep
         };
         arguments = [.. arguments, "--timeout", minutes.ToString(CultureInfo.InvariantCulture) + "m", "--long-running", "120", "--no-ansi"];
 
-        IReadOnlyDictionary<string, string>? variables = Environment?.Invoke(context);
-        if (string.Equals(_project, "Ag1.Desktop.UiTests", StringComparison.Ordinal) && !string.Equals(
-            Path.GetPathRoot(temp ?? Path.GetTempPath()), Path.GetPathRoot(context.RepositoryRoot), StringComparison.OrdinalIgnoreCase))
-        {
-            // The test host must share a file identity with the linked install. NTFS hard links
-            // cannot cross from the checkout volume to a profile on another drive.
-            string path = Directory.CreateDirectory(Path.Combine(context.GateDirectory, "desktop-temp")).FullName;
-            Dictionary<string, string> desktop = variables is null ? new(StringComparer.OrdinalIgnoreCase) : new(variables, StringComparer.OrdinalIgnoreCase);
-            desktop["TEMP"] = path;
-            desktop["TMP"] = path;
-            variables = desktop;
-        }
-
+        // Fixture data belongs under the account's private temp directory. LinkedInstall
+        // puts only the hard-linked executable tree on the test assembly's volume.
         return CommandSpec.Dotnet("test-" + _resultsName, arguments) with
         {
-            Environment = variables,
+            Environment = Environment?.Invoke(context),
             Timeout = TimeSpan.FromMinutes(minutes + 5),
         };
     }

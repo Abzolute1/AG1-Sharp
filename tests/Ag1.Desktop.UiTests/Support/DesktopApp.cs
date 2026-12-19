@@ -33,6 +33,9 @@ internal sealed class DesktopApp : IAsyncDisposable
     /// <summary>From <c>Process.Start</c> to the window's <c>Window_WindowOpened</c> event (batch C7).</summary>
     public TimeSpan Startup { get; }
 
+    /// <summary>The same installed path must be used for a second activation of this instance.</summary>
+    public string LaunchPath => _process.StartInfo.FileName;
+
     /// <summary>Whether the app's process has ended.</summary>
     public bool HasExited => _process.HasExited;
 

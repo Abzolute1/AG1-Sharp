@@ -71,13 +71,7 @@ internal sealed class StudioEdit
         StudioPixels restored = await new StudioPixels(_width, _height, crop).ResizeAsync(_source.Width, _source.Height).ConfigureAwait(false);
         if (_selection is not null)
         {
-            for (int i = 0; i < _selection.Length; i++)
-            {
-                if (_selection[i] == 0)
-                {
-                    _source.Data.AsSpan(i * 4, 4).CopyTo(restored.Data.AsSpan(i * 4, 4));
-                }
-            }
+            StudioBlend.Apply(_source, restored, _selection, cancellationToken);
         }
 
         return restored;

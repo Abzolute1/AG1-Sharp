@@ -1,3 +1,5 @@
+using System.Threading.Channels;
+
 namespace Ag1.Contracts.Ipc;
 
 /// <summary>
@@ -8,7 +10,9 @@ public sealed class FrameChannel : IAsyncDisposable
 {
     private readonly Stream _input;
     private readonly Stream _output;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    // Holding the single slot owns the write. Completing the channel releases every queued
+    // writer, even when the in-flight write has not yet observed that its stream closed.
+    private readonly Channel<bool> _gate = Channel.CreateBounded<bool>(1);
 
     /// <summary>Creates a channel that reads from <paramref name="input"/> and writes to <paramref name="output"/>; they may be one stream.</summary>
     public FrameChannel(Stream input, Stream output)
@@ -21,15 +25,22 @@ public sealed class FrameChannel : IAsyncDisposable
     public async ValueTask WriteAsync(Envelope envelope, CancellationToken cancellationToken)
     {
         byte[] payload = EnvelopeCodec.Encode(envelope);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _gate.Writer.WriteAsync(true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ChannelClosedException closed)
+        {
+            throw new ObjectDisposedException("The frame channel has closed.", closed);
+        }
+
         try
         {
             await FrameCodec.WriteFrameAsync(_output, payload, CancellationToken.None).ConfigureAwait(false);
-            await _output.FlushAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
-            _gate.Release();
+            _gate.Reader.TryRead(out _);
         }
     }
 
@@ -45,12 +56,21 @@ public sealed class FrameChannel : IAsyncDisposable
     /// <summary>Closes both directions. A read or write that is waiting ends with an error.</summary>
     public async ValueTask DisposeAsync()
     {
-        await _input.DisposeAsync().ConfigureAwait(false);
-        if (!ReferenceEquals(_input, _output))
+        if (!_gate.Writer.TryComplete())
         {
-            await _output.DisposeAsync().ConfigureAwait(false);
+            return;
         }
 
-        _gate.Dispose();
+        try
+        {
+            await _input.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!ReferenceEquals(_input, _output))
+            {
+                await _output.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 }

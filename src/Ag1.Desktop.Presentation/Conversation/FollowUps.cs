@@ -26,12 +26,23 @@ public sealed class FollowUps
     }
 
     /// <summary>Takes <paramref name="item"/> back before it is sent.</summary>
-    public void Remove(QueuedPrompt item) => Items.Remove(item);
+    public void Remove(QueuedPrompt item)
+    {
+        // Two identical messages are two independent actions.
+        for (int index = 0; index < Items.Count; index++)
+        {
+            if (ReferenceEquals(Items[index], item))
+            {
+                Items.RemoveAt(index);
+                return;
+            }
+        }
+    }
 
     /// <summary>The next follow-up, taken off the queue; null when none waits.</summary>
     public QueuedPrompt? TakeNext()
     {
-        if (Items.Count == 0)
+        if (Items.Count == 0 || Items[0].Held)
         {
             return null;
         }

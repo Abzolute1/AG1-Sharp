@@ -65,6 +65,9 @@ internal sealed record ProbePlan
     [System.Text.Json.Serialization.JsonIgnore]
     public bool OutsideEveryTier { get; init; }
 
+    /// <summary>The tier test reads the initial counter before it releases N6 on the existing input pipe.</summary>
+    public bool WaitForObserver { get; init; }
+
     /// <summary>The loopback address of the harness's TCP listener (N2), which also receives N4's connection.</summary>
     public required string LoopbackAddress { get; init; }
 

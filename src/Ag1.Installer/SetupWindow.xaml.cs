@@ -64,6 +64,7 @@ internal sealed partial class SetupWindow : Window
             Root.LayoutUpdated += (_, _) => LayoutReport.Keep(Root, Body, report, Dragging, ref last);
         }
 
+        Root.SizeChanged += (_, args) => Fit(args.NewSize);
         Chrome(factor);
         BuildSteps();
         Fill();
@@ -111,6 +112,12 @@ internal sealed partial class SetupWindow : Window
         SetTitleBar(DragBar);
         window.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         var presenter = OverlappedPresenter.Create();
+        // The sandbox also measures a full-size window on a small test display.
+        if (_sandbox is not null)
+        {
+            (presenter.PreferredMaximumWidth, presenter.PreferredMaximumHeight) = (2048, 1400);
+        }
+
         presenter.IsResizable = false;
         presenter.IsMaximizable = false;
         presenter.IsMinimizable = false;
@@ -213,6 +220,7 @@ internal sealed partial class SetupWindow : Window
     {
         SetupFacts facts = _model.Facts;
         SetupPage page = _model.Page;
+        StartPage(page);
         Heading.Text = _model.Heading;
         Lead.Text = LeadOf(page);
         WelcomePanel.Visibility = Shown(page == SetupPage.Welcome);

@@ -146,7 +146,10 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     /// False when the Host did not take the message (refused, or the connection ended under it before its turn was seen), so that its
     /// words can be given back. A message, not a plan or goal, shows at once as the owner's bubble (<see cref="Pend"/>) until its turn does.
     /// </summary>
-    public async Task<bool> SendAsync(string prompt, bool planFirst = false, IReadOnlyList<string>? attachments = null, Goals.GoalRequest? goal = null, PromptOfferBody? offer = null)
+    public Task<bool> SendAsync(string prompt, bool planFirst = false, IReadOnlyList<string>? attachments = null, Goals.GoalRequest? goal = null, PromptOfferBody? offer = null) =>
+        SendCoreAsync(prompt, planFirst, attachments, goal, offer, queued: null);
+
+    private async Task<bool> SendCoreAsync(string prompt, bool planFirst, IReadOnlyList<string>? attachments, Goals.GoalRequest? goal, PromptOfferBody? offer, QueuedPrompt? queued)
     {
         string text = prompt?.Trim() ?? string.Empty;
         if (text.Length == 0)
@@ -157,26 +160,13 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         using var stop = new CancellationTokenSource();
         if (IsRunning || Interlocked.CompareExchange(ref _sending, stop, null) is not null)
         {
-            _batch.Then(() =>
-            {
-                Transcript.Pending.Withdraw(text);
-                Queue.Add(text, planFirst, attachments, goal);
-                SendNext();
-            });
+            Enqueue(queued, text, planFirst, attachments, goal);
             return true;
         }
 
         // Whether the Host took it is known from its turn once seen (connection ended) or its refusal; nothing of a message before counts.
         bool pends = !planFirst && goal is null;
-        Transcript.Pending.Leaves();
-        _batch.Then(() =>
-        {
-            IsSending = true;
-            IsRunning = true;
-            Notice = null;
-            Offers.Close();
-            _ = !pends || Transcript.Pending.Show(text);
-        });
+        BeginSend(text, pends);
         string? notice;
         bool taken = true;
         try
@@ -186,7 +176,8 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             TurnResultBody result = planFirst || goal is not null
                 ? await _connection.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, goal?.Body(_sessionId, text) ?? new GoalStartBody(_sessionId, text, Mode: GoalModes.PlanFirst), stop.Token).ConfigureAwait(false)
                 : await _connection.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(_sessionId, text, attachments, offer), stop.Token).ConfigureAwait(false);
-            notice = TurnNotices.Of(result);
+            taken = pends || !await FailedBeforeGoalAsync(result).ConfigureAwait(false);
+            notice = taken ? TurnNotices.Of(result) : TurnNotices.NotStarted(result, planFirst);
         }
         catch (HostCallException refused) when (stop.IsCancellationRequested && string.Equals(refused.Code, Ag1.Domain.Errors.ErrorCodes.ToolCancelled.Value, StringComparison.Ordinal))
         {
@@ -223,7 +214,14 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         {
             IsSending = false;
             Notice = notice;
-            _ = taken || Transcript.Pending.Withdraw(text);
+            if (!taken)
+            {
+                Transcript.Pending.Withdraw(text);
+                if (queued is not null)
+                {
+                    Queue.Items.Insert(0, queued with { Held = true });
+                }
+            }
         });
         Reread(all: true);
         return taken;
@@ -334,7 +332,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         if (!IsRunning && Volatile.Read(ref _sending) is null && Queue.TakeNext() is { } next)
         {
             // The turn ended: the next follow-up goes now.
-            _ = SendAsync(next.Text, next.PlanFirst, next.Attachments, next.Goal);
+            _ = SendCoreAsync(next.Text, next.PlanFirst, next.Attachments, next.Goal, offer: null, next);
         }
     }
 

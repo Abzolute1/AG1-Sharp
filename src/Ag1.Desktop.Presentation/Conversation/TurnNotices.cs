@@ -23,6 +23,18 @@ internal static class TurnNotices
         return result.ErrorCode is { } code ? $"{Explained(code) ?? Said(code, result.ErrorMessage)} ({code})" : null;
     }
 
+    /// <summary>The turn was recorded but failed before the requested goal existed.</summary>
+    internal static string NotStarted(TurnResultBody result, bool plan)
+    {
+        string opening = plan ? "The plan did not start." : "The goal did not start.";
+        if (result.ErrorCode is "AG1-TOL-019")
+        {
+            return opening + " AG1 could not check this workspace. Check folder access and try again. (AG1-TOL-019)";
+        }
+
+        return Of(result) is { } reason ? opening + " " + reason : opening;
+    }
+
     /// <summary>Said of a turn a fault of AG1 Sharp itself stopped, when the background service gave no words of it.</summary>
     internal const string Fault = "A fault in AG1 Sharp itself stopped this turn. Send again; if it keeps happening, restart AG1 Sharp.";
 
@@ -52,8 +64,8 @@ internal static class TurnNotices
     {
         "AG1-PRV-014" => "The model server could not be reached. Check the selected model’s server address and make sure its server is running, then send again.",
         "AG1-PRV-021" => "The model server did not answer in time. Send again, or check that it is not busy with another request.",
-        "AG1-PRV-020" => "The model provider refused the key. Check it on Settings, API keys.",
-        "AG1-PRV-013" => "No key is stored for this provider. Add it on Settings, API keys.",
+        "AG1-PRV-020" => "The model provider refused the key. Check it in Settings under Models.",
+        "AG1-PRV-013" => "No key is stored for this provider. Add it in Settings under Models.",
         "AG1-PRV-018" => "The model provider is at capacity. Send again in a moment.",
         _ => null,
     };
