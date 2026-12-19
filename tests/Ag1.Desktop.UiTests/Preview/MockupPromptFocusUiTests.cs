@@ -119,7 +119,7 @@ public sealed class MockupPromptFocusUiTests
 
     private static async Task StopAsync(BoardHand hand)
     {
-        await hand.ClickAsync(8, 700);
+        await hand.ClickBackgroundAsync();
         await hand.UntilAsync("!document.querySelector('.frame.using')", "no mockup in use");
     }
 

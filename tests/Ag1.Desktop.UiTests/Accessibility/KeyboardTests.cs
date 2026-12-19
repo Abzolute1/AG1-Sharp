@@ -79,7 +79,7 @@ public sealed class KeyboardTests
     }
 
     private static bool Hidden() =>
-        !string.Equals(Environment.GetEnvironmentVariable("AG1S_TEST_VM_KEYBOARD"), "1", StringComparison.Ordinal);
+        !string.Equals(Environment.GetEnvironmentVariable("AG1S_VM_FOREGROUND"), "1", StringComparison.Ordinal);
 
     private static Task<Element> FocusedAsync(DesktopApp app, string automationId) =>
         app.Uia.UntilAsync(

@@ -78,7 +78,7 @@ public sealed class MockupPromptUiTests
         await TryAsync(app, hand, "noisy.html");
         await WhileAsync(hand);
         Assert.Equal(Owners, composer.ValueText);
-        await hand.ClickAsync(8, 700);
+        await hand.ClickBackgroundAsync();
         await hand.UntilAsync("!document.querySelector('.frame.using')", "no mockup in use");
 
         // 4. The owner's real click on home's button puts its words in the box after the owner's own, sends nothing, and the box has the keyboard.
@@ -92,7 +92,7 @@ public sealed class MockupPromptUiTests
         await WhileAsync(hand);
         Assert.Equal(Owners + "\nMake the header blue", composer.ValueText.ReplaceLineEndings("\n"));
         Assert.DoesNotContain(Element.Visible(app.Uia, app.Window), static element => element.AutomationId.StartsWith("conversation.prompt.", StringComparison.Ordinal) && element.Name.Contains("blue", StringComparison.Ordinal));
-        await hand.ClickAsync(8, 700);
+        await hand.ClickBackgroundAsync();
         await hand.UntilAsync("!document.querySelector('.frame.using')", "no mockup in use");
 
         // 5. Approve sends the owner's message at once, of the mockup's name and version only; the box keeps what it holds.
@@ -118,7 +118,7 @@ public sealed class MockupPromptUiTests
     /// </summary>
     private static async Task<(double X, double Y, double Width, double Height)> TryAsync(DesktopApp app, BoardHand hand, string file)
     {
-        await hand.ClickAsync(8, 700);
+        await hand.ClickBackgroundAsync();
         await hand.UntilAsync("!document.querySelector('.label.selected') && !document.querySelector('.frame.using')", "no frame selected");
         (await app.ElementAsync("preview.board.fit", Ct)).Invoke();
         await hand.RestAsync();

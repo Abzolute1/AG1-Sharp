@@ -115,7 +115,7 @@ switch ($Group) {
         1..10 | ForEach-Object { Invoke-RegressionCheck Desktop @('Shell.OpenRowTests') "session$_" -Coverage }
         Invoke-RegressionCheck Contracts @() contracts -Coverage
     }
-    { $_ -in 'Chat', 'Native', 'Boards', 'Gallery' } {
+    { $_ -in 'Chat', 'Native', 'Boards', 'Gallery', 'Interface' } {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         $env:AG1S_TEST_VM_KEYBOARD = '1'
@@ -151,20 +151,12 @@ switch ($Group) {
                 'TaskPane.WorkStopUiTests'
             )
             Native = @(
-                'Ownership.DesktopOwnerTests',
-                'Parity.ParityJournalTests',
-                'Preview.BoardOwnerUiTests',
                 'Preview.BoardPickPictureUiTests',
                 'Preview.BoardPictureTests',
                 'Preview.BoardSurfaceUiTests',
-                'Preview.BoardUiTests',
                 'Preview.MockupPromptFocusUiTests',
                 'Preview.MockupPromptUiTests',
-                'Preview.MockupUiTests',
-                'Preview.PreviewAgainUiTests',
                 'Preview.PreviewKeysUiTests',
-                'Preview.PreviewPictureUiTests',
-                'Preview.PreviewScriptPolicyUiTests',
                 'Preview.PreviewUiTests'
             )
             Boards = @(
@@ -188,7 +180,9 @@ switch ($Group) {
                 'Evidence.LongTranscriptTests',
                 'Evidence.MemoriesScreenshotTests',
                 'Evidence.MenuScreenshotTests',
-                'Evidence.MockupReviewTests',
+                'Evidence.MockupReviewTests'
+            )
+            Interface = @(
                 'Evidence.OutputsPanelTests',
                 'Evidence.PastedTextUiTests',
                 'Evidence.PlanOfferReviewTests',
@@ -210,16 +204,6 @@ switch ($Group) {
         } else {
             Invoke-RegressionCheck Desktop.Ui $cases[$Group] $Group
         }
-    }
-    Interface {
-        # This file only runs as the temporary test user of a dedicated GitHub-hosted VM.
-        $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
-        $env:AG1S_TEST_VM_KEYBOARD = '1'
-        dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c Release --no-restore -v quiet
-        if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
-        Invoke-RegressionCheck Desktop.Ui @('Accessibility.KeyboardTests','Accessibility.AutomationTreeTests') interface
-        Invoke-RegressionCheck Desktop.Ui @('Startup.ColdStartTests') launch
-        if (Test-Path 'artifacts/perf/P6-desktop.txt') { Get-Content 'artifacts/perf/P6-desktop.txt' }
     }
 }
 if ($failed.Count) { throw "Check the results of $($failed -join ', ')." }

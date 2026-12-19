@@ -97,6 +97,27 @@ internal sealed class BoardHand(string dataDirectory)
         return (at[0], at[1], at[2], at[3]);
     }
 
+    /// <summary>Clicks a visible piece of the empty board, outside every frame and toolbar.</summary>
+    public async Task ClickBackgroundAsync()
+    {
+        string point = await EvaluateAsync("""
+            (() => {
+              for (let inset = 8; inset < Math.min(innerHeight, innerWidth) / 2; inset += 16) {
+                for (const y of [innerHeight - inset, inset]) {
+                  for (const x of [inset, innerWidth - inset]) {
+                    const target = document.elementFromPoint(x, y);
+                    if (target && (target.id === 'board' || target.id === 'layer')) return [x, y];
+                  }
+                }
+              }
+              return [];
+            })()
+            """);
+        double[] at = Numbers(point);
+        Assert.True(at.Length == 2, "No empty area of the board was visible for the background click.");
+        await ClickAsync(at[0], at[1]);
+    }
+
     /// <summary>A click of the left button at a point of the pane; two for a double click.</summary>
     public async Task ClickAsync(double x, double y, int count = 1)
     {
