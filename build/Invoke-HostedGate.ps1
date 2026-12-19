@@ -61,6 +61,12 @@ function Invoke-StandardGate {
         $scratch = [IO.Directory]::CreateDirectory((Join-Path $local 'AG1GateTemp'))
         $env:TEMP = $scratch.FullName
         $env:TMP = $scratch.FullName
+        # The new standard account runs in the disposable runner's interactive session.
+        # Its notification state may be busy even though this VM has no owner at the screen.
+        # A developer running the gate locally retains the usual full-screen guard.
+        if ($Phase -eq 'P8') {
+            $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
+        }
         "Test temp file system: $([IO.DriveInfo]::new($scratch.Root.FullName).DriveFormat)"
         # Only the disposable user's profile trusts this one checkout, which belongs to the runner.
         git config --global --add safe.directory $root
