@@ -68,13 +68,15 @@ internal sealed class SessionRequests
             case UiMethods.PromptSend:
                 PromptSendBody prompt = IpcBody.Decode<PromptSendBody>(request.Body);
                 RequireNotDeleted(prompt.SessionId);
+                Contracts.Model.ImageTool? images = Images.ChatImageTool.ForMessage(from.IsOwner, prompt);
                 prompt = prompt with { Prompt = Skills.SkillPrompts.Place(_sessions.Models?.Skills, from.IsOwner, prompt.Prompt, prompt.SessionId) };
                 string text = prompt.Attachments is not { Count: > 0 } ? prompt.Prompt
                     : Files is { } files ? await files.PromptAsync(from.IsOwner, prompt.SessionId, prompt.Prompt, prompt.Attachments, cancellationToken).ConfigureAwait(false)
                     : throw new Ag1Exception(ErrorCodes.MethodUnavailable, "This Host takes no attached files.");
                 // A reply of an offer is the owner's own press: from any other connection, or with files, the message is the sender's words.
                 OfferPick? pick = from.IsOwner && prompt.Offer is { } offer && prompt.Attachments is not { Count: > 0 } ? new OfferPick(offer.TurnId, offer.Choice) : null;
-                return IpcBody.Encode(await TurnAsync(from, prompt.SessionId, (actor, stop) => actor.PromptAsync(text, pick, stop), cancellationToken).ConfigureAwait(false));
+                return IpcBody.Encode(await TurnAsync(from, prompt.SessionId, (actor, stop) => images is null
+                    ? actor.PromptAsync(text, pick, stop) : actor.PromptWithImagesAsync(text, images, stop), cancellationToken).ConfigureAwait(false));
             case UiMethods.GoalStart:
                 // A goal starts as a turn of its session, attended as a prompt is (plan revision 43, G2).
                 GoalStartBody goal = IpcBody.Decode<GoalStartBody>(request.Body);

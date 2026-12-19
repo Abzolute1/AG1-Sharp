@@ -25,6 +25,34 @@ public sealed class RequestTests
         "openai", ProviderProtocol.OpenAiResponses, new Uri("https://api.openai.com/v1"), "gpt-6.2-astra", 400_000, 128_000, SecretRef: "openai",
         Reasoning: new ReasoningWire("reasoning.effort", ["none", "low", "medium", "high", "xhigh"]));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_owner_can_enable_an_image_tool_on_the_selected_first_party_chat_model(bool direct)
+    {
+        var images = new ImageTool(512, 512, 7860, "gpt-image-2.5-flare") { Required = direct };
+        var request = new ModelRequest(System, [new UserMessage("Make a picture of a cow")], [Read], 1_000, ModelEffort.None).WithImages(images);
+        using JsonDocument sent = JsonDocument.Parse(ResponsesRequest.Body(request, OpenAi));
+        JsonElement body = sent.RootElement;
+        Assert.False(body.GetProperty("store").GetBoolean());
+        Assert.False(body.GetProperty("parallel_tool_calls").GetBoolean());
+        Assert.Equal(2, body.GetProperty("tools").GetArrayLength());
+        JsonElement image = body.GetProperty("tools")[0];
+        Assert.Equal("image_generation", image.GetProperty("type").GetString());
+        Assert.Equal("gpt-image-2.5-flare", image.GetProperty("model").GetString());
+        Assert.Equal(direct ? "generate" : "auto", image.GetProperty("action").GetString());
+        Assert.Equal(direct, body.TryGetProperty("tool_choice", out JsonElement choice));
+        if (direct)
+        {
+            Assert.Equal("image_generation", choice.GetProperty("type").GetString());
+        }
+
+        Assert.DoesNotContain("7860", body.GetRawText(), StringComparison.Ordinal);
+        byte[] ordinary = ResponsesRequest.Body(request.WithImages(null), OpenAi);
+        Assert.Equal(ordinary, ResponsesRequest.Body(request.WithImages(images with { OpenAiModel = null }), OpenAi));
+        Assert.Equal(ordinary, ResponsesRequest.Body(request, OpenAi with { BaseUrl = new Uri("https://example.test") }));
+    }
+
     [Fact]
     public void A_tool_round_serialises_byte_for_byte_with_the_reasoning_item_verbatim_and_other_wires_reasoning_left_out()
     {

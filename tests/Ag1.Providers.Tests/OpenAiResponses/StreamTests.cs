@@ -198,7 +198,44 @@ public sealed class StreamTests
         Assert.Equal(
             [new ImageOutput("image/webp", "UklGRg=="), new ImageOutput("image/png", "iVBORw0KGgo="), new TextDelta("Two pictures."), new Usage(12, 3), new Stop(StopReason.EndTurn)],
             events);
-        Assert.Equal(1, ignored);
+        Assert.Equal(0, ignored);
+    }
+
+    [Fact]
+    public async Task Only_an_enabled_Responses_image_stream_accepts_a_full_size_picture()
+    {
+        string base64 = new('a', SseDecoder.MaxEventBytes + 1024);
+        string body = Stream(
+            Created,
+            """{"type":"response.output_item.added","output_index":0,"item":{"id":"ig_1","type":"image_generation_call"}}""",
+            """{"type":"response.image_generation_call.partial_image","output_index":0,"partial_image_b64":"preview"}""",
+            """{"type":"response.output_item.done","output_index":0,"item":{"id":"ig_1","type":"image_generation_call","status":"completed","result":"PAYLOAD"}}""".Replace("PAYLOAD", base64, StringComparison.Ordinal),
+            Completed(UsageJson));
+        List<ModelEvent> normal = await CollectAsync(ScriptedEgress.Serving(Encoding.UTF8.GetBytes(body)));
+        Assert.DoesNotContain(normal, static item => item is ImageOutput);
+        Assert.Contains(normal, static item => item is Error);
+        var enabled = Request.WithImages(new ImageTool(512, 512, OpenAiModel: "gpt-image-2"));
+        var provider = new ResponsesProvider(ScriptedEgress.Serving(Encoding.UTF8.GetBytes(body)), new FakeTimeProvider());
+        var received = new List<ModelEvent>();
+        await foreach (ModelEvent item in provider.StreamAsync(enabled, ResponsesProfile, Ct))
+        {
+            received.Add(item);
+        }
+
+        Assert.Equal(base64, Assert.Single(received.OfType<ImageOutput>()).Base64);
+        Assert.Equal(new Stop(StopReason.EndTurn), received[^1]);
+    }
+
+    [Fact]
+    public async Task A_failed_image_item_cannot_publish_partial_pixels_as_a_finished_answer()
+    {
+        string body = Stream(
+            Created,
+            """{"type":"response.output_item.added","output_index":0,"item":{"id":"ig_1","type":"image_generation_call"}}""",
+            """{"type":"response.output_item.done","output_index":0,"item":{"id":"ig_1","type":"image_generation_call","status":"failed","result":"partial"}}""",
+            Completed(UsageJson));
+        (List<ModelEvent> events, _) = await ReadAsync(body);
+        Assert.DoesNotContain(events, static item => item is ImageOutput);
     }
 
     [Theory]

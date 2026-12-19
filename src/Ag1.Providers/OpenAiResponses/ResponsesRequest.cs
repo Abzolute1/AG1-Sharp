@@ -59,7 +59,8 @@ public static class ResponsesRequest
         {
             writer.WriteStartObject();
             writer.WriteString("model", profile.Model);
-            WriteTools(writer, request.Tools);
+            ImageTool? images = request.ImageToolForTurn()?.NativeFor(profile) == true ? request.ImageToolForTurn() : null;
+            WriteTools(writer, request.Tools, images);
             writer.WriteStartArray("input");
             // The project's instructions join the system prompt in its one developer message (2026-12-10), as on Chat Completions.
             string system = request.JoinedSystem();
@@ -122,14 +123,23 @@ public static class ResponsesRequest
         return true;
     }
 
-    private static void WriteTools(Utf8JsonWriter writer, IReadOnlyList<ToolDefinition> tools)
+    private static void WriteTools(Utf8JsonWriter writer, IReadOnlyList<ToolDefinition> tools, ImageTool? images)
     {
-        if (tools.Count == 0)
+        if (tools.Count == 0 && images is null)
         {
             return;
         }
 
         writer.WriteStartArray("tools");
+        if (images is not null)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "image_generation");
+            writer.WriteString("model", images.OpenAiModel);
+            writer.WriteString("action", images.Required ? "generate" : "auto");
+            writer.WriteEndObject();
+        }
+
         foreach (ToolDefinition tool in tools)
         {
             writer.WriteStartObject();
@@ -143,6 +153,16 @@ public static class ResponsesRequest
         }
 
         writer.WriteEndArray();
+        if (images is not null)
+        {
+            writer.WriteBoolean("parallel_tool_calls", value: false);
+            if (images.Required)
+            {
+                writer.WriteStartObject("tool_choice");
+                writer.WriteString("type", "image_generation");
+                writer.WriteEndObject();
+            }
+        }
     }
 
     private static void WriteMessage(Utf8JsonWriter writer, ModelMessage message)

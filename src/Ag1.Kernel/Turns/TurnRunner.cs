@@ -75,6 +75,9 @@ internal sealed class TurnRunner
     /// <summary>The reply of the open offer the owner pressed to send this turn's prompt, if they did (the decision card of 2026-12-10).</summary>
     public OfferPick? Pick { get; init; }
 
+    /// <summary>The owner's image tool choice for this message. Never inherited by automatic steps.</summary>
+    public ImageTool? Images { get; init; }
+
     /// <summary>Told the turn's id once its start is journaled, before the model is asked (2026-12-11: an owner's message to a goal is then given).</summary>
     public Action<TurnId>? Started { get; init; }
 
@@ -304,7 +307,9 @@ internal sealed class TurnRunner
         _observer?.OnContextCompiled(Record.SessionId, compiled.Compiled, compiled.Events.OfType<ContextRebased>().FirstOrDefault());
 
         DateTimeOffset started = _ports.Time.GetUtcNow();
-        (BlobReference stored, ModelResponse response) = await _exchange.SendAsync(scope.TurnId, number, compiled.Request, () => _requests = number, allowance, cancellationToken).ConfigureAwait(false);
+        ModelRequest request = number == 1 && Images is not null && Record.ActiveGoal is null
+            ? compiled.Request.WithImages(Images) : compiled.Request;
+        (BlobReference stored, ModelResponse response) = await _exchange.SendAsync(scope.TurnId, number, request, () => _requests = number, allowance, cancellationToken).ConfigureAwait(false);
 
         // A write's or edit's precondition the model left out is the session's own last state of the file, put into the call before it is recorded (D-P8-104).
         response = await _states.FillAsync(response, Record, scope.Ports, cancellationToken).ConfigureAwait(false);
