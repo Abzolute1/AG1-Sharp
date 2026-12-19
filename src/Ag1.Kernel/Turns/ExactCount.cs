@@ -17,7 +17,7 @@ namespace Ag1.Kernel.Turns;
 internal static class ExactCount
 {
     /// <summary>The tokens a chat template adds around one message, at most, as the count allows for them.</summary>
-    public const int TemplateTokensPerMessage = 16;
+    public const int TemplateTokensPerMessage = Context.Compiler.WireCounter.TemplateTokensPerMessage;
 
     /// <summary>
     /// <paramref name="compiled"/> with its exact count when its estimate is near the edge and the session's server gives one; otherwise

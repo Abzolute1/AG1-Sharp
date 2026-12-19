@@ -42,7 +42,7 @@ internal static class Calibration
         if (options.CalibrateTokens && options.Provider.SelfHosted
             && options.Context.WindowTokens < Ag1.Domain.Providers.ProviderProfile.KeepsStatesFromWindow)
         {
-            budget = budget with { ReserveDenseDigits = true };
+            budget = budget with { SmallLocalWindow = true };
         }
 
         return (budget, ConfigurationKey.Compute(options, budget, toolSurface), changed ? (int)(factor * 10_000m) : null);

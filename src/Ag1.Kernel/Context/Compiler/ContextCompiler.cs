@@ -37,7 +37,7 @@ internal static class ContextCompiler
         bool free = options.Canonical || options.Permit == Working.RewritePermit.Cold;
         // Rounds and segments are the only consumers of the links. Keep validating every
         // pair, but allocate the per-answer result lists only when those passes can run.
-        Dictionary<string, Pair> callers = MarkPairs(slots, linkResults: pressure);
+        Dictionary<string, Pair> callers = MarkPairs(slots, linkResults: pressure || options.SetAsideAll);
         int leased = Protect(slots, pressure, options, callers);
         SkillPins.Mark(slots, options);
         pass.ShapeArrivals(free);
@@ -125,7 +125,7 @@ internal static class ContextCompiler
     {
         if (item is ResultItem { Stored: { } stored } result
             && rung is Rung.ResultStub or Rung.MetadataEvicted
-            && options.Forms is FormRenderer && !options.Budget.ReserveDenseDigits
+            && options.Forms is FormRenderer && !options.Budget.SmallLocalWindow
             && options.Store?.Has(result.Seq, rung) != true)
         {
             cost = options.Budget.EstimateTokens(Projector.MeasureResult(result, stored, rung, options.Boundary, out body));

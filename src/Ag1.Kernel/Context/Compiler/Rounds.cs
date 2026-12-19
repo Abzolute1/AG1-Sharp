@@ -33,6 +33,48 @@ internal sealed class Rounds(Slot[] slots, CompileOptions options)
         && answer.Results.TrueForAll(static result => result is { Protected: false, Rung: Rung.MetadataEvicted })
         && !(_options.KeepsReasoning && KeepsTextWithoutReasoning(item));
 
+    /// <summary>
+    /// Last resort on a small local window. Even the handles of several parallel batches can
+    /// overflow it. Archive an older complete batch only after every result in it has already
+    /// become a handle. Keep the latest answer, owner messages, skills and leases in place.
+    /// </summary>
+    public void MakeRoomForLatest(ReductionPass pass)
+    {
+        int latest = Array.FindLastIndex(_slots, static slot => slot.Item is AssistantItem);
+        int start = Array.FindLastIndex(_slots, static slot => slot.Item is UserItem { IsUpdate: false });
+        // MarkerBook combines adjacent rounds in the same newest-first order as R5.
+        for (int at = latest - 1; at > start && pass.Total > _options.ArrivalLine; at--)
+        {
+            Slot answer = _slots[at];
+            if (answer is not { Paired: true, Pinned: false, Item: AssistantItem item, HasResults: true }
+                || answer.Rung >= Rung.RoundPruned || answer.Index + answer.Results.Count >= latest
+                || item.Message.Blocks.Count(static block => block is ToolCallBlock) != answer.Results.Count
+                || (_options.KeepsReasoning && KeepsTextWithoutReasoning(item)))
+            {
+                continue;
+            }
+
+            long bytes = 0;
+            int next = answer.Index + 1;
+            foreach (Slot result in answer.Results)
+            {
+                if (result.Index != next || result is not { Rung: Rung.MetadataEvicted, Pinned: false, LeaseHeld: false, Item: ResultItem { Stored: { } stored, Leased: false } })
+                {
+                    break;
+                }
+
+                bytes += stored.Bytes;
+                next++;
+            }
+
+            if (next == answer.Index + 1 + answer.Results.Count && Saving(answer) > pass.Book.StretchTokens(1, bytes))
+            {
+                (int first, int last) = pass.Remove([answer, .. answer.Results], Rung.RoundPruned);
+                pass.Book.Pruned(first, last);
+            }
+        }
+    }
+
     /// <summary>What pruning the round of <paramref name="answer"/> takes off the request: its results, its tail, and its answer but the text that stays.</summary>
     public int Saving(Slot answer)
     {

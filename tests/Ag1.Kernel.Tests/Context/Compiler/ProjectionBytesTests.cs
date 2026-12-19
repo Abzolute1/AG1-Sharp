@@ -151,7 +151,7 @@ public sealed class ProjectionBytesTests
             CompileResult full = ContextCompiler.Compile(branch.Items, ledger, options with
             {
                 Store = new FormStore(),
-                Budget = options.Budget with { ReserveDenseDigits = true },
+                Budget = options.Budget with { SmallLocalWindow = true },
             });
 
             Assert.Equal(full.Projection.Select(ModelCodec.MessageDigest), actual.Projection.Select(ModelCodec.MessageDigest));

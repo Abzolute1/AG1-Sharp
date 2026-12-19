@@ -42,6 +42,11 @@ internal static class ArrivalReduction
             // A short result can cost less than a preview but more than a marker. Include those
             // results in this last pass too. Raise still requires a saving and a stored artifact.
             SetAsideLargest(pass, 0, Rung.MetadataEvicted);
+            if (pass.Total > pass.Options.ArrivalLine && pass.Options.Budget.SmallLocalWindow
+                && pass.Options.Permit != Working.RewritePermit.AppendOnly)
+            {
+                new Rounds(pass.Slots, pass.Options).MakeRoomForLatest(pass);
+            }
         }
     }
 

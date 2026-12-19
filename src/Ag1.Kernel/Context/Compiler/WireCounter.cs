@@ -13,6 +13,9 @@ internal abstract class WireCounter
 {
     private protected WireCounter(ImageWire images) => Images = images;
 
+    /// <summary>Small local windows also need the chat template around each call and its reply.</summary>
+    internal const int TemplateTokensPerMessage = 16;
+
     /// <summary>Whose rule an image's estimate follows on this wire (images of 2026-12-04, <see cref="ImageCost"/>).</summary>
     public ImageWire Images { get; }
 
@@ -59,7 +62,10 @@ internal abstract class WireCounter
         null => 0,
         UserMessage user => budget.EstimateTokens(user.Text.Length + ImageUnits(user)),
         TailMessage tail => TailTokens(item as TailItem, tail, previousTail, budget),
-        ToolResultMessage result => budget.EstimateTokens(ResultUnits(result.Content, budget) + ImageUnits(result.Images)),
+        // The assistant's arguments and the result text are counted separately. The model's
+        // delimiters around both sides add up in a parallel batch before calibration can react.
+        ToolResultMessage result => budget.EstimateTokens(ResultUnits(result.Content, budget) + ImageUnits(result.Images))
+            + (budget.SmallLocalWindow && Images == ImageWire.Local ? 2 * TemplateTokensPerMessage : 0),
         AssistantMessage answer => AnswerTokens(item as AssistantItem, answer, budget),
         _ => 0,
     };
@@ -72,7 +78,7 @@ internal abstract class WireCounter
     /// </summary>
     internal int ResultUnits(string text, ContextBudget budget)
     {
-        if (!budget.ReserveDenseDigits || Images != ImageWire.Local || text.Length < 256)
+        if (!budget.SmallLocalWindow || Images != ImageWire.Local || text.Length < 256)
         {
             return text.Length;
         }

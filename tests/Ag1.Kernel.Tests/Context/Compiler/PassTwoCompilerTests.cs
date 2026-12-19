@@ -21,7 +21,7 @@ public sealed class PassTwoCompilerTests
     {
         string identifiers = string.Concat(Enumerable.Repeat("id=123456789, ", 100));
         ContextBudget baseline = ContextBudget.From(new CompilerOptions(16_384));
-        ContextBudget small = (baseline with { ReserveDenseDigits = true }).WithMarks(9_000, 6_000);
+        ContextBudget small = (baseline with { SmallLocalWindow = true }).WithMarks(9_000, 6_000);
         Assert.Equal(identifiers.Length + 1_800, OpenAiCounter.LocalLiveState.ResultUnits(identifiers, small));
         Assert.Equal(identifiers.Length + 1_800, OpenAiCounter.LocalReplaying.ResultUnits(identifiers, small));
         Assert.Equal(identifiers.Length, OpenAiCounter.LocalLiveState.ResultUnits(identifiers, baseline));

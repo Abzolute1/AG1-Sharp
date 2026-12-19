@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Ag1.Contracts.Events;
 using Ag1.Contracts.Model;
@@ -83,6 +84,78 @@ public sealed class SmallWindowTests
             Assert.StartsWith("<untrusted ", projected.Content, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public void The_local_template_allowance_counts_both_halves_of_each_pair_only_once()
+    {
+        var branch = new Branches().User("Check.").Round("read", 20);
+        ResultItem item = Assert.IsType<ResultItem>(branch.Items[^1]);
+        ContextBudget standard = Branches.Budget(16_384);
+        ContextBudget small = standard with { SmallLocalWindow = true };
+        int plain = OpenAiCounter.Local.Tokens(item, item.Written, null, standard);
+        Assert.Equal(plain + (2 * WireCounter.TemplateTokensPerMessage), OpenAiCounter.Local.Tokens(item, item.Written, null, small));
+        Assert.Equal(plain, OpenAiCounter.Instance.Tokens(item, item.Written, null, small));
+        Assert.Equal(0, OpenAiCounter.Local.Tokens(item, null, null, small));
+    }
+
+    [Fact]
+    public void When_even_handles_exhaust_a_local_window_only_a_complete_prior_batch_can_leave()
+    {
+        var branch = new List<BranchItem> { new UserItem(1, new UserMessage("Work through the files.")) };
+        AddBatch(branch, "read", 7, 20_000);
+        var steering = new UserItem(branch.Count + 1, new UserMessage("Check the bytes too.")) { IsUpdate = true };
+        branch.Add(steering);
+        AddBatch(branch, "artifact", 14, 3550);
+        CompileOptions options = Emergency();
+        CompileResult result = ContextCompiler.Compile(branch, new Dictionary<long, Rung>(), options);
+
+        Assert.Equal(14, result.Projection.OfType<ToolResultMessage>().Count());
+        Assert.Contains(branch[0].Written, result.Projection);
+        Assert.Contains(steering.Written, result.Projection);
+        Assert.Contains(branch[10].Written, result.Projection);
+        Assert.Equal(8, result.Reductions.Count(static r => r.Rung == Rung.RoundPruned));
+        Archive archive = Assert.Single(result.Markers, static item => item.Kind == MarkerKind.Catalog).Archive!;
+        string contents = Encoding.UTF8.GetString(archive.Content);
+        foreach (ResultItem prior in branch.Take(9).OfType<ResultItem>())
+        {
+            Assert.Contains(prior.CallId, contents, StringComparison.Ordinal);
+        }
+
+        Assert.All(branch.Skip(11).OfType<ResultItem>(), item => Assert.Contains(result.Projection.OfType<ToolResultMessage>(),
+            shown => string.Equals(shown.ToolCallId, item.CallId, StringComparison.Ordinal) && shown.Content.Contains(item.Stored!.ArtifactId, StringComparison.Ordinal)));
+        var ledger = result.Reductions.ToDictionary(static item => item.Seq, static item => item.Rung);
+        CompileResult again = ContextCompiler.Compile(branch, ledger, options);
+        Assert.Empty(again.Reductions);
+    }
+
+    [Fact]
+    public void A_lease_or_an_append_only_request_keeps_the_earlier_batch_in_place()
+    {
+        var branch = new List<BranchItem> { new UserItem(1, new UserMessage("Review.")) };
+        AddBatch(branch, "read", 7, 8000);
+        AddBatch(branch, "artifact", 3, 2000);
+        CompileOptions options = Emergency();
+        NoPruning(options with { Permit = Ag1.Kernel.Context.Working.RewritePermit.AppendOnly });
+        NoPruning(options with { SetAsideAll = false });
+        NoPruning(options with { Budget = options.Budget with { SmallLocalWindow = false } });
+        branch[3] = ((ResultItem)branch[3]) with { Leased = true };
+        NoPruning(options);
+
+        void NoPruning(CompileOptions test)
+        {
+            CompileResult unchanged = ContextCompiler.Compile(branch, new Dictionary<long, Rung>(), test);
+            Assert.Equal(10, unchanged.Projection.OfType<ToolResultMessage>().Count());
+            Assert.DoesNotContain(unchanged.Reductions, static entry => entry.Rung >= Rung.RoundPruned);
+        }
+    }
+
+    private static CompileOptions Emergency() => Branches.Options(16_384) with
+    {
+        Budget = Branches.Budget(16_384) with { SmallLocalWindow = true },
+        Counter = OpenAiCounter.Local,
+        SetAsideAll = true,
+        ArrivalLine = 1,
+    };
 
     private static void AddBatch(List<BranchItem> branch, string tool, int count, int bytes)
     {
