@@ -160,8 +160,9 @@ internal sealed class DesktopApp : IAsyncDisposable
 
     /// <summary>The visible element with <paramref name="automationId"/>, once an event shows it.</summary>
     public Task<Element> ElementAsync(string automationId, CancellationToken cancellationToken) =>
-        SettingsSection.All.Any(page => string.Equals(page.AutomationId, automationId, StringComparison.Ordinal))
-            ? SettingsScroll.WithinAsync(this, "settings.navigation", item => string.Equals(item.AutomationId, automationId, StringComparison.Ordinal), automationId, cancellationToken)
+        string.Equals(automationId, SettingsSection.Gallery.AutomationId, StringComparison.Ordinal)
+            || SettingsSection.Areas.Any(page => string.Equals(page.AutomationId, automationId, StringComparison.Ordinal))
+            ? SettingsScroll.PageAsync(this, automationId, cancellationToken)
             : Uia.UntilAsync(() => Element.Find(Uia, Window, automationId), TimeSpan.FromSeconds(30), "'" + automationId + "'", cancellationToken);
 
     /// <summary>Waits until <paramref name="holds"/> is true of the window's visible elements.</summary>

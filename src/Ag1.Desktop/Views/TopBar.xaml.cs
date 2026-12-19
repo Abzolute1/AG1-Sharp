@@ -30,7 +30,7 @@ internal sealed partial class TopBar : UserControl
     internal IReadOnlyList<FrameworkElement> Interactive => [Leading, StateArea, Captions];
 
     /// <summary>
-    /// Over Settings, which takes the whole window (the v13 boards): only the caption buttons stay, on the page's colour, and the bar starts
+    /// Over Settings, which takes the whole window (the v13 boards): only the caption buttons stay, and the bar starts
     /// right of Settings' list (<paramref name="list"/> px), so the list keeps its own top; the bar comes back whole when Settings is left.
     /// </summary>
     internal void ShowOver(double? list)
@@ -39,7 +39,6 @@ internal sealed partial class TopBar : UserControl
         Leading.Visibility = over ? Visibility.Collapsed : Visibility.Visible;
         StateArea.Visibility = over ? Visibility.Collapsed : Visibility.Visible;
         Bar.Margin = new Thickness(list ?? 0, 0, 0, 0);
-        Bar.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[over ? "Ag1BackgroundBrush" : "Ag1SidebarBrush"];
         Bar.BorderThickness = new Thickness(0, 0, 0, over ? 0 : 1);
     }
 

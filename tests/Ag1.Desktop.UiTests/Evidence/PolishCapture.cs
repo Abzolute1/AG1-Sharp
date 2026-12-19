@@ -330,7 +330,8 @@ internal static class PolishCapture
     /// <summary>Keeps the window's picture and the bounds of every named element in it, relative to the window's client origin.</summary>
     internal static void Keep(DesktopApp app, string page, string theme, string size, int scale)
     {
-        WindowCapture capture = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
+        // Require an unchanged window for longer than the transition, within a single caret blink.
+        WindowCapture capture = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(250));
         string directory = Path.Combine(Root, page);
         Directory.CreateDirectory(directory);
         string name = string.Create(CultureInfo.InvariantCulture, $"{Stage}-{(string.Equals(theme, nameof(ThemeChoice.Graphite), StringComparison.Ordinal) ? "dark" : "light")}-{size}-{scale}");

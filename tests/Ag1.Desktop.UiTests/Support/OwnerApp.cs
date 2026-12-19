@@ -62,7 +62,17 @@ internal static class OwnerApp
     /// <summary>Captures the window once it has stood still, into <see cref="Captures"/>.</summary>
     public static WindowCapture Keep(DesktopApp app, string name, bool settled = true)
     {
-        WindowCapture capture = settled ? WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400)) : WindowCapture.Of(app.Window.CurrentNativeWindowHandle);
+        // When a page opens a field, allow the text caret to blink between captures.
+        WindowCapture capture;
+        try
+        {
+            capture = settled ? WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(250)) : WindowCapture.Of(app.Window.CurrentNativeWindowHandle);
+        }
+        catch (TimeoutException timeout)
+        {
+            throw new TimeoutException($"The {name} view did not settle.", timeout);
+        }
+
         Directory.CreateDirectory(Captures);
         capture.Save(Path.Combine(Captures, name + ".png"));
         Assert.True(capture.Colours > 16, $"The window drew {capture.Colours} colours.");

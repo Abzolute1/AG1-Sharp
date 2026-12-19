@@ -44,7 +44,12 @@ internal sealed partial class GeneralView : UserControl, ISettingsTopicView
             _ = new HelloSetting(context.Shell, HelloSwitch, facts.Hello, context.Nav);
         }
 
-        GeneralParts.Fill(More, context);
+        if (context.Shell.ModePage is null)
+        {
+            GeneralParts.Fill(More, context);
+            Access.Content = GeneralParts.Level(context);
+        }
+
         context.Shell.PropertyChanged += (_, _) => Follow();
         Follow();
     }
@@ -75,8 +80,8 @@ internal sealed partial class GeneralView : UserControl, ISettingsTopicView
 
         if (_context is { } context)
         {
-            // Start with Windows, the folder of new sessions, the access level, dates and numbers, the version: on this connection's pages.
             GeneralParts.Fill(More, context);
+            Access.Content = GeneralParts.Level(context);
         }
 
         OnModeChanged(null, new PropertyChangedEventArgs(string.Empty));

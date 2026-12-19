@@ -2,47 +2,43 @@
     x:Class="Ag1.Desktop.Views.Settings.GeneralView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- General (the v13 boards): how AG1 Sharp behaves on this PC. Groups under small muted labels, each a soft panel of rows: a name, one
-       muted line, the control at the right. -->
   <StackPanel>
-    <TextBlock Style="{StaticResource Ag1SettingsLead}" Text="How AG1 Sharp behaves on this PC." TextWrapping="Wrap" />
-
+    <TextBlock Style="{StaticResource Ag1SettingsLead}" Text="Choose your permissions, startup options and other preferences." TextWrapping="Wrap" />
     <Border Style="{StaticResource Ag1SettingsSection}">
-      <TextBlock Style="{StaticResource Ag1SettingsHeading}" Text="Notifications" AutomationProperties.HeadingLevel="Level2" />
+      <TextBlock Style="{StaticResource Ag1SettingsHeading}" Text="Permissions" AutomationProperties.HeadingLevel="Level2" />
     </Border>
     <Border Style="{StaticResource Ag1SettingsList}">
-      <Grid ColumnSpacing="16" Padding="16,12,16,12" Tag="setting:Show notifications">
+      <ContentPresenter x:Name="Access" />
+    </Border>
+    <Border Style="{StaticResource Ag1SettingsRule}" />
+    <Grid ColumnSpacing="16" Padding="0,12,0,12" Tag="setting:Windows Hello">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="552">
+        <TextBlock Style="{StaticResource Ag1SettingsName}" Text="Windows Hello" />
+        <TextBlock x:Name="HelloLine" Style="{StaticResource Ag1SettingsLine}" TextWrapping="Wrap" AutomationProperties.AutomationId="settings.hello.words" />
+      </StackPanel>
+      <ToggleSwitch x:Name="HelloSwitch" Grid.Column="1" Style="{StaticResource Ag1Switch}" OnContent="" OffContent="" VerticalAlignment="Center" AutomationProperties.AutomationId="settings.hello" AutomationProperties.Name="Windows Hello: ask for it before actions outside containment and changes to the background service's settings; a change is confirmed in the approval sheet" />
+    </Grid>
+
+    <Border Style="{StaticResource Ag1SettingsSection}">
+      <TextBlock Style="{StaticResource Ag1SettingsHeading}" Text="Preferences" AutomationProperties.HeadingLevel="Level2" />
+    </Border>
+    <Border Style="{StaticResource Ag1SettingsList}">
+      <Grid ColumnSpacing="16" Padding="0,12,0,12" Tag="setting:Show notifications">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <StackPanel VerticalAlignment="Center">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="552">
           <TextBlock Style="{StaticResource Ag1SettingsName}" Text="Show notifications" />
-          <TextBlock x:Name="NotificationsLine" Style="{StaticResource Ag1SettingsLine}" Text="When an approval waits, or a goal ends or stalls." TextWrapping="Wrap" />
+          <TextBlock x:Name="NotificationsLine" Style="{StaticResource Ag1SettingsLine}" Text="Notify me when a task needs approval or a goal finishes or stalls." TextWrapping="Wrap" />
         </StackPanel>
         <ToggleSwitch x:Name="NotificationsSwitch" Grid.Column="1" Style="{StaticResource Ag1Switch}" OnContent="" OffContent="" VerticalAlignment="Center" AutomationProperties.AutomationId="settings.notifications" AutomationProperties.Name="Show notifications when an approval waits, or a goal ends or stalls" />
       </Grid>
     </Border>
-
-    <Border Style="{StaticResource Ag1SettingsSection}">
-      <TextBlock Style="{StaticResource Ag1SettingsHeading}" Text="Approvals" AutomationProperties.HeadingLevel="Level2" />
-    </Border>
-    <Border Style="{StaticResource Ag1SettingsList}">
-      <Grid ColumnSpacing="16" Padding="16,12,16,12" Tag="setting:Windows Hello">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Style="{StaticResource Ag1SettingsName}" Text="Windows Hello" />
-          <TextBlock x:Name="HelloLine" Style="{StaticResource Ag1SettingsLine}" TextWrapping="Wrap" AutomationProperties.AutomationId="settings.hello.words" />
-        </StackPanel>
-        <ToggleSwitch x:Name="HelloSwitch" Grid.Column="1" Style="{StaticResource Ag1Switch}" OnContent="" OffContent="" VerticalAlignment="Center" AutomationProperties.AutomationId="settings.hello" AutomationProperties.Name="Windows Hello: ask for it before actions outside containment and changes to the background service's settings; a change is confirmed in the approval sheet" />
-      </Grid>
-    </Border>
-
-    <!-- What else General holds (the start with Windows, the folder new sessions open in, the language of dates and numbers, updates):
-         built in code from what this PC and the Host offer. -->
     <StackPanel x:Name="More" />
   </StackPanel>
 </UserControl>

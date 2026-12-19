@@ -25,6 +25,9 @@ internal sealed partial class ChatStartView : UserControl
         Visibility = Visibility.Collapsed;
         Upper.SizeChanged += (_, args) =>
         {
+            // A scroll presenter can arrange narrow content at its desired size. Measure the heading
+            // against the same available width as the composer, also after the sidebar toggles.
+            Welcome.Width = Math.Max(0, args.NewSize.Width - 8);
             double space = args.NewSize.Height;
             Mark.Visibility = space >= 192 ? Visibility.Visible : Visibility.Collapsed;
             Welcome.Margin = new Thickness(0, Math.Clamp((space - 144) * 0.20, 4, 144), 0, 0);
