@@ -13,7 +13,7 @@ namespace Ag1.Desktop;
 internal sealed class ShellIntegration
 {
     /// <summary>The app's name for Windows' grouping of its windows, toasts and taskbar button.</summary>
-    public const string AppUserModelId = "AG1Sharp.Desktop";
+    public const string AppUserModelId = Presentation.Hosting.DesktopIdentity.Installed;
 
     private readonly MainWindow _window;
     private readonly Toasts _toasts;
@@ -24,7 +24,8 @@ internal sealed class ShellIntegration
     {
         _window = window;
         nint handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
-        _toasts = new Toasts(session => window.DispatcherQueue.TryEnqueue(() => Open(session)));
+        bool installed = SingleInstance.Identity.IsDefault;
+        _toasts = new Toasts(session => window.DispatcherQueue.TryEnqueue(() => Open(session)), register: installed);
         _tray = new TrayIcon(handle, TrayWords.Of(window.Shell.Sessions), () => Open(session: null), window.Close);
 
         Notices notices = window.Shell.Notices;
@@ -46,8 +47,11 @@ internal sealed class ShellIntegration
         window.Shell.Sessions.CollectionChanged += (_, _) =>
         {
             _tray.Show(TrayWords.Of(window.Shell.Sessions));
-            _jumpList.Stop();
-            _jumpList.Start();
+            if (installed)
+            {
+                _jumpList.Stop();
+                _jumpList.Start();
+            }
         };
 
         // The Settings page's switch is made with the page; it offers notifications only where they can be shown (C37).

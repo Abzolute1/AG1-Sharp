@@ -20,7 +20,7 @@ internal static class Program
 
         // One name for the app's windows, toasts and taskbar button, before the first window (C37).
         // A refusal leaves Windows' own grouping, which changes nothing the app does.
-        _ = Windows.Win32.PInvoke.SetCurrentProcessExplicitAppUserModelID(ShellIntegration.AppUserModelId);
+        _ = Windows.Win32.PInvoke.SetCurrentProcessExplicitAppUserModelID(SingleInstance.Identity.AppId);
 
         // One running app per data directory (C38): a second hands its launch to the first and ends.
         if (SingleInstance.First() is { } first)

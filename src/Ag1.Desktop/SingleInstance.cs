@@ -1,6 +1,5 @@
-using System.Security.Cryptography;
-using System.Text;
 using Ag1.Contracts.Ipc;
+using Ag1.Desktop.Presentation.Hosting;
 using Microsoft.Windows.AppLifecycle;
 using Windows.ApplicationModel.Activation;
 
@@ -26,12 +25,12 @@ internal static class SingleInstance
             : Path.GetFullPath(variable);
     }
 
+    public static DesktopIdentity Identity { get; } = new(DataDirectory(), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
     /// <summary>Registers this process as the first, or finds the first already registered; null when this one is the first.</summary>
     public static AppInstance? First()
     {
-        string install = DataDirectory().TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
-        string key = ShellIntegration.AppUserModelId + "/" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(install)).AsSpan(0, 8));
-        AppInstance chosen = AppInstance.FindOrRegisterForKey(key);
+        AppInstance chosen = AppInstance.FindOrRegisterForKey(Identity.InstanceKey);
         if (chosen.IsCurrent)
         {
             Registered = chosen;

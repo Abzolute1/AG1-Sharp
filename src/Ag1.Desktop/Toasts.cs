@@ -17,12 +17,12 @@ internal sealed class Toasts
     private readonly Action<string?> _open;
     private readonly bool _registered;
 
-    public Toasts(Action<string?> open)
+    public Toasts(Action<string?> open, bool register)
     {
         _open = open;
         try
         {
-            if (AppNotificationManager.IsSupported())
+            if (register && AppNotificationManager.IsSupported())
             {
                 AppNotificationManager.Default.NotificationInvoked += OnInvoked;
                 AppNotificationManager.Default.Register();
