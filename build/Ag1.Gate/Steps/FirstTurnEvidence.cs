@@ -26,11 +26,48 @@ internal static class FirstTurnEvidence
     }
 
 
-    // Only labels from this fixed list make it into the test report. Never return any of the input.
-    internal static string Labels(string text)
+    internal static void ShowFailure(string root)
     {
-        string[] known =
+        string path = Path.Combine(root, "logs", "host.log");
+        if (File.Exists(path))
+        {
+            foreach (string line in File.ReadLines(path).Where(static line => line.Contains("ERROR", StringComparison.Ordinal) || line.Contains("Exception", StringComparison.Ordinal) || line.Contains("   at ", StringComparison.Ordinal)).Take(16))
+            {
+                Console.WriteLine($"Isolated exception labels [{Labels(line)}]");
+            }
+        }
+    }
+
+    // Only labels from this fixed list make it into the test report. Never return any of the input.
+    private static readonly string[] Known =
         [
+            "TicketConsumed", "TicketVoided", "AuthorityException", "ContainmentException", "ToolException",
+            "Win32Exception", "InvalidOperationException", "NullReferenceException", "NotSupportedException", "UnauthorizedAccessException",
+            "PlatformNotSupportedException", "OverflowException", "InvalidDataException", "FormatException", "IOException",
+            "ArgumentException", "IndexOutOfRangeException", "FileNotFoundException", "TypeInitializationException", "OperationCanceledException",
+            "TaskCanceledException", "ArgumentOutOfRangeException", "ArgumentNullException", "ObjectDisposedException", "TimeoutException",
+            "KeyNotFoundException", "DirectoryNotFoundException", "DllNotFoundException", "EntryPointNotFoundException", "InvalidCastException",
+            "EndOfStreamException", "AggregateException", "BadImageFormatException", "MarshalDirectiveException", "JsonException",
+            "MissingMethodException", "NotImplementedException", "CryptographicException", "IpcException", "SecurityException",
+            "JournalException", "Object reference", "is not a valid", "already exists", "Cannot access",
+            "Incompatible", "cannot be used", "cannot write", "must be", "outside",
+            "invalid", "unsupported", "too large", "unavailable", "HostKernel",
+            "OperationExecutor", "StartAsync", "RunAsync", "ExecuteAsync", "SettleAsync",
+            "LaunchAsync", "DispatchAsync", "InvokeAsync", "PrepareAsync", "ConnectAsync",
+            "GetOrStart", "Handshake", "ToolHostConnection", "AppContainerLauncher", "WindowStation",
+            "CreateProcessAsUser", "LoadUserProfile", "ToolHostConfig", "WindowsVault", "Deployment",
+            "Containment", "AclWorkspace", "GrantStore", "VolumeSerial", "System.Buffers",
+            "System.Text.Json", "CreateAndVerify", "GrantOfAsync", "AppContainer", "SandboxRoom",
+            "System.Resources", "DeleteProfiles", "Tools.Request", "Frames", "IpcBody",
+            "JournalReader", "Sqlite", "Convert", "MoveNext", "Bare",
+            "Resolve", "Policy", "CapabilityNames", "FolderContainers", "ContainerProfiles",
+            "HostUninstall", "Revoke", "GrantPlan", "ProcessStartInfo", "Launcher",
+            "host.uninstall", "ag1-ci-tool", "ERROR", "0x80004005", "0x80070020",
+            "0x800700b7", "0x8007010b", "0x80070006", "0x8007007e", "0x80070490",
+            "0x80070005", "0x80070002", "0x80070003", "0x80070057", "0x80131500",
+            "0x800700ce", "0x8007000e", "0x80070522", "0x80070008", "0x8007052e",
+            "0x80070032", "0xc0000135", "0xc0000142", "0xc0000005", "0xc000007b",
+            "0xc0000409", "0x80131534",
             "AG1-GEN-001", "AG1-VAL-001", "AG1-VAL-002", "AG1-VAL-003", "AG1-VAL-004", "AG1-VAL-005",
             "AG1-CJ-001", "AG1-CJ-002", "AG1-CJ-003", "AG1-CJ-004", "AG1-CJ-005", "AG1-CJ-006",
             "AG1-CJ-007", "AG1-AUT-001", "AG1-AUT-002", "AG1-AUT-003", "AG1-AUT-004", "AG1-AUT-005",
@@ -87,8 +124,9 @@ internal static class FirstTurnEvidence
             "service", "control", "not supported", "user", "startup", "system",
             "ambiguous",
         ];
-        return string.Join(", ", known.Where(key => text.Contains(key, StringComparison.OrdinalIgnoreCase)));
-    }
+
+    internal static string Labels(string text) =>
+        string.Join(", ", Known.Where(key => text.Contains(key, StringComparison.OrdinalIgnoreCase)));
 
     private static string FileState(string path)
     {

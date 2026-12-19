@@ -22,14 +22,11 @@ jobs:
       matrix:
         include:
           - phase: TurnChecks
-            label: Check tools and isolated removal on Windows 11
+            label: Trace offline launches on Windows 11
             os: windows-11-arm
-          - phase: Platform
-            label: Observe the test window near the center
-            os: windows-11-arm
-          - phase: Gallery
-            label: Check scripted edits and planning on Windows 11
-            os: windows-11-arm
+          - phase: TurnChecks
+            label: Compare with a native x64 runner
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

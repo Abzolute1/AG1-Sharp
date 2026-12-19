@@ -120,6 +120,9 @@ public sealed record KernelOptions(ReadOnlyMemory<byte> BoundaryKey)
     /// <summary>How long a ticket is good for.</summary>
     public TimeSpan TicketLifetime { get; init; } = TimeSpan.FromSeconds(60);
 
+    /// <summary>Only for isolating a failed offline regression on a disposable machine.</summary>
+    public Action<Exception>? OfflineTrace { get; init; }
+
     /// <summary>What the context compiler is told about the model: its window and the shares of it to work within.</summary>
     public CompilerOptions Context { get; init; } = new(WindowTokens: ContextBudget.LargeWindowTokens);
 

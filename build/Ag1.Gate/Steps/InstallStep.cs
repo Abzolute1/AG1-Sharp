@@ -289,6 +289,11 @@ internal sealed class InstallStep : GateStep
         private async Task<string?> UninstallAsync(bool purge, CancellationToken cancellationToken)
         {
             CommandResult uninstalled = await ConsoleAsync("uninstall-purge", Path.Combine(Installed, "ag1s.exe"), null, cancellationToken, "setup", "uninstall", purge ? "--purge" : string.Empty, "--approve-script", Path.Combine(directory, "approve.txt")).ConfigureAwait(false);
+            if (uninstalled.ExitCode != 0)
+            {
+                FirstTurnEvidence.ShowFailure(DataRoot);
+            }
+
             return uninstalled.ExitCode == 0 && await GoneAsync(Installed, cancellationToken).ConfigureAwait(false)
                 ? null
                 : $"EX-D2: ag1s setup uninstall --purge exited {uninstalled.ExitCode} or left the program behind [{FirstTurnEvidence.Labels(uninstalled.Output)}]";

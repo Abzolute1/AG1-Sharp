@@ -89,7 +89,7 @@ internal sealed class HostRuntime : IAsyncDisposable
 
         (_directory, ProviderEgress hostEgress, StagingVault staging) = ProviderWiring.Build(options, composition, providers, _vault, _providerPool, models, time);
         models.Attach(_directory);
-        KernelOptions kernel = Agents.AgentSettings.HostKernel(boundaryKey, options.DataDirectory, out Agents.AgentSettings agents, control);
+        KernelOptions kernel = Agents.AgentSettings.HostKernel(boundaryKey, options.DataDirectory, out Agents.AgentSettings agents, control) with { OfflineTrace = options.Offline ? failure => log.Error("ag1-ci-tool", "Isolated tool failure", failure) : null };
         var sessionModels = new SessionModels(models, kernel, providers?.ModelEgress is { } through ? through(hostEgress) : hostEgress, time) { Agents = agents, Skills = SkillLibrary = Skills.SkillLibrary.In(options.DataDirectory, options.SkillsProfile, options.BundledSkills) };
         Mcp = new McpCatalog(launcher, _vault, control, _reader, ids, time, options.BuildId, hostEgress) { Changed = hub.OnMcpChanged };
         var sites = new Web.SiteIcons(hostEgress, options.DataDirectory, time, options.Offline, () => web.Icons);
