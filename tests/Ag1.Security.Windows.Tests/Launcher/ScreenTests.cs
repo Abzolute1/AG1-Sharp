@@ -36,7 +36,7 @@ public sealed class ScreenTests
     {
         await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
         WorkspaceGrant grant = await fixture.GrantWorkspaceAsync();
-        using PaintedWindow painted = PaintedWindow.Show(0x3c, 0xa7, 0x5e);
+        using PaintedWindow painted = PaintedWindow.Show(0x3c, 0xa7, 0x5e, 416, 304, 112);
         string[] at = ["screen", "--x", painted.Centre.X.ToString(System.Globalization.CultureInfo.InvariantCulture), "--y", painted.Centre.Y.ToString(System.Globalization.CultureInfo.InvariantCulture)];
 
         await WaitForControlAsync(painted, at);

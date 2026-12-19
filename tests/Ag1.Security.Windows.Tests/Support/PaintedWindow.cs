@@ -98,9 +98,27 @@ internal sealed partial class PaintedWindow : IDisposable
         int cloaked = 0;
         int result = DwmGetWindowAttribute(_handle, 14, out cloaked, sizeof(int));
         GetWindowRect(_handle, out Rect bounds);
-        bool under = WindowFromPoint(new Point(Centre.X, Centre.Y)) == _handle;
-        return string.Create(CultureInfo.InvariantCulture, $"visible={IsWindowVisible(_handle)} covered={!under} rect={bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom} cloak={cloaked}/{result}");
+        nint at = WindowFromPoint(new Point(Centre.X, Centre.Y));
+        bool under = at == _handle;
+        string kind = at == 0 ? "none" : Class(at);
+        return string.Create(CultureInfo.InvariantCulture, $"visible={IsWindowVisible(_handle)} covered={!under} kind={kind} screen={GetSystemMetrics(0)}x{GetSystemMetrics(1)} rect={bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom} cloak={cloaked}/{result}");
     }
+
+    private static unsafe string Class(nint window)
+    {
+        char* buffer = stackalloc char[256];
+        string value = new(buffer, 0, Math.Clamp(GetClassNameW(window, buffer, 256), 0, 255));
+        string[] names = ["ApplicationFrameWindow", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "Progman", "WorkerW", "Shell_TrayWnd", "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "SysListView32", "Chrome_WidgetWin_1", "TaskManagerWindow", "#32770", "Windows.UI.Composition.DesktopWindowContentBridge", "Windows.UI.Input.InputSite.WindowClass"];
+        return names.Contains(value, StringComparer.Ordinal) ? value : "other";
+    }
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static unsafe partial int GetClassNameW(nint hwnd, char* value, int count);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int GetSystemMetrics(int index);
 
     [StructLayout(LayoutKind.Sequential)]
     private record struct Point(int X, int Y);
