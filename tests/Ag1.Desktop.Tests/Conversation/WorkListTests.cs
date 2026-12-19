@@ -31,6 +31,23 @@ public sealed class WorkListTests
         Assert.Equal(said, WorkWords.Sentence(tool, summary, arguments, running));
 
     [Fact]
+    public void A_single_completed_command_explains_its_purpose_without_promoting_the_command_line()
+    {
+        WorkBlock Show(string line, string arguments, string outcome = "done") =>
+            Only(Laid(Turn(true, 42, Step(1, ("c1", "shell", line, arguments, outcome)))));
+
+        WorkBlock tests = Show("dotnet test", "{}");
+        Assert.Equal(WorkSymbol.Terminal, tests.Symbol);
+        Assert.Equal("Ran the tests", tests.Summary);
+        const string description = """{"command":"build.ps1","description":"rebuilt the desktop app."}""";
+        Assert.Equal("Rebuilt the desktop app", Show("build.ps1", description).Summary);
+        Assert.Equal("Ran a command", Show("dotnet test && echo other", "{}").Summary);
+        Assert.Equal("Ran a command", Show("tool --input private", "{}").Summary);
+        Assert.DoesNotContain("Rebuilt", Show("build.ps1", description, "failed").Summary, StringComparison.Ordinal);
+        Assert.Equal(WorkSymbol.Document, Only(Laid(Turn(true, 42, Step(1, ("c2", "read", "notes", "{}", "done"))))).Symbol);
+    }
+
+    [Fact]
     public void An_ended_turns_line_says_how_long_it_worked_and_what_it_did_in_the_order_it_did_it()
     {
         WorkBlock work = Only(Laid(Turn(

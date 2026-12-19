@@ -300,6 +300,17 @@ it starts, it says roughly how many agents it will use. Ultra uses more of your 
 helper's model use counts against a goal's budget as the agent's own does. It is never offered for a model that runs on your
 own computer.
 
+## Files and changes
+
+Open the details panel at the top right of a chat. Under **Outputs**, select a filename to preview it or a drawing
+to enlarge it. Use the menu beside a file to copy its path or select it in File Explorer. Choose **Review change in
+chat** when available to go straight to the edit. Under **Changes**, choose **Review** to browse the changed files
+together. The folder near the top of the panel has its own menu to open it in Explorer or copy the folder path.
+
+A wide window can show the chat and preview side by side. In a narrow window, the preview covers the
+chat. Close the preview to get back to the chat and its details. To inspect what happened during a run, expand
+the command, search or edit in the conversation.
+
 ## The preview
 
 When the agent builds a web page or a small game, it can look at it. While the desktop app is open, it opens a file of the

@@ -115,9 +115,9 @@ public sealed class OutputListTests
             Session);
         list.Show(new OutputsBody([File("gone.txt"), File("page.html")]));
 
-        await list.OpenAsync(list.Rows[0], Ct);
+        Assert.False(await list.OpenAsync(list.Rows[0], Ct));
         Assert.Equal("This file is no longer in the chat's folder.", list.Note);
-        await list.OpenAsync(list.Rows[1], Ct);
+        Assert.True(await list.OpenAsync(list.Rows[1], Ct));
         Assert.Equal(string.Empty, list.Note);
         Assert.Equal("gone.txt|page.html", string.Join('|', opened));
     }

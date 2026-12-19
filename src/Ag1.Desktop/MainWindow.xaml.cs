@@ -88,7 +88,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         Views.BoardComposer.Follow(Shell.Preview, Composer, () => Handle);
         FirstRunScreen.Attach(Context);
         _details = new SessionPanel(
-            new PanelParts(Panel, TopBar.DetailsToggle, Panel.Grip, SessionView, Panel.ChangesSection, Panel.ChangesList),
+            new PanelParts(Panel, TopBar.DetailsToggle, Panel.Grip, SessionView, PreviewPane, Panel.ChangesSection, Panel.ChangesList),
             Context.Overview,
             preferences,
             () => Root.ActualWidth,
@@ -263,7 +263,11 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
     }
 
     /// <inheritdoc />
-    public void RevealChange(string path) => Conversation.RevealChange(path);
+    public void RevealChange(string path)
+    {
+        _details.CloseIfOver();
+        Conversation.RevealChange(path);
+    }
 
     /// <inheritdoc />
     public void ConfirmClose(SessionItem session) => SessionActions.Confirm(session, Context, TopBar.Title);

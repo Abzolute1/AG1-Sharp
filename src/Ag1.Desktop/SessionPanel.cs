@@ -31,6 +31,9 @@ internal sealed class SessionPanel
     private readonly FrameworkElement _pane;
     private readonly Button _toggle;
     private readonly FrameworkElement _view;
+    private readonly FrameworkElement _preview;
+    private bool _restoreAfterPreview;
+    private bool _manualOverPreview;
     private readonly FrameworkElement _changesSection;
     private readonly Action _journalWanted;
     private readonly DisplayPreferences _preferences;
@@ -56,12 +59,15 @@ internal sealed class SessionPanel
         _pane = parts.Pane;
         _toggle = parts.Toggle;
         _view = parts.View;
+        _preview = parts.Preview;
         _changesSection = parts.ChangesSection;
         parts.ChangesList.ItemsSource = Changes;
         _preferences = preferences;
         _windowWidth = windowWidth;
         _journalWanted = journalWanted;
         _view.SizeChanged += (_, _) => Place();
+        _preview.SizeChanged += (_, _) => Place();
+        _preview.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Place());
         parts.Toggle.Click += (_, _) => Toggle(animate: true);
         parts.Grip.Started = () => _dragFrom = _dragTo = _pane.Width;
         parts.Grip.Dragged = moved => Drag(_dragFrom + moved);
@@ -114,6 +120,8 @@ internal sealed class SessionPanel
     /// <summary>Opens or closes the panel; a keyboard action is never animated (C32).</summary>
     public void Toggle(bool animate)
     {
+        _manualOverPreview = _preview.Visibility is Visibility.Visible;
+        _restoreAfterPreview = false;
         if (IsOpen)
         {
             Close(animate);
@@ -145,11 +153,18 @@ internal sealed class SessionPanel
     public void Close() => Close(animate: false);
 
     /// <summary>Closes the panel; it slides out over 150 ms when <paramref name="animate"/> (v11).</summary>
-    public void Close(bool animate)
+    public void Close(bool animate) => Hide(animate, temporary: false);
+
+    private void Hide(bool animate, bool temporary)
     {
         AutomationProperties.SetName(_toggle, "Show the session details");
         _toggle.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["Ag1TransparentBrush"];
-        _preferences.PanelOpen = false;
+        _restoreAfterPreview = temporary;
+        if (!temporary)
+        {
+            _preferences.PanelOpen = false;
+        }
+
         _clock.Stop();
         if (animate && IsOpen)
         {
@@ -229,7 +244,30 @@ internal sealed class SessionPanel
 
         // A view not laid out yet has no width: it is not cramped. Taking it for cramped closed the panel the user had left open
         // whenever a session was chosen before the first layout (found by the session view's captures of 2026-12-03).
-        _cramped = _view.ActualWidth > 0 && _view.ActualWidth - _pane.Width < MinConversation;
+        bool preview = _preview.Visibility is Visibility.Visible;
+        double occupied = preview ? _preview.ActualWidth : 0;
+        _cramped = _view.ActualWidth > 0 && _view.ActualWidth - occupied - _pane.Width < MinConversation;
+        if (!preview)
+        {
+            _manualOverPreview = false;
+        }
+
+        // Preview shares this grid. Preserve the saved choice while making room for the file
+        // and composer, and let an explicit request to see details still open an overlay.
+        if (preview && _cramped && !_manualOverPreview)
+        {
+            if (IsOpen && _preferences.PanelOpen)
+            {
+                Hide(animate: false, temporary: true);
+            }
+        }
+        else if (_restoreAfterPreview)
+        {
+            _restoreAfterPreview = false;
+            Open(animate: false);
+            return;
+        }
+
         bool over = _narrow || _cramped;
         Grid.SetColumn(_pane, over ? 0 : 1);
         Grid.SetColumnSpan(_pane, over ? 2 : 1);

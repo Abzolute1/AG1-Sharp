@@ -54,17 +54,24 @@
               <Path Style="{StaticResource Ag1PanelIcon}" Data="M4,3.2 H12 A1.2,1.2 0 0 1 13.2,4.4 V9 A1.2,1.2 0 0 1 12,10.2 H4 A1.2,1.2 0 0 1 2.8,9 V4.4 A1.2,1.2 0 0 1 4,3.2 Z M1.4,12.8 H14.6" />
               <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUi}" Text="This computer" VerticalAlignment="Center" />
             </Grid>
-            <Grid ColumnSpacing="12" Visibility="{x:Bind local:Binds.HasWords(Context.Overview.FolderName), Mode=OneWay, FallbackValue=Collapsed}" ToolTipService.ToolTip="{x:Bind Context.Overview.Workspace, Mode=OneWay, FallbackValue=''}" AutomationProperties.AutomationId="details.folder" AutomationProperties.Name="{x:Bind Context.Overview.Workspace, Mode=OneWay, FallbackValue=''}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="16" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <Path Style="{StaticResource Ag1PanelIcon}" Data="M1.8,4.2 C1.8,3.5 2.3,3 3,3 H6 L7.5,4.6 H13 C13.7,4.6 14.2,5.1 14.2,5.8 V11.7 C14.2,12.4 13.7,12.9 13,12.9 H3 C2.3,12.9 1.8,12.4 1.8,11.7 Z" />
-              <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUi}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
-                <Run Text="{x:Bind Context.Overview.FolderName, Mode=OneWay, FallbackValue=''}" />
-                <Run Text="{x:Bind Context.Overview.FolderParent, Mode=OneWay, FallbackValue=''}" Foreground="{StaticResource Ag1SubtleForegroundBrush}" />
-              </TextBlock>
-            </Grid>
+            <Button Style="{StaticResource Ag1PanelRowButton}" Click="OnFolder"
+                Visibility="{x:Bind local:Binds.HasWords(Context.Overview.FolderName), Mode=OneWay, FallbackValue=Collapsed}"
+                ToolTipService.ToolTip="{x:Bind Context.Overview.Workspace, Mode=OneWay, FallbackValue=''}"
+                AutomationProperties.AutomationId="details.folder"
+                AutomationProperties.Name="{x:Bind Context.Overview.Workspace, Mode=OneWay, FallbackValue='Workspace'}"
+                AutomationProperties.HelpText="Show folder actions">
+              <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="16" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Path Style="{StaticResource Ag1PanelIcon}" Data="M1.8,4.2 C1.8,3.5 2.3,3 3,3 H6 L7.5,4.6 H13 C13.7,4.6 14.2,5.1 14.2,5.8 V11.7 C14.2,12.4 13.7,12.9 13,12.9 H3 C2.3,12.9 1.8,12.4 1.8,11.7 Z" />
+                <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUi}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                  <Run Text="{x:Bind Context.Overview.FolderName, Mode=OneWay, FallbackValue=''}" />
+                  <Run Text="{x:Bind Context.Overview.FolderParent, Mode=OneWay, FallbackValue=''}" Foreground="{StaticResource Ag1SubtleForegroundBrush}" />
+                </TextBlock>
+              </Grid>
+            </Button>
             <Grid ColumnSpacing="12" Visibility="{x:Bind local:Binds.HasWords(Context.Overview.Branch), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.branch" AutomationProperties.Name="{x:Bind local:PanelBinds.BranchName(Context.Overview.Branch), Mode=OneWay, FallbackValue=''}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="16" />
@@ -165,40 +172,43 @@
           <StackPanel x:Name="OutputsSection" x:FieldModifier="internal" Padding="8,12,8,12" Spacing="4" BorderBrush="{StaticResource Ag1CardBrush}" BorderThickness="0,1,0,0" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Outputs.HasOutputs), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.outputs" AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Outputs.AccessibleName, Mode=OneWay, FallbackValue='Outputs'}">
             <!-- The rows' hover reaches 8 px past the words on each side, so the section is inset 8 and its words 8 more, as the others' are. -->
             <TextBlock Style="{StaticResource Ag1TextUiMedium}" Text="Outputs" Margin="8,0,8,4" />
-            <ListView
+            <ItemsControl
                 x:Name="OutputsList"
-                x:FieldModifier="internal"
                 ItemsSource="{x:Bind Context.Shell.TaskPane.Outputs.Rows, Mode=OneWay}"
-                SelectionMode="None"
-                IsItemClickEnabled="True"
-                ItemClick="OnOpenOutput"
-                ScrollViewer.VerticalScrollMode="Disabled"
-                ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                TabNavigation="Once"
                 AutomationProperties.AutomationId="details.outputs.list"
                 AutomationProperties.Name="Outputs">
-              <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem" BasedOn="{StaticResource Ag1ListRow}">
-                  <Setter Property="MinHeight" Value="28" />
-                  <Setter Property="Padding" Value="8,0,8,0" />
-                </Style>
-              </ListView.ItemContainerStyle>
-              <ListView.ItemTemplate>
+              <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="task:OutputRow">
-                  <Grid ColumnSpacing="12" ToolTipService.ToolTip="{x:Bind Tip}" AutomationProperties.AutomationId="details.outputs.row" AutomationProperties.Name="{x:Bind AccessibleName}">
+                  <Grid ColumnSpacing="4">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="16" />
                       <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="{x:Bind Glyph}" FontSize="14" Foreground="{StaticResource Ag1MutedForegroundBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUi}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
-                      <Run Text="{x:Bind Name}" />
-                      <Run Text="{x:Bind FolderShown}" Foreground="{StaticResource Ag1SubtleForegroundBrush}" />
-                    </TextBlock>
+                    <Button Style="{StaticResource Ag1RowButton}" MinHeight="28" Padding="8,0,8,0"
+                        Tag="{x:Bind}" Click="OnOpenOutput" ToolTipService.ToolTip="{x:Bind OpenTip}"
+                        AutomationProperties.AutomationId="details.outputs.row" AutomationProperties.Name="{x:Bind AccessibleName}">
+                      <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="16" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="{x:Bind Glyph}" FontSize="14" Foreground="{StaticResource Ag1MutedForegroundBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource Ag1TextUi}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                          <Run Text="{x:Bind Name}" />
+                          <Run Text="{x:Bind FolderShown}" Foreground="{StaticResource Ag1SubtleForegroundBrush}" />
+                        </TextBlock>
+                      </Grid>
+                    </Button>
+                    <Button Grid.Column="1" Style="{StaticResource Ag1IconButton}" VerticalAlignment="Center"
+                        Tag="{x:Bind}" Click="OnOutputActions" ToolTipService.ToolTip="{x:Bind ActionsName}"
+                        AutomationProperties.AutomationId="details.outputs.actions" AutomationProperties.Name="{x:Bind ActionsName}">
+                      <Path Width="16" Height="16" Fill="{StaticResource Ag1MutedForegroundBrush}"
+                          Data="M4.2,8 A1.2,1.2 0 1 1 1.8,8 A1.2,1.2 0 1 1 4.2,8 Z M9.2,8 A1.2,1.2 0 1 1 6.8,8 A1.2,1.2 0 1 1 9.2,8 Z M14.2,8 A1.2,1.2 0 1 1 11.8,8 A1.2,1.2 0 1 1 14.2,8 Z" />
+                    </Button>
                   </Grid>
                 </DataTemplate>
-              </ListView.ItemTemplate>
-            </ListView>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <Button x:Name="OutputsMore" Style="{StaticResource Ag1PanelRowButton}" Margin="8,0,8,0" Content="{x:Bind Context.Shell.TaskPane.Outputs.MoreLabel, Mode=OneWay, FallbackValue='Show more'}" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Outputs.HasMore), Mode=OneWay, FallbackValue=Collapsed}" AutomationProperties.AutomationId="details.outputs.more" AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Outputs.MoreLabel, Mode=OneWay, FallbackValue='Show more'}" />
             <TextBlock Style="{StaticResource Ag1TextCaption}" Margin="8,0,8,0" Text="{x:Bind Context.Shell.TaskPane.Outputs.Note, Mode=OneWay, FallbackValue=''}" Visibility="{x:Bind local:Binds.HasWords(Context.Shell.TaskPane.Outputs.Note), Mode=OneWay, FallbackValue=Collapsed}" TextWrapping="Wrap" AutomationProperties.AutomationId="details.outputs.note" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>

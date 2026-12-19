@@ -17,6 +17,18 @@ internal static class GroupWords
     public static string Line(IReadOnlyList<ToolCallItem> calls, long? workedMs)
     {
         string done = Done(calls);
+        if (calls is [{ Tool: "shell", Outcome: "done" } command])
+        {
+            // Only a successful, single command may replace the count. Keep the actual command
+            // in the expandable row and retain the Host's reason on every failure.
+            string? action = WorkWords.Described(WorkWords.Argument(command.Arguments, "description"))
+                ?? CommandWords.Activity(WorkWords.Argument(command.Arguments, "command") ?? command.Summary);
+            if (action is { Length: > 0 })
+            {
+                done = char.ToLowerInvariant(action[0]) + action[1..];
+            }
+        }
+
         if (done.Length == 0)
         {
             return string.Empty;

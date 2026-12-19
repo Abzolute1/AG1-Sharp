@@ -20,11 +20,15 @@ internal static class OutputActions
     private const string Unreadable = "This picture can no longer be read.";
 
     /// <summary>Opens what <paramref name="row"/> names.</summary>
-    public static async Task OpenAsync(OutputRow row, OutputList outputs, XamlRoot? root)
+    public static async Task OpenAsync(OutputRow row, OutputList outputs, XamlRoot? root, Action opened)
     {
         if (row.IsFile)
         {
-            await outputs.OpenAsync(row, CancellationToken.None).ConfigureAwait(true);
+            if (await outputs.OpenAsync(row, CancellationToken.None).ConfigureAwait(true))
+            {
+                opened();
+            }
+
             return;
         }
 
@@ -39,20 +43,27 @@ internal static class OutputActions
     }
 
     /// <summary>The menu of <paramref name="row"/>: a file's Show in folder and Copy path; a picture's Copy and Save as; each with Open first.</summary>
-    public static MenuFlyout Menu(OutputRow row, OutputList outputs, FrameworkElement anchor, string? workspace)
+    public static MenuFlyout Menu(OutputRow row, OutputList outputs, FrameworkElement anchor, string? workspace, Action opened, Action? review)
     {
         var menu = new MenuFlyout();
-        menu.Items.Add(Item(row.IsFile ? "Open" : "Open larger", "details.outputs.menu.open", () => OpenAsync(row, outputs, anchor.XamlRoot)));
+        menu.Items.Add(Item(row.IsFile ? "Open in preview" : "Open larger", "details.outputs.menu.open", () => OpenAsync(row, outputs, anchor.XamlRoot, opened)));
         if (row.IsFile)
         {
+            if (review is not null)
+            {
+                menu.Items.Add(Item("Review change in chat", "details.outputs.menu.change", () =>
+                {
+                    review();
+                    return Task.CompletedTask;
+                }));
+            }
+
             menu.Items.Add(Item("Show in folder", "details.outputs.menu.folder", () => ShowInFolderAsync(row, outputs, workspace)));
             menu.Items.Add(Item("Copy path", "details.outputs.menu.path", () =>
             {
                 if (FullPath(workspace, row.Body.Path) is { } full)
                 {
-                    var data = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
-                    data.SetText(full);
-                    Clipboard.SetContent(data);
+                    CopyPath(full);
                 }
 
                 return Task.CompletedTask;
@@ -83,6 +94,25 @@ internal static class OutputActions
             }
         }));
         return menu;
+    }
+
+    public static MenuFlyout Folder(string path)
+    {
+        var menu = new MenuFlyout();
+        menu.Items.Add(Item("Open in File Explorer", "details.folder.open", () => SessionActions.OpenFolderAsync(path)));
+        menu.Items.Add(Item("Copy folder path", "details.folder.copy", () =>
+        {
+            CopyPath(path);
+            return Task.CompletedTask;
+        }));
+        return menu;
+    }
+
+    private static void CopyPath(string path)
+    {
+        var data = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
+        data.SetText(path);
+        Clipboard.SetContent(data);
     }
 
     private static string? FullPath(string? workspace, string? path) => OutputRow.FullPathIn(workspace, path);

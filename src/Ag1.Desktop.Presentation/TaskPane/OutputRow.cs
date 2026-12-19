@@ -62,6 +62,12 @@ public sealed record OutputRow(OutputBody Body, string Folder)
     /// <summary>Its tooltip: a file's path, or its name.</summary>
     public string Tip => Body.Path ?? Body.Name;
 
+    /// <summary>The result of activating this row, with its full relative path.</summary>
+    public string OpenTip => (IsFile ? "Preview " : "Open larger · ") + Tip;
+
+    /// <summary>The visible menu button disambiguates files of the same name.</summary>
+    public string ActionsName => "More actions for " + Tip;
+
     /// <summary>
     /// A file's full path when it lies inside <paramref name="workspace"/>, the session's folder; null for a path that leaves it, however it
     /// is written (<c>..</c>, a drive, a rooted path), so that Show in folder and Copy path never name anything outside it.

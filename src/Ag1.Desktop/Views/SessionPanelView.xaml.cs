@@ -45,6 +45,16 @@ internal sealed partial class SessionPanelView : UserControl
         {
             _memory.ChangesOpen = !_memory.ChangesOpen;
             ShowOpen();
+            if (_memory.ChangesOpen)
+            {
+                // At short heights Review can be the last visible control. Reveal the heading and
+                // the start of its list without jumping to the bottom of a long change set.
+                ChangesSection.StartBringIntoView(new BringIntoViewOptions
+                {
+                    TargetRect = new Windows.Foundation.Rect(0, 0, 1, 152),
+                    AnimationDesired = Motion.Enabled,
+                });
+            }
         };
         OutputsMore.Click += (_, _) => context.Shell.TaskPane?.Outputs.ToggleMore();
         OutputsList.ContextRequested += OnOutputMenu;
@@ -74,37 +84,78 @@ internal sealed partial class SessionPanelView : UserControl
         }
     }
 
-    /// <summary>A row of the Outputs, clicked or chosen with Enter: what it names opens (row D-P8-118).</summary>
-    private void OnOpenOutput(object _, ItemClickEventArgs args)
+    private void OnFolder(object sender, RoutedEventArgs _)
     {
-        if (args.ClickedItem is OutputRow row && Context?.Shell.TaskPane?.Outputs is { } outputs)
+        if (sender is FrameworkElement anchor && Context?.Shell.SelectedSession?.WorkspacePath is { Length: > 0 } path)
         {
-            Faults.Run(() => OutputActions.OpenAsync(row, outputs, XamlRoot));
+            OutputActions.Folder(path).ShowAt(anchor);
         }
     }
 
-    /// <summary>The menu of the Outputs row under the pointer, or of the row the keyboard is on (Shift+F10, the menu key).</summary>
+    private void OnOpenOutput(object sender, RoutedEventArgs _)
+    {
+        if (sender is FrameworkElement { Tag: OutputRow row } && Context?.Shell.TaskPane?.Outputs is { } outputs)
+        {
+            Faults.Run(() => OutputActions.OpenAsync(row, outputs, XamlRoot, () => PreviewOpened(outputs)));
+        }
+    }
+
+    private void PreviewOpened(OutputList outputs)
+    {
+        if (Context is { } context && ReferenceEquals(context.Shell.TaskPane?.Outputs, outputs))
+        {
+            context.Commands.CloseOverlays();
+        }
+    }
+
+    private void OnOutputActions(object sender, RoutedEventArgs _)
+    {
+        if (sender is FrameworkElement { Tag: OutputRow row } anchor)
+        {
+            OutputMenu(row, anchor)?.ShowAt(anchor);
+        }
+    }
+
+    private MenuFlyout? OutputMenu(OutputRow row, FrameworkElement anchor)
+    {
+        if (Context?.Shell.TaskPane?.Outputs is not { } outputs)
+        {
+            return null;
+        }
+
+        Action? review = null;
+        if (row.Body.Path is { } path && ChangesList.ItemsSource is IEnumerable<Presentation.Conversation.ChangeRow> changes
+            && changes.FirstOrDefault(change => string.Equals(change.Path.Replace('\\', '/'), path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)) is { } match)
+        {
+            review = () =>
+            {
+                if (ReferenceEquals(Context.Shell.TaskPane?.Outputs, outputs))
+                {
+                    Context.Commands.RevealChange(match.Path);
+                }
+            };
+        }
+
+        return OutputActions.Menu(row, outputs, anchor, Context.Shell.SelectedSession?.WorkspacePath, () => PreviewOpened(outputs), review);
+    }
+
+    /// <summary>Right click, Shift+F10 and the visible menu button offer the same actions.</summary>
     private void OnOutputMenu(UIElement _, ContextRequestedEventArgs args)
     {
-        if (args.OriginalSource is not FrameworkElement source || Context?.Shell.TaskPane?.Outputs is not { } outputs)
+        if (args.OriginalSource is not FrameworkElement source ||
+            (source.Tag as OutputRow ?? source.DataContext as OutputRow) is not { } row ||
+            OutputMenu(row, source) is not { } menu)
         {
             return;
         }
 
-        if ((source.DataContext as OutputRow ?? (source as ListViewItem)?.Content as OutputRow) is not { } row)
+        if (args.TryGetPosition(source, out Windows.Foundation.Point point))
         {
-            return;
-        }
-
-        FrameworkElement anchor = OutputsList.ContainerFromItem(row) as ListViewItem ?? source;
-        MenuFlyout menu = OutputActions.Menu(row, outputs, anchor, Context.Shell.SelectedSession?.WorkspacePath);
-        if (args.TryGetPosition(anchor, out Windows.Foundation.Point point))
-        {
-            menu.ShowAt(anchor, point);
+            menu.ShowAt(source, point);
         }
         else
         {
-            menu.ShowAt(anchor);
+            menu.ShowAt(source);
         }
 
         args.Handled = true;
@@ -146,7 +197,10 @@ internal sealed partial class SessionPanelView : UserControl
         Motion.Rotate(ContextChevron, _memory.ContextOpen ? 0 : -90, new System.Numerics.Vector2(6, 6));
         ChangesList.Visibility = _memory.ChangesOpen ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(ContextToggle, _memory.ContextOpen ? "Hide the breakdown" : "Show the breakdown");
-        ToolTipService.SetToolTip(ReviewChanges, _memory.ChangesOpen ? "Hide the changed files" : "Show the changed files");
+        string action = _memory.ChangesOpen ? "Hide changed files" : "Review changed files";
+        ReviewChanges.Content = _memory.ChangesOpen ? "Hide" : "Review";
+        ToolTipService.SetToolTip(ReviewChanges, action);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ReviewChanges, action);
     }
 
     /// <summary>

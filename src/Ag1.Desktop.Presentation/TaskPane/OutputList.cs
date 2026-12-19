@@ -151,19 +151,21 @@ public sealed partial class OutputList : ObservableObject
     }
 
     /// <summary>Opens a file of the outputs in the preview pane; what kept it from opening is said in <see cref="Note"/>.</summary>
-    public async Task OpenAsync(OutputRow row, CancellationToken cancellationToken)
+    public async Task<bool> OpenAsync(OutputRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
         if (row.Body.Path is not { } path)
         {
-            return;
+            return false;
         }
 
         string said;
+        bool shown = false;
         try
         {
             OutputOpenResultBody opened = await _open(new OutputOpenBody(_sessionId, path), cancellationToken).ConfigureAwait(false);
-            said = opened.Opened ? string.Empty : opened.Problem ?? "The file was not opened.";
+            shown = opened.Opened;
+            said = shown ? string.Empty : opened.Problem ?? "The file was not opened.";
         }
         catch (HostCallException refused)
         {
@@ -171,6 +173,7 @@ public sealed partial class OutputList : ObservableObject
         }
 
         _ui.Post(() => Note = said);
+        return shown;
     }
 
     /// <summary>The SVG text of a drawing an answer gave; null when the Host no longer gives it.</summary>

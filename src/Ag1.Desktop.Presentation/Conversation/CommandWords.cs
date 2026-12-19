@@ -43,6 +43,21 @@ internal static class CommandWords
         (["grep"], "Searched the files", "Searching the files"),
     ];
 
+    /// <summary>A short label for a folded command. Unknown, compound and multiline commands stay generic.</summary>
+    internal static string? Activity(string command)
+    {
+        if (command.AsSpan().ContainsAny("\r\n;&|".AsSpan()))
+        {
+            return null;
+        }
+
+        string[] words = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return Known.FirstOrDefault(item => StartsWith(words, item.Words)).Done;
+    }
+
+    private static bool StartsWith(string[] words, string[] known) =>
+        words.Length >= known.Length && known.Select((word, index) => string.Equals(words[index], word, StringComparison.OrdinalIgnoreCase)).All(static same => same);
+
     /// <summary>The command <paramref name="command"/>, said plainly; while <paramref name="running"/>, in the present.</summary>
     public static string Of(string command, bool running)
     {
@@ -55,7 +70,7 @@ internal static class CommandWords
         string[] words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         foreach ((string[] known, string done, string doing) in Known)
         {
-            if (words.Length >= known.Length && known.Select((word, index) => string.Equals(words[index], word, StringComparison.OrdinalIgnoreCase)).All(static same => same))
+            if (StartsWith(words, known))
             {
                 return running ? doing : done;
             }

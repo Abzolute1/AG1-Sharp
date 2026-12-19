@@ -33,6 +33,10 @@ public sealed partial class WorkBlock : TranscriptBlock
             : string.Create(CultureInfo.InvariantCulture, $"conversation.work.{turnId}.{ordinal}");
     }
 
+    /// <summary>The small symbol beside the collapsed activity, independent of any model-supplied label.</summary>
+    [ObservableProperty]
+    public partial WorkSymbol Symbol { get; private set; }
+
     /// <summary>Its calls, in order.</summary>
     public ObservableCollection<WorkRow> Rows { get; } = [];
 
@@ -151,6 +155,15 @@ public sealed partial class WorkBlock : TranscriptBlock
     /// <summary>Sets its line and whether a call runs; whether it is open stays the reader's, folded until they open it.</summary>
     internal void Settle(string summary, bool running, IReadOnlyList<string> kinds)
     {
+        Symbol = (kinds.Count > 0 ? kinds[0] : null) switch
+        {
+            ToolKinds.Run or ToolKinds.Job => WorkSymbol.Terminal,
+            ToolKinds.Search or ToolKinds.Web or ToolKinds.ConnectedSearch => WorkSymbol.Search,
+            ToolKinds.Write or ToolKinds.Edit => WorkSymbol.Edit,
+            ToolKinds.Read or ToolKinds.Page or ToolKinds.List => WorkSymbol.Document,
+            ToolKinds.Check or ToolKinds.Goal or ToolKinds.TodoUpdate => WorkSymbol.Check,
+            _ => WorkSymbol.Steps,
+        };
         Summary = summary;
         IsRunning = running;
         AutomationName = summary + " · " + (Rows.Count == 1 ? "1 step" : string.Create(CultureInfo.CurrentCulture, $"{Rows.Count} steps"));

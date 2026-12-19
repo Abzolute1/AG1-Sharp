@@ -17,6 +17,7 @@ internal sealed partial class PreviewPane : UserControl, IPreviewBrowser
 {
     private const double Share = 0.48;
     private const double Narrowest = 360;
+    private const double ChatMinimum = 420;
     private const double Widest = 1_200;
 
     /// <summary>The board's colours by role, from the app's own brushes, so that it follows the app's theme.</summary>
@@ -58,7 +59,7 @@ internal sealed partial class PreviewPane : UserControl, IPreviewBrowser
         window.AppWindow.Closing += OnWindowClosing;
         _web = new PreviewWeb(Web, _desk);
         _desk.Page.PropertyChanged += OnPageChanged;
-        beside.SizeChanged += (_, _) => Fit();
+        beside.SizeChanged += (_, _) => Widen();
         ReloadButton.Click += (_, _) => _ = _web.ReloadAsync(CancellationToken.None);
         CloseButton.Click += (_, _) => Hide();
         BackButton.Click += (_, _) => _ = _desk.BackToBoardAsync();
@@ -209,7 +210,7 @@ internal sealed partial class PreviewPane : UserControl, IPreviewBrowser
         {
             case nameof(PreviewPage.IsOpen):
                 Visibility = page.IsOpen ? Visibility.Visible : Visibility.Collapsed;
-                Fit();
+                Widen();
                 break;
             case nameof(PreviewPage.Heading):
                 Heading.Text = page.Heading;
@@ -239,7 +240,7 @@ internal sealed partial class PreviewPane : UserControl, IPreviewBrowser
     /// </summary>
     internal void ToggleWide()
     {
-        if (_desk is not { Page.IsOpen: true } desk)
+        if (NeedsFullWidth || _desk is not { Page.IsOpen: true } desk)
         {
             return;
         }
@@ -307,33 +308,29 @@ internal sealed partial class PreviewPane : UserControl, IPreviewBrowser
     private string? Workspace() =>
         _context?.Shell.Sessions.FirstOrDefault(session => string.Equals(session.SessionId, _desk?.Page.SessionId, StringComparison.Ordinal))?.WorkspaceId;
 
-    /// <summary>Lays the pane out as <see cref="_wide"/> says: over the chat's columns, or beside the chat at about half its width.</summary>
+    // A narrow window shows the file on its own. This is temporary, so resizing
+    // the window never changes the width preference saved for this workspace.
+    private bool NeedsFullWidth => _beside is { ActualWidth: > 0 and < (Narrowest + ChatMinimum) };
+
     private void Widen()
     {
-        Grid.SetColumn(this, _wide ? 0 : 2);
-        Grid.SetColumnSpan(this, _wide ? 3 : 1);
-        Canvas.SetZIndex(this, _wide ? 1 : 0);
+        bool full = _wide || NeedsFullWidth;
+        Grid.SetColumn(this, full ? 0 : 2);
+        Grid.SetColumnSpan(this, full ? 3 : 1);
+        Canvas.SetZIndex(this, full ? 2 : 0);
+        WideButton.Visibility = NeedsFullWidth ? Visibility.Collapsed : Visibility.Visible;
         WideIcon.Visibility = _wide ? Visibility.Collapsed : Visibility.Visible;
         NarrowIcon.Visibility = _wide ? Visibility.Visible : Visibility.Collapsed;
         string name = _wide ? "Give the chat back" : "Use the whole window";
         ToolTipService.SetToolTip(WideButton, name + " (Ctrl+Shift+E)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WideButton, name);
-        if (_wide)
+        if (full)
         {
             Width = double.NaN;
         }
-        else
+        else if (_beside is { ActualWidth: > 0 } beside)
         {
-            Fit();
-        }
-    }
-
-    /// <summary>About half of the session's width, never narrower than a phone's page nor wider than a desktop's; all of it when wide.</summary>
-    private void Fit()
-    {
-        if (!_wide && _beside is { ActualWidth: > 0 } beside)
-        {
-            Width = Math.Clamp(beside.ActualWidth * Share, Narrowest, Math.Max(Narrowest, Math.Min(Widest, beside.ActualWidth - Narrowest)));
+            Width = Math.Clamp(beside.ActualWidth * Share, Narrowest, Math.Min(Widest, beside.ActualWidth - ChatMinimum));
         }
     }
 }

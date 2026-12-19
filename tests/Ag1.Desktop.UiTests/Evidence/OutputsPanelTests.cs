@@ -1,6 +1,7 @@
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Testing;
 using Ag1.Testing.Models;
+using Windows.Win32.UI.Accessibility;
 
 namespace Ag1.Desktop.UiTests.Evidence;
 
@@ -49,6 +50,78 @@ public sealed class OutputsPanelTests
         await app.UntilAsync(static visible => visible.Count(static element => string.Equals(element.AutomationId, "details.outputs.row", StringComparison.Ordinal)) == 8, "all eight output rows", Ct);
         Keep(app, "outputs-panel-more");
         Assert.Contains(Element.Visible(app.Uia, app.Window), static element => string.Equals(element.Name, "File index.html, in docs", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1600)]
+    [InlineData(960)]
+    public async Task File_actions_and_the_read_only_preview_are_reachable_from_an_output(int width)
+    {
+        await using DesktopHost host = await OwnerApp.HostAsync(Ct);
+        await host.ApproveEverythingAsync();
+        string session = await host.CreateSessionAsync(DesktopHost.Script(
+            ModelScript.Call(("c1", "write", Write("src/review.txt", "One line of text to review."))),
+            ModelScript.Say("Done.")));
+        await host.PromptAsync(session, "Write the notes.");
+        Preview.BoardApp.Window(host.Options.DataDirectory, width, 900);
+        await using DesktopApp app = await OwnerApp.LaunchAsync(host, Ct);
+        (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
+        await app.UntilAsync(static visible => visible.Any(static item => item.Name.StartsWith("Done.", StringComparison.Ordinal)), "the conversation", Ct);
+        if (!Element.Visible(app.Uia, app.Window).Any(static item => string.Equals(item.AutomationId, "details.pane", StringComparison.Ordinal)))
+        {
+            (await app.ElementAsync("details.toggle", Ct)).Invoke();
+        }
+
+        Element file = await app.ElementAsync("details.outputs.row", Ct);
+        Assert.Equal("File review.txt", file.Name);
+        Assert.Equal(UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId, file.ControlType);
+        await host.PreviewAttached.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        (await app.ElementAsync("details.outputs.actions", Ct)).Invoke();
+        await app.ElementAsync("details.outputs.menu.folder", Ct);
+        await app.ElementAsync("details.outputs.menu.path", Ct);
+        (await app.ElementAsync("details.outputs.menu.open", Ct)).Invoke();
+        Assert.Equal("src/review.txt", (await app.ElementAsync("preview.title", Ct)).Name);
+        await app.UntilAsync(static visible => visible.All(static item => !string.Equals(item.AutomationId, "details.pane", StringComparison.Ordinal)), "the details panel to make room", Ct);
+        Keep(app, width == 1600 ? "output-preview" : "output-preview-narrow");
+        var preview = (await app.ElementAsync("preview.pane", Ct)).Native.CurrentBoundingRectangle;
+        var send = (await app.ElementAsync("composer.send", Ct)).Native.CurrentBoundingRectangle;
+        var input = (await app.ElementAsync("composer.input", Ct)).Native.CurrentBoundingRectangle;
+        bool docked = Element.Visible(app.Uia, app.Window).Any(static item => string.Equals(item.AutomationId, "preview.wide", StringComparison.Ordinal));
+        Assert.True(send.right > send.left && preview.right > preview.left);
+        if (docked)
+        {
+            Assert.True(input.left < send.left && send.right <= preview.left);
+        }
+        else
+        {
+            Assert.True(preview.left <= input.left && preview.right >= send.right);
+        }
+        (await app.ElementAsync("preview.close", Ct)).Invoke();
+        await app.UntilAsync(static visible => visible.All(static item => !string.Equals(item.AutomationId, "preview.title", StringComparison.Ordinal)), "the preview to close", Ct);
+        await app.ElementAsync("details.pane", Ct);
+
+        (await app.ElementAsync("details.outputs.row", Ct)).Invoke();
+        Assert.Equal("src/review.txt", (await app.ElementAsync("preview.title", Ct)).Name);
+        (await app.ElementAsync("preview.close", Ct)).Invoke();
+        await app.ElementAsync("details.pane", Ct);
+        var review = await app.ElementAsync("details.changes.review", Ct);
+        Assert.Equal("Review changed files", review.Name);
+        review.Invoke();
+        await app.UntilAsync(static visible => visible.Any(static item => string.Equals(item.Name, "Hide changed files", StringComparison.Ordinal)), "the review list to open", Ct);
+        Keep(app, width == 1600 ? "output-changes" : "output-changes-narrow");
+        await app.ElementAsync("details.changes.file", Ct);
+        (await app.ElementAsync("details.changes.review", Ct)).Invoke();
+        (await app.ElementAsync("details.outputs.actions", Ct)).Invoke();
+        (await app.ElementAsync("details.outputs.menu.change", Ct)).Invoke();
+        await app.UntilAsync(static visible => visible.Any(static item => string.Equals(item.Name, "Added: One line of text to review.", StringComparison.Ordinal)), "the change in the conversation", Ct);
+        if (!Element.Visible(app.Uia, app.Window).Any(static item => string.Equals(item.AutomationId, "details.pane", StringComparison.Ordinal)))
+        {
+            (await app.ElementAsync("details.toggle", Ct)).Invoke();
+        }
+
+        (await app.ElementAsync("details.folder", Ct)).Invoke();
+        await app.ElementAsync("details.folder.open", Ct);
+        await app.ElementAsync("details.folder.copy", Ct);
     }
 
     private static string Write(string path, string content) =>
