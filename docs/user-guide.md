@@ -89,10 +89,14 @@ ag1s local download models              recommended models, and whether each fit
 ag1s local download llamacpp            the tested llama.cpp build for this PC, into a backend of its own
 ```
 
-A model file is used where it is, never copied or moved. Downloads come only from llama.cpp's official repository and from
-the original publishers on Hugging Face, are checked against their published checksums, can be stopped and resumed
-(`ag1s local download` lists them, `ag1s local download watch <id>` follows one), and go to `%USERPROFILE%\models`. Every llama.cpp build you download is kept beside the
-others, so you can go back to an earlier one; settings are kept per model and survive a new build.
+Adding a model uses the file in its current location. By default new model downloads go to
+`%USERPROFILE%\models`. AG1 checks published checksums when available and keeps each llama.cpp build
+separate so you can go back to an earlier one. Each model keeps its own settings.
+
+Use `ag1s local download` to list downloads and `ag1s local download watch <id>` to follow one.
+You can stop and resume a download, including after a restart. If the source changed or AG1 cannot verify
+that the server is offering the same file, it may download the file again from the beginning. If a file
+at the destination belongs to another download, move it somewhere safe or finish that download first.
 
 A Strata server you run yourself on one of llama.cpp's ports (8080 or 9931) is found like llama.cpp and offered as "Strata on this PC", with the
 reasoning levels its model's chat template takes. For a model of the Qwen 4 family, as the server names it, Off uses the
@@ -100,10 +104,11 @@ publisher's settings for answers without reasoning, and an answer may run to 65,
 
 ## What it costs
 
-Every answer from a model is counted: the tokens it read, those it read from or wrote to the provider's cache, and those it
-wrote, its reasoning among them. For a model whose price this build knows (each price was read from the provider's own page,
-and the page and the day are kept with it), the exact cost is kept with the request, at the price of that moment. A model with
-no known price shows its tokens and "no price", never a cost of nothing; a model on your own computer or network is free.
+The usage view counts tokens reported by your provider, including cache reads, cache writes and reasoning.
+It also counts reported usage from summaries, suggested replies and interrupted attempts, even if they
+never appear as answers in the chat. When a price is available, AG1 uses the rates in its catalog at the
+time of the request. Your provider’s bill can differ, especially if a request ends without a usage report.
+Models without a known price show **No price**. AG1 assigns no provider charge to local models.
 
 ```
 ag1s usage                    one row per session, its subagents beneath it
@@ -111,9 +116,13 @@ ag1s usage --by day           or per day, or --by model
 ag1s usage --since 2026-12-01
 ```
 
-You can set a spend limit per session (a session's subagents count toward it) and per day. A request that would start once a
-limit is reached is not sent, and the turn stops saying which limit, how much was spent, and how to raise it. There is no limit
-until you set one:
+Under **Settings → Models → Usage and cost**, set a session limit, a daily limit or both. Both start empty.
+A session includes its subagents. When a limit is close, a new request can wait for other calls to finish.
+AG1 stops new paid requests once recorded costs reach a limit. A request already running can take you over
+the limit. Calls with no known price add nothing to the total. See [Create and edit images](#create-and-edit-images)
+for separate image charges and restrictions.
+
+The same limits are available from the command line.
 
 ```
 ag1s usage limit --session 5 --day 20
@@ -297,8 +306,9 @@ when a budget runs out, when you cancel it, when a turn fails, or when the model
 anything. A question that waits for your answer stays waiting. After the Host restarts, a goal that was at work waits for you:
 send a message, or choose Keep going in the app, and it goes on.
 
-In the app, open the access menu under the message box and choose Goal: the message you send is the goal. Goal options, one
-click under it, holds what done means, one criterion per line, and the budget. The choices are kept for the folder.
+Open the access menu under the message box and choose **Goal**. Your next message becomes the goal.
+In **Goal options**, enter one success criterion per line and choose a budget. AG1 keeps these choices
+for the folder. During a run, select the goal above the message box to see its progress and controls.
 
 | Budget | Model requests | Tool calls | Tokens | Hours of work |
 | --- | --- | --- | --- | --- |
@@ -487,7 +497,11 @@ written as `\u` escapes. Times are UTC and durations milliseconds (`...Ms`).
 
 ## MCP servers
 
-Register a stdio server; the Host shows you its executable, its digest and its arguments, and asks:
+When you add a server from Settings, AG1 asks before saving a key. If setup stops before registration
+finishes, the Host checks for unused setup keys the next time it starts. It keeps keys already in use
+and keys you have replaced. If you lose the connection during setup, refresh the server list before retrying.
+
+To register a stdio server from the command line, review the executable, digest and arguments when prompted.
 
 ```
 ag1s mcp register stdio notes C:\tools\notes-server.exe
@@ -684,5 +698,8 @@ jobs in Full access, or MCP servers configured for full rights. A remote MCP ser
 - Local models' settings and backends: `%LOCALAPPDATA%\AG1Sharp\local`; downloaded models: `%USERPROFILE%\models`.
 - If the journal is damaged, the Host still starts and shows your sessions read-only, and says so. With the Host stopped,
   `ag1s-journal salvage` rebuilds the journal up to the damage and keeps the damaged file in `backups`. Before a new version
-  changes the journal's layout it keeps a copy in the same folder.
+  changes the journal format it keeps a copy in the same folder.
+- Version 0.1.1 upgrades the journal on first use so it can distinguish usage from answers, summaries
+  and other calls. Earlier versions cannot open the upgraded journal. Keep the pre-upgrade backup if
+  you plan to switch back. That copy only contains work recorded before the upgrade.
 - The source code and its tests: `src/` and `tests/`.
