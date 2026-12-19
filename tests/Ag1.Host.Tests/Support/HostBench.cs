@@ -63,24 +63,25 @@ internal sealed class HostBench : IAsyncDisposable
         // Never every registered profile: other tests' are registered beside this one (plan revision 124, H3).
         // The Host's containers come from the tests' shared pool (2026-12-03): no bench starts a container that never ran before.
         var containers = PooledContainers.Shared(static stem => Ag1.Security.Windows.ContainmentMaintenance.DeleteContainers(stem));
-        var options = (environment ?? new HostOptions(Path.Combine(container, "data"), pipe, AppContext.BaseDirectory, ProbeToolchain.Directory, offline, "test-host"))
-            with
-        { InstallDirectory = AppContext.BaseDirectory, ContainedDirectory = ProbeToolchain.Directory, Offline = offline, BuildId = "test-host", RecordDirectory = record ? Path.Combine(container, "records") : null, Containers = containers, TraverseFloor = container, BundledSkills = bundledSkills ?? environment?.BundledSkills };
-        if (boundaryKey is not null)
-        {
-            // The Host takes a key it finds in its data directory, and makes one only when there is none.
-            _ = Directory.CreateDirectory(options.DataDirectory);
-            await File.WriteAllBytesAsync(options.BoundaryKeyPath, boundaryKey, Ct);
-        }
-
-        TimeProvider clock = time ?? TimeProvider.System;
         try
         {
+            var options = (environment ?? new HostOptions(Path.Combine(container, "data"), pipe, AppContext.BaseDirectory, ProbeToolchain.Directory, offline, "test-host"))
+                with
+            { InstallDirectory = AppContext.BaseDirectory, ContainedDirectory = ProbeToolchain.Directory, Offline = offline, BuildId = "test-host", RecordDirectory = record ? Path.Combine(container, "records") : null, Containers = containers, TraverseFloor = container, BundledSkills = bundledSkills ?? environment?.BundledSkills };
+            if (boundaryKey is not null)
+            {
+                // The Host takes a key it finds in its data directory, and makes one only when there is none.
+                _ = Directory.CreateDirectory(options.DataDirectory);
+                await File.WriteAllBytesAsync(options.BoundaryKeyPath, boundaryKey, Ct);
+            }
+
+            TimeProvider clock = time ?? TimeProvider.System;
             return new HostBench(container, containers, options, composition, providers, clock, ids, await StartRuntimeAsync(options, verifier ?? new FixedVerifier(), clock, composition, providers, ids));
         }
         catch
         {
             containers.Dispose();
+            TestManifest.DeleteFolder(container);
             throw;
         }
     }
