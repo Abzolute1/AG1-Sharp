@@ -50,6 +50,9 @@ internal sealed class GateContext
     /// <summary>Test results by project, filled by the test steps for the report.</summary>
     public List<TestRunSummary> TestRuns { get; } = [];
 
+    /// <summary>The two x64-only checks from this same hosted P8 workflow, when running on Windows 11 ARM64.</summary>
+    public Steps.NativeDesktop? Desktop { get; init; }
+
     /// <summary>Line coverage by assembly, filled by the coverage step for the report.</summary>
     public SortedDictionary<string, double> Coverage { get; } = new(StringComparer.Ordinal);
 

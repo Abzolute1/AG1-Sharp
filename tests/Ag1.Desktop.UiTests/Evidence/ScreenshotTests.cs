@@ -80,7 +80,7 @@ public sealed class ScreenshotTests
             Ag1.Testing.Models.ModelScript.Call(("t1", "todo", """{"op":"add","text":"Read the notes."}"""), ("t2", "todo", """{"op":"add","text":"Write a summary."}""")),
             Ag1.Testing.Models.ModelScript.Say("Planned.")));
         await host.PromptAsync(session, "Plan it.");
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
+        await using DesktopApp app = await Keyboard.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
         IReadOnlyList<Element> shown = await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Planned.", StringComparison.Ordinal)), "the conversation", Ct);
@@ -163,16 +163,15 @@ public sealed class ScreenshotTests
             Ag1.Testing.Models.ModelScript.Say("Planned.")));
         await host.PromptAsync(session, "Write the notes and the script.");
         await host.StartGoalAsync(session, "Tidy the notes", planFirst: true);
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
+        await using DesktopApp app = await Keyboard.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
         (await app.ElementAsync("details.toggle", Ct)).Invoke();
         Element panel = await app.ElementAsync("details.views", Ct);
-        ScrollToEnd(panel);
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "details.changes", StringComparison.Ordinal)
-            && string.Equals(element.Name, "2 files changed, 5 lines added, 0 removed", StringComparison.Ordinal)), "the session's change totals", Ct);
+        Element totals = await SettingsScroll.WithinAsync(app, "details.views", static element => element.AutomationId is "details.changes", "the session's change totals", Ct, whole: true);
+        Assert.Equal("2 files changed, 5 lines added, 0 removed", totals.Name);
         (await app.ElementAsync("details.changes.review", Ct)).Invoke();
-        await app.ElementAsync("details.changes.files", Ct);
+        await SettingsScroll.WithinAsync(app, "details.views", static element => element.AutomationId is "details.changes.files", "the changes list", Ct, whole: true);
         ScrollToEnd(panel);
         IReadOnlyList<Element> files = await app.UntilAsync(static visible => visible.Count(static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal)) == 2, "both files", Ct);
         Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("docs/notes.md", StringComparison.Ordinal) && e.Name.Contains("4 lines added, 0 removed", StringComparison.Ordinal));

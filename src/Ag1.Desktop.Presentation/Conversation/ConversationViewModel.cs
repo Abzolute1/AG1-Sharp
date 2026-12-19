@@ -26,6 +26,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     private readonly Channel<bool> _rereads = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
     private readonly Task _rereading;
     private readonly StreamBatch _batch;
+    private readonly PromptDelivery _delivery;
     // Separate from view lifetime. Closing the view leaves a send alive on the Host.
     private CancellationTokenSource? _sending;
     private int _wantAll;
@@ -41,6 +42,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         Update = new TurnUpdate(connection, _sessionId, () => Reread(all: false));
         Speed = new DecodeSpeed(time ?? TimeProvider.System);
         Transcript = new TranscriptViewModel(time ?? TimeProvider.System) { Results = new CallResults(connection, ui, _sessionId) { Sites = SiteMarks.Over(connection, ui) } };
+        _delivery = new PromptDelivery(connection, _sessionId, Transcript.Pending, _life.Token);
         _batch = new StreamBatch(ui, Transcript.Text, Transcript.Thinking);
         _events = new ConversationEvents(_sessionId, _batch, Transcript, Speed, Reread);
         Offers.Send = (text, pick) => SendAsync(text, offer: pick);
@@ -168,34 +170,11 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         bool pends = !planFirst && goal is null;
         BeginSend(text, pends);
         string? notice;
-        bool taken = true;
+        bool taken;
         try
         {
-            // With Plan chosen under the input (C33), the message starts a goal in plan-first mode: the model investigates,
-            // and its plan waits for the owner's approval.
-            TurnResultBody result = planFirst || goal is not null
-                ? await _connection.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, goal?.Body(_sessionId, text) ?? new GoalStartBody(_sessionId, text, Mode: GoalModes.PlanFirst), stop.Token).ConfigureAwait(false)
-                : await _connection.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(_sessionId, text, attachments, offer), stop.Token).ConfigureAwait(false);
-            taken = pends || !await FailedBeforeGoalAsync(result).ConfigureAwait(false);
-            notice = taken ? TurnNotices.Of(result) : TurnNotices.NotStarted(result, planFirst);
-        }
-        catch (HostCallException refused) when (stop.IsCancellationRequested && string.Equals(refused.Code, Ag1.Domain.Errors.ErrorCodes.ToolCancelled.Value, StringComparison.Ordinal))
-        {
-            // Cancellation reached the Host before the actor journaled a turn.
-            // Give an unaccepted draft back and avoid a misleading service error.
-            taken = pends && Transcript.Pending.Taken;
-            notice = "Stopped.";
-        }
-        catch (HostCallException refused)
-        {
-            taken = pends && Transcript.Pending.Taken;
-            // In plain words with what to do, never the service's ids, codes or state names (2026-12-03).
-            notice = HostRefusals.Words(refused, planFirst ? "The plan was not started." : goal is not null ? "The goal was not started." : "Your message was not sent.");
-        }
-        catch (Exception ended) when (ended is OperationCanceledException or IOException or ObjectDisposedException)
-        {
-            taken = pends && Transcript.Pending.Taken;
-            notice = _life.IsCancellationRequested ? null : "The connection to the background service ended before the turn did.";
+            var message = queued ?? new QueuedPrompt(text, planFirst, attachments, goal);
+            (taken, notice) = await _delivery.SubmitAsync(message, offer, stop.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -324,6 +303,54 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             Speed.Restart();
         }
 
+        SendNext();
+    }
+
+    private void BeginSend(string text, bool pends)
+    {
+        Transcript.Pending.Leaves();
+        _batch.Then(() =>
+        {
+            IsSending = true;
+            IsRunning = true;
+            Notice = null;
+            Offers.Close();
+            _ = !pends || Transcript.Pending.Show(text);
+        });
+    }
+
+    private void Enqueue(QueuedPrompt? queued, string text, bool planFirst, IReadOnlyList<string>? attachments, Goals.GoalRequest? goal)
+    {
+        _batch.Then(() =>
+        {
+            Transcript.Pending.Withdraw(text);
+            if (queued is null)
+            {
+                Queue.Add(text, planFirst, attachments, goal);
+            }
+            else
+            {
+                Queue.Items.Insert(0, queued);
+            }
+
+            SendNext();
+        });
+    }
+
+    /// <summary>Resume a refused follow-up only at the owner's request, with its files and goal settings intact.</summary>
+    public void RetryQueued(QueuedPrompt item)
+    {
+        if (Queue.Items.Count > 0 && ReferenceEquals(Queue.Items[0], item) && item.Held)
+        {
+            Queue.Items[0] = item with { Held = false };
+            SendNext();
+        }
+    }
+
+    /// <summary>Discard a waiting or refused message, then let the next one proceed in order.</summary>
+    public void RemoveQueued(QueuedPrompt item)
+    {
+        Queue.Remove(item);
         SendNext();
     }
 

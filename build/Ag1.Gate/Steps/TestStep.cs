@@ -42,12 +42,19 @@ internal sealed class TestStep : GateStep
     /// <summary>Variables the test run is given on top of the gate's environment, made from the gate's context; null for none.</summary>
     public Func<GateContext, IReadOnlyDictionary<string, string>>? Environment { get; init; }
 
+    private bool DesktopSuite => _project is NativeDesktop.Project && Id is "G5" && _resultsName is NativeDesktop.Project;
+
     internal CommandSpec BuildCommand(GateContext context)
     {
         string results = context.Relative(Path.Combine(context.GateDirectory, "tests", _resultsName));
         string[] arguments = _coverage
             ? ["test", "--project", $"tests/{_project}/{_project}.csproj", "-c", "Release", "--coverage", "--coverage-output-format", "cobertura", "--report-trx", "--results-directory", results, .. _filter]
             : ["test", "--project", $"tests/{_project}/{_project}.csproj", "-c", "Release", "--report-trx", "--results-directory", results, .. _filter];
+        if (DesktopSuite && context.Desktop is not null)
+        {
+            arguments = [.. arguments, "--filter-not-class", NativeDesktop.KeyboardClass];
+        }
+
         // Keep a stuck suite from consuming the entire hosted job and losing every other test result.
         // The test platform gets time to report the long-running cases before the outer process limit.
         int minutes = _project switch
@@ -71,6 +78,12 @@ internal sealed class TestStep : GateStep
 
     public override async Task<StepVerdict> RunAsync(GateContext context, CancellationToken cancellationToken)
     {
+        if (context.Desktop is { } native && _project is NativeDesktop.Project && Id is "G7" or "G12" &&
+            _filter is ["--filter-class", PhaseRegistry.ColdStartClass])
+        {
+            return native.Record(context, exam: Id is "G12");
+        }
+
         CommandResult run = await context.RunAsync(BuildCommand(context), cancellationToken).ConfigureAwait(false);
 
         if (run.ExitCode == 124)
@@ -88,6 +101,12 @@ internal sealed class TestStep : GateStep
         TestRunSummary summary = ReadCounters(_project, report);
         context.TestRuns.Add(summary);
         string detail = string.Create(CultureInfo.InvariantCulture, $"{summary.Passed}/{summary.Total} passed, {summary.Failed} failed, {summary.Skipped} skipped");
+        if (DesktopSuite && context.Desktop is { } desktop)
+        {
+            context.TestRuns.Add(desktop.Keyboard);
+            detail += $", {desktop.Keyboard.Passed} keyboard tests passed on native x64";
+        }
+
         bool passed = run.ExitCode == 0 && summary.Total > 0 && summary.Failed == 0 && summary.Skipped == 0 && summary.Passed == summary.Total;
         return passed ? StepVerdict.Pass(detail) : StepVerdict.Fail($"{detail} (exit {run.ExitCode})" + FailedCases(report));
     }
@@ -106,9 +125,11 @@ internal sealed class TestStep : GateStep
     }
 
     /// <summary>Reads the <c>Counters</c> element of a TRX report.</summary>
-    public static TestRunSummary ReadCounters(string project, string trxFile)
+    public static TestRunSummary ReadCounters(string project, string trxFile) => ReadCounters(project, XDocument.Load(trxFile));
+
+    internal static TestRunSummary ReadCounters(string project, XDocument report)
     {
-        XElement counters = XDocument.Load(trxFile).Descendants().First(static element => string.Equals(element.Name.LocalName, "Counters", StringComparison.Ordinal));
+        XElement counters = report.Descendants().First(static element => string.Equals(element.Name.LocalName, "Counters", StringComparison.Ordinal));
         int Read(string name) => int.Parse(counters.Attribute(name)?.Value ?? "0", CultureInfo.InvariantCulture);
         int total = Read("total");
         int passed = Read("passed");

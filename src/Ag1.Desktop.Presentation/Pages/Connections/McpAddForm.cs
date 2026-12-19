@@ -97,7 +97,20 @@ public sealed partial class McpAddForm : ObservableObject
 
     partial void OnAddressChanged(string value) => InvalidateTest();
 
-    partial void OnIsProgramChanged(bool value) => InvalidateTest();
+    partial void OnIsProgramChanged(bool value)
+    {
+        // Variables and HTTP headers can share a name. A value entered for one
+        // destination must never be reused when the connection type changes.
+        Problem = string.Empty;
+        if (Secrets.Count > 0)
+        {
+            Secrets.Clear();
+        }
+        else
+        {
+            InvalidateTest();
+        }
+    }
 
     partial void OnMayChangeFilesChanged(bool value) => InvalidateTest();
 
@@ -157,11 +170,16 @@ public sealed partial class McpAddForm : ObservableObject
             return "Close the double quote in the program arguments.";
         }
 
+        if (values.Count != Secrets.Count)
+        {
+            return "The secret fields changed. Check their names and enter the values again.";
+        }
+
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int index = 0; index < Secrets.Count; index++)
         {
             string secretName = Secrets[index].Name.Trim();
-            string value = index < values.Count ? values[index].Trim() : string.Empty;
+            string value = values[index].Trim();
             if (secretName.Length == 0 && value.Length == 0)
             {
                 continue;

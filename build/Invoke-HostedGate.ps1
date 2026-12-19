@@ -5,9 +5,10 @@
 [CmdletBinding()]
 param(
     [switch]$Release,
-    [ValidateSet('P8', 'P5', 'Arm64')]
+    [ValidateSet('P8', 'P5', 'DesktopX64', 'Arm64')]
     [string]$Phase = 'P8',
     [switch]$Diagnostics,
+    [string]$DesktopEvidence,
     [guid]$RunId = [guid]::Empty
 )
 
@@ -28,6 +29,15 @@ if (!$child) {
     }
     $RunId = [guid]::NewGuid()
     $Diagnostics = $env:GITHUB_REF_TYPE -eq 'branch'
+    if ($Phase -eq 'P8') {
+        $revision = git rev-parse HEAD
+        $DesktopEvidence = $env:AG1_NATIVE_JOB
+        if ($LASTEXITCODE -or $revision -cne $env:GITHUB_SHA -or
+            $DesktopEvidence -cnotmatch '^[0-9]+[.][a-f0-9]{40}([.][A-F0-9]{64}){5}$' -or
+            !$DesktopEvidence.StartsWith("$env:GITHUB_RUN_ID.$revision.", [StringComparison]::Ordinal)) {
+            throw 'Native x64 desktop results from this workflow run and commit are required.'
+        }
+    }
 }
 $name = 'ag1ci' + $RunId.ToString('N').Substring(0, 10)
 $folder = Join-Path $root "artifacts/hosted/$RunId"
@@ -64,7 +74,7 @@ function Invoke-StandardGate {
         # The new standard account runs in the disposable runner's interactive session.
         # Its notification state may be busy even though this VM has no owner at the screen.
         # A developer running the gate locally retains the usual full-screen guard.
-        if ($Phase -eq 'P8') {
+        if ($Phase -in 'P8', 'DesktopX64') {
             $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         }
         "Test temp file system: $([IO.DriveInfo]::new($scratch.Root.FullName).DriveFormat)"
@@ -78,6 +88,14 @@ function Invoke-StandardGate {
     'Preparing the locked packages as a standard user.'
     dotnet restore Ag1.slnx --locked-mode -v quiet
     if ($LASTEXITCODE) { throw 'Solution restore failed.' }
+    if ($Phase -eq 'DesktopX64') {
+        & (Join-Path $PSScriptRoot 'Test-NativeDesktop.ps1')
+        return
+    }
+    if ($Phase -eq 'P8') {
+        if (!$DesktopEvidence) { throw 'The standard user received no native desktop evidence.' }
+        $env:AG1S_DESKTOP_EVIDENCE = $DesktopEvidence
+    }
     if ($Phase -eq 'Arm64') {
         Invoke-Arm64Checks
         return
@@ -152,6 +170,10 @@ try {
     }
     if ($Release) { $start.ArgumentList.Add('-Release') }
     if ($Diagnostics) { $start.ArgumentList.Add('-Diagnostics') }
+    if ($DesktopEvidence) {
+        $start.ArgumentList.Add('-DesktopEvidence')
+        $start.ArgumentList.Add($DesktopEvidence)
+    }
     $runner = [Diagnostics.Process]::Start($start)
     try {
         $elapsed = [Diagnostics.Stopwatch]::StartNew()

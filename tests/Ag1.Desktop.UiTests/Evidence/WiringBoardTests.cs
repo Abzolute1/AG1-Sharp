@@ -173,8 +173,9 @@ public sealed class WiringBoardTests
         IUIAutomationElement name = await app.Uia.UntilAsync(() => ById(app, dialog, "1148", UIA_CONTROLTYPE_ID.UIA_EditControlTypeId), TimeSpan.FromSeconds(30), "the file name box", Ct);
         Element box = Element.Of(name);
         box.SetValue(file);
-        box.Focus();
-        Ag1.Desktop.UiTests.Support.Keyboard.Press(Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_RETURN);
+        IUIAutomationElement open = await app.Uia.UntilAsync(() => ById(app, dialog, "1", UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId), TimeSpan.FromSeconds(30), "the Open button", Ct);
+        Element.Of(open).Invoke();
+        await app.Uia.UntilAsync(() => Dialog(app) is null ? app.Window : null, TimeSpan.FromSeconds(30), "the file dialog to close", Ct);
     }
 
     private static IUIAutomationElement? Dialog(DesktopApp app) =>

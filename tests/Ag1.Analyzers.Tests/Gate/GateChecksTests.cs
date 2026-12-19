@@ -108,12 +108,12 @@ public sealed class GateChecksTests
         Assert.Empty(SupplyChainStep.InexactPins(Path.Combine(RepositoryRoot.Path, "Directory.Packages.props")));
 
     [Fact]
-    public void The_repositorys_six_workflows_pin_every_action_and_give_a_pull_request_no_write_permission()
+    public void The_repositorys_seven_workflows_pin_every_action_and_give_a_pull_request_no_write_permission()
     {
         // P8.4 contract 1 (plan revision 127, design notes H5).
         string folder = Path.Combine(RepositoryRoot.Path, ".github", "workflows");
         Assert.Equal(
-            ["arm64.yml", "build.yml", "fuzz.yml", "gate.yml", "mutation.yml", "release.yml"],
+            ["arm64.yml", "build.yml", "fuzz.yml", "gate.yml", "mutation.yml", "native-desktop.yml", "release.yml"],
             Directory.EnumerateFiles(folder, "*.yml").Select(Path.GetFileName).Order(StringComparer.Ordinal),
             StringComparer.Ordinal);
         Assert.All(Directory.EnumerateFiles(folder, "*.yml"), static workflow => Assert.Empty(SupplyChainStep.UnpinnedActions(workflow)));
@@ -127,7 +127,18 @@ public sealed class GateChecksTests
         foreach (string workflow in new[] { "gate.yml", "fuzz.yml", "release.yml" })
         {
             string text = File.ReadAllText(Path.Combine(folder, workflow));
-            Assert.Contains("needs: node-pipe", text, StringComparison.Ordinal);
+            if (workflow is "fuzz.yml")
+            {
+                Assert.Contains("needs: node-pipe", text, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains("needs: [node-pipe, native-desktop]", text, StringComparison.Ordinal);
+                Assert.Contains("uses: ./.github/workflows/native-desktop.yml", text, StringComparison.Ordinal);
+                Assert.Contains("needs.native-desktop.outputs.evidence", text, StringComparison.Ordinal);
+            }
+
+
             Assert.Contains("prepare-node-tests.py --part backport", text, StringComparison.Ordinal);
             Assert.Contains("prepare-node-tests.py --part stock", text, StringComparison.Ordinal);
             Assert.Contains("prepare-node-tests.py --part verify", text, StringComparison.Ordinal);
@@ -138,6 +149,14 @@ public sealed class GateChecksTests
             string text = File.ReadAllText(Path.Combine(folder, workflow));
             Assert.Contains("./build/Get-ReleaseTestDriver.ps1", text, StringComparison.Ordinal);
         }
+
+        string native = File.ReadAllText(Path.Combine(folder, "native-desktop.yml"));
+        Assert.Contains("workflow_call:", native, StringComparison.Ordinal);
+        Assert.DoesNotContain("contents: write", native, StringComparison.Ordinal);
+        Assert.DoesNotContain("secrets.", native, StringComparison.Ordinal);
+        Assert.Contains("persist-credentials: false", native, StringComparison.Ordinal);
+        Assert.Contains("Invoke-HostedGate.ps1 -Phase DesktopX64", native, StringComparison.Ordinal);
+        Assert.Contains("git rev-parse HEAD", native, StringComparison.Ordinal);
 
         string installer = File.ReadAllText(Path.Combine(folder, "release.yml"));
         Assert.Contains("branches: ['release/**']", installer, StringComparison.Ordinal);
@@ -178,6 +197,12 @@ public sealed class GateChecksTests
         Assert.Equal(3, SupplyChainStep.UnpinnedActions(tagged).Count());
         Assert.Single(SupplyChainStep.UnpinnedActions(none));
         Assert.Single(SupplyChainStep.UnpinnedActions(Path.Combine(fixture.Root, "missing.yml")));
+        string caller = fixture.Write("caller.yml", "jobs:\n  native:\n    uses: ./.github/workflows/native-desktop.yml\n");
+        Assert.Single(SupplyChainStep.UnpinnedActions(caller));
+        fixture.Write("native-desktop.yml", $"steps:\n  - uses: actions/checkout@{Sha}\n");
+        Assert.Empty(SupplyChainStep.UnpinnedActions(caller));
+        string other = fixture.Write("other.yml", "    uses: ./.github/workflows/other.yml\n    uses: ./.github/workflows/native-desktop.yml@main\n");
+        Assert.Equal(2, SupplyChainStep.UnpinnedActions(other).Count());
     }
 
     [Fact]

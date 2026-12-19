@@ -104,8 +104,10 @@ public sealed class LayoutSweepTests
             if (client.right != width || client.bottom != height)
             {
                 Assert.True(UiNative.GetWindowRect(handle, out RECT outer));
+                // Windows normally caps the tracked size at the monitor. This one sandbox window
+                // is measured on its entire surface, including the part beyond the test display.
                 Assert.True(UiNative.SetWindowPos(handle, HWND.Null, 0, 0, width + outer.right - outer.left - client.right,
-                    height + outer.bottom - outer.top - client.bottom, SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+                    height + outer.bottom - outer.top - client.bottom, SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
                 Assert.True(UiNative.GetClientRect(handle, out RECT sized));
                 Assert.True(sized.right == width && sized.bottom == height, $"Expected {width} x {height}, measured {sized.right} x {sized.bottom}, from {client.right} x {client.bottom}.");
             }

@@ -10,6 +10,19 @@ namespace Ag1.Desktop.UiTests.Support;
 /// </summary>
 internal static class Keyboard
 {
+    /// <summary>On a disposable hosted desktop only, show the target before giving it real keys.</summary>
+    public static async Task<DesktopApp> LaunchAsync(string dataDirectory, CancellationToken cancellationToken)
+    {
+        bool foreground = string.Equals(Environment.GetEnvironmentVariable("AG1S_VM_FOREGROUND"), "1", StringComparison.Ordinal);
+        DesktopApp app = await DesktopApp.LaunchAsync(dataDirectory, unseen: !foreground, cancellationToken);
+        if (foreground)
+        {
+            _ = UiNative.SetForegroundWindow(app.Window.CurrentNativeWindowHandle);
+        }
+
+        return app;
+    }
+
     /// <summary>Presses and releases <paramref name="key"/>, with Shift or Control held when asked.</summary>
     /// <exception cref="InvalidOperationException">Windows did not take all the key events.</exception>
     public static unsafe void Press(VIRTUAL_KEY key, bool shift = false, bool control = false)

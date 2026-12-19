@@ -17,7 +17,8 @@ internal sealed partial class PreviewPane : UserControl, IPreviewBrowser
 {
     private const double Share = 0.48;
     private const double Narrowest = 360;
-    private const double ChatMinimum = 420;
+    // Keep chat usable beside a 360 DIP board on a 1024 DIP desktop with the sidebar open.
+    private const double ChatMinimum = 400;
     private const double Widest = 1_200;
 
     /// <summary>The board's colours by role, from the app's own brushes, so that it follows the app's theme.</summary>
@@ -240,8 +241,16 @@ internal sealed partial class PreviewPane : UserControl, IPreviewBrowser
     /// </summary>
     internal void ToggleWide()
     {
-        if (NeedsFullWidth || _desk is not { Page.IsOpen: true } desk)
+        if (_desk is not { Page.IsOpen: true } desk)
         {
+            return;
+        }
+
+        if (NeedsFullWidth)
+        {
+            // The preview already covers the session. Give the chat back without changing
+            // the workspace's split preference for the next time the window has room.
+            Hide();
             return;
         }
 

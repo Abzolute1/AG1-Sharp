@@ -141,7 +141,7 @@ internal sealed class McpServersView : UserControl, ISettingsTopicView
 
     private void OnFormChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (string.Equals(args.PropertyName, nameof(McpAddForm.IsOpen), StringComparison.Ordinal))
+        if (args.PropertyName is nameof(McpAddForm.IsOpen) or nameof(McpAddForm.IsBusy) or nameof(McpAddForm.IsTesting))
         {
             DispatcherQueue.TryEnqueue(ShowForm);
         }
@@ -165,7 +165,7 @@ internal sealed class McpServersView : UserControl, ISettingsTopicView
         _readOnly.Visibility = model.ReadOnlyWords.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _note.Text = model.Note;
         _note.Visibility = model.HasNote ? Visibility.Visible : Visibility.Collapsed;
-        _addButton.IsEnabled = model.CanChange;
+        _addButton.IsEnabled = model.CanChange && !model.Form.IsBusy && !model.Form.IsTesting;
     }
 
     /// <summary>"Add a server" in place when open; made once per page, so what is typed in it stays while it is open.</summary>
@@ -190,6 +190,7 @@ internal sealed class McpServersView : UserControl, ISettingsTopicView
         }
 
         _listHeading.Style = SettingsParts.Style(model.Form.IsOpen ? "Ag1SettingsSection" : "Ag1SettingsFirstSection");
+        _addButton.IsEnabled = model.CanChange && !model.Form.IsBusy && !model.Form.IsTesting;
         _addButton.Content = model.Form.IsOpen ? "Close" : "Add manually";
         AutomationProperties.SetName(_addButton, model.Form.IsOpen ? "Close Add a server" : "Add a server manually: a program on this PC or an address");
     }

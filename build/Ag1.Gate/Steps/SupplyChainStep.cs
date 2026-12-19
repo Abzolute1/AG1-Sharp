@@ -88,7 +88,7 @@ internal sealed partial class SupplyChainStep : GateStep
             .Select(static element => $"{element.Attribute("Include")?.Value} is not pinned to an exact version");
     }
 
-    /// <summary><c>uses:</c> lines of a workflow that do not name a 40-hex commit.</summary>
+    /// <summary>References outside the current checkout must name a 40-hex commit.</summary>
     public static IEnumerable<string> UnpinnedActions(string workflow)
     {
         if (!File.Exists(workflow))
@@ -96,10 +96,15 @@ internal sealed partial class SupplyChainStep : GateStep
             return [$"{Path.GetFileName(workflow)} does not exist"];
         }
 
+        // A reusable workflow called by its exact local path is taken from this commit.
+        // The same loop checks the actions in that file too. No other local action is trusted.
+        bool nativeWorkflow = File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(workflow))!, "native-desktop.yml"));
         string[] uses = [.. File.ReadAllLines(workflow).Where(static line => UsesLine().IsMatch(line))];
         return uses.Length == 0
             ? [$"{Path.GetFileName(workflow)} uses no actions; expected at least a checkout"]
-            : uses.Where(static line => !PinnedAction().IsMatch(line)).Select(static line => $"action not pinned to a commit: {line.Trim()}");
+            : uses.Where(line => !PinnedAction().IsMatch(line) &&
+                !(nativeWorkflow && line.Trim() is "uses: ./.github/workflows/native-desktop.yml"))
+                .Select(static line => $"action not pinned to a commit: {line.Trim()}");
     }
 
     /// <summary>How many components the SBOM lists: its <c>components</c> entries, each version of a package counted.</summary>

@@ -25,14 +25,18 @@ internal static class SettingsScroll
     /// Scrolls the column from its top down, pass after pass, until a visible element meets <paramref name="match"/>, and returns it;
     /// one step further when <paramref name="whole"/>. Throws when nothing meets it within 30 s.
     /// </summary>
-    public static async Task<Element> RevealAsync(DesktopApp app, Func<Element, bool> match, string what, CancellationToken cancellationToken, bool whole = false, bool navigation = false)
+    public static async Task<Element> RevealAsync(DesktopApp app, Func<Element, bool> match, string what, CancellationToken cancellationToken, bool whole = false, bool navigation = false) =>
+        await WithinAsync(app, navigation ? "settings.navigation" : "settings.scroll", match, what, cancellationToken, whole);
+
+    /// <summary>Use the same visible, scrollable UI as the owner even when the control starts below the fold.</summary>
+    public static async Task<Element> WithinAsync(DesktopApp app, string column, Func<Element, bool> match, string what, CancellationToken cancellationToken, bool whole = false)
     {
         if (!whole && Element.Visible(app.Uia, app.Window).FirstOrDefault(match) is { } present)
         {
             return present;
         }
 
-        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync(navigation ? "settings.navigation" : "settings.scroll", cancellationToken)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync(column, cancellationToken)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
         long start = TimeProvider.System.GetTimestamp();
         while (TimeProvider.System.GetElapsedTime(start) < Patience)
         {
@@ -72,6 +76,6 @@ internal static class SettingsScroll
             }
         }
 
-        throw new TimeoutException($"No scroll of Settings brought {what} into view within 30 s.");
+        throw new TimeoutException($"No scroll of {column} brought {what} into view within 30 s.");
     }
 }

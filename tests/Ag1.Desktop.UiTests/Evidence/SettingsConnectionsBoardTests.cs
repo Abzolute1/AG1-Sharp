@@ -42,7 +42,7 @@ public sealed class SettingsConnectionsBoardTests
         await app.UntilAsync(static visible => !visible.Any(static item =>
             string.Equals(item.AutomationId, "models.provider.address.note", StringComparison.Ordinal)), "the old validation warning to clear", Ct);
 
-        (await app.ElementAsync("settings.topic.local", Ct)).Invoke();
+        (await SettingsScroll.PageAsync(app, "settings.topic.local", Ct)).Invoke();
         try
         {
             await app.ElementAsync("localmodels.add", Ct);
@@ -63,45 +63,49 @@ public sealed class SettingsConnectionsBoardTests
         await using DesktopHost host = await OwnerApp.HostAsync(Ct);
         await using DesktopApp app = await LaunchAsync(host);
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
-        (await app.ElementAsync("settings.topic.mcp", Ct)).Invoke();
+        (await SettingsScroll.PageAsync(app, "settings.topic.mcp", Ct)).Invoke();
 
         // MCP servers: the list; one opened with its error output; tested; a failed test; Remove asking first.
-        await app.ElementAsync("mcp.server.notes", Ct);
+        await SettingsScroll.RevealAsync(app, "mcp.server.notes", Ct);
         Keep(app, "mcp");
-        (await app.ElementAsync("mcp.server.notes", Ct)).Invoke();
-        await app.ElementAsync("mcp.server.notes.errors", Ct);
+        (await SettingsScroll.RevealAsync(app, "mcp.server.notes", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "mcp.server.notes.errors", Ct);
         Keep(app, "mcp-open");
-        (await app.ElementAsync("mcp.server.notes.test", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "mcp.server.notes.test", Ct)).Invoke();
         await UntilNamedAsync(app, "mcp.server.notes.result", "Worked.");
         Keep(app, "mcp-tested");
-        (await app.ElementAsync("mcp.server.notes", Ct)).Invoke();
-        (await app.ElementAsync("mcp.server.team-wiki", Ct)).Invoke();
-        (await app.ElementAsync("mcp.server.team-wiki.test", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "mcp.server.notes", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "mcp.server.team-wiki", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "mcp.server.team-wiki.test", Ct)).Invoke();
         await UntilNamedAsync(app, "mcp.server.team-wiki.result", "Did not work.");
-        (await app.ElementAsync("mcp.server.team-wiki.remove", Ct)).Invoke();
-        await app.ElementAsync("mcp.server.team-wiki.keep", Ct);
+        (await SettingsScroll.RevealAsync(app, "mcp.server.team-wiki.remove", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "mcp.server.team-wiki.keep", Ct);
         Keep(app, "mcp-failed-and-remove");
-        (await app.ElementAsync("mcp.server.team-wiki.keep", Ct)).Invoke();
-        (await app.ElementAsync("mcp.server.team-wiki", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "mcp.server.team-wiki.keep", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "mcp.server.team-wiki", Ct)).Invoke();
 
         // Add a server: a program with a variable, then an address with a header.
         (await app.ElementAsync("mcp.add", Ct)).Invoke();
-        (await app.ElementAsync("mcp.add.name", Ct)).SetValue("tickets");
-        (await app.ElementAsync("mcp.add.program", Ct)).SetValue(@"C:\tools\tickets-mcp.exe");
-        (await app.ElementAsync("mcp.add.arguments", Ct)).SetValue("--project \"Team Alpha\"");
-        (await app.ElementAsync("mcp.add.secret", Ct)).Invoke();
-        await app.ElementAsync("mcp.add.secret.1.value", Ct);
-        await app.ElementAsync("mcp.add.folder", Ct);
+        (await SettingsScroll.RevealAsync(app, "mcp.add.name", Ct)).SetValue("tickets");
+        (await SettingsScroll.RevealAsync(app, "mcp.add.program", Ct)).SetValue(@"C:\tools\tickets-mcp.exe");
+        (await SettingsScroll.RevealAsync(app, "mcp.add.arguments", Ct)).SetValue("--project \"Team Alpha\"");
+        (await SettingsScroll.RevealAsync(app, "mcp.add.secret", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "mcp.add.secret.1.value", Ct);
+        await SettingsScroll.RevealAsync(app, "mcp.add.folder", Ct);
         Keep(app, "mcp-add-program");
-        (await app.ElementAsync("mcp.add.kind.address", Ct)).Select();
-        await app.ElementAsync("mcp.add.address", Ct);
+        (await SettingsScroll.RevealAsync(app, "mcp.add.kind.address", Ct)).Select();
+        await SettingsScroll.RevealAsync(app, "mcp.add.address", Ct);
+        Assert.Null(app.Window.FindFirst(TreeScope.TreeScope_Descendants,
+            app.Uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, "mcp.add.secret.1.value")));
+        (await SettingsScroll.RevealAsync(app, "mcp.add.secret", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "mcp.add.secret.2.value", Ct);
         Keep(app, "mcp-add-address");
-        (await app.ElementAsync("mcp.add.cancel", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "mcp.add.cancel", Ct)).Invoke();
 
         // GitHub: connected; removed; the token's field opened.
-        (await app.ElementAsync("settings.topic.github", Ct)).Invoke();
-        await app.ElementAsync("github.account", Ct);
-        await app.ElementAsync("github.access.default", Ct);
+        (await SettingsScroll.PageAsync(app, "settings.topic.github", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "github.account", Ct);
+        await SettingsScroll.RevealAsync(app, "github.access.default", Ct);
         Keep(app, "github");
         var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("settings.scroll", Ct)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
         if (scroll.CurrentVerticallyScrollable != 0)
@@ -109,21 +113,21 @@ public sealed class SettingsConnectionsBoardTests
             scroll.SetScrollPercent(-1, 15);
         }
 
-        await app.ElementAsync("github.repos.search", Ct);
+        await SettingsScroll.RevealAsync(app, "github.repos.search", Ct);
         Keep(app, "github-repositories");
         if (scroll.CurrentVerticallyScrollable != 0)
         {
             scroll.SetScrollPercent(-1, 0);
         }
 
-        (await app.ElementAsync("github.disconnect", Ct)).Invoke();
-        (await app.ElementAsync("github.other", Ct)).Invoke();
-        (await app.ElementAsync("secrets.provider.github.add", Ct)).Invoke();
-        await app.ElementAsync("secrets.provider.github.value", Ct);
+        (await SettingsScroll.RevealAsync(app, "github.disconnect", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "github.other", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "secrets.provider.github.add", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "secrets.provider.github.value", Ct);
         Keep(app, "github-add");
 
         // Web search: what it uses, nothing to set up.
-        (await app.ElementAsync("settings.topic.web", Ct)).Invoke();
+        (await SettingsScroll.PageAsync(app, "settings.topic.web", Ct)).Invoke();
         await app.ElementAsync("web.fact.0", Ct);
         Keep(app, "web");
     }
@@ -170,8 +174,8 @@ public sealed class SettingsConnectionsBoardTests
         }
     }
 
-    private static Task<IReadOnlyList<Element>> UntilNamedAsync(DesktopApp app, string automationId, string start) =>
-        app.UntilAsync(visible => visible.Any(element => string.Equals(element.AutomationId, automationId, StringComparison.Ordinal) && element.Name.StartsWith(start, StringComparison.Ordinal)), automationId + " " + start, Ct);
+    private static Task<Element> UntilNamedAsync(DesktopApp app, string automationId, string start) =>
+        SettingsScroll.RevealAsync(app, element => string.Equals(element.AutomationId, automationId, StringComparison.Ordinal) && element.Name.StartsWith(start, StringComparison.Ordinal), automationId + " " + start, Ct);
 
     private static void Keep(DesktopApp app, string name)
     {

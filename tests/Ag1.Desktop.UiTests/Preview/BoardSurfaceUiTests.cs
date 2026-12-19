@@ -25,10 +25,10 @@ public sealed class BoardSurfaceUiTests
     /// <summary>What the page draws now: the zoom, the view's offset, the dots' pitch and where their layer lies, and the page's pixel ratio.</summary>
     private const string Drawn = """
         (() => {
-          const layer = new DOMMatrixReadOnly(document.getElementById('layer').style.transform);
+          const layer = document.getElementById('layer').attributeStyleMap.get('transform');
           const dots = document.getElementById('dots');
-          const moved = new DOMMatrixReadOnly(dots.style.transform);
-          return [layer.a, layer.e, layer.f, parseFloat(dots.style.backgroundSize), parseFloat(dots.style.backgroundPosition), moved.e, moved.f, devicePixelRatio];
+          const moved = dots.attributeStyleMap.get('transform')[0];
+          return [layer[1].x.value, layer[0].x.value, layer[0].y.value, parseFloat(dots.style.backgroundSize), parseFloat(dots.style.backgroundPosition), moved.x.value, moved.y.value, devicePixelRatio];
         })()
         """;
 
@@ -168,7 +168,7 @@ public sealed class BoardSurfaceUiTests
         (double zoom, double x, double y, double pitch, double position, double left, double top, double ratio) = (at[0], at[1], at[2], at[3], at[4], at[5], at[6], at[7]);
         string what = string.Create(CultureInfo.InvariantCulture, $"zoom {zoom}, view {x},{y}, pitch {pitch}, dots at {left},{top}");
 
-        // The zoom and the pitch are read back as the page wrote them, to about six figures, so the window is checked to that.
+        // The typed transform keeps its precision. CSS serializes background-size to about six figures.
         const double Slack = 1e-4;
         double plain = Dot * zoom;
         Assert.True(pitch >= Least * (1 - Slack) && pitch < Most * (1 + Slack), "The pitch should lie in the window: " + what);
@@ -184,8 +184,11 @@ public sealed class BoardSurfaceUiTests
         Assert.True(Math.Abs(position + (pitch / 2)) < 0.001, "The pattern should be set back half a pitch: " + what);
         Assert.InRange(left, -pitch - 1, 0);
         Assert.InRange(top, -pitch - 1, 0);
+        // Check the serialized pitch above, then project with the exact zoom step. Multiplying
+        // a rounded CSS string by hundreds of tiles would otherwise invent an offset at high zoom.
+        double exact = Math.ScaleB(plain, (int)Math.Round(steps));
         double slack = (0.5 / ratio) + 0.001;
-        Assert.True(Off(x - left, pitch) <= slack && Off(y - top, pitch) <= slack, "A dot should lie on the view's origin: " + what);
+        Assert.True(Off(x - left, exact) <= slack && Off(y - top, exact) <= slack, "A dot should lie on the view's origin: " + what);
         return pitch;
     }
 

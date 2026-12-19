@@ -28,7 +28,7 @@ public sealed class SessionBoardTests
             await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.work.", StringComparison.Ordinal)), "the work list", Ct);
             await OpenPanelAsync(app);
             await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "details.context.stored", StringComparison.Ordinal)), "the context breakdown", Ct);
-            await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "details.workers", StringComparison.Ordinal)), "the workers", Ct);
+            await SettingsScroll.WithinAsync(app, "details.views", static element => element.AutomationId is "details.workers", "the workers", Ct);
         });
         Keep(app, "session");
     }
@@ -66,7 +66,7 @@ public sealed class SessionBoardTests
         var scene = new BoardScene(TimeProvider.System.GetUtcNow());
         await using ScriptedHost host = ScriptedHost.Start(scene.Serve);
         Board(host.DataDirectory);
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, Ct);
+        await using DesktopApp app = await Ag1.Desktop.UiTests.Support.Keyboard.LaunchAsync(host.DataDirectory, Ct);
         await Shown(app, host, async () =>
         {
             (await app.ElementAsync("sidebar.session." + TypedId.Format(scene.Tidy), Ct)).Select();
@@ -89,7 +89,7 @@ public sealed class SessionBoardTests
 
         await using ScriptedHost host = ScriptedHost.Start(scene.Serve);
         Board(host.DataDirectory);
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, Ct);
+        await using DesktopApp app = await Ag1.Desktop.UiTests.Support.Keyboard.LaunchAsync(host.DataDirectory, Ct);
         await Shown(app, host, async () =>
         {
             (await app.ElementAsync("sidebar.session." + TypedId.Format(scene.Tidy), Ct)).Select();
@@ -98,7 +98,7 @@ public sealed class SessionBoardTests
             input.SetValue("Then add a line to the changelog.");
             input.Focus();
             Ag1.Desktop.UiTests.Support.Keyboard.Press(Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_RETURN, control: true);
-            await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Then add a line to the changelog.", StringComparison.Ordinal) && element.AutomationId.Length == 0), "the queued follow-up", Ct);
+            await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Then add a line to the changelog.", StringComparison.Ordinal) && element.AutomationId is "composer.queue.text"), "the queued follow-up", Ct);
         });
         Keep(app, "queued");
         Assert.False(host.WasCalled(UiMethods.PromptSend));
@@ -163,8 +163,15 @@ public sealed class SessionBoardTests
         await Shown(app, host, async () =>
         {
             (await app.ElementAsync("sidebar.session." + TypedId.Format(scene.Tidy), Ct)).Select();
-            (await app.ElementAsync(edit, Ct)).Invoke();
-            (await app.ElementAsync("conversation.call." + TypedId.Format(scene.Turn) + ".c4", Ct)).Invoke();
+            Element work = await SettingsScroll.WithinAsync(app, "conversation.scroll", static element => element.AutomationId.StartsWith("conversation.work.", StringComparison.Ordinal), "the work list", Ct);
+            if (!Element.Visible(app.Uia, app.Window).Any(static element => element.AutomationId.StartsWith("conversation.call.", StringComparison.Ordinal)))
+            {
+                work.Invoke();
+            }
+
+            (await SettingsScroll.WithinAsync(app, "conversation.scroll", element => string.Equals(element.AutomationId, edit, StringComparison.Ordinal), "the edit", Ct)).Invoke();
+            string command = "conversation.call." + TypedId.Format(scene.Turn) + ".c4";
+            (await SettingsScroll.WithinAsync(app, "conversation.scroll", element => string.Equals(element.AutomationId, command, StringComparison.Ordinal), "the command", Ct)).Invoke();
             await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.EndsWith(".c4.detail", StringComparison.Ordinal)), "the command's detail", Ct);
         });
         Keep(app, "work-row-open");
