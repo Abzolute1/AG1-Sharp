@@ -2,7 +2,8 @@
     x:Class="Ag1.Desktop.Views.ImageEditorView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    AutomationProperties.AutomationId="image.editor">
+    xmlns:views="using:Ag1.Desktop.Views"
+  AutomationProperties.AutomationId="image.editor">
   <ScrollViewer x:Name="Scroller" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" MaxHeight="344" IsTabStop="False">
     <StackPanel x:Name="Body" Spacing="8" Padding="12,12,12,0">
       <StackPanel x:Name="Settings" Spacing="8" Visibility="Collapsed">
@@ -65,7 +66,7 @@
         <StackPanel x:Name="Painting" Spacing="8" Visibility="Collapsed">
           <Border Background="{StaticResource Ag1CardBrush}" CornerRadius="10" Padding="4">
             <Grid x:Name="Viewport" Height="218">
-              <Grid x:Name="Surface" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+              <views:ImageBrushCanvas x:Name="Surface" HorizontalAlignment="Center" VerticalAlignment="Center"
                     IsTabStop="True" UseSystemFocusVisuals="True" Background="Transparent" ManipulationMode="None"
                     AutomationProperties.Name="Paint the area to change"
                     AutomationProperties.HelpText="Arrow keys position the brush. Space applies it. Drag to paint or select Erase to remove a mark."
@@ -76,10 +77,10 @@
                   <Ellipse x:Name="BrushOutline" Visibility="Collapsed" Stroke="Black" StrokeThickness="3" />
                   <Ellipse x:Name="BrushRing" Visibility="Collapsed" Stroke="White" StrokeThickness="1.5" />
                 </Canvas>
-              </Grid>
+              </views:ImageBrushCanvas>
             </Grid>
           </Border>
-          <Grid x:Name="PaintTools" ColumnSpacing="4" Visibility="Collapsed">
+          <Grid x:Name="PaintTools" ColumnSpacing="4">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />

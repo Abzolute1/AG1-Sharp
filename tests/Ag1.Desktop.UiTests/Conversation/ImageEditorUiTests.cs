@@ -31,7 +31,7 @@ public sealed class ImageEditorUiTests
         (await app.ElementAsync("image.options", Ct)).Invoke();
         Assert.True((await ButtonAsync(app, "Generate image", enabled: true)).Enabled);
         (await app.ElementAsync("image.close", Ct)).Invoke();
-        await app.UntilAsync(static shown => shown.All(static e => e.AutomationId is not "image.tools"), "message mode restored", Ct);
+        await app.UntilAsync(static shown => shown.All(static e => e.AutomationId is not ("image.tools" or "image.send" or "image.options")), "message mode restored", Ct);
     }
 
     [Fact]

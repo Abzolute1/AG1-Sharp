@@ -18,8 +18,6 @@ namespace Ag1.Host.Events;
 /// </summary>
 internal sealed class ConversationReader
 {
-    private const int PageSize = 1_024;
-
     /// <summary>How many sessions' last answers are kept.</summary>
     private const int MostCached = 16;
 
@@ -108,7 +106,7 @@ internal sealed class ConversationReader
 
         string? root = (await _reader.FindWorkspaceGrantAsync(session.WorkspaceId, cancellationToken).ConfigureAwait(false))?.RootPath;
         IToolCatalog catalog = root is null ? _catalog : _catalog.ForWorkspace(root);
-        (List<TurnEvents> turns, CallLinks links) = await TurnsOfAsync(sessionId, long.MaxValue, cancellationToken).ConfigureAwait(false);
+        (List<TurnEvents> turns, CallLinks links) = await ConversationCollector.ReadAsync(_reader, sessionId, long.MaxValue, cancellationToken).ConfigureAwait(false);
         var bodies = new List<ConversationTurnBody>(turns.Count);
         foreach (TurnEvents turn in turns)
         {
@@ -120,7 +118,7 @@ internal sealed class ConversationReader
 
     private async Task<ConversationBody> ReadAtAsync(ConversationReadBody read, IToolCatalog catalog, CancellationToken cancellationToken)
     {
-        (List<TurnEvents> turns, CallLinks links) = await TurnsOfAsync(read.SessionId, read.BeforeSeq ?? long.MaxValue, cancellationToken).ConfigureAwait(false);
+        (List<TurnEvents> turns, CallLinks links) = await ConversationCollector.ReadAsync(_reader, read.SessionId, read.BeforeSeq ?? long.MaxValue, cancellationToken).ConfigureAwait(false);
         int first = Math.Max(0, turns.Count - read.MaxTurns);
         var newestFirst = new List<ConversationTurnBody>(turns.Count - first);
         for (int index = turns.Count - 1; index >= first; index--)
@@ -181,78 +179,6 @@ internal sealed class ConversationReader
     }
 
     internal static long SizeOf(ConversationTurnBody turn) => Encoding.UTF8.GetByteCount(IpcBody.Encode(turn).GetRawText());
-
-    private async Task<(List<TurnEvents> Turns, CallLinks Links)> TurnsOfAsync(SessionId sessionId, long beforeSeq, CancellationToken cancellationToken)
-    {
-        var turns = new List<TurnEvents>();
-        var links = new CallLinks();
-        var byId = new Dictionary<TurnId, TurnEvents>();
-        var goal = new GoalWatch();
-        StreamId stream = StreamId.ForSession(sessionId);
-        StreamVersion after = StreamVersion.Empty;
-        while (true)
-        {
-            IReadOnlyList<JournalEvent> page = await _reader.ReadStreamAsync(stream, after, PageSize, cancellationToken).ConfigureAwait(false);
-            foreach (JournalEvent stored in page)
-            {
-                after = new StreamVersion(stored.StreamSeq);
-                EventPayload payload = EventRegistry.Decode(stored.Type, stored.SchemaVersion, stored.Payload.Span);
-                links.Collect(payload, stored.OccurredUtc);
-                Collect(stored, payload, beforeSeq, turns, byId, goal);
-            }
-
-            if (page.Count < PageSize)
-            {
-                return (turns, links);
-            }
-        }
-    }
-
-    private static void Collect(JournalEvent stored, EventPayload payload, long beforeSeq, List<TurnEvents> turns, Dictionary<TurnId, TurnEvents> byId, GoalWatch goal)
-    {
-        switch (payload)
-        {
-            case GoalStarted:
-                goal.Open = true;
-                break;
-            case GoalCompleted or GoalAbandoned:
-                goal.Open = false;
-                break;
-            case SessionImageCreated image when stored.Seq.Value < beforeSeq:
-                turns.Add(new TurnEvents(image.TurnId, stored.Seq.Value, image.Prompt)
-                {
-                    Image = image,
-                    StartedUtc = stored.OccurredUtc,
-                    Ended = (TurnOutcome.EndTurn, stored.Seq.Value, stored.OccurredUtc),
-                });
-                break;
-            case TurnStarted started when stored.Seq.Value < beforeSeq:
-                var opened = new TurnEvents(started.TurnId, stored.Seq.Value, started.Prompt) { StartedUtc = stored.OccurredUtc, GoalTurn = started.GoalTurn };
-                turns.Add(opened);
-                byId[started.TurnId] = opened;
-                break;
-            case TurnModelRequested requested when byId.TryGetValue(requested.TurnId, out TurnEvents? turn):
-                turn.Requested[requested.Request] = stored.OccurredUtc;
-                break;
-            case TurnModelResponded responded when byId.TryGetValue(responded.TurnId, out TurnEvents? turn):
-                turn.Responses.Add((responded, stored.OccurredUtc));
-                break;
-            case ContextRecorded { SteeredAfter: { } after, Messages: [var update] } recorded when byId.TryGetValue(recorded.TurnId, out TurnEvents? turn):
-                turn.Updates[after] = update.Digest;
-                break;
-            case TurnEnded ended when byId.TryGetValue(ended.TurnId, out TurnEvents? turn):
-                turn.Ended = (ended.Outcome, stored.Seq.Value, stored.OccurredUtc);
-                turn.UnderGoal = goal.Open;
-                break;
-            case OfferMade or OfferAnswered:
-                OfferBodies.Collect(payload, id => byId.GetValueOrDefault(id)?.Offers);
-                break;
-            case SkillLoaded loaded when turns.Count > 0 && turns[^1].Ended is null && !turns[^1].Skills.Contains(loaded.Name, StringComparer.Ordinal):
-                // A skill is loaded within the turn that is running, the last one started and not ended (skills of 2026-12-10).
-                turns[^1].Skills.Add(loaded.Name);
-                break;
-        }
-    }
 
     private async Task<ConversationTurnBody> BodyOfAsync(TurnEvents turn, SessionId sessionId, CallLinks links, IToolCatalog catalog, CancellationToken cancellationToken)
     {
@@ -419,11 +345,5 @@ internal sealed class ConversationReader
             await content.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
             return buffer.ToArray();
         }
-    }
-
-    /// <summary>Whether the session has a goal that has not ended, as far as the stream has been read: started, and not completed or abandoned.</summary>
-    private sealed class GoalWatch
-    {
-        public bool Open { get; set; }
     }
 }

@@ -7,15 +7,11 @@ using Microsoft.UI.Xaml.Documents;
 
 namespace Ag1.Desktop.Views.Settings;
 
-/// <summary>
-/// A usage table in one thin frame (Models → Usage and cost): a quiet header naming the figures, then for each line its name (and the
-/// provider or the subagents quietly after it) with its cost at the right, and under the name its requests and tokens in columns that
-/// line up from row to row, in tabular figures. A session's own requests and its subagents' sit indented under it, without a rule.
-/// </summary>
+/// <summary>Aligned columns on wide pages. When they won't fit, each row labels its own figures.</summary>
 internal static class UsageTable
 {
-    private const double FigureWidth = 84;
-    private const double CostWidth = 132;
+    private const double Wide = 680;
+    private const double CostWidth = 144;
 
     private static readonly string[] Labels = ["Requests", "Fresh input", "Cache read", "Cache write", "Output", "Reasoning"];
 
@@ -23,13 +19,19 @@ internal static class UsageTable
     public static Border Make(IEnumerable<UsageLine> lines, string automationId, string name)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        var rows = new List<UIElement> { Header() };
+        var rows = new List<UIElement>();
+        Grid header = Header();
         StackPanel? group = null;
         foreach (UsageLine line in lines)
         {
             if (!line.IsPart || group is null)
             {
                 group = new StackPanel();
+                if (rows.Count == 0)
+                {
+                    group.Children.Add(header);
+                }
+
                 rows.Add(group);
             }
 
@@ -37,45 +39,34 @@ internal static class UsageTable
         }
 
         Border frame = SettingsParts.Frame(rows);
+        frame.SizeChanged += (_, args) => header.Visibility = args.NewSize.Width < Wide ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetAutomationId(frame, automationId);
         AutomationProperties.SetName(frame, name);
         return frame;
     }
 
-    private static Grid Columns()
-    {
-        var grid = new Grid { ColumnSpacing = 0 };
-        foreach (string _ in Labels)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FigureWidth) });
-        }
-
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CostWidth) });
-        return grid;
-    }
-
     private static Grid Header()
     {
-        Grid header = Columns();
-        header.Padding = new Thickness(16, 8, 16, 8);
+        var header = new Grid { Padding = new Thickness(0, 10, 0, 0) };
         for (int index = 0; index < Labels.Length; index++)
         {
+            header.ColumnDefinitions.Add(new ColumnDefinition());
             Place(header, Small(Labels[index]), 0, index);
         }
 
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CostWidth) });
         TextBlock cost = Small("Cost");
         cost.HorizontalAlignment = HorizontalAlignment.Right;
-        Place(header, cost, 0, Labels.Length + 1);
+        Place(header, cost, 0, Labels.Length);
         AutomationProperties.SetAccessibilityView(header, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         return header;
     }
 
     private static Grid Row(UsageLine line)
     {
-        Grid row = Columns();
-        row.Padding = new Thickness(16, line.IsPart ? 4 : 12, 16, line.IsPart ? 8 : 12);
-        row.RowSpacing = 4;
+        var row = new Grid { Padding = new Thickness(0, line.IsPart ? 4 : 12, 0, line.IsPart ? 8 : 12), RowSpacing = 4 };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
@@ -88,16 +79,6 @@ internal static class UsageTable
 
         ToolTipService.SetToolTip(name, line.Tip);
         Place(row, name, 0, 0);
-        Grid.SetColumnSpan(name, Labels.Length + 1);
-
-        string[] figures = [line.Requests, line.FreshInput, line.CacheRead, line.CacheWrite, line.Output, line.Reasoning];
-        for (int index = 0; index < figures.Length; index++)
-        {
-            var figure = new TextBlock { Text = figures[index], Style = SettingsParts.Style("Ag1SettingsLine") };
-            Typography.SetNumeralAlignment(figure, FontNumeralAlignment.Tabular);
-            Place(row, figure, 1, index);
-        }
-
         var cost = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
         var amount = new TextBlock { Text = line.Cost, Style = SettingsParts.Style(line.IsPart ? "Ag1TextInterface" : "Ag1SettingsName"), HorizontalAlignment = HorizontalAlignment.Right };
         Typography.SetNumeralAlignment(amount, FontNumeralAlignment.Tabular);
@@ -108,14 +89,70 @@ internal static class UsageTable
             cost.Children.Add(new TextBlock { Text = line.CostNote, Style = SettingsParts.Style("Ag1SettingsLine"), HorizontalAlignment = HorizontalAlignment.Right });
         }
 
-        Place(row, cost, 0, Labels.Length + 1);
-        Grid.SetRowSpan(cost, 2);
+        cost.MaxWidth = CostWidth;
+        Place(row, cost, 0, 1);
+        var metrics = new Grid { RowSpacing = 10 };
+        string[] figures = [line.Requests, line.FreshInput, line.CacheRead, line.CacheWrite, line.Output, line.Reasoning];
+        for (int index = 0; index < figures.Length; index++)
+        {
+            var cell = new StackPanel { Spacing = 2 };
+            cell.Children.Add(Small(Labels[index]));
+            var figure = new TextBlock { Text = figures[index], Style = SettingsParts.Style("Ag1SettingsLine") };
+            Typography.SetNumeralAlignment(figure, FontNumeralAlignment.Tabular);
+            cell.Children.Add(figure);
+            metrics.Children.Add(cell);
+        }
+
+        Grid.SetColumnSpan(metrics, 2);
+        Place(row, metrics, 1, 0);
+        Arrange(metrics, summary: false);
         AutomationProperties.SetAutomationId(row, line.AutomationId);
         AutomationProperties.SetName(row, line.AccessibleName);
         return row;
     }
 
-    private static TextBlock Small(string words) => new() { Text = words, Style = SettingsParts.Style("Ag1TextHelp"), Foreground = SettingsParts.Brush("Ag1SubtleForegroundBrush"), TextWrapping = TextWrapping.NoWrap };
+    /// <summary>Use one row of six when it fits, then two rows of three or three rows of two.</summary>
+    internal static void Arrange(Grid metrics, bool summary)
+    {
+        int columns = 0;
+        metrics.SizeChanged += (_, args) => Layout(args.NewSize.Width);
+        Layout(Wide);
+
+        void Layout(double width)
+        {
+            int next = width >= Wide ? 6 : width >= 360 ? 3 : width >= 210 ? 2 : 1;
+            if (next == columns)
+            {
+                return;
+            }
+
+            columns = next;
+            bool aligned = !summary && columns == 6;
+            metrics.Padding = new Thickness(0, summary ? 14 : 0, aligned ? CostWidth : 0, summary ? 14 : 0);
+            metrics.ColumnDefinitions.Clear();
+            metrics.RowDefinitions.Clear();
+            for (int i = 0; i < columns; i++)
+            {
+                metrics.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+
+            for (int i = 0; i < metrics.Children.Count; i++)
+            {
+                if (i % columns == 0)
+                {
+                    metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                }
+
+                var cell = (StackPanel)metrics.Children[i];
+                Grid.SetColumn(cell, i % columns);
+                Grid.SetRow(cell, i / columns);
+                cell.Children[0].Visibility = aligned ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+    }
+
+    private static TextBlock Small(string words) => new() { Text = words, Style = SettingsParts.Style("Ag1TextHelp"), Foreground = SettingsParts.Brush("Ag1SubtleForegroundBrush"), TextWrapping = TextWrapping.Wrap };
+
 
     private static void Place(Grid grid, FrameworkElement element, int row, int column)
     {

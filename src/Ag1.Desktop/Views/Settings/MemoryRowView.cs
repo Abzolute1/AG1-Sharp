@@ -42,11 +42,11 @@ internal sealed class MemoryRowView : UserControl
 
         foreach ((string key, string label) in MemoryWords.Choices)
         {
-            var choice = new RadioButton { Content = label, Style = SettingsParts.Style("Ag1ChoiceRadio"), Tag = key, GroupName = row.AutomationId };
+            var choice = new RadioButton { Content = label, Style = SettingsParts.Style("Ag1ChoiceRadio"), Tag = key, GroupName = row.AutomationId, Padding = new Thickness(6, 0, 6, 0) };
             AutomationProperties.SetAutomationId(choice, row.AutomationId + "." + key);
             AutomationProperties.SetName(choice, label + ": " + MemoryWords.Trade(key, null));
             choice.Checked += (_, _) => Faults.Run(() => ChooseAsync(key));
-            choice.KeyDown += OnChoiceKey;
+            choice.KeyDown += SettingsLayout.OnSegmentKey;
             _choices.Children.Add(choice);
         }
 
@@ -65,7 +65,7 @@ internal sealed class MemoryRowView : UserControl
         head.Children.Add(words);
         Grid.SetColumn(side, 1);
         head.Children.Add(side);
-        Fold(head, side, segment);
+        Fold(head, words, side, segment);
 
         _ceiling.Children.Add(new TextBlock { Text = "Exact ceiling in tokens", Style = SettingsParts.Style("Ag1SettingsSmallLabel") });
         Typography.SetNumeralAlignment(_field, FontNumeralAlignment.Tabular);
@@ -91,7 +91,7 @@ internal sealed class MemoryRowView : UserControl
         AutomationProperties.SetAutomationId(_advanced, row.AutomationId + ".advanced");
         _advanced.Click += (_, _) => _row.IsAdvancedOpen = !_row.IsAdvancedOpen;
 
-        var whole = new StackPanel { Padding = new Thickness(16, 12, 12, 12) };
+        var whole = new StackPanel { Padding = new Thickness(0, 12, 0, 12) };
         whole.Children.Add(head);
         whole.Children.Add(_ceiling);
         Content = whole;
@@ -103,13 +103,14 @@ internal sealed class MemoryRowView : UserControl
     /// The four even segments hold about 350 px: in a narrow column (a small window or a large interface size) they would leave the
     /// model's words a few to a line, so below <see cref="ReadableWords"/> for the words the choice goes under them, at the left.
     /// </summary>
-    private static void Fold(Grid head, FrameworkElement side, FrameworkElement segment)
+    private static void Fold(Grid head, FrameworkElement words, FrameworkElement side, FrameworkElement segment)
     {
         head.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         head.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         head.SizeChanged += (_, args) =>
         {
-            bool under = args.NewSize.Width - side.DesiredSize.Width - head.ColumnSpacing < ReadableWords;
+            bool under = args.NewSize.Width - segment.DesiredSize.Width - head.ColumnSpacing < ReadableWords;
+            Grid.SetColumnSpan(words, under ? 2 : 1);
             Grid.SetRow(side, under ? 1 : 0);
             Grid.SetColumn(side, under ? 0 : 1);
             Grid.SetColumnSpan(side, under ? 2 : 1);
@@ -166,26 +167,5 @@ internal sealed class MemoryRowView : UserControl
 
         _ = await _page.ChooseAsync(_row, key, CancellationToken.None).ConfigureAwait(true);
         Show();
-    }
-
-    /// <summary>The arrow keys move along the segments, as in any segmented choice.</summary>
-    private void OnChoiceKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
-    {
-        int step = args.Key switch
-        {
-            Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Up => -1,
-            Windows.System.VirtualKey.Right or Windows.System.VirtualKey.Down => 1,
-            _ => 0,
-        };
-        int at = _choices.Children.IndexOf((UIElement)sender) + step;
-        if (step == 0 || at < 0 || at >= _choices.Children.Count)
-        {
-            return;
-        }
-
-        args.Handled = true;
-        var next = (RadioButton)_choices.Children[at];
-        _ = next.Focus(FocusState.Keyboard);
-        next.IsChecked = true;
     }
 }

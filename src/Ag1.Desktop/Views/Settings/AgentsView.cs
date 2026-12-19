@@ -60,7 +60,7 @@ internal sealed class AgentsView : HostTopicView<AgentsViewModel>
         Body.Children.Add(SettingsParts.Frame([BehaviourParts.FormRow("Agents at the same time", line, limit)]));
 
         Body.Children.Add(SettingsParts.Heading("Ultra"));
-        var ultra = new StackPanel { Padding = new Thickness(16, 12, 16, 12), Tag = SettingsParts.SettingMark + "Ultra" };
+        var ultra = new StackPanel { Padding = new Thickness(0, 12, 0, 12), Tag = SettingsParts.SettingMark + "Ultra" };
         if (model.HasUltra)
         {
             var words = new TextBlock { Text = AgentsViewModel.UltraLine, Style = SettingsParts.Style("Ag1SettingsName"), TextWrapping = TextWrapping.Wrap };

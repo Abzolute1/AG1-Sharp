@@ -12,7 +12,11 @@
   <UserControl.Resources>
     <DataTemplate x:Key="ProviderRowTemplate" x:DataType="pages:ProviderRow">
       <StackPanel Background="{x:Bind local:SettingsBinds.OpenFill(IsOpen), Mode=OneWay}" BorderBrush="{StaticResource Ag1FaintBorderBrush}" BorderThickness="0,0,0,1" AutomationProperties.AutomationId="{x:Bind AutomationId}" AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
-        <Grid Height="60" Padding="16,0,16,0" ColumnSpacing="12">
+        <Grid MinHeight="60" Padding="16,10,16,10" ColumnSpacing="12" SizeChanged="OnProviderSize">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="32" />
             <ColumnDefinition Width="*" />
@@ -26,10 +30,14 @@
           </Grid>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="0">
             <TextBlock Style="{StaticResource Ag1SettingsName}" Text="{x:Bind Name}" />
-            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind local:Binds.Shown(Info.Connected), Mode=OneWay}">
+            <Grid ColumnSpacing="6" Visibility="{x:Bind local:Binds.Shown(Info.Connected), Mode=OneWay}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
               <Path Width="16" Height="16" VerticalAlignment="Center" Stretch="None" Data="M13.5,8 A5.5,5.5 0 1 1 2.5,8 A5.5,5.5 0 1 1 13.5,8 M8,4.9 V8.7 M8,10.7 V11.2" Stroke="{StaticResource Ag1ForegroundBrush}" StrokeThickness="1.2" Visibility="{x:Bind local:SettingsBinds.ProblemMark(IsConnected), Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
-              <TextBlock Style="{StaticResource Ag1SettingsLine}" Foreground="{x:Bind local:SettingsBinds.LineInk(IsConnected), Mode=OneWay}" Text="{x:Bind local:SettingsBinds.ConnectedLine(IsConnected, ModelsLine), Mode=OneWay}" />
-            </StackPanel>
+              <TextBlock Grid.Column="1" Style="{StaticResource Ag1SettingsLine}" Foreground="{x:Bind local:SettingsBinds.LineInk(IsConnected), Mode=OneWay}" Text="{x:Bind local:SettingsBinds.ConnectedLine(IsConnected, ModelsLine), Mode=OneWay}" />
+            </Grid>
             <TextBlock Style="{StaticResource Ag1SettingsLine}" Text="{x:Bind Description, Mode=OneWay}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind Info.SupportNote, Mode=OneWay}" Visibility="{x:Bind local:Binds.Hidden(Info.Connected), Mode=OneWay}" />
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -42,12 +50,16 @@
         <StackPanel Margin="{StaticResource Ag1SettingsUnderMark}" Visibility="{x:Bind local:Binds.Shown(IsOpen), Mode=OneWay}">
           <TextBlock Style="{StaticResource Ag1SettingsHelp}" Text="{x:Bind Info.SupportNote, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Binds.HasWords(Info.SupportNote), Mode=OneWay}" />
           <TextBlock Style="{StaticResource Ag1SettingsLabel}" Text="API key" />
-          <Grid ColumnSpacing="8">
+          <Grid ColumnSpacing="8" SizeChanged="OnFieldSize">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" MaxWidth="{StaticResource Ag1SettingsFieldWidth}" />
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <PasswordBox Style="{StaticResource Ag1SettingsField}" Tag="{x:Bind}" KeyDown="OnKeyBoxKey" PlaceholderText="Paste your key" AutomationProperties.AutomationId="{x:Bind local:SettingsBinds.KeyId(Id, 'value')}" AutomationProperties.Name="{x:Bind local:SettingsBinds.Words('API key for', Name)}" />
             <Button Grid.Column="1" Style="{StaticResource Ag1SettingsPrimary}" Content="Save key" Tag="{x:Bind}" Click="OnSave" IsEnabled="{x:Bind local:Binds.Not(IsBusy), Mode=OneWay}" AutomationProperties.AutomationId="{x:Bind local:SettingsBinds.KeyId(Id, 'save')}" AutomationProperties.Name="{x:Bind local:SettingsBinds.Words('Save the key for', Name)}" />
             <Button Grid.Column="2" Style="{StaticResource Ag1SettingsQuiet}" Content="Cancel" Tag="{x:Bind}" Click="OnCancel" AutomationProperties.AutomationId="{x:Bind local:SettingsBinds.KeyId(Id, 'cancel')}" AutomationProperties.Name="{x:Bind local:SettingsBinds.Words('Cancel the key for', Name)}" />
@@ -82,7 +94,11 @@
     <Border Style="{StaticResource Ag1SettingsList}">
       <StackPanel>
         <ItemsControl x:Name="AddList" ItemTemplate="{StaticResource ProviderRowTemplate}" IsTabStop="False" />
-        <Grid Height="60" Padding="16,0,16,0" ColumnSpacing="12" AutomationProperties.AutomationId="models.provider.another" AutomationProperties.Name="Another provider: Mistral, Moonshot, OpenRouter, or any address that speaks the OpenAI format">
+        <Grid MinHeight="60" Padding="16,10,16,10" ColumnSpacing="12" SizeChanged="OnProviderSize" AutomationProperties.AutomationId="models.provider.another" AutomationProperties.Name="Another provider: Mistral, Moonshot, OpenRouter, or any address that speaks the OpenAI format">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="32" />
             <ColumnDefinition Width="*" />
@@ -102,12 +118,13 @@
           <StackPanel x:Name="ServerForm" Padding="{StaticResource Ag1SettingsUnderMarkForm}" Spacing="0">
             <TextBlock Style="{StaticResource Ag1SettingsName}" Text="Your own server" />
             <TextBlock Style="{StaticResource Ag1SettingsLine}" Margin="0,0,0,12" Text="Add an OpenAI-compatible server by address. Each address keeps its own models and API key." TextWrapping="Wrap" />
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="8" SizeChanged="OnFieldSize">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="{StaticResource Ag1SettingsFieldWidth}" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
