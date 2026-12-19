@@ -49,23 +49,28 @@ public sealed class InboundTests
         string[] ours = [.. names.Select(AppContainerProfile.SidOf)];
 
         Rule[] rules = [.. Stores(Registry.LocalMachine, FirewallPolicy), .. Stores(Registry.LocalMachine, GroupPolicy)];
-        Rule[] packaged = [.. rules.Where(static rule => rule.Inbound && rule.Allows && rule.Enabled && rule.Package is not null)];
-
-        // Positive controls: the stores were read and parsed, and each container of the workspace just granted is found by its name.
-        Assert.NotEmpty(packaged);
+        // An image with no Store apps may have no enabled package allow rule.
+        // Require evidence from the real stores and pass a known package rule through
+        // the same parser and filter, without enabling a rule on this computer.
+        Assert.Contains(rules, static rule => rule.Inbound && rule.Allows);
         Assert.Equal(names, ours.Select(MonikerOf), StringComparer.OrdinalIgnoreCase);
+        foreach (string sid in ours.Concat(EveryContainer))
+        {
+            Rule positive = Rule.Parse("control", "known", $"v2.30|Action=Allow|Active=TRUE|Dir=In|AppPkgId={sid}|");
+            Assert.Single(Matching([positive], ours));
+            Assert.Empty(Matching([positive with { Enabled = false }, positive with { Inbound = false }, positive with { Allows = false }], ours));
+        }
 
-        string[] open =
-        [
-            .. packaged
-                .Where(rule => ours.Contains(rule.Package, StringComparer.OrdinalIgnoreCase)
-                    || EveryContainer.Contains(rule.Package, StringComparer.OrdinalIgnoreCase)
-                    || (MonikerOf(rule.Package!) is { } name && name.StartsWith("ag1s.", StringComparison.OrdinalIgnoreCase)))
-                .Select(static rule => $"{rule.Store} {rule.Name}: {rule.Package}"),
-        ];
-        TestContext.Current.TestOutputHelper?.WriteLine($"{rules.Length} rules read; {packaged.Length} enabled inbound allow rules name a package.");
-        Assert.Empty(open);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{rules.Length} firewall rules read.");
+        Assert.Empty(Matching(rules, ours));
     }
+
+    private static IEnumerable<string> Matching(IEnumerable<Rule> rules, string[] ours) =>
+        rules.Where(static rule => rule.Inbound && rule.Allows && rule.Enabled && rule.Package is not null)
+            .Where(rule => ours.Contains(rule.Package, StringComparer.OrdinalIgnoreCase)
+                || EveryContainer.Contains(rule.Package, StringComparer.OrdinalIgnoreCase)
+                || (MonikerOf(rule.Package!) is { } name && name.StartsWith("ag1s.", StringComparison.OrdinalIgnoreCase)))
+            .Select(static rule => $"{rule.Store} {rule.Name}: {rule.Package}");
 
     [Fact]
     public async Task The_inbound_check_command_bound_to_loopback_is_reached_outside_every_container()

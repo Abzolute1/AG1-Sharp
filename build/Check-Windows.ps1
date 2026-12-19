@@ -61,7 +61,7 @@ switch ($Group) {
         dotnet run --project build/Ag1.Gate -c Release --no-restore -- package --out artifacts/release/payload
         if ($LASTEXITCODE) {
             foreach ($item in Get-ChildItem -Path artifacts/gates -Recurse -File -Filter '*.log' -ErrorAction SilentlyContinue) {
-                foreach ($line in Get-Content -LiteralPath $item.FullName | Where-Object  { $_ -match 'error |failed' } | Select-Object -First 3) {
+                foreach ($line in Get-Content -LiteralPath $item.FullName | Where-Object { $_ -match 'error |failed' } | Select-Object -First 3) {
                     Write-TestExcerpt $line
                 }
             }
@@ -74,7 +74,7 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'CLI version check failed.' }
     }
     Permissions {
-        Invoke-RegressionCheck Security.Windows @('Grants.InheritanceTests','Grants.GrantTests','Launcher.PositiveControlsTests','Launcher.OutsideReadsTests','Launcher.InboundTests') permission -Coverage
+        Invoke-RegressionCheck Security.Windows @('Grants.InheritanceTests','Grants.GrantTests','Grants.LargeTreeTests','Launcher.EnvironmentTests','Launcher.PositiveControlsTests','Launcher.OutsideReadsTests','Launcher.InboundTests') permission -Coverage
         Invoke-RegressionCheck Probe @('Probe.ControlTests') controls
     }
     Commands {
@@ -85,6 +85,7 @@ switch ($Group) {
     Interface {
         # This file only runs as the temporary test user of a dedicated GitHub-hosted VM.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
+        $env:TEMP = $env:TMP = [IO.Directory]::CreateDirectory((Join-Path (Get-Location).Path 'artifacts/test-temp')).FullName
         foreach ($config in 'Release','Debug') {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }

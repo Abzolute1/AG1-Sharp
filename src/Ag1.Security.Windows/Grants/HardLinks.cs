@@ -27,36 +27,45 @@ internal static class HardLinks
     /// <summary>The most hard-linked files a grant protects one by one; a tree with more is refused.</summary>
     public const int MaxFiles = 20_000;
 
-    private const uint ReadAttributes = 0x0080;
     private const FILE_SHARE_MODE ShareAll = FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE | FILE_SHARE_MODE.FILE_SHARE_DELETE;
 
     /// <summary>
     /// The file ids of every file below <paramref name="root"/> with more than one name, without entering a link. At most
     /// <see cref="MaxFiles"/> plus one are returned, so that the caller can refuse a tree with more.
     /// </summary>
-    public static IReadOnlyList<UInt128> Find(string root, CancellationToken cancellationToken)
+    public static IReadOnlyList<UInt128> Find(string root, CancellationToken cancellationToken, InheritanceInventory? inventory = null)
     {
         var found = new List<UInt128>();
         var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None, IgnoreInaccessible = true };
-        var files = new FileSystemEnumerable<string>(
+        var files = new FileSystemEnumerable<(string Path, bool Directory)>(
             root,
-            static (ref FileSystemEntry entry) => entry.ToFullPath(),
+            static (ref FileSystemEntry entry) => (entry.ToFullPath(), entry.IsDirectory),
             options)
         {
-            ShouldIncludePredicate = static (ref FileSystemEntry entry) => !entry.IsDirectory && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint),
+            ShouldIncludePredicate = (ref FileSystemEntry entry) => (inventory is not null || !entry.IsDirectory) && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint),
             ShouldRecursePredicate = static (ref FileSystemEntry entry) => !entry.Attributes.HasFlag(FileAttributes.ReparsePoint),
         };
-        foreach (string file in files)
+        foreach ((string file, bool directory) in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using SafeFileHandle handle = PInvoke.CreateFile(file, ReadAttributes, ShareAll, null, FILE_CREATION_DISPOSITION.OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT, null);
-            if (!handle.IsInvalid && NtFile.Links(handle) > 1)
+            // A denied security descriptor must never hide a hard link from the original survey.
+            using SafeFileHandle handle = ObjectAcl.OpenForSurvey(file, inventory is not null, out bool inspect);
+            if (handle.IsInvalid)
+            {
+                continue;
+            }
+
+            if (!directory && NtFile.Links(handle) > 1)
             {
                 found.Add(NtFile.Identity(handle).FileId);
                 if (found.Count > MaxFiles)
                 {
                     break;
                 }
+            }
+            else if (inspect && !NtFile.IsReparsePoint(handle))
+            {
+                inventory!.Observe(handle, file, directory);
             }
         }
 
@@ -131,16 +140,12 @@ internal static class HardLinks
     }
 
     /// <summary>Opens each file by its id on the volume of <paramref name="root"/>; a file that is gone is passed over.</summary>
-    private static unsafe void Each(string root, IEnumerable<UInt128> files, Action<SafeFileHandle, string, UInt128> act)
+    private static void Each(string root, IEnumerable<UInt128> files, Action<SafeFileHandle, string, UInt128> act)
     {
         using SafeFileHandle volume = NtFile.OpenDirectoryByPath(root);
         foreach (UInt128 file in files)
         {
-            var descriptor = new FILE_ID_DESCRIPTOR { dwSize = (uint)sizeof(FILE_ID_DESCRIPTOR), Type = FILE_ID_TYPE.ExtendedFileIdType };
-            Span<byte> id = MemoryMarshal.AsBytes(new Span<FILE_ID_128>(ref descriptor.Anonymous.ExtendedFileId));
-            MemoryMarshal.Write(id, (ulong)file);
-            MemoryMarshal.Write(id[8..], (ulong)(file >> 64));
-            using SafeFileHandle handle = PInvoke.OpenFileById(volume, descriptor, ObjectAcl.ChangeAccess, ShareAll, null, FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT);
+            using SafeFileHandle handle = OpenById(volume, file, directoryAllowed: false);
             if (handle.IsInvalid)
             {
                 int error = Marshal.GetLastPInvokeError();
@@ -154,5 +159,19 @@ internal static class HardLinks
 
             act(handle, string.Create(CultureInfo.InvariantCulture, $"{root} (file id {file:x32})"), file);
         }
+    }
+    internal static unsafe SafeFileHandle OpenById(SafeFileHandle volume, UInt128 file, bool directoryAllowed)
+    {
+        var descriptor = new FILE_ID_DESCRIPTOR { dwSize = (uint)sizeof(FILE_ID_DESCRIPTOR), Type = FILE_ID_TYPE.ExtendedFileIdType };
+        Span<byte> id = MemoryMarshal.AsBytes(new Span<FILE_ID_128>(ref descriptor.Anonymous.ExtendedFileId));
+        MemoryMarshal.Write(id, (ulong)file);
+        MemoryMarshal.Write(id[8..], (ulong)(file >> 64));
+        FILE_FLAGS_AND_ATTRIBUTES flags = FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT;
+        if (directoryAllowed)
+        {
+            flags |= FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS;
+        }
+
+        return PInvoke.OpenFileById(volume, descriptor, ObjectAcl.ChangeAccess, ShareAll, null, flags);
     }
 }

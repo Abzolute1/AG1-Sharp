@@ -65,6 +65,27 @@ public sealed class OutsideReadsTests
         Assert.Empty(unlisted);
     }
 
+    [Fact]
+    public async Task System_PowerShell_module_loads_in_a_fresh_contained_profile()
+    {
+        await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
+        WorkspaceGrant grant = await fixture.GrantWorkspaceAsync();
+        const string script = """
+            $ErrorActionPreference = 'Stop'
+            try {
+                Import-Module Microsoft.PowerShell.Management -ErrorAction Stop
+                $null = Get-Command Get-Content -ErrorAction Stop
+                'ready'
+            } catch {
+                [Console]::Error.WriteLine($_.Exception.Message)
+                if ($_.Exception.InnerException) { [Console]::Error.WriteLine($_.Exception.InnerException.Message) }
+                exit 1
+            }
+            """;
+        RunResult result = await PowerShellAsync(fixture, grant, ContainmentTier.ReadOnly, script);
+        Assert.True(result.Exit.ExitCode == 0 && string.Equals("ready", result.Output.Trim(), StringComparison.Ordinal), result.Error);
+    }
+
     private static Task<RunResult> PowerShellAsync(ContainmentFixture fixture, WorkspaceGrant grant, ContainmentTier tier, string script) =>
         fixture.RunAsync(ContainmentFixture.Request(grant, tier, fixture.NewSession(), "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script));
 
