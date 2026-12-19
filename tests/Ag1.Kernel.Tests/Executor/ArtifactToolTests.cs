@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using Ag1.Contracts.Events;
 using Ag1.Contracts.Model;
@@ -9,6 +8,7 @@ using Ag1.Kernel.Context.Compiler;
 using Ag1.Kernel.Sessions;
 using Ag1.Kernel.Tests.Support;
 using Ag1.Testing.Models;
+using static Ag1.Kernel.Tests.Executor.ArtifactScript;
 
 namespace Ag1.Kernel.Tests.Executor;
 
@@ -21,93 +21,9 @@ namespace Ag1.Kernel.Tests.Executor;
 /// </summary>
 public sealed class ArtifactToolTests
 {
-    private static int _calls;
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static string Notes => Lines(400);
-
-    private static string Lines(int count) => string.Join('\n', Enumerable.Range(1, count).Select(static n => n == 150 ? "the needle é is here" : string.Create(CultureInfo.InvariantCulture, $"line {n} of the notes")));
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_new_page_of_dense_local_data_is_readable_on_its_first_request(bool numbered)
-    {
-        var model = new ReactiveModel(
-            _ => Call("read", """{"path":"notes.txt"}"""),
-            _ => Call("artifact", """{"op":"list"}"""),
-            requests => Call("artifact", numbered
-                ? $$"""{"op":"read","id":"{{ReactiveModel.Ids(requests[^1], "art")[0]}}","lines":"1-240"}"""
-                : $$"""{"op":"read","id":"{{ReactiveModel.Ids(requests[^1], "art")[0]}}","length":16384}"""),
-            _ => ModelScript.Say("Done."));
-        await using KernelBench bench = await KernelBench.CreateAsync();
-        bench.ModelOverride = model;
-        bench.Options = bench.Options with
-        {
-            Context = new CompilerOptions(16_384),
-            MaxOutputTokens = 4_096,
-            Provider = Domain.Providers.ProviderProfile.LocalDefault,
-            CalibrateTokens = true,
-        };
-        bench.Tools.Files["notes.txt"] = string.Concat(Enumerable.Repeat("count=41268569879332574668879383762365701232345\n", 420));
-        SessionActor session = await bench.StartSessionAsync();
-        await session.PromptAsync("look", Ct);
-
-        Assert.Equal(4, model.Requests.Count);
-        string page = Text(model, 3);
-        Assert.Contains("count=412685698793325", page, StringComparison.Ordinal);
-        Assert.Contains("next offset ", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("prior read evicted", page, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Searching_all_artifacts_again_does_not_count_the_previous_search_as_new_evidence()
-    {
-        var model = new ReactiveModel(
-            _ => Call("read", """{"path":"notes.txt"}"""),
-            _ => Call("artifact", """{"op":"search","query":"the notes","limit":10}"""),
-            _ => Call("artifact", """{"op":"search","query":"the notes","limit":11}"""),
-            _ => ModelScript.Say("Done."));
-        await using KernelBench bench = await KernelBench.CreateAsync();
-        bench.ModelOverride = model;
-        bench.Tools.Files["notes.txt"] = Lines(400);
-        SessionActor session = await bench.StartSessionAsync();
-        await session.PromptAsync("look", Ct);
-
-        using JsonDocument first = Result(model, 2);
-        using JsonDocument second = Result(model, 3);
-        Assert.Equal(first.RootElement.GetProperty("matched").GetInt32(), second.RootElement.GetProperty("matched").GetInt32());
-        string? source = first.RootElement.GetProperty("hits")[0].GetProperty("artifact").GetString();
-        Assert.All(second.RootElement.GetProperty("hits").EnumerateArray(), hit => Assert.Equal(source, hit.GetProperty("artifact").GetString()));
-    }
-
-    [Fact]
-    public async Task A_long_line_only_partly_shown_is_not_reported_as_the_end_or_skipped_by_a_continuation()
-    {
-        var model = new ReactiveModel(
-            _ => Call("read", """{"path":"notes.txt"}"""),
-            _ => Call("artifact", """{"op":"list"}"""),
-            requests => Call("artifact", $$"""{"op":"read","id":"{{ReactiveModel.Ids(requests[^1], "art")[0]}}","lines":"1-2"}"""),
-            _ => ModelScript.Say("Done."));
-        await using KernelBench bench = await KernelBench.CreateAsync();
-        bench.ModelOverride = model;
-        bench.Options = bench.Options with
-        {
-            Context = new CompilerOptions(16_384),
-            MaxOutputTokens = 4_096,
-            Provider = Domain.Providers.ProviderProfile.LocalDefault,
-            CalibrateTokens = true,
-        };
-        bench.Tools.Files["notes.txt"] = new string('a', 21_000) + "\nsecond line\n";
-        SessionActor session = await bench.StartSessionAsync();
-        await session.PromptAsync("look", Ct);
-
-        string page = Text(model, 3);
-        Assert.Contains("line continues at offset", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("next lines", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("the end", page, StringComparison.Ordinal);
-    }
 
     [Fact]
     public async Task An_artifact_is_listed_read_in_whole_character_pages_and_searched_in_its_stored_bytes()
@@ -370,54 +286,8 @@ public sealed class ArtifactToolTests
         Assert.Contains(leased, string.Join(",", (await bench.EventsAsync(session.SessionId)).OfType<LeaseGranted>().Select(static granted => granted.ArtifactId.ToString())), StringComparison.Ordinal);
     }
 
-    private static IReadOnlyList<ModelEvent> Call(string tool, string arguments) =>
-        ModelScript.Call(("a" + Interlocked.Increment(ref _calls).ToString(CultureInfo.InvariantCulture), tool, arguments));
-
     private static bool IsWrite(IReadOnlyList<EventPayload> events, OperationId operation) =>
         events.OfType<OpProposed>().Any(proposed => proposed.OperationId == operation && string.Equals(proposed.Kind, "write", StringComparison.Ordinal));
 
     private static int IndexOf<T>(IReadOnlyList<EventPayload> events) => events.Select((payload, index) => (payload, index)).Single(static pair => pair.payload is T).index;
-
-    /// <summary>The tool result the model saw in request <paramref name="request"/>, as JSON.</summary>
-    private static JsonDocument Result(ReactiveModel model, int request)
-    {
-        string content = Text(model, request);
-        return JsonDocument.Parse(content[content.IndexOf('{', StringComparison.Ordinal)..(content.LastIndexOf('}') + 1)]);
-    }
-
-    /// <summary>The last tool result of request <paramref name="request"/> as the model saw it, inside its envelope.</summary>
-    private static string Text(ReactiveModel model, int request)
-    {
-        string content = model.Requests[request].Messages.OfType<ToolResultMessage>().Last().Content;
-        int open = content.IndexOf("artifact art_", StringComparison.Ordinal);
-        return open >= 0 ? content[open..] : content;
-    }
-
-    /// <summary>The byte offset just inside the "é" of the whole page the last result shows.</summary>
-    private static int InsideTheAccent(ModelRequest request)
-    {
-        string content = request.Messages.OfType<ToolResultMessage>().Last().Content;
-        string text = content[(content.IndexOf('\n', content.IndexOf("artifact art_", StringComparison.Ordinal)) + 1)..];
-        return Encoding.UTF8.GetByteCount(text[..text.IndexOf('é', StringComparison.Ordinal)]) + 1;
-    }
-
-    private static (string Result, string Payload) ResultAndPayload(ModelRequest request)
-    {
-        string content = request.Messages.OfType<ToolResultMessage>().Last().Content;
-        using JsonDocument listed = JsonDocument.Parse(content[content.IndexOf('{', StringComparison.Ordinal)..(content.LastIndexOf('}') + 1)]);
-        JsonElement[] all = [.. listed.RootElement.GetProperty("artifacts").EnumerateArray()];
-        return (
-            all.First(static one => string.Equals(one.GetProperty("kind").GetString(), "result", StringComparison.Ordinal) && string.Equals(one.GetProperty("tool").GetString(), "read", StringComparison.Ordinal)).GetProperty("id").GetString()!,
-            all.First(static one => string.Equals(one.GetProperty("kind").GetString(), "payload", StringComparison.Ordinal)).GetProperty("id").GetString()!);
-    }
-
-    /// <summary>The artifacts of the read results a list names.</summary>
-    private static IEnumerable<string> ReadResults(ModelRequest request)
-    {
-        string content = request.Messages.OfType<ToolResultMessage>().Last().Content;
-        using JsonDocument listed = JsonDocument.Parse(content[content.IndexOf('{', StringComparison.Ordinal)..(content.LastIndexOf('}') + 1)]);
-        return [.. listed.RootElement.GetProperty("artifacts").EnumerateArray()
-            .Where(static one => string.Equals(one.GetProperty("tool").GetString(), "read", StringComparison.Ordinal))
-            .Select(static one => one.GetProperty("id").GetString()!)];
-    }
 }
