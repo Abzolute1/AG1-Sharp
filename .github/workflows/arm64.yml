@@ -5,7 +5,8 @@ name: arm64
 on:
   workflow_dispatch:
   push:
-    branches: ['release/**']
+    # Exercise the native matrix independently while a release is still running its full gate.
+    branches: ['release/**', 'validation/arm64']
 
 concurrency:
   group: arm64-${{ github.ref }}
