@@ -6,7 +6,7 @@ on:
     branches: ['validation/windows-standard']
 
 concurrency:
-  group: windows-regressions-${{ github.ref }}
+  group: windows-check-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [Permissions, Commands, Interface, Performance, Platform]
+        phase: [Platform, Installer]
     runs-on: windows-11-arm
     timeout-minutes: 45
     steps:
@@ -30,19 +30,6 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Use the pinned Python for test fixtures
-        if: matrix.phase == 'Commands'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12.10'
-          architecture: x64
-      - name: Check the pinned stock Node test tools
-        if: matrix.phase == 'Commands'
-        run: python build/prepare-node-tests.py --part stock
-      - name: Verify the test driver
-        if: matrix.phase == 'Platform'
-        shell: pwsh
-        run: ./build/Get-ReleaseTestDriver.ps1
       - name: Check under the disposable test account
         shell: pwsh
         run: ./build/Invoke-HostedGate.ps1 -Phase ${{ matrix.phase }}

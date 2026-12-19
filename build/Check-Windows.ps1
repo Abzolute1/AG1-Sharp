@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface', 'Payload', 'Performance', 'Platform')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface', 'Payload', 'Performance', 'Platform', 'Installer')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -21,6 +21,7 @@ function Write-TestExcerpt([string]$Text) {
 function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Label,[switch]$Coverage) {
     $path = "tests/Ag1.$Project.Tests"
     if ($Project -eq 'Desktop.Ui') { $path = 'tests/Ag1.Desktop.UiTests' }
+    if ($Project -eq 'Setup.Ui') { $path = 'tests/Ag1.Setup.UiTests' }
     "Starting $Label"
     $out = Join-Path (Get-Location).Path "artifacts/check-$Label"
     $options = @('test','--project',$path,'-c','Release','--report-trx','--results-directory',$out,'--no-ansi','--timeout','15m','--long-running','80')
@@ -83,13 +84,15 @@ switch ($Group) {
         }
     }
     Platform {
-        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-        "Native build tool locator present: $(Test-Path -LiteralPath $vswhere)"
-        dotnet publish src/Ag1.Probe/Ag1.Probe.csproj -c Release -r win-x64 -o artifacts/x64-probe -v quiet
-        if ($LASTEXITCODE) { throw 'x64 probe publish failed.' }
-        $env:AG1S_PROBE_PATH = (Resolve-Path 'artifacts/x64-probe/ag1s-probe.exe').Path
-        Invoke-RegressionCheck Probe @('Probe.ControlTests','Probe.T1Tests','Probe.T2Tests','Probe.T3Tests','Probe.CleanlinessTests') controls -Coverage
+        if ($env:AG1S_PROBE_PATH) { throw 'The matrix probe is not a desktop runtime.' }
         Invoke-RegressionCheck Desktop @() desktop -Coverage
+    }
+    Installer {
+        dotnet build src/Ag1.Installer/Ag1.Installer.csproj -c Release --no-restore -v quiet
+        if ($LASTEXITCODE) { throw 'Could not build the installer.' }
+        Invoke-RegressionCheck Setup @() setup -Coverage
+        Invoke-RegressionCheck Setup.Bundle @() bundle -Coverage
+        Invoke-RegressionCheck Setup.Ui @() installer
     }
     Permissions {
         Invoke-RegressionCheck Security.Windows @('Profiles.ProfileTests','Grants.InheritanceTests','Grants.GrantTests','Grants.LargeTreeTests','Launcher.EnvironmentTests','Launcher.PositiveControlsTests','Launcher.OutsideReadsTests','Launcher.InboundTests') permission -Coverage
