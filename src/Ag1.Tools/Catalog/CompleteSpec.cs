@@ -13,9 +13,9 @@ internal sealed class CompleteSpec : ToolSpec
 {
     private const string Description =
         "End the goal. If it has no pinned verifier, pass evidence: [] exactly: do not cite file hashes, operation ids, or reads, "
-        + "because it goes to the owner's review. Otherwise cite as evidence the passed receipts (vrf_...) that check made of the "
-        + "goal's verifiers, one per pinned build and test. A change to the workspace after a check makes its receipt stale; then run check again after your last "
-        + "change and cite the new receipts. Only while the goal is verifying (or executing, with no verifier) and no job of the "
+        + "because it goes to the owner's review. Otherwise cite the latest receipt (vrf_...) from each pinned verifier. "
+        + "An earlier pass cannot replace a newer result. Fix new failures first. A change to the workspace makes earlier receipts stale. "
+        + "Run check again after your last change. Only while the goal is verifying (or executing, with no verifier) and no job of the "
         + "goal runs; otherwise refused with what to do instead. The harness checks nothing of the goal still runs, each receipt "
         + "passed and belongs to the goal, every pinned verifier has one, the configuration and sources are as verified, and no "
         + "protected file changed: then the goal is completed. Otherwise it is rejected and you continue, or it goes to the user's "

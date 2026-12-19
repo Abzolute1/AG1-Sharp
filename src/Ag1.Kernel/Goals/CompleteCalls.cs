@@ -88,16 +88,12 @@ internal sealed class CompleteCalls
             .Select(id => record.Receipts.FirstOrDefault(receipt => receipt.ReceiptId == id && receipt.GoalId == active.Id))
             .OfType<VerificationRecorded>()];
 
-        // The mandatory checks above passed. Require those same receipts in the evidence:
-        // even two passing runs on the same source can have different test counts.
-        string[] missing = [.. (active.Started.Requirements ?? [])
-            .Where(requirement => active.LatestReceipt(requirement.VerifierId) is not { } latest || !cited.Any(receipt => receipt.ReceiptId == latest.ReceiptId))
-            .Select(static requirement => $"[{requirement.Id}] {requirement.VerifierId}")];
-        if (missing.Length > 0)
+        List<string> missing = GoalEvidence.MissingLatest(active, cited);
+        if (missing.Count > 0)
         {
             return new ToolException(
                 ErrorCodes.GoalCommitRejected,
-                $"Cite the latest passing receipt for {string.Join(", ", missing)} in the completion evidence. Earlier results and baseline failures cannot replace it. {Pending(active)}.");
+                $"The evidence omits the latest result for {string.Join(", ", missing)}. Fix any new failures, or cite the latest eligible receipt below without rerunning the check. {Pending(active)}.");
         }
 
         string[] stale = [.. cited.Where(active.ChangedSince)
@@ -253,7 +249,7 @@ internal sealed class CompleteCalls
             var review = new GoalReviewRequired(goal.Id, [.. reasons], receipts, revision, changed, summary.Digest);
             return new KernelPlan([committing, review], Result("review_required", revision, receipts, writer =>
             {
-                Subtractions(writer, cited);
+                Subtractions(writer, goal, cited);
                 writer.WriteStartArray("reasons");
                 foreach (ReviewReason reason in reasons)
                 {
@@ -289,7 +285,7 @@ internal sealed class CompleteCalls
         var completed = new GoalCompleted(goal.Id, revision, receipts, config, baselineFailures);
         return new KernelPlan([committing, completed], Result("completed", revision, receipts, writer =>
         {
-            Subtractions(writer, cited);
+            Subtractions(writer, goal, cited);
             writer.WriteString("next", "the goal is completed");
         }));
     }
@@ -377,11 +373,18 @@ internal sealed class CompleteCalls
     });
 
     /// <summary>B6: for each subtracted receipt, its verifier and the tests that still fail as they did at baseline.</summary>
-    private static void Subtractions(Utf8JsonWriter writer, List<VerificationRecorded> cited)
+    private static void Subtractions(Utf8JsonWriter writer, GoalRecord goal, List<VerificationRecorded> cited)
     {
         writer.WriteStartArray("subtracted");
         foreach (VerificationRecorded receipt in cited.Where(static receipt => receipt is { Status: VerificationStatus.Failed, Kind: VerifierKind.Test }))
         {
+            // The agent may include the baseline alongside its retry. Keep the history,
+            // but report only the failures that are still present in the latest run.
+            if (goal.LatestReceipt(receipt.VerifierId)?.ReceiptId != receipt.ReceiptId)
+            {
+                continue;
+            }
+
             writer.WriteStartObject();
             writer.WriteStartArray("stillFailing");
             foreach (string test in receipt.Results!.FailedTests)

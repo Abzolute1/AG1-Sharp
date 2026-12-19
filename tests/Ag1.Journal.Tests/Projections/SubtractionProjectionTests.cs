@@ -41,25 +41,35 @@ public sealed class SubtractionProjectionTests : GoalJournalTest
     }
 
     [Theory]
-    [InlineData("dotnet.test")]
-    [InlineData("dotnet.build")]
-    public async Task Baseline_subtraction_cannot_replace_the_pass_required_for_a_specific_verifier(string required)
+    [InlineData("dotnet.test", false)]
+    [InlineData("dotnet.test", true)]
+    [InlineData("dotnet.build", false)]
+    [InlineData("dotnet.build", true)]
+    public async Task Baseline_subtraction_cannot_replace_the_pass_required_for_a_specific_verifier(string required, bool retry)
     {
         GoalStarted started = await StartedAsync();
         await Session.AppendAsync(started with { Requirements = [new GoalRequirement("must-pass", "A passing run is mandatory.", required)] });
         GoalId goal = started.GoalId;
         VerificationId baseline = await ReceiptAsync(goal, "dotnet.test", VerificationStatus.Failed, baseline: true, results: OneOfThree);
         VerificationId failed = await ReceiptAsync(goal, "dotnet.test", VerificationStatus.Failed, results: OneOfThree);
-        VerificationId passed = await ReceiptAsync(goal, "dotnet.test");
+        VerificationId? passed = retry ? await ReceiptAsync(goal, "dotnet.test") : null;
         VerificationId build = await ReceiptAsync(goal, "dotnet.build");
         await CommittingAsync(goal);
 
         var subtracted = new GoalCompleted(goal, Revision, [failed, build], Config, [baseline]);
-        if (string.Equals(required, "dotnet.test", StringComparison.Ordinal))
+        if (passed is { } latest)
         {
-            // The passing retry exists, but a writer must include it in the evidence.
+            // A writer must cite the passing retry when it exists.
             await RejectedAsync(ErrorCodes.PreconditionViolated, subtracted);
-            await Session.AppendAsync(new GoalCompleted(goal, Revision, [passed, build], Config, [baseline]));
+            await Session.AppendAsync(new GoalCompleted(goal, Revision, [latest, build], Config, [baseline]));
+        }
+        else if (string.Equals(required, "dotnet.test", StringComparison.Ordinal))
+        {
+            await RejectedAsync(ErrorCodes.PreconditionViolated, subtracted);
+            await Session.AppendAsync(new GoalCommitRejected(goal, CommitRejection.VerifierUnmet));
+            Assert.Equal(GoalPhase.Executing, (await GoalAsync(goal)).Phase);
+            JournalAssert.Valid(Journal);
+            return;
         }
         else
         {

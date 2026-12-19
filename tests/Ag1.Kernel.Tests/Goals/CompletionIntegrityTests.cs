@@ -171,8 +171,10 @@ public sealed class CompletionIntegrityTests
 
     private static string Passing(int ran) => string.Create(CultureInfo.InvariantCulture, $"Test run summary: Passed!\n  total: {ran}\n  failed: 0\n  succeeded: {ran}\n  skipped: 0\n");
 
-    [Fact]
-    public async Task Citing_an_earlier_pass_cannot_hide_a_required_retry_that_ran_fewer_tests()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Citing_an_earlier_pass_cannot_hide_a_retry_that_ran_fewer_tests(bool mandatory)
     {
         // Same source and two green runs, but the retry silently selected fewer tests.
         await using KernelBench bench = await KernelBench.CreateAsync();
@@ -189,7 +191,10 @@ public sealed class CompletionIntegrityTests
         bench.Tools.On("check", call => ScriptedToolHost.RunAsync(call, outcomes.Dequeue(), exitCode: 0));
         SessionActor session = await bench.StartSessionAsync();
 
-        await session.StartGoalAsync(Direct with { Requirements = [new GoalRequirement("tests", "The full suite must pass.", "dotnet.test")] }, Ct);
+        GoalSpec goal = mandatory
+            ? Direct with { Requirements = [new GoalRequirement("tests", "The full suite must pass.", "dotnet.test")] }
+            : Direct with { Criteria = ["The full suite must pass."] };
+        await session.StartGoalAsync(goal, Ct);
 
         IReadOnlyList<EventPayload> events = await bench.EventsAsync(session.SessionId);
         VerificationRecorded[] receipts = [.. events.OfType<VerificationRecorded>()];
@@ -203,6 +208,37 @@ public sealed class CompletionIntegrityTests
         Assert.Equal([ReviewReason.VerifierInputsModified], review.Reasons);
         Assert.Equal([receipts[1].ReceiptId, receipts[2].ReceiptId], review.Receipts);
         Assert.Contains("\"fewerTestsThanBaseline\":[\"dotnet.test\"]", Result(model, 5), StringComparison.Ordinal);
+        Assert.True(bench.Journal.Verify().IsValid);
+    }
+
+    [Fact]
+    public async Task A_goal_with_ordinary_criteria_cannot_cherry_pick_a_pass_before_a_new_failure()
+    {
+        await using KernelBench bench = await KernelBench.CreateAsync();
+        var model = new ReactiveModel(
+            _ => Check("test"),
+            _ => Check("build"),
+            _ => Check("test"),
+            requests => Complete(Receipts(requests)[..2]),
+            _ => ModelScript.Say("The retry failed."));
+        await AutonomousAsync(bench, model, "dotnet.exe");
+        bench.Tools.Files["App.csproj"] = string.Empty;
+        var outcomes = new Queue<(string Output, int Exit)>([(Passing(3), 0), ("Built\n", 0), (Failing("Calc.Tests.AddTests.Adds"), 2)]);
+        bench.Tools.On("check", call =>
+        {
+            (string output, int exit) = outcomes.Dequeue();
+            return ScriptedToolHost.RunAsync(call, output, exitCode: exit);
+        });
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.StartGoalAsync(Direct with { Criteria = ["The full suite must pass."] }, Ct);
+
+        IReadOnlyList<EventPayload> events = await bench.EventsAsync(session.SessionId);
+        VerificationRecorded[] receipts = [.. events.OfType<VerificationRecorded>()];
+        Assert.Equal([VerificationStatus.Passed, VerificationStatus.Passed, VerificationStatus.Failed], receipts.Select(static receipt => receipt.Status));
+        Assert.Empty(events.OfType<GoalCompleted>());
+        Assert.Empty(events.OfType<GoalReviewRequired>());
+        Assert.Contains(receipts[2].ReceiptId.ToString(), Result(model, 4), StringComparison.Ordinal);
         Assert.True(bench.Journal.Verify().IsValid);
     }
 

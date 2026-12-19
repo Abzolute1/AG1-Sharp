@@ -79,7 +79,7 @@ public sealed class GoalStartTests
             // For each pinned verifier, its evidence, and how the goal is finished (audit of 2026-12-02, G8).
             + "evidence dotnet.build: no receipt yet - run check {\"kind\":\"build\",\"verifier\":\"dotnet\"}\n"
             + "evidence dotnet.test: no receipt yet - run check {\"kind\":\"test\",\"verifier\":\"dotnet\"}\n"
-            + "to finish: check each verifier after your last change (a later change makes its receipt stale), then complete citing a current passed receipt of each\n</goal>",
+            + "to finish: check each verifier after your last change (a later change makes its receipt stale), fix any new failures, then complete citing the latest receipt of each check\n</goal>",
             tail,
             StringComparison.Ordinal);
     }
@@ -103,7 +103,7 @@ public sealed class GoalStartTests
         Assert.Contains("[puzzles] Use the checked puzzle corpus, not invented positions. (proof: dotnet.test)", prompt, StringComparison.Ordinal);
         string tail = model.Requests[0].Messages.OfType<Contracts.Model.TailMessage>().Last().Text;
         Assert.Contains("requirement puzzles: Use the checked puzzle corpus, not invented positions. - cite the latest dotnet.test receipt (it must pass, even if a failure was present at baseline)", tail, StringComparison.Ordinal);
-        Assert.Contains("For mandatory checks, cite the latest run.", tail, StringComparison.Ordinal);
+        Assert.Contains("Cite the latest receipt of each check. Every mandatory check must pass on its latest run.", tail, StringComparison.Ordinal);
         Assert.Contains("Cite the latest dotnet.test receipt. It must pass after your last change.", GoalDriver.Prompt(new GoalRecord(started), elapsedMs: 0), StringComparison.Ordinal);
     }
 

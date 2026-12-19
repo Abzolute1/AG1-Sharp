@@ -81,10 +81,11 @@ public sealed class CompletionBaselineTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task A_required_suite_must_have_a_pass_in_the_actual_completion_evidence(bool citePass, bool correctCitation)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    public async Task A_required_suite_must_have_a_pass_in_the_actual_completion_evidence(bool citePass, bool correctCitation, bool includeBaseline)
     {
         // A flaky test fails at baseline and passes on retry with no edits. Both receipts describe
         // the current source. The first one is eligible for ordinary baseline subtraction only.
@@ -98,7 +99,7 @@ public sealed class CompletionBaselineTests
             _ => Check("build"),
             _ => Check("test"),
             _ => Check("test"),
-            requests => Complete([Receipts(requests)[0], Receipts(requests)[citePass ? 2 : 1]]),
+            requests => Complete(includeBaseline ? Receipts(requests) : [Receipts(requests)[0], Receipts(requests)[citePass ? 2 : 1]]),
             requests => correctCitation ? Complete([Receipts(requests)[0], Receipts(requests)[2]]) : ModelScript.Say("Checked."),
             _ => ModelScript.Say("Corrected the evidence."));
         await using KernelBench bench = await KernelBench.CreateAsync();
@@ -124,7 +125,16 @@ public sealed class CompletionBaselineTests
         if (citePass || correctCitation)
         {
             Assert.Single(events.OfType<GoalCommitting>());
-            Assert.Equal([receipts[0].ReceiptId, receipts[2].ReceiptId], Assert.Single(events.OfType<GoalCompleted>()).Receipts);
+            var completed = Assert.Single(events.OfType<GoalCompleted>());
+            if (includeBaseline)
+            {
+                Assert.Equal(receipts.Select(static receipt => receipt.ReceiptId), completed.Receipts);
+                Assert.Contains("\"subtracted\":[]", Result(model, 4), StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Equal([receipts[0].ReceiptId, receipts[2].ReceiptId], completed.Receipts);
+            }
         }
         else
         {

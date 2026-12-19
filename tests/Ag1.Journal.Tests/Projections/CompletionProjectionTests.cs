@@ -129,15 +129,20 @@ public sealed class CompletionProjectionTests : GoalJournalTest
     }
 
     [Theory]
-    [InlineData(VerificationStatus.Failed)]
-    [InlineData(VerificationStatus.TimedOut)]
-    [InlineData(VerificationStatus.NoTests)]
-    [InlineData(VerificationStatus.Inconclusive)]
-    [InlineData(VerificationStatus.Passed)]
-    public async Task An_earlier_pass_cannot_hide_the_latest_result_of_a_required_check(VerificationStatus latest)
+    [InlineData(VerificationStatus.Failed, true)]
+    [InlineData(VerificationStatus.Failed, false)]
+    [InlineData(VerificationStatus.TimedOut, true)]
+    [InlineData(VerificationStatus.TimedOut, false)]
+    [InlineData(VerificationStatus.NoTests, true)]
+    [InlineData(VerificationStatus.NoTests, false)]
+    [InlineData(VerificationStatus.Inconclusive, true)]
+    [InlineData(VerificationStatus.Inconclusive, false)]
+    [InlineData(VerificationStatus.Passed, true)]
+    [InlineData(VerificationStatus.Passed, false)]
+    public async Task An_earlier_pass_cannot_hide_the_latest_result_of_a_pinned_check(VerificationStatus latest, bool mandatory)
     {
         GoalStarted started = await StartedAsync();
-        await Session.AppendAsync(started with { Requirements = [new GoalRequirement("must-pass", "The suite must pass.", "dotnet.test")] });
+        await Session.AppendAsync(mandatory ? started with { Requirements = [new GoalRequirement("must-pass", "The suite must pass.", "dotnet.test")] } : started);
         GoalId goal = started.GoalId;
         VerificationId passed = await ReceiptAsync(goal, "dotnet.test");
         VerificationId current = await ReceiptAsync(goal, "dotnet.test", latest);
@@ -233,9 +238,10 @@ public sealed class CompletionProjectionTests : GoalJournalTest
         GoalId goal = await StartGoalAsync();
         VerificationId baselineFailed = await ReceiptAsync(goal, "dotnet.test", VerificationStatus.Failed, baseline: true);
         VerificationId baselinePassed = await ReceiptAsync(goal, "dotnet.build", baseline: true);
+        // A non-baseline failure followed by a fresh pass isolates the baseline list checks below.
+        VerificationId failedLater = await ReceiptAsync(goal, "dotnet.test", VerificationStatus.Failed);
         VerificationId test = await ReceiptAsync(goal, "dotnet.test");
         VerificationId build = await ReceiptAsync(goal, "dotnet.build");
-        VerificationId failedLater = await ReceiptAsync(goal, "dotnet.test", VerificationStatus.Failed);
         await CommittingAsync(goal);
 
         await RejectedAsync(ErrorCodes.PayloadInvalid, new GoalCompleted(goal, Revision, [test, build], Config, [failedLater]));

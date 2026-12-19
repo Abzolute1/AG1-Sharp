@@ -27,6 +27,37 @@ internal static class GoalEvidence
         : null;
 
     /// <summary>
+    /// Checks whose latest receipt the model omitted. Even two passing runs can have different
+    /// test counts. An ordinary verifier with no citation at all goes to the missing-evidence check.
+    /// </summary>
+    public static List<string> MissingLatest(GoalRecord goal, IReadOnlyList<VerificationRecorded> cited)
+    {
+        var missing = new List<string>();
+        foreach (PinnedVerifier pinned in goal.Started.Verifiers)
+        {
+            string id = pinned.VerifierId;
+            if (goal.LatestReceipt(id) is not { } latest || cited.Any(receipt => receipt.ReceiptId == latest.ReceiptId))
+            {
+                continue;
+            }
+
+            string[] required = [.. (goal.Started.Requirements ?? [])
+                .Where(requirement => string.Equals(requirement.VerifierId, id, StringComparison.Ordinal))
+                .Select(requirement => $"[{requirement.Id}] {id}")];
+            if (required.Length > 0)
+            {
+                missing.AddRange(required);
+            }
+            else if (cited.Any(receipt => string.Equals(receipt.VerifierId, id, StringComparison.Ordinal)))
+            {
+                missing.Add(id);
+            }
+        }
+
+        return missing;
+    }
+
+    /// <summary>
     /// One line per pinned verifier (G8): its id, its latest receipt with status and currency, and the check to run when
     /// it has none or it is stale. Each line keeps one form, so that it reads the same from one request to the next.
     /// </summary>

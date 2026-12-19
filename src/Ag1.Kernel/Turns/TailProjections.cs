@@ -73,8 +73,8 @@ internal static class TailProjections
             lines.Add(started.Verifiers.Count == 0
                 ? "to finish: this goal has no verifier. When every criterion is met, call complete once with your summary and evidence: []; do not cite file hashes, operation ids, reads, or other evidence. The user reviews it."
                 : (started.Requirements ?? []).Count == 0
-                    ? "to finish: check each verifier after your last change (a later change makes its receipt stale), then complete citing a current passed receipt of each"
-                    : "to finish: check each verifier after your last change, then complete citing each receipt. For mandatory checks, cite the latest run. An earlier pass cannot replace it.");
+                    ? "to finish: check each verifier after your last change (a later change makes its receipt stale), fix any new failures, then complete citing the latest receipt of each check"
+                    : "to finish: check each verifier after your last change. Cite the latest receipt of each check. Every mandatory check must pass on its latest run.");
         }
 
         string? phase = goal.Phase switch
