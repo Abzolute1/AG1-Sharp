@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'Journey')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'Journey','Application','Workflows','Panels')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -109,7 +109,7 @@ switch ($Group) {
     Desktop {
         Invoke-RegressionCheck Desktop @() desktop -Coverage
     }
-    { $_ -in 'Native', 'Gallery' } {
+    { $_ -in 'Native', 'Gallery','Application','Workflows','Panels' } {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         foreach ($config in 'Release','Debug') {
@@ -126,9 +126,20 @@ switch ($Group) {
         }
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
-        foreach ($class in 'Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') {
+        $classes = switch ($Group) {
+            'Application' { @('Accessibility.AutomationTreeTests','Approvals.ApprovalDialogTests','Calm.CalmUiTests','Conversation.ConversationUiTests','Conversation.SvgDrawingUiTests','Conversation.ThinkingFoldUiTests','Conversation.ThinkingWindowUiTests','Conversation.TranscriptScrollTests','Shell.CaptionButtonsUiTests','Shell.FolderChooserUiTests','Shell.GoalUiTests','Shell.HelloUiTests','Shell.SecretsUiTests','Shell.ShellUiTests','Shell.SingleInstanceUiTests','TaskPane.WorkStopUiTests','Theme.ThemeChoiceUiTests') }
+            'Workflows' { @('Ownership.DesktopOwnerTests','Parity.ParityJournalTests','Parity.ParityTests','Preview.BoardOwnerUiTests','Preview.BoardPickPictureUiTests','Preview.BoardPictureTests','Preview.BoardSurfaceUiTests','Preview.BoardUiTests','Preview.MockupPromptFocusUiTests','Preview.MockupPromptUiTests','Preview.MockupUiTests','Preview.PreviewAgainUiTests','Preview.PreviewKeysUiTests','Preview.PreviewPictureUiTests','Preview.PreviewScriptPolicyUiTests','Preview.PreviewUiTests') }
+            'Panels' { @('Evidence.AnswerPictureScreenshotTests','Evidence.ApprovalCardScreenshotTests','Evidence.ApprovalScreenshotTests','Evidence.BoardSurfaceReviewTests','Evidence.ChromeScreenshotTests','Evidence.DecisionCardReviewTests','Evidence.KeepServerScreenshotTests','Evidence.LongTranscriptTests','Evidence.MemoriesScreenshotTests','Evidence.MenuScreenshotTests','Evidence.MockupReviewTests','Evidence.OutputsPanelTests','Evidence.PastedTextUiTests','Evidence.PlanOfferReviewTests','Evidence.PlanTabReviewTests','Evidence.PreviewTabsReviewTests','Evidence.ScreenshotTests','Evidence.SessionBoardTests','Evidence.SettingsBackendsUsageBoardTests','Evidence.SettingsBehaviourBoardTests','Evidence.SettingsBoardTests','Evidence.SettingsConnectionsBoardTests','Evidence.SheetScreenshotTests','Evidence.ShellScreenshotTests','Evidence.SkillsReviewTests','Evidence.TodoReviewTests','Evidence.WiringBoardTests') }
+            default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
+        }
+        foreach ($class in $classes) {
             $label = ($class -split '\.')[-1]
             Invoke-RegressionCheck Desktop.Ui @($class) $label
+        }
+        if ($Group -eq 'Workflows') {
+            dotnet build src/Ag1.Installer -c Release --no-restore -warnaserror -v quiet
+            if ($LASTEXITCODE) { throw 'Installer build.' }
+            Invoke-RegressionCheck Setup.Ui @() SetupScreens
         }
     }
 }
