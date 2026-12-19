@@ -112,6 +112,12 @@ internal sealed partial class SetupWindow : Window
         SetTitleBar(DragBar);
         window.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         var presenter = OverlappedPresenter.Create();
+        // The sandbox also measures a full-size window on a small test display.
+        if (_sandbox is not null)
+        {
+            (presenter.PreferredMaximumWidth, presenter.PreferredMaximumHeight) = (2048, 1400);
+        }
+
         presenter.IsResizable = false;
         presenter.IsMaximizable = false;
         presenter.IsMinimizable = false;

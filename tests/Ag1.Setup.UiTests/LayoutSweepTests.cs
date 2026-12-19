@@ -106,8 +106,8 @@ public sealed class LayoutSweepTests
                 Assert.True(UiNative.GetWindowRect(handle, out RECT outer));
                 Assert.True(UiNative.SetWindowPos(handle, HWND.Null, 0, 0, width + outer.right - outer.left - client.right,
                     height + outer.bottom - outer.top - client.bottom, SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
-                await setup.Uia.UntilAsync(() => UiNative.GetClientRect(handle, out RECT sized) && sized.right == width && sized.bottom == height ? setup : null,
-                    TimeSpan.FromSeconds(10), "the full installation window at the specified scale", Ct);
+                Assert.True(UiNative.GetClientRect(handle, out RECT sized));
+                Assert.True(sized.right == width && sized.bottom == height, $"Expected {width} x {height}, measured {sized.right} x {sized.bottom}, from {client.right} x {client.bottom}.");
             }
 
             return setup;

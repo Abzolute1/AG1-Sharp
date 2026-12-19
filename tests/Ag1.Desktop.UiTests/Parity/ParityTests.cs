@@ -230,7 +230,22 @@ public sealed class ParityTests
         }
 
         approve.Invoke();
-        _ = await app.Uia.UntilAsync(() => Element.Find(app.Uia, app.Window, "approval.approve") is null ? app.Window : null, TimeSpan.FromSeconds(30), "the dialog closed", Ct);
+        // The next request can already have a new Approve button before UI Automation
+        // reports the old sheet leaving. Never mistake a new request for the one we read.
+        _ = await app.Uia.UntilAsync(() => Gone(app, approve) ? app.Window : null, TimeSpan.FromSeconds(30), "the approved dialog closed", Ct);
+    }
+
+    private static bool Gone(DesktopApp app, Element original)
+    {
+        try
+        {
+            return Element.Find(app.Uia, app.Window, "approval.approve") is not { } current
+                || !app.Uia.Automation.CompareElements(original.Native, current.Native);
+        }
+        catch (COMException gone) when (gone.HResult == unchecked((int)0x80040201))
+        {
+            return true;
+        }
     }
 
     private const string S1Objective = "Make Calc.Add add, so that the tests pass";

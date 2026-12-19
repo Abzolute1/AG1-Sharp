@@ -17,6 +17,7 @@ public sealed class RpcClient : IAsyncDisposable
     private Task _reading = Task.CompletedTask;
     private long _nextId;
     private int _disposed;
+    private int _ended;
 
     private RpcClient(FrameChannel channel, Func<Envelope, ValueTask> onEvent)
     {
@@ -69,7 +70,7 @@ public sealed class RpcClient : IAsyncDisposable
         _pending[id] = answer;
         try
         {
-            if (_reading.IsCompleted)
+            if (Volatile.Read(ref _ended) != 0 || Volatile.Read(ref _disposed) != 0)
             {
                 throw new HostCallException("The connection to the Host has ended.");
             }
@@ -99,10 +100,16 @@ public sealed class RpcClient : IAsyncDisposable
             return;
         }
 
-        await _closing.CancelAsync().ConfigureAwait(false);
-        await _channel.DisposeAsync().ConfigureAwait(false);
-        await _reading.ConfigureAwait(false);
-        _closing.Dispose();
+        try
+        {
+            await _closing.CancelAsync().ConfigureAwait(false);
+            await _channel.DisposeAsync().ConfigureAwait(false);
+            await _reading.ConfigureAwait(false);
+        }
+        finally
+        {
+            _closing.Dispose();
+        }
     }
 
     private async Task SendAsync(Envelope envelope)
@@ -143,10 +150,16 @@ public sealed class RpcClient : IAsyncDisposable
         {
             // Reported to everyone who is waiting, below.
         }
-
-        foreach (TaskCompletionSource<Envelope> answer in _pending.Values)
+        finally
         {
-            answer.TrySetException(new HostCallException(ending));
+            // Publish the end before taking the snapshot. A racing call either appears in it
+            // or sees the end after registering. A fault in an event handler still reaches
+            // Completion, but can no longer leave other callers waiting for a reply.
+            Volatile.Write(ref _ended, 1);
+            foreach (TaskCompletionSource<Envelope> answer in _pending.Values)
+            {
+                answer.TrySetException(new HostCallException(ending));
+            }
         }
     }
 }

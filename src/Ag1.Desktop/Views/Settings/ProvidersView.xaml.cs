@@ -70,6 +70,25 @@ internal sealed partial class ProvidersView : UserControl, ISettingsTopicView
     /// <summary>Also raised on the first successful read, whichever half of Models loaded first.</summary>
     internal event EventHandler? KeysRead;
 
+    /// <summary>Identify the row to reveal when Save moves it from Add provider to its model group.</summary>
+    internal event EventHandler<KeyAddedEventArgs>? KeyAdded;
+
+    internal sealed class KeyAddedEventArgs(string providerId) : EventArgs
+    {
+        public string ProviderId { get; } = providerId;
+    }
+
+    internal void ShowRemoved(ProviderRow provider)
+    {
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (IsLoaded && IsVisibleInTree() && provider.CanAdd && _providers?.OtherRows.Contains(provider) == true)
+            {
+                OpenProviders();
+            }
+        });
+    }
+
     public void OpenProviders() =>
         AddHeading.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.05, AnimationDesired = Motion.Enabled });
 
@@ -311,7 +330,14 @@ internal sealed partial class ProvidersView : UserControl, ISettingsTopicView
 
         string key = box.Password;
         box.Password = string.Empty;
-        Faults.Run(() => providers.SaveAsync(row, key, CancellationToken.None));
+        Faults.Run(async () =>
+        {
+            if (await providers.SaveAsync(row, key, CancellationToken.None).ConfigureAwait(true)
+                && ReferenceEquals(_providers, providers) && IsLoaded && IsVisibleInTree())
+            {
+                KeyAdded?.Invoke(this, new KeyAddedEventArgs(row.Id));
+            }
+        });
     }
 
     private void UpdateServerAction()

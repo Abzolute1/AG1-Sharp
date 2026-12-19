@@ -22,8 +22,8 @@ internal sealed partial class SetupWindow
         ArtColumn.Width = new GridLength(art);
         ArtPanel.Visibility = Shown(art > 0);
         Brand.Margin = new Thickness(inset, 0, 0, 0);
-        PageContent.Padding = new Thickness(inset, compact ? 8 : 32, inset, compact ? 8 : 16);
-        WelcomePanel.Margin = new Thickness(0, compact ? 12 : 32, 0, 0);
+        PageContent.Padding = new Thickness(inset, compact ? 8 : 24, inset, compact ? 8 : 12);
+        WelcomePanel.Margin = new Thickness(0, compact ? 12 : 24, 0, 0);
         WelcomePanel.Spacing = compact ? 8 : 12;
         StepsPanel.Margin = new Thickness(0, compact ? 8 : 28, 0, 0);
         EndPanel.Margin = new Thickness(0, compact ? 12 : 24, 0, 0);

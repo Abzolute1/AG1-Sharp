@@ -20,16 +20,28 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
 
     private readonly ProvidersView _directory;
     private readonly List<Action> _closeEditors = [];
+    private readonly Dictionary<string, FrameworkElement> _keyRows = new(StringComparer.Ordinal);
+    private string? _reveal;
 
     public ModelMenuView(ProvidersView directory)
         : base("Choose which models appear in the chat menu and which one starts a new chat.", "models.menu")
     {
         _directory = directory;
+        directory.KeyAdded += (_, args) =>
+        {
+            _reveal = args.ProviderId;
+            if (_search is { } search)
+            {
+                search.Text = string.Empty;
+            }
+
+            RevealKey();
+        };
         // The model list and the provider list arrive independently. The second
         // response must complete the page even when a key was saved before startup.
         directory.KeysRead += (_, _) =>
         {
-            if (Model is { IsReady: true } ready)
+            if (Model is { IsLoading: false, IsFailed: false } ready)
             {
                 Groups(ready);
             }
@@ -67,6 +79,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
     /// <inheritdoc />
     public override void Left()
     {
+        _reveal = null;
         base.Left();
         CloseEditors();
         if (_search is { } search)
@@ -87,6 +100,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
     {
         CloseEditors();
         _closeEditors.Clear();
+        _keyRows.Clear();
         _groups.Children.Clear();
         IReadOnlyList<(string ProviderId, string Provider, IReadOnlyList<ModelMenuRow> Rows)> groups = model.Groups;
         foreach ((string providerId, string provider, IReadOnlyList<ModelMenuRow> rows) in groups)
@@ -126,6 +140,27 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
             AutomationProperties.SetLiveSetting(none, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             _groups.Children.Add(SettingsParts.Group(string.Empty, new Border { Padding = new Thickness(16, 12, 16, 12), Child = none }));
         }
+
+        RevealKey();
+    }
+
+    // Both lists can refresh after Save. Resolve the current element at layout time,
+    // and never steal focus or reopen a password field on a page the owner has left.
+    private void RevealKey()
+    {
+        if (_reveal is null)
+        {
+            return;
+        }
+
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_reveal is { } id && IsLoaded && _keyRows.TryGetValue(id, out FrameworkElement? row) && row.IsLoaded)
+            {
+                _reveal = null;
+                row.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.2, AnimationDesired = false });
+            }
+        });
     }
 
     /// <summary>A model and its switch; the switch shows what the Host holds after each change.</summary>
@@ -224,7 +259,12 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
         cancel.Click += (_, _) => Close();
         save.Click += (_, _) => Send();
         SendOnEnter(field, Send);
-        remove.Click += (_, _) => Faults.Run(() => providers.RemoveAsync(provider, CancellationToken.None));
+        remove.Click += (_, _) => Faults.Run(async () =>
+        {
+            await providers.RemoveAsync(provider, CancellationToken.None).ConfigureAwait(true);
+            _directory.ShowRemoved(provider);
+        });
+        _keyRows[providerId] = block;
         Named(block, provider.AutomationId + ".group", provider.AccessibleName);
         AutomationProperties.SetAccessibilityView(block, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
         return block;

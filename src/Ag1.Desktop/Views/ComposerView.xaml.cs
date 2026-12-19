@@ -299,7 +299,15 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     {
         if (sender is Microsoft.UI.Xaml.FrameworkElement { Tag: QueuedPrompt item })
         {
-            Context?.Shell.Conversation?.Queue.Remove(item);
+            Context?.Shell.Conversation?.RemoveQueued(item);
+        }
+    }
+
+    private void OnRetryQueued(object sender, Microsoft.UI.Xaml.RoutedEventArgs _)
+    {
+        if (sender is Microsoft.UI.Xaml.FrameworkElement { Tag: QueuedPrompt item })
+        {
+            Context?.Shell.Conversation?.RetryQueued(item);
         }
     }
 

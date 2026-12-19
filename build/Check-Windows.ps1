@@ -148,7 +148,6 @@ switch ($Group) {
             Native = @(
                 'Ownership.DesktopOwnerTests',
                 'Parity.ParityJournalTests',
-                'Parity.ParityTests',
                 'Preview.BoardOwnerUiTests',
                 'Preview.BoardPickPictureUiTests',
                 'Preview.BoardPictureTests',
@@ -199,7 +198,13 @@ switch ($Group) {
                 'Evidence.TranscriptScreenshotTests'
             )
         }
-        Invoke-RegressionCheck Desktop.Ui $cases[$Group] $Group
+        if ($Group -eq 'Chat') {
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..3] Chat
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][4..6] Images
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][7..9] Transcript
+        } else {
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group] $Group
+        }
     }
     Interface {
         # This file only runs as the temporary test user of a dedicated GitHub-hosted VM.
@@ -209,7 +214,7 @@ switch ($Group) {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
         }
-        Invoke-RegressionCheck Desktop.Ui @('Shell.GoalUiTests','Shell.SecretsUiTests','Shell.SingleInstanceUiTests','Preview.BoardOwnerUiTests','Parity.ParityTests') interface
+        Invoke-RegressionCheck Desktop.Ui @('Shell.GoalUiTests','Shell.SecretsUiTests','Shell.SingleInstanceUiTests','Parity.ParityTests','Settings.SettingsFocusUiTests') interface
     }
 }
 if ($failed.Count) { throw "Check the results of $($failed -join ', ')." }

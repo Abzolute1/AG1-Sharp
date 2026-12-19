@@ -50,7 +50,9 @@ public sealed class SecretsUiTests
                 bool refused = rows.Any(static item => item.Name.StartsWith("Not saved", StringComparison.Ordinal));
                 bool empty = rows.Any(static item => item.Name.StartsWith("Paste a key", StringComparison.Ordinal));
                 bool replace = rows.Any(static item => item.AutomationId is Row + ".group.replace");
-                throw new TimeoutException($"Provider state saved={saved} refused={refused} empty={empty} problem={problem} editor={editor} replace={replace}.", failure);
+                IUIAutomationElementArray matches = app.Window.FindAll(TreeScope.TreeScope_Descendants, app.Uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, Row + ".group"));
+                bool hidden = matches.Length > 0 && matches.GetElement(0).CurrentIsOffscreen;
+                throw new TimeoutException($"Provider state saved={saved} refused={refused} empty={empty} problem={problem} editor={editor} replace={replace} groups={matches.Length} offscreen={hidden}.", failure);
             }
             Ag1.Contracts.Ipc.SecretStatusBody status = await host.SecretStatusAsync("provider", "anthropic");
             Assert.True(status.Present);
