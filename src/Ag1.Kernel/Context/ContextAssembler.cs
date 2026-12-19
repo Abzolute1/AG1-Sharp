@@ -398,6 +398,12 @@ internal sealed class ContextAssembler
     private List<BranchItem> WithLeases()
     {
         var leased = new HashSet<string>(_record.Shelf.ActiveLeases.Select(static lease => lease.ArtifactId.ToString()), StringComparer.Ordinal);
+        // Only the temporary view below marks leases. The stored branch is always unmarked.
+        if (leased.Count == 0)
+        {
+            return _branch;
+        }
+
         return [.. _branch.Select(item => item is ResultItem { Stored: { } stored } result && result.Leased != leased.Contains(stored.ArtifactId)
             ? result with { Leased = !result.Leased }
             : item)];

@@ -1,4 +1,5 @@
 using Ag1.Domain.Containment;
+using Ag1.Domain.Errors;
 using Ag1.Domain.Ids;
 using Ag1.Security.Windows.Profiles;
 using Ag1.Testing.Containment;
@@ -75,6 +76,40 @@ public sealed class ProfileTests
         // Nor the SIDs the operating system derives from the three capabilities' names.
         string[] derived = [.. NetworkCapabilityNames.Select(CapabilitySids.Derive)];
         Assert.Empty(sids.Intersect(derived, StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Only_the_first_bad_environment_result_allows_one_more_identical_registration()
+    {
+        const int BadEnvironment = unchecked((int)0x8007000A);
+        const int Denied = unchecked((int)0x80070005);
+        const string Name = "ag1s.test";
+        var attempts = new List<string>();
+        string actual = AppContainerProfile.Ensure(Name, profile =>
+        {
+            attempts.Add(profile);
+            return attempts.Count == 1 ? (BadEnvironment, null) : (0, "test-sid");
+        });
+        Assert.Equal("test-sid", actual);
+        Assert.Equal([Name, Name], attempts, StringComparer.Ordinal);
+
+        attempts.Clear();
+        ContainmentException failure = Assert.Throws<ContainmentException>(() => AppContainerProfile.Ensure(Name, profile =>
+        {
+            attempts.Add(profile);
+            return (BadEnvironment, null);
+        }));
+        Assert.Contains("0x8007000A", failure.Message, StringComparison.Ordinal);
+        Assert.Equal([Name, Name], attempts, StringComparer.Ordinal);
+
+        attempts.Clear();
+        failure = Assert.Throws<ContainmentException>(() => AppContainerProfile.Ensure(Name, profile =>
+        {
+            attempts.Add(profile);
+            return (Denied, null);
+        }));
+        Assert.Contains("0x80070005", failure.Message, StringComparison.Ordinal);
+        Assert.Equal([Name], attempts, StringComparer.Ordinal);
     }
 
     [Fact]

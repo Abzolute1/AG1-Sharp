@@ -84,36 +84,34 @@ internal static class Projector
         new(result.CallId, Envelope.Wrap(StubPrefix + result.Tool, result.OperationId, text, boundary), result.IsError);
 
     /// <summary>
-    /// The common case of a read has no salient lines, so a stack buffer can hold the entire stub.
+    /// Use only the written slice of the per-pass buffer when pricing a read without salient lines.
     /// Evicted results have a fixed wording too. Keep the exact body for all other cases.
     /// </summary>
-    internal static int MeasureResult(ResultItem result, StubSource stored, Rung rung, string boundary, out string? body)
+    internal static int MeasureResult(ResultItem result, StubSource stored, Rung rung, string boundary, Span<char> scratch, out string? body)
     {
         int source = StubPrefix.Length + result.Tool.Length;
         if (rung == Rung.MetadataEvicted && result.Message.Images is not { Count: > 0 } && !SkillPins.IsSkill(result))
         {
-            Span<char> line = stackalloc char[256];
-            if (TryEvicted(stored, line, out int length))
+            if (TryEvicted(stored, scratch, out int length))
             {
                 body = null;
-                return Envelope.Units(source, result.OperationId, line[..length], boundary);
+                return Envelope.Units(source, result.OperationId, scratch[..length], boundary);
             }
         }
 
         if (rung == Rung.ResultStub && stored.Page is null && !result.Shaped && result.Message.Images is not { Count: > 0 }
             && string.Equals(stored.Tool, "read", StringComparison.Ordinal) && !SkillPins.IsSkill(result))
         {
-            Span<char> buffer = stackalloc char[StubText.ReadBuffer];
             ReadOnlySpan<char> input = stored.Text;
             if (stored.Text is null)
             {
                 EnvelopeText.TryInner(result.Message.Content, out input);
             }
 
-            if (StubText.TryRead(stored, input, buffer, out int written))
+            if (StubText.TryRead(stored, input, scratch, out int written))
             {
                 body = null;
-                return Envelope.Units(source, result.OperationId, buffer[..written], boundary);
+                return Envelope.Units(source, result.OperationId, scratch[..written], boundary);
             }
         }
 

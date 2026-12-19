@@ -29,7 +29,7 @@ internal static class ContextCompiler
 
     public static CompileResult Compile(IReadOnlyList<BranchItem> branch, IReadOnlyDictionary<long, Rung> ledger, CompileOptions options)
     {
-        Slot[] slots = Load(branch, ledger, options);
+        Slot[] slots = Load(branch, ledger, options, out int results);
         var pass = new ReductionPass(slots, options);
 
         // Within a turn the scheduler allows no rewrite (context pass 2B): over its target, the view is sent as it is and only grows.
@@ -37,7 +37,7 @@ internal static class ContextCompiler
         bool free = options.Canonical || options.Permit == Working.RewritePermit.Cold;
         // Rounds and segments are the only consumers of the links. Keep validating every
         // pair, but allocate the per-answer result lists only when those passes can run.
-        Dictionary<string, Pair> callers = MarkPairs(slots, linkResults: pressure || options.SetAsideAll);
+        Dictionary<string, Pair> callers = MarkPairs(slots, results, linkResults: pressure || options.SetAsideAll);
         int leased = Protect(slots, pressure, options, callers);
         SkillPins.Mark(slots, options);
         pass.ShapeArrivals(free);
@@ -62,13 +62,14 @@ internal static class ContextCompiler
     }
 
     /// <summary>Reads the branch at the rungs the ledger gives, after checking that it is one the compiler takes.</summary>
-    private static Slot[] Load(IReadOnlyList<BranchItem> branch, IReadOnlyDictionary<long, Rung> ledger, CompileOptions options)
+    private static Slot[] Load(IReadOnlyList<BranchItem> branch, IReadOnlyDictionary<long, Rung> ledger, CompileOptions options, out int results)
     {
         if (branch.Count > ContextBudget.MaxMessages)
         {
             throw new Ag1Exception(ErrorCodes.ContextTooLarge, $"A conversation of {branch.Count} messages is more than one request can be compiled from ({ContextBudget.MaxMessages}).");
         }
 
+        results = 0;
         var slots = new Slot[branch.Count];
         long bytes = 0;
         Slot? lastTail = null;
@@ -81,7 +82,11 @@ internal static class ContextCompiler
             }
 
             var slot = new Slot(index, item, ledger.GetValueOrDefault(item.Seq, Rung.Verbatim));
-            if (item is TailItem)
+            if (item is ResultItem)
+            {
+                results++;
+            }
+            else if (item is TailItem)
             {
                 // A tail is written after the one before it in the same user turn (V8).
                 slot.PreviousTail = lastTail;
@@ -121,14 +126,14 @@ internal static class ContextCompiler
     /// built-in renderer has this known wording. A recorded form always wins, as does a wire that
     /// needs the content to count digits. Preserve the exact body unless it can be reconstructed.
     /// </summary>
-    public static bool TryMeasure(BranchItem item, Rung rung, CompileOptions options, out int cost, out string? body)
+    public static bool TryMeasure(BranchItem item, Rung rung, CompileOptions options, ref char[]? scratch, out int cost, out string? body)
     {
         if (item is ResultItem { Stored: { } stored } result
             && rung is Rung.ResultStub or Rung.MetadataEvicted
             && options.Forms is FormRenderer && !options.Budget.SmallLocalWindow
             && options.Store?.Has(result.Seq, rung) != true)
         {
-            cost = options.Budget.EstimateTokens(Projector.MeasureResult(result, stored, rung, options.Boundary, out body));
+            cost = options.Budget.EstimateTokens(Projector.MeasureResult(result, stored, rung, options.Boundary, scratch ??= new char[StubText.ReadBuffer], out body));
             return true;
         }
 
@@ -157,30 +162,11 @@ internal static class ContextCompiler
     /// A result may be reduced only when exactly one call has its id and it is the only result for that id; a call's arguments only when
     /// the call has exactly one result. Anything else is left exactly as it is. Returns the answer that holds each call id, the first.
     /// </summary>
-    private static Dictionary<string, Pair> MarkPairs(Slot[] slots, bool linkResults)
+    internal static Dictionary<string, Pair> MarkPairs(Slot[] slots, int results, bool linkResults)
     {
-        var pairs = new Dictionary<string, Pair>(slots.Length / 4, StringComparer.Ordinal);
-        foreach (Slot slot in slots)
-        {
-            if (slot.Item is AssistantItem assistant)
-            {
-                IReadOnlyList<AssistantBlock> blocks = assistant.Message.Blocks;
-                for (int index = 0; index < blocks.Count; index++)
-                {
-                    if (blocks[index] is ToolCallBlock call)
-                    {
-                        ref Pair prior = ref CollectionsMarshal.GetValueRefOrAddDefault(pairs, call.Id, out _);
-                        prior = new Pair(prior.Caller ?? slot, prior.Result, prior.Duplicate || prior.Caller is not null);
-                    }
-                }
-            }
-            else if (slot.Item is ResultItem result)
-            {
-                ref Pair prior = ref CollectionsMarshal.GetValueRefOrAddDefault(pairs, result.CallId, out _);
-                prior = new Pair(prior.Caller, Result: true, prior.Duplicate || prior.Result);
-            }
-        }
-
+        // A well-formed history has one result per call. Size for the actual number of
+        // results and index each id once. Both duplicate and missing mates remain verbatim.
+        var pairs = new Dictionary<string, Pair>(results, StringComparer.Ordinal);
         foreach (Slot slot in slots)
         {
             slot.Paired = true;
@@ -189,20 +175,65 @@ internal static class ContextCompiler
                 IReadOnlyList<AssistantBlock> blocks = assistant.Message.Blocks;
                 for (int index = 0; index < blocks.Count; index++)
                 {
-                    if (blocks[index] is ToolCallBlock call && pairs[call.Id] is not { Result: true, Duplicate: false })
+                    if (blocks[index] is ToolCallBlock call)
                     {
-                        slot.Paired = false;
-                        break;
+                        ref Pair pair = ref CollectionsMarshal.GetValueRefOrAddDefault(pairs, call.Id, out _);
+                        if (pair.Caller != 0)
+                        {
+                            slot.Paired = false;
+                            pair.Duplicate = true;
+                        }
+                        else
+                        {
+                            pair.Caller = slot.Index + 1;
+                        }
                     }
                 }
             }
             else if (slot.Item is ResultItem result)
             {
-                Pair pair = pairs[result.CallId];
-                slot.Paired = pair.Caller is not null && !pair.Duplicate;
-                if (linkResults && slot.Paired && pair.Caller is { Paired: true } answer && answer.Index < slot.Index)
+                ref Pair pair = ref CollectionsMarshal.GetValueRefOrAddDefault(pairs, result.CallId, out _);
+                if (pair.Result != 0)
                 {
-                    answer.Results.Add(slot);
+                    slot.Paired = false;
+                    pair.Duplicate = true;
+                }
+                else
+                {
+                    pair.Result = slot.Index + 1;
+                }
+            }
+        }
+
+        // Never turn a failed answer back on when another of its calls is valid.
+        foreach (Pair pair in pairs.Values)
+        {
+            if (pair.Duplicate || pair.Caller == 0 || pair.Result == 0)
+            {
+                if (pair.Caller != 0)
+                {
+                    slots[pair.Caller - 1].Paired = false;
+                }
+
+                if (pair.Result != 0)
+                {
+                    slots[pair.Result - 1].Paired = false;
+                }
+            }
+        }
+
+        if (linkResults)
+        {
+            // The result order in the branch can differ from the order of the calls.
+            foreach (Slot slot in slots)
+            {
+                if (slot is { Paired: true, Item: ResultItem result })
+                {
+                    Slot answer = slots[pairs[result.CallId].Caller - 1];
+                    if (answer.Paired && answer.Index < slot.Index)
+                    {
+                        answer.Results.Add(slot);
+                    }
                 }
             }
         }
@@ -210,7 +241,15 @@ internal static class ContextCompiler
         return pairs;
     }
 
-    private readonly record struct Pair(Slot? Caller, bool Result, bool Duplicate);
+    // One-based positions keep the default entry empty without storing references into the branch.
+    internal struct Pair
+    {
+        public int Caller { get; set; }
+
+        public int Result { get; set; }
+
+        public bool Duplicate { get; set; }
+    }
 
     /// <summary>
     /// Marks the protected window (§7.12.2) and the leased results with their calls, newest first, while they
@@ -250,7 +289,8 @@ internal static class ContextCompiler
                 continue;
             }
 
-            Slot? call = callers.GetValueOrDefault(leasedResult.CallId).Caller;
+            int position = callers[leasedResult.CallId].Caller;
+            Slot? call = position == 0 ? null : slots[position - 1];
             int cost = AsWritten(result, options) + (call is { Protected: false } ? AsWritten(call, options) : 0);
             if (leased + cost > options.Budget.LeaseBudget)
             {

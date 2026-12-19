@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface','Payload')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface', 'Payload', 'Performance', 'Platform')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -23,7 +23,7 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
     if ($Project -eq 'Desktop.Ui') { $path = 'tests/Ag1.Desktop.UiTests' }
     "Starting $Label"
     $out = Join-Path (Get-Location).Path "artifacts/check-$Label"
-    $options = @('test','--project',$path,'-c','Release','--report-trx','--results-directory',$out,'--no-ansi','--timeout','5m','--long-running','80')
+    $options = @('test','--project',$path,'-c','Release','--report-trx','--results-directory',$out,'--no-ansi','--timeout','15m','--long-running','80')
     if ($Coverage) { $options += @('--coverage','--coverage-output-format','cobertura') }
     if ($Classes) {
         $options += '--'
@@ -36,6 +36,9 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
         $result = ([xml](Get-Content -LiteralPath $trx.FullName -Raw)).TestRun.Results.UnitTestResult
         $problems = @($result | Where-Object outcome -ne 'Passed')
         "$Label $(@($result).Count) results, $($problems.Count) not passed, code $code"
+        foreach ($item in $result | Sort-Object duration -Descending | Select-Object -First 3) {
+            Write-TestExcerpt ("duration " + $item.duration + " " + ($item.testName -split '\(')[0])
+        }
         foreach ($item in $problems | Select-Object -First 12) {
             Write-TestExcerpt $item.testName
             foreach ($line in $item.Output.ErrorInfo.Message -split '\r?\n' | Select-Object -First 8) { Write-TestExcerpt $line }
@@ -73,9 +76,24 @@ switch ($Group) {
         & $exe --version
         if ($LASTEXITCODE) { throw 'CLI version check failed.' }
     }
+    Performance {
+        Invoke-RegressionCheck Kernel @('Context.CompileScalingTests') performance -Coverage
+        foreach ($mode in 'steady','canonical') {
+            if (Test-Path "artifacts/perf/context-$mode.txt") { Get-Content "artifacts/perf/context-$mode.txt" }
+        }
+    }
+    Platform {
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        "Native build tool locator present: $(Test-Path -LiteralPath $vswhere)"
+        dotnet publish src/Ag1.Probe/Ag1.Probe.csproj -c Release -r win-x64 -o artifacts/x64-probe -v quiet
+        if ($LASTEXITCODE) { throw 'x64 probe publish failed.' }
+        $env:AG1S_PROBE_PATH = (Resolve-Path 'artifacts/x64-probe/ag1s-probe.exe').Path
+        Invoke-RegressionCheck Probe @('Probe.ControlTests','Probe.T1Tests','Probe.T2Tests','Probe.T3Tests','Probe.CleanlinessTests') controls -Coverage
+        Invoke-RegressionCheck Desktop @() desktop -Coverage
+    }
     Permissions {
-        Invoke-RegressionCheck Security.Windows @('Grants.InheritanceTests','Grants.GrantTests','Grants.LargeTreeTests','Launcher.EnvironmentTests','Launcher.PositiveControlsTests','Launcher.OutsideReadsTests','Launcher.InboundTests') permission -Coverage
-        Invoke-RegressionCheck Probe @('Probe.ControlTests') controls
+        Invoke-RegressionCheck Security.Windows @('Profiles.ProfileTests','Grants.InheritanceTests','Grants.GrantTests','Grants.LargeTreeTests','Launcher.EnvironmentTests','Launcher.PositiveControlsTests','Launcher.OutsideReadsTests','Launcher.InboundTests') permission -Coverage
+        Invoke-RegressionCheck Tools @('Text.TextHelperTests','Catalog.RenderTests') helpers -Coverage
     }
     Commands {
         Invoke-RegressionCheck ToolHost @('Contained.CommandLimitTests','Contained.VolumeRootTests') commands -Coverage
@@ -90,7 +108,9 @@ switch ($Group) {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
         }
-        Invoke-RegressionCheck Desktop.Ui @('Settings.SettingsFocusUiTests') interface
+        Invoke-RegressionCheck Desktop.Ui @('Startup.ColdStartTests') launch
+        if (Test-Path 'artifacts/perf/P6-desktop.txt') { Get-Content 'artifacts/perf/P6-desktop.txt' }
+        Invoke-RegressionCheck Desktop.Ui @('Settings.SettingsFocusUiTests','Conversation.ThinkingFoldUiTests','Conversation.ImageEditorUiTests','Shell.GoalUiTests','Theme.ThemeChoiceUiTests','Accessibility.KeyboardTests') interface
     }
 }
 if ($failed.Count) { throw "Check the results of $($failed -join ', ')." }

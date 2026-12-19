@@ -23,6 +23,10 @@ public static class ShellInvocation
     /// <summary>The name of the PowerShell drive that is rooted at the workspace.</summary>
     public const string WorkspaceDrive = "ws";
 
+    // A fresh Windows profile can lack command discovery in a contained 5.1 process.
+    // Load the two built-in modules by installation path, never by a workspace name.
+    private const string WindowsModules = "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management'),($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility') -ErrorAction Stop;";
+
     private static readonly string[] PowerShellLeading = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"];
     private static readonly string[] CmdLeading = ["/d", "/s", "/c"];
 
@@ -64,10 +68,12 @@ public static class ShellInvocation
 
         // A single-quoted PowerShell string takes every character literally except the quote itself, which is doubled.
         string location = (cwd ?? string.Empty).Replace('/', '\\').Replace("'", "''", StringComparison.Ordinal);
-        return "$null=New-PSDrive -Name " + WorkspaceDrive + " -PSProvider FileSystem -Root ([Environment]::CurrentDirectory);"
+        bool windows = string.Equals(shell, PowerShell, StringComparison.Ordinal);
+        return (windows ? WindowsModules : string.Empty)
+            + "$null=New-PSDrive -Name " + WorkspaceDrive + " -PSProvider FileSystem -Root ([Environment]::CurrentDirectory);"
             + "Set-Location -LiteralPath '" + WorkspaceDrive + ":\\" + location + "';"
             + "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;"
-            + (string.Equals(shell, PowerShell, StringComparison.Ordinal) ? "$PSDefaultParameterValues['Out-File:Encoding']='utf8';" : string.Empty);
+            + (windows ? "$PSDefaultParameterValues['Out-File:Encoding']='utf8';" : string.Empty);
     }
 
     /// <summary>

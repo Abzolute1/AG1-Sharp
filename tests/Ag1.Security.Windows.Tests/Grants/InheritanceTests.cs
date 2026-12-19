@@ -4,6 +4,7 @@ using Ag1.Domain.Ports;
 using Ag1.Security.Windows.Grants;
 using Ag1.Security.Windows.Profiles;
 using Ag1.Security.Windows.Tests.Support;
+using Ag1.Testing.Containment;
 using Microsoft.Win32.SafeHandles;
 
 namespace Ag1.Security.Windows.Tests.Grants;
@@ -126,7 +127,8 @@ public sealed class InheritanceTests
         string independent = CapabilitySids.Derive(CapabilityNames.Toolchain);
         DirectoryAcl.Grant(changed, (independent, DirectoryAcl.Read));
         var reopened = new AclWorkspaceGrantStore(fixture.Options, fixture.Record, fixture.Launcher, fixture.Journal.Ids);
-        await reopened.RevokeAsync(grant.WorkspaceId, token);
+        var tracked = new ManifestGrantStore(reopened, fixture.Containers);
+        await tracked.RevokeAsync(grant.WorkspaceId, token);
 
         Assert.True(DirectoryAcl.HasEntry(changed, independent));
         Assert.False(DirectoryAcl.HasEntry(changed, grant.WriteSid));

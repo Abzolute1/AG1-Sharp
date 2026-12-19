@@ -8,8 +8,10 @@ namespace Ag1.Tools.Tests.Text;
 /// <summary>The small text helpers the tools share.</summary>
 public sealed class TextHelperTests
 {
+    private const string WindowsModules = "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management'),($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility') -ErrorAction Stop;";
+
     private const string PowerShellBootstrap =
-        "$null=New-PSDrive -Name ws -PSProvider FileSystem -Root ([Environment]::CurrentDirectory);Set-Location -LiteralPath 'ws:\\';[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;$PSDefaultParameterValues['Out-File:Encoding']='utf8';";
+        WindowsModules + "$null=New-PSDrive -Name ws -PSProvider FileSystem -Root ([Environment]::CurrentDirectory);Set-Location -LiteralPath 'ws:\\';[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;$PSDefaultParameterValues['Out-File:Encoding']='utf8';";
 
     [Fact]
     public void Valid_UTF_8_round_trips_with_and_without_a_byte_order_mark()
@@ -161,7 +163,7 @@ public sealed class TextHelperTests
         // Audit T7: 5.1 writes > and Out-File in UTF-16 unless told; 7 writes UTF-8 without a byte order mark by itself.
         Assert.Equal(ShellInvocation.LeadingArguments("powershell"), ShellInvocation.LeadingArguments("pwsh"));
         Assert.True(ShellInvocation.StartsInWorkspaceRoot("pwsh"));
-        Assert.Equal(PowerShellBootstrap.Replace("$PSDefaultParameterValues['Out-File:Encoding']='utf8';", string.Empty, StringComparison.Ordinal), ShellInvocation.Bootstrap("pwsh", cwd: null));
+        Assert.Equal(PowerShellBootstrap[WindowsModules.Length..].Replace("$PSDefaultParameterValues['Out-File:Encoding']='utf8';", string.Empty, StringComparison.Ordinal), ShellInvocation.Bootstrap("pwsh", cwd: null));
         Assert.EndsWith("$PSDefaultParameterValues['Out-File:Encoding']='utf8';", ShellInvocation.Bootstrap("powershell", "src"), StringComparison.Ordinal);
         Assert.Contains("PowerShell 7 (pwsh) is not installed", ShellInvocation.Unavailable("pwsh"), StringComparison.Ordinal);
         Assert.Equal("The shell 'bash' is not available in this session; use powershell or cmd.", ShellInvocation.Unavailable("bash"));

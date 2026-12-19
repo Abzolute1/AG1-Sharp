@@ -33,7 +33,9 @@ public sealed class OutsideReadsTests
         string hosts = Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts");
         string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
 
-        RunResult read = await PowerShellAsync(fixture, grant, tier, $"(Get-Content -LiteralPath '{hosts}' -TotalCount 1).Length -gt 0");
+        // Match the system-module initialization of a Windows PowerShell shell request.
+        const string WindowsModules = "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management'),($PSHOME+'\\Modules\\Microsoft.PowerShell.Utility') -ErrorAction Stop;";
+        RunResult read = await PowerShellAsync(fixture, grant, tier, WindowsModules + $"(Get-Content -LiteralPath '{hosts}' -TotalCount 1).Length -gt 0");
         RunResult listed = await PowerShellAsync(fixture, grant, tier, $"[IO.Directory]::GetFileSystemEntries('{programs}').Length -gt 0");
 
         Assert.True(read.Exit.ExitCode == 0 && string.Equals(read.Output.Trim(), "True", StringComparison.Ordinal), read.Error);
@@ -63,27 +65,6 @@ public sealed class OutsideReadsTests
         // Which folders a machine has is its own; each that its access lists open to every user is open to a command.
         TestContext.Current.TestOutputHelper?.WriteLine($"{open.Length} folder(s) below the program data folder are readable by every container and writable by every user.");
         Assert.Empty(unlisted);
-    }
-
-    [Fact]
-    public async Task System_PowerShell_module_loads_in_a_fresh_contained_profile()
-    {
-        await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
-        WorkspaceGrant grant = await fixture.GrantWorkspaceAsync();
-        const string script = """
-            $ErrorActionPreference = 'Stop'
-            try {
-                Import-Module Microsoft.PowerShell.Management -ErrorAction Stop
-                $null = Get-Command Get-Content -ErrorAction Stop
-                'ready'
-            } catch {
-                [Console]::Error.WriteLine($_.Exception.Message)
-                if ($_.Exception.InnerException) { [Console]::Error.WriteLine($_.Exception.InnerException.Message) }
-                exit 1
-            }
-            """;
-        RunResult result = await PowerShellAsync(fixture, grant, ContainmentTier.ReadOnly, script);
-        Assert.True(result.Exit.ExitCode == 0 && string.Equals("ready", result.Output.Trim(), StringComparison.Ordinal), result.Error);
     }
 
     private static Task<RunResult> PowerShellAsync(ContainmentFixture fixture, WorkspaceGrant grant, ContainmentTier tier, string script) =>
