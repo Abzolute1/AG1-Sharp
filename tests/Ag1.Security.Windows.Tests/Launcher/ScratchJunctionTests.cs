@@ -12,7 +12,7 @@ namespace Ag1.Security.Windows.Tests.Launcher;
 public sealed class ScratchJunctionTests
 {
     [Fact]
-    public void A_junction_a_killed_strength_check_left_in_the_scratch_directory_is_removed_without_reaching_the_workspace()
+    public async Task A_junction_a_killed_strength_check_left_in_the_scratch_directory_is_removed_without_reaching_the_workspace()
     {
         DirectoryInfo root = Directory.CreateTempSubdirectory("ag1s-scratch-junction-");
         try
@@ -20,22 +20,22 @@ public sealed class ScratchJunctionTests
             string workspace = Path.Combine(root.FullName, "workspace");
             string dependency = Path.Combine(workspace, "node_modules", "tiny-dep");
             Directory.CreateDirectory(dependency);
-            File.WriteAllText(Path.Combine(dependency, "index.js"), "export {};\n");
+            await File.WriteAllTextAsync(Path.Combine(dependency, "index.js"), "export {};\n", TestContext.Current.CancellationToken);
 
             var id = new WorkspaceId(42);
             string data = Path.Combine(root.FullName, "data");
             string session = Path.Combine(data, "sessions", "s1");
             string copy = Path.Combine(session, "scratch-t2", "profile", "AppData", "Local", "Packages", "p", "AC", "Temp", "ag1s-s01234567");
             Directory.CreateDirectory(copy);
-            File.WriteAllText(Path.Combine(session, "workspace"), id.ToString());
-            File.WriteAllText(Path.Combine(copy, "package.json"), "{}");
+            await File.WriteAllTextAsync(Path.Combine(session, "workspace"), id.ToString(), TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(copy, "package.json"), "{}", TestContext.Current.CancellationToken);
             Junction(Path.Combine(copy, "node_modules"), Path.Combine(workspace, "node_modules"));
             Assert.True(File.Exists(Path.Combine(copy, "node_modules", "tiny-dep", "index.js")));
 
-            Assert.Equal(1, SessionScratch.DeleteForWorkspace(data, id));
+            Assert.Equal(1, await SessionScratch.DeleteForWorkspaceAsync(data, id, TimeProvider.System, TestContext.Current.CancellationToken));
 
             Assert.False(Directory.Exists(session));
-            Assert.Equal("export {};\n", File.ReadAllText(Path.Combine(dependency, "index.js")));
+            Assert.Equal("export {};\n", await File.ReadAllTextAsync(Path.Combine(dependency, "index.js"), TestContext.Current.CancellationToken));
         }
         finally
         {

@@ -248,7 +248,7 @@ public sealed class AclWorkspaceGrantStore : IWorkspaceGrantStore
         }
 
         HardLinks.Release(_options.DataRoot, grant);
-        SessionScratch.DeleteForWorkspace(_options.DataRoot, grant.WorkspaceId);
+        await SessionScratch.DeleteForWorkspaceAsync(_options.DataRoot, grant.WorkspaceId, TimeProvider.System, cancellationToken).ConfigureAwait(false);
         ContainerProfiles.DeleteAll(grant, await _options.Containers.StemOfAsync(grant, cancellationToken).ConfigureAwait(false));
         await _journal.WorkspaceRevokedAsync(grant.WorkspaceId, cancellationToken).ConfigureAwait(false);
     }

@@ -67,8 +67,8 @@ internal static class SessionScratch
     /// <summary>The <c>TEMP</c> Windows gives a process of <paramref name="containerProfile"/> whose <c>LOCALAPPDATA</c> is <paramref name="local"/>.</summary>
     internal static string ContainerTemp(string local, string containerProfile) => Path.Combine(local, "Packages", containerProfile, "AC", "Temp");
 
-    /// <summary>Deletes the scratch directories of every session of a workspace; returns how many were deleted.</summary>
-    public static int DeleteForWorkspace(string dataRoot, WorkspaceId workspaceId)
+    /// <summary>Deletes the scratch directories of every session of a workspace and returns how many were deleted.</summary>
+    public static async ValueTask<int> DeleteForWorkspaceAsync(string dataRoot, WorkspaceId workspaceId, TimeProvider clock, CancellationToken cancellationToken)
     {
         string sessions = Path.Combine(dataRoot, "sessions");
         if (!Directory.Exists(sessions))
@@ -80,14 +80,51 @@ internal static class SessionScratch
         foreach (string session in Directory.GetDirectories(sessions))
         {
             string owner = Path.Combine(session, OwnerFile);
-            if (File.Exists(owner) && string.Equals(File.ReadAllText(owner), workspaceId.ToString(), StringComparison.Ordinal))
+            for (int attempt = 0; BelongsTo(session, owner, workspaceId); attempt++)
             {
-                DeleteTree(session);
-                deleted++;
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    DeleteSession(session, owner, workspaceId);
+                    deleted++;
+                    break;
+                }
+                catch (IOException busy) when (attempt < 6 && (busy.HResult & 0xffff) is 32 or 33 or 145)
+                {
+                    // Windows can retain a profile handle briefly after the last job process exits. Retry sharing and
+                    // locking violations and a directory still draining its children. A persistent lock fails the revoke.
+                    await Task.Delay(TimeSpan.FromMilliseconds(25 << attempt), clock, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
         return deleted;
+    }
+
+    private static bool BelongsTo(string session, string owner, WorkspaceId workspaceId) =>
+        File.Exists(owner) && !File.GetAttributes(session).HasFlag(FileAttributes.ReparsePoint)
+        && string.Equals(ReadShared(owner), workspaceId.ToString(), StringComparison.Ordinal);
+
+    private static void DeleteSession(string session, string owner, WorkspaceId workspaceId)
+    {
+        // Keep the marker until every child is gone. A partial removal must be discoverable by a later revoke.
+        DeleteContents(session, owner);
+        File.Delete(owner);
+        try
+        {
+            Directory.Delete(session, recursive: false);
+        }
+        catch (Exception blocked) when (blocked is IOException or UnauthorizedAccessException)
+        {
+            if (Directory.Exists(session) && !File.GetAttributes(session).HasFlag(FileAttributes.ReparsePoint) && !File.Exists(owner))
+            {
+                using var file = new FileStream(owner, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                using var writer = new StreamWriter(file);
+                writer.Write(workspaceId.ToString());
+            }
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -137,10 +174,21 @@ internal static class SessionScratch
     /// <see cref="Directory.Delete(string, bool)"/> refuses such a junction to a user who is not an administrator, which would stop the
     /// workspace's revoke halfway.
     /// </summary>
-    internal static void DeleteTree(string directory)
+    private static void DeleteTree(string directory)
+    {
+        DeleteContents(directory, null);
+        Directory.Delete(directory, recursive: false);
+    }
+
+    private static void DeleteContents(string directory, string? keep)
     {
         foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
         {
+            if (string.Equals(entry, keep, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             FileAttributes attributes = File.GetAttributes(entry);
             if (attributes.HasFlag(FileAttributes.ReparsePoint) || !attributes.HasFlag(FileAttributes.Directory))
             {
@@ -164,8 +212,6 @@ internal static class SessionScratch
                 DeleteTree(entry);
             }
         }
-
-        Directory.Delete(directory, recursive: false);
     }
 
     /// <summary>
