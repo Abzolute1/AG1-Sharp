@@ -42,7 +42,7 @@ internal sealed class TestStep : GateStep
     /// <summary>Variables the test run is given on top of the gate's environment, made from the gate's context; null for none.</summary>
     public Func<GateContext, IReadOnlyDictionary<string, string>>? Environment { get; init; }
 
-    public override async Task<StepVerdict> RunAsync(GateContext context, CancellationToken cancellationToken)
+    internal CommandSpec BuildCommand(GateContext context, string? temp = null)
     {
         string results = context.Relative(Path.Combine(context.GateDirectory, "tests", _resultsName));
         string[] arguments = _coverage
@@ -52,22 +52,37 @@ internal sealed class TestStep : GateStep
         // The test platform gets time to report the long-running cases before the outer process limit.
         int minutes = _project switch
         {
-            "Ag1.Host.Tests" => 40,
+            "Ag1.Kernel.Tests" => 60,
+            "Ag1.Cli.Tests" => 15,
             "Ag1.Desktop.UiTests" => 110,
             "Ag1.Setup.UiTests" => 35,
-            _ => 0,
+            _ => 40,
         };
-        if (minutes > 0)
+        arguments = [.. arguments, "--timeout", minutes.ToString(CultureInfo.InvariantCulture) + "m", "--long-running", "120", "--no-ansi"];
+
+        IReadOnlyDictionary<string, string>? variables = Environment?.Invoke(context);
+        if (string.Equals(_project, "Ag1.Desktop.UiTests", StringComparison.Ordinal) && !string.Equals(
+            Path.GetPathRoot(temp ?? Path.GetTempPath()), Path.GetPathRoot(context.RepositoryRoot), StringComparison.OrdinalIgnoreCase))
         {
-            arguments = [.. arguments, "--timeout", minutes.ToString(CultureInfo.InvariantCulture) + "m", "--long-running", "120", "--no-ansi"];
+            // The test host must share a file identity with the linked install. NTFS hard links
+            // cannot cross from the checkout volume to a profile on another drive.
+            string path = Directory.CreateDirectory(Path.Combine(context.GateDirectory, "desktop-temp")).FullName;
+            Dictionary<string, string> desktop = variables is null ? new(StringComparer.OrdinalIgnoreCase) : new(variables, StringComparer.OrdinalIgnoreCase);
+            desktop["TEMP"] = path;
+            desktop["TMP"] = path;
+            variables = desktop;
         }
 
-        CommandSpec command = CommandSpec.Dotnet("test-" + _resultsName, arguments) with
+        return CommandSpec.Dotnet("test-" + _resultsName, arguments) with
         {
-            Environment = Environment?.Invoke(context),
-            Timeout = minutes > 0 ? TimeSpan.FromMinutes(minutes + 5) : null,
+            Environment = variables,
+            Timeout = TimeSpan.FromMinutes(minutes + 5),
         };
-        CommandResult run = await context.RunAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    public override async Task<StepVerdict> RunAsync(GateContext context, CancellationToken cancellationToken)
+    {
+        CommandResult run = await context.RunAsync(BuildCommand(context), cancellationToken).ConfigureAwait(false);
 
         if (run.ExitCode == 124)
         {
