@@ -61,7 +61,7 @@ public sealed record ThemeShades(
         }
 
         bool light = Contrast.Luminance(theme.Background) > 0.5;
-        string[] surfaces = [theme.Background, theme.Sidebar, theme.Card];
+        string[] surfaces = [theme.Background, theme.Sidebar, theme.Card, theme.Accent];
         string subtle = theme.MutedForeground;
         for (double towards = 0.02; towards <= 0.3; towards += 0.02)
         {

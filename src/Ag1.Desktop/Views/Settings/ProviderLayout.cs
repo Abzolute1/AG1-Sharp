@@ -21,18 +21,45 @@ internal static class ProviderLayout
 
     public static void Fields(Grid row, double width)
     {
+        if (row.ColumnDefinitions.Count == 3)
+        {
+            // Keep the key, Save and Cancel on a single baseline. Shorten only the visible label.
+            bool compact = width < 332;
+            row.ColumnSpacing = compact ? 4 : 8;
+            foreach (Button action in row.Children.OfType<Button>())
+            {
+                if (Grid.GetColumn(action) == 1)
+                {
+                    string label = compact ? "Save" : "Save key";
+                    if (!string.Equals(action.Content as string, label, StringComparison.Ordinal))
+                    {
+                        action.Content = label;
+                    }
+                }
+
+                if (compact)
+                {
+                    action.Padding = new Thickness(8, 0, 8, 0);
+                }
+                else
+                {
+                    action.ClearValue(Control.PaddingProperty);
+                }
+            }
+
+            return;
+        }
+
         bool stacked = width < 408;
-        int count = row.ColumnDefinitions.Count;
-        int fieldRow = count == 2 ? 3 : 0;
         foreach (FrameworkElement item in row.Children.OfType<FrameworkElement>())
         {
             if (item is TextBox or PasswordBox)
             {
-                Grid.SetColumnSpan(item, stacked ? count : 1);
+                Grid.SetColumnSpan(item, stacked ? 2 : 1);
             }
             else if (item is Button button)
             {
-                Grid.SetRow(button, stacked ? fieldRow + 1 : fieldRow);
+                Grid.SetRow(button, stacked ? 4 : 3);
                 button.Margin = new Thickness(0, stacked ? 8 : 0, 0, 0);
             }
         }

@@ -21,13 +21,13 @@ jobs:
       matrix:
         include:
           - phase: Native
-            label: Inline chat on x64
+            label: Inline chat and folders on x64
             os: windows-2025
           - phase: Gallery
-            label: First-run and owner images on Windows 11
+            label: Image controls on Windows 11
             os: windows-11-arm
           - phase: Interface
-            label: Verify navigation and folder stability
+            label: Responsive Settings at 100 to 150 percent
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62
@@ -64,3 +64,17 @@ jobs:
           path: |
             artifacts/chat-image/*.png
             artifacts/start-screen/*.png
+      - name: Collect the synthetic Settings windows
+        if: always() && matrix.phase == 'Interface'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-samples
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            artifacts/ui-polish/settings-*/shot-dark-default-100.png
+            artifacts/ui-polish/settings-*/shot-light-default-100.png
+            artifacts/ui-polish/settings-*/shot-dark-default-125.png
+            artifacts/ui-polish/settings-*/shot-dark-min-150.png
+            artifacts/ui-polish/settings-*/shot-dark-default-middle-125.png
+            artifacts/ui-polish/settings-*/shot-dark-default-end-125.png

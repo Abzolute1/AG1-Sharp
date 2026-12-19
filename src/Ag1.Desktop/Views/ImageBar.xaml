@@ -23,7 +23,7 @@
         <Path Width="10" Height="10" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.4" Data="M1,1 L9,9 M1,9 L9,1" />
       </StackPanel>
     </Button>
-    <Button x:Name="OptionsButton" x:FieldModifier="internal" Grid.Column="2" HorizontalAlignment="Right" Style="{StaticResource Ag1ChipButton}" Padding="8,0"
+    <Button x:Name="OptionsButton" x:FieldModifier="internal" Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,4,0" Style="{StaticResource Ag1ChipButton}" Padding="8,0"
             AutomationProperties.AutomationId="image.options" AutomationProperties.Name="Image model and size">
       <Grid ColumnSpacing="4">
         <Grid.ColumnDefinitions>

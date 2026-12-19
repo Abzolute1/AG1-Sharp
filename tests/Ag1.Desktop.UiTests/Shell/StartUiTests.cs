@@ -178,17 +178,28 @@ public sealed class StartUiTests
         (await app.ElementAsync("image.options", Ct)).Invoke();
         await app.ElementAsync("image.port", Ct);
         KeepImage(app, "options", scale);
+        await CheckOptionsAsync(app);
         (await app.ElementAsync("image.options", Ct)).Invoke();
         (await app.ElementAsync("image.send", Ct)).Invoke();
         await app.ElementAsync("image.expand", Ct);
         KeepImage(app, "edit", scale);
-        Assert.Equal(string.Empty, (await app.ElementAsync("composer.input", Ct)).ValueText);
+        Element? input = Element.Find(app.Uia, app.Window, "composer.input");
+        string? inputText = input?.ValueText;
+        string? message = input is null ? DescribeInputs(app) : null;
         Assert.Equal(1, Volatile.Read(ref made));
         ImageRenderBody call = IpcBody.Decode<ImageRenderBody>(Assert.Single(host.Calls, static c => string.Equals(c.Method, ImageMethods.Render, StringComparison.Ordinal)).Body);
         Assert.Equal(Made, call.SessionId);
         Assert.Equal(description, call.Prompt);
         Assert.False(host.WasCalled(UiMethods.PromptSend));
         Assert.Null(Element.Find(app.Uia, app.Window, "start.box"));
+        await CheckBrushAsync(app, scale);
+        Assert.True(input is not null, message);
+        Assert.Equal(string.Empty, inputText);
+        await app.ElementAsync("composer.input", Ct);
+    }
+
+    private static async Task CheckBrushAsync(DesktopApp app, int scale)
+    {
         (await app.ElementAsync("image.expand", Ct)).Invoke();
         await app.ElementAsync("image.canvas", Ct);
         await app.ElementAsync("image.radius", Ct);
@@ -196,6 +207,48 @@ public sealed class StartUiTests
         KeepImage(app, "brush", scale);
         (await app.ElementAsync("image.close", Ct)).Invoke();
         await app.ElementAsync("composer.send", Ct);
+    }
+
+    private static string DescribeInputs(DesktopApp app)
+    {
+        var all = app.Window.FindAll(Windows.Win32.UI.Accessibility.TreeScope.TreeScope_Descendants, app.Uia.Automation.CreateTrueCondition());
+        var fields = new List<string>();
+        for (int index = 0; index < all.Length; index++)
+        {
+            Element item = Element.Of(all.GetElement(index));
+            if (item.ControlType == Windows.Win32.UI.Accessibility.UIA_CONTROLTYPE_ID.UIA_EditControlTypeId || item.HasKeyboardFocus)
+            {
+                var box = item.Native.CurrentBoundingRectangle;
+                fields.Add(string.Create(CultureInfo.InvariantCulture, $"{item.AutomationId} {item.ControlType} offscreen={item.Offscreen} focus={item.HasKeyboardFocus} {box.Width}x{box.Height}"));
+            }
+        }
+
+        return "Image composer input was missing. Fields and focus in scripted chat: " + string.Join(", ", fields);
+    }
+
+    private static async Task CheckOptionsAsync(DesktopApp app)
+    {
+        Element provider = await app.ElementAsync("image.service", Ct);
+        Element port = await app.ElementAsync("image.port", Ct);
+        Element size = await app.ElementAsync("image.size", Ct);
+        Element options = await app.ElementAsync("image.options", Ct);
+        Element send = await app.ElementAsync("image.send", Ct);
+        var left = provider.Native.CurrentBoundingRectangle;
+        var middle = port.Native.CurrentBoundingRectangle;
+        var right = size.Native.CurrentBoundingRectangle;
+        Assert.True(left.Width > 0 && middle.Width > 0 && right.Width > 0);
+        if (middle.top >= left.bottom)
+        {
+            Assert.True(right.top > middle.bottom && Math.Abs(right.left - left.left) <= 1);
+        }
+        else
+        {
+            Assert.True(middle.left > left.right && right.left > middle.right);
+            Assert.InRange(Math.Abs(left.top - middle.top) + Math.Abs(middle.top - right.top), 0, 2);
+            Assert.InRange(Math.Abs(left.bottom - middle.bottom) + Math.Abs(middle.bottom - right.bottom), 0, 2);
+        }
+
+        Assert.True(send.Native.CurrentBoundingRectangle.left - options.Native.CurrentBoundingRectangle.right >= 4);
     }
 
     private static void KeepImage(DesktopApp app, string state, int scale)

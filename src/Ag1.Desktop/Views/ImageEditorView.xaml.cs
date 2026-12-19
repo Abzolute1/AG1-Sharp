@@ -5,6 +5,7 @@ using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.Presentation.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Ag1.Desktop.Views;
@@ -68,6 +69,8 @@ internal sealed partial class ImageEditorView : UserControl
         Provider();
         Present();
     }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
 
     internal void Connect(ImageComposer slot)
     {
@@ -177,9 +180,10 @@ internal sealed partial class ImageEditorView : UserControl
         Slot.Input.MaxHeight = Math.Clamp(height * 0.20, 60, 180);
         bool narrow = ActualWidth < 598;
         Options.ColumnSpacing = narrow ? 0 : 8;
-        Place(Service, 0, narrow);
-        Place(Cloud ? Model : Port, 1, narrow);
-        Place(Sizes, 2, narrow);
+        Options.RowSpacing = narrow ? 8 : 0;
+        Place(ProviderField, 0, narrow);
+        Place(ConnectionField, 1, narrow);
+        Place(SizeField, 2, narrow);
         bool small = ActualWidth < 396;
         Grid.SetRow(Radius, small ? 1 : 0);
         Grid.SetColumn(Radius, small ? 0 : 1);
@@ -239,6 +243,7 @@ internal sealed partial class ImageEditorView : UserControl
 
     private void Provider()
     {
+        ConnectionLabel.Text = Cloud ? "Image model ID" : "Local port";
         Model.Visibility = Visible(Cloud);
         Port.Visibility = Visible(!Cloud);
         Consent.Visibility = Visible(Cloud);

@@ -57,7 +57,7 @@ public sealed record ThemeTokens(
 
     /// <summary>Light uses warm greys for large surfaces and a darker ink for secondary text.</summary>
     public static ThemeTokens Light { get; } = new(
-        "Light", "#eeede9", "#282a2c", "#e3e2dd", "#f6f5f1", "#f9f8f4", "#e2e2dd", "#e2e2dd", "#636461", "#d4d3cd",
+        "Light", "#eeede9", "#282a2c", "#e3e2dd", "#f6f5f1", "#f9f8f4", "#e2e2dd", "#cecdc7", "#555653", "#d4d3cd",
         "#414756", "#ffffff", "#536697", "#9e3042", "#e6e5e0", "#365392", PlanModeAccent);
 
     /// <summary>The three themes, in the table's order.</summary>

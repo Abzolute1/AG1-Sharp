@@ -32,6 +32,10 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         Card.SizeChanged += (_, args) => LayoutActions(args.NewSize.Width);
         _attachments = new ComposerAttachments(this, AttachedFiles, AttachedProblem, AttachedStrip);
         _images = new ImageComposer(Composer, Toolbar, ImagePanel, ImageActions, Card);
+        // Keep the editing surface and the prompt in reach even with a long task list.
+        // The underlying task and folder controls retain their own state while hidden.
+        _images.OnChange = () => ChatFolder.Visibility = ChatTodos.Visibility = _images.Editor is null
+            ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
     }
 
     // Keep send, steer, queue and stop reachable together when the task or preview pane takes the remaining room.

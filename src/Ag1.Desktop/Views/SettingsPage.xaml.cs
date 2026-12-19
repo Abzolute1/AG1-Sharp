@@ -139,7 +139,8 @@ internal sealed partial class SettingsPage : UserControl
                         && XamlRoot is { } attached && FocusManager.GetFocusedElement(attached) is DependencyObject item && FocusTree.IsWithin(item, PageList))
                     {
                         SectionScroll.UpdateLayout();
-                        ContentColumn.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+                        // A bring-into-view request would target the content below the top margin
+                        // and compete with the scroll viewer's own return to the top.
                         SectionScroll.ChangeView(null, 0, null, disableAnimation: true);
                     }
                 });

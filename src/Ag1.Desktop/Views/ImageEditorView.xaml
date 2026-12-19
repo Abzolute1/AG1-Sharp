@@ -3,11 +3,11 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:views="using:Ag1.Desktop.Views"
-  AutomationProperties.AutomationId="image.editor">
+  AutomationProperties.Name="Image options and editing" AutomationProperties.AutomationId="image.editor">
   <ScrollViewer x:Name="Scroller" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" MaxHeight="344" IsTabStop="False">
     <StackPanel x:Name="Body" Spacing="8" Padding="12,12,12,0">
       <StackPanel x:Name="Settings" Spacing="8" Visibility="Collapsed">
-        <Grid x:Name="Options" ColumnSpacing="8" RowSpacing="8">
+        <Grid x:Name="Options" ColumnSpacing="8" RowSpacing="0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="*" />
@@ -18,17 +18,26 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <ComboBox x:Name="Service" Header="Image model" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Image provider" AutomationProperties.AutomationId="image.service" SelectedIndex="0">
-            <ComboBoxItem Content="Local WebUI" />
-            <ComboBoxItem Content="OpenAI API" />
-          </ComboBox>
-          <TextBox x:Name="Port" Header="Local port" Text="7860" MaxLength="5" InputScope="Number"
-                   AutomationProperties.Name="WebUI port on this PC" AutomationProperties.AutomationId="image.port" />
-          <TextBox x:Name="Model" Header="Image model ID" MaxLength="128" Text="gpt-image-2.5-sunburst"
-                   Visibility="Collapsed" IsSpellCheckEnabled="False" AutomationProperties.Name="Image model ID" AutomationProperties.AutomationId="image.model" />
-          <ComboBox x:Name="Sizes" Header="Size" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Generation size" AutomationProperties.AutomationId="image.size" />
+          <StackPanel x:Name="ProviderField" Spacing="6">
+            <TextBlock Text="Image model" Style="{StaticResource Ag1TextUi}" />
+            <ComboBox x:Name="Service" Style="{StaticResource Ag1SettingsComboBox}" Background="{StaticResource Ag1SidebarBrush}"
+                      AutomationProperties.Name="Image provider" AutomationProperties.AutomationId="image.service" SelectedIndex="0">
+              <ComboBoxItem Content="Local WebUI" />
+              <ComboBoxItem Content="OpenAI API" />
+            </ComboBox>
+          </StackPanel>
+          <StackPanel x:Name="ConnectionField" Spacing="6">
+            <TextBlock x:Name="ConnectionLabel" Text="Local port" Style="{StaticResource Ag1TextUi}" />
+            <TextBox x:Name="Port" Style="{StaticResource Ag1SettingsTextBox}" Text="7860" MaxLength="5" InputScope="Number"
+                     AutomationProperties.Name="WebUI port on this PC" AutomationProperties.AutomationId="image.port" />
+            <TextBox x:Name="Model" Style="{StaticResource Ag1SettingsTextBox}" MaxLength="128" Text="gpt-image-2.5-sunburst"
+                     Visibility="Collapsed" IsSpellCheckEnabled="False" AutomationProperties.Name="Image model ID" AutomationProperties.AutomationId="image.model" />
+          </StackPanel>
+          <StackPanel x:Name="SizeField" Spacing="6">
+            <TextBlock Text="Size" Style="{StaticResource Ag1TextUi}" />
+            <ComboBox x:Name="Sizes" Style="{StaticResource Ag1SettingsComboBox}" Background="{StaticResource Ag1SidebarBrush}"
+                      AutomationProperties.Name="Generation size" AutomationProperties.AutomationId="image.size" />
+          </StackPanel>
         </Grid>
         <TextBlock x:Name="Notice" TextWrapping="Wrap" Style="{StaticResource Ag1TextHelp}"
                    Foreground="{StaticResource Ag1MutedForegroundBrush}" AutomationProperties.AutomationId="image.notice" />

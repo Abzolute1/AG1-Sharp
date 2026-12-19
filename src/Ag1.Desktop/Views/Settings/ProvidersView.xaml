@@ -56,10 +56,6 @@
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
             <PasswordBox Style="{StaticResource Ag1SettingsField}" Tag="{x:Bind}" KeyDown="OnKeyBoxKey" PlaceholderText="Paste your key" AutomationProperties.AutomationId="{x:Bind local:SettingsBinds.KeyId(Id, 'value')}" AutomationProperties.Name="{x:Bind local:SettingsBinds.Words('API key for', Name)}" />
             <Button Grid.Column="1" Style="{StaticResource Ag1SettingsPrimary}" Content="Save key" Tag="{x:Bind}" Click="OnSave" IsEnabled="{x:Bind local:Binds.Not(IsBusy), Mode=OneWay}" AutomationProperties.AutomationId="{x:Bind local:SettingsBinds.KeyId(Id, 'save')}" AutomationProperties.Name="{x:Bind local:SettingsBinds.Words('Save the key for', Name)}" />
             <Button Grid.Column="2" Style="{StaticResource Ag1SettingsQuiet}" Content="Cancel" Tag="{x:Bind}" Click="OnCancel" AutomationProperties.AutomationId="{x:Bind local:SettingsBinds.KeyId(Id, 'cancel')}" AutomationProperties.Name="{x:Bind local:SettingsBinds.Words('Cancel the key for', Name)}" />
