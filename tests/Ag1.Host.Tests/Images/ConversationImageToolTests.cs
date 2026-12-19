@@ -85,6 +85,54 @@ public sealed class ConversationImageToolTests
         Assert.All(server.Requests, static call => Assert.Null(call.Header("Authorization")));
     }
 
+    [Fact]
+    public async Task A_real_photo_survives_a_short_discussion_and_a_restart_without_another_upload()
+    {
+        await using var server = new FixtureServer();
+        byte[] original = await ImageSamples.EncodeAsync(BitmapEncoder.JpegEncoderId, 312, 488);
+        byte[] output = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
+        server.Respond(call => Answer(call, output));
+        var profile = ProviderProfile.LocalDefault with { BaseUrl = new Uri(server.Origin) };
+        var providers = new ProviderComposition(profile, new ScriptedResolver(), new ProviderConnector(), new EmptyVault(), [server.Origin]);
+        await using HostBench bench = await HostBench.StartAsync(providers: providers);
+        TestClient owner = await bench.ConnectAsync();
+        SessionInfoBody session = await owner.CallAsync<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, new SessionCreateBody());
+        string path = Path.Combine(bench.NewDirectory(), "my-photo.jpg");
+        await File.WriteAllBytesAsync(path, original, TestContext.Current.CancellationToken);
+        var identify = new PromptSendBody(session.SessionId, "What am I wearing?", [path]);
+        var first = await owner.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, identify);
+        Assert.Equal(TurnOutcome.EndTurn, first.Outcome);
+        await bench.RestartAsync();
+        owner = await bench.ConnectAsync();
+        var read = new ConversationReadBody(session.SessionId, 10);
+        ConversationTurnBody turn = Assert.Single((await owner.CallAsync<ConversationReadBody, ConversationBody>(UiMethods.ConversationRead, read)).Turns);
+        Assert.NotNull(turn.UploadedImage);
+        var source = new ChatPictureTurn(true, turn.Prompt, turn.UploadedImage, null);
+        var photo = Assert.IsType<ImagePart>(ChatPictureTurn.Recent([source]));
+        Assert.Equal(turn.UploadedImage, photo.Digest);
+        Assert.Equal("previous.jpg", photo.Name);
+        string question = "What color is my shirt?";
+        var reply = new ChatPictureTurn(true, question, null, null);
+        Assert.Equal(photo, ChatPictureTurn.Recent([reply, source]));
+        Assert.Null(ChatPictureTurn.Recent([source with { Upload = null }]));
+        Assert.Null(ChatPictureTurn.Recent([source with { Eligible = false }]));
+        Assert.Null(ChatPictureTurn.Recent([reply with { Prompt = "Explain a sorting algorithm" }, source]));
+        Assert.Null(ChatPictureTurn.Recent([reply, reply, reply, reply, source]));
+        var ask = await owner.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(session.SessionId, question));
+        Assert.Equal(TurnOutcome.EndTurn, ask.Outcome);
+        var permission = new ImageTool(512, 512, server.Port) { Source = photo };
+        var send = new PromptSendBody(session.SessionId, Outfit) { Images = permission };
+        var finish = await owner.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, send);
+        Assert.True(finish.Outcome == TurnOutcome.EndTurn, $"{finish.Outcome}: {finish.ErrorCode} {finish.ErrorMessage}");
+        var render = Assert.Single(server.Requests, static call => call.Target.StartsWith("/sdapi/v1/", StringComparison.Ordinal));
+        Assert.Equal("/sdapi/v1/img2img", render.Target);
+        using JsonDocument body = JsonDocument.Parse(render.Body);
+        Assert.StartsWith(Outfit, body.RootElement.GetProperty("prompt").GetString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("my-photo", body.RootElement.GetRawText(), StringComparison.Ordinal);
+        Assert.False(body.RootElement.TryGetProperty("mask", out _));
+        Assert.Equal(original, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+    }
+
     private static FixtureAnswer Answer(FixtureRequest call, byte[] png)
     {
         if (call.Target is "/sdapi/v1/img2img" or "/sdapi/v1/txt2img")

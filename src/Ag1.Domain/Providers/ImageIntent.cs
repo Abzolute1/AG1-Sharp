@@ -37,13 +37,15 @@ public static partial class ImageIntent
         string text = Spaces().Replace(first.ToString(), " ").Trim();
         // A correction like “No, make their arm robotic” still refers to the last answer.
         // Never strip a bare “no”: “no images” is an instruction to stay in text.
-        if (hasSource)
+        string correction = Correction().Replace(text, string.Empty);
+        if (correction.StartsWith("no ", StringComparison.OrdinalIgnoreCase) && Change().IsMatch(correction[3..]))
         {
-            text = Correction().Replace(text, string.Empty);
-            if (text.StartsWith("no ", StringComparison.OrdinalIgnoreCase) && Change().IsMatch(text[3..]))
-            {
-                text = text[3..];
-            }
+            correction = correction[3..];
+        }
+
+        if (hasSource || PersonalEdit().IsMatch(correction))
+        {
+            text = correction;
         }
 
         if (About().IsMatch(text) || Negated().IsMatch(text) || TextWork().IsMatch(text) || Meta().IsMatch(text))
@@ -69,6 +71,24 @@ public static partial class ImageIntent
         return Visual().IsMatch(text) || Suggestion().IsMatch(text) ? ImagePurpose.AskModel : ImagePurpose.Text;
     }
 
+    /// <summary>Only short remarks and questions about an existing picture keep it current across a text reply.</summary>
+    public static bool DiscussesPicture(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message) || message.Length > 320)
+        {
+            return false;
+        }
+
+        string text = Spaces().Replace(message, " ").Trim();
+        return !TextWork().IsMatch(text) && !Meta().IsMatch(text) && !Negated().IsMatch(text)
+            && !text.Contains('<', StringComparison.Ordinal) && PictureRemark().IsMatch(text);
+    }
+
+    [GeneratedRegex(@"\A(?:(?:looks? (?:good|great|nice)|nice|thanks|that['’]s (?:good|nice|great|better)|i like (?:this|it)|perfect|great|takk)[.! ]*$"
+        + @"|(?:what|where|why|which|who|how|is|does|can you (?:tell|see|describe)|describe|analy[sz]e|hva|hvordan|beskriv)\b.{0,120}\b(?:wearing|colou?r|clothes"
+        + @"|shirt|sleeves?|eyes?|hair|face|background|lighting|photo|picture|image|portrait|outfit|expression|looking|standing|holding|bildet|farge|klær)\b)", Style)]
+    private static partial Regex PictureRemark();
+
     [GeneratedRegex(@"\s+", Style)]
     private static partial Regex Spaces();
 
@@ -93,7 +113,8 @@ public static partial class ImageIntent
         + @"|recognition|models?|editors?|tools?|uploads?|picker|requests?|buttons?|servers?|support|search|proxy|loader|resizer|rendering|input|output"
         + @"|handling|settings|integration|feature|viewers?|bar|menu)|(?:unit )?tests?|code (?:for|to|that)|example (?:of|request)|quote|what if"
         + @"|if i (?:ask|asked|say|said)|when i (?:ask|say|type)|hvis jeg|bildegenerator|pull request|unit test|code changes?|commits?|repo(?:sitory)?"
-        + @"|app settings|logging|source code|bugs?|packages?|dependencies|documentation|broken links?|changelog|a plan|release notes)\b", Style)]
+        + @"|app settings|logging|source code|bugs?|packages?|dependencies|documentation|broken links?|changelog|a plan|release notes|background (?:task|process|worker|thread)s?"
+        + @"|email address|passwords?|my account|profile settings|system prompt|calendar|shopping list|todo list|to-do list|meeting|reminder|git (?:status|diff))\b", Style)]
     private static partial Regex TextWork();
 
     [GeneratedRegex(@"\b(?:draw (?:a (?:conclusion|comparison|parallel|distinction|card|number)|from|attention|the line|up)|paint (?:a picture (?:with words"

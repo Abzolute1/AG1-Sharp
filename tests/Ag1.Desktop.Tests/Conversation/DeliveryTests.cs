@@ -145,6 +145,32 @@ public sealed class DeliveryTests
         Assert.Equal(previous ? picture.Digest : null, sent.Images.Source?.Digest);
     }
 
+    [Theory]
+    [InlineData(true, "What color is my shirt?", true)]
+    [InlineData(false, "What color is my shirt?", false)]
+    [InlineData(true, "What is a background process?", false)]
+    [InlineData(true, "Explain how to sort numbers.", false)]
+    public async Task A_photo_edit_can_follow_an_answer_about_an_upload_but_not_an_unrelated_reply(bool verified, string next, bool expected)
+    {
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(script => script
+            .Answer(UiMethods.ConversationRead, new ConversationBody([], false))
+            .Answer(UiMethods.PromptSend, Done));
+        await using var chat = new ConversationViewModel(host.Connection, new InlineUi(), Session);
+        var digest = Domain.Primitives.Sha256Digest.Compute([7]);
+        var photo = new Contracts.Model.ImagePart("from-disk.jpg", "image/jpeg", digest, 312, 488);
+        var answer = new AnswerItem("first", 1, "A white shirt.", false, "", false, [], 1, 1);
+        string uploaded = "What am I wearing?\n" + Contracts.Tools.AttachedImageBlocks.Line(photo, digest);
+        chat.Turns.Add(new TurnItem("first", 1, uploaded, false, [answer], TurnOutcome.EndTurn, 2) { UploadedImage = verified ? digest : null });
+        chat.Turns.Add(new TurnItem("second", 3, next, false, [answer], TurnOutcome.EndTurn, 4));
+        var tools = new Contracts.Model.ImageTool(512, 512, LocalPort: 7860);
+        const string words = "Make me have a flanell outfit, preserve my face and all other features";
+        Assert.True(await ComposerSend.SendAsync(chat, words, () => Task.FromResult(true), plan: false, files: null, goal: null, images: tools));
+        var sent = Assert.Single(host.Bodies<PromptSendBody>(UiMethods.PromptSend));
+        Assert.Equal(expected ? digest : (Domain.Primitives.Sha256Digest?)null, sent.Images?.Source?.Digest);
+        Assert.Equal(expected ? "previous.jpg" : null, sent.Images?.Source?.Name);
+        Assert.Null(sent.Attachments);
+    }
+
     private static Task<ScriptedConnection> WithGoalAsync(TurnResultBody result, ConversationTurnBody turn) =>
         ScriptedConnection.OpenAsync(script => script
             .Answer(UiMethods.ConversationRead, new ConversationBody([turn], false))

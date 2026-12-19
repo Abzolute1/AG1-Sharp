@@ -15,6 +15,8 @@ internal sealed class TurnEvents(TurnId turnId, long seq, Sha256Digest prompt)
 
     public SessionImageCreated? Image { get; init; }
 
+    public Sha256Digest? UploadedImage { get; init; }
+
     public Dictionary<int, DateTimeOffset> Requested { get; } = [];
 
     public Dictionary<int, Sha256Digest> Updates { get; } = [];

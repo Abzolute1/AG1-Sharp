@@ -20,11 +20,11 @@ internal sealed class SessionGoals(ISessionGoalHost session)
 
     public bool IsStopping => Volatile.Read(ref _cancelsAsked) > 0;
 
-    public Task<TurnResult> PromptAsync(string prompt, OfferPick? pick, CancellationToken cancellationToken, Contracts.Model.ImageTool? images = null) =>
+    public Task<TurnResult> PromptAsync(string prompt, OfferPick? pick, CancellationToken cancellationToken, TurnPictures pictures = default) =>
         session.PostAsync(() => PlanOffer.Answer(session.Journal.Record.Offers, prompt, pick) is { } answered
             // A skill the goal started with /name is not placed again: the offer's turn holds it, and the model is given that turn (2026-12-11).
             ? StartGoalTurnAsync(answered.Spec, offers: false, answered.Pick, cancellationToken)
-            : FollowAsync(session.RunTurnAsync(prompt, beforeModel: null, cancellationToken, pick: pick, images: images), cancellationToken));
+            : FollowAsync(session.RunTurnAsync(prompt, beforeModel: null, cancellationToken, pick: pick, pictures: pictures), cancellationToken));
 
     public Task<TurnResult> StartGoalAsync(GoalSpec spec, bool owner, CancellationToken cancellationToken) => session.PostAsync(async () =>
     {

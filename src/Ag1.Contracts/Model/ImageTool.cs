@@ -13,7 +13,7 @@ namespace Ag1.Contracts.Model;
 /// <param name="OpenAiModel">An explicitly enabled, billable image model, otherwise null.</param>
 public sealed record ImageTool(int Width, int Height, int? LocalPort = null, string? OpenAiModel = null)
 {
-    /// <summary>Only the last answer's single generated image, revalidated by the Host before an edit.</summary>
+    /// <summary>A single verified photo or generated image, revalidated by the Host before an edit.</summary>
     public ImagePart? Source { get; init; }
 
     private string? Directions { get; init; }

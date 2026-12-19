@@ -36,6 +36,7 @@ internal static class ConversationItems
             turn.Commands ?? 0)
         {
             StartedUtc = turn.StartedUtc,
+            UploadedImage = turn.UploadedImage,
             GoalTurn = turn.GoalTurn,
             UnderGoal = turn.UnderGoal == true,
             Offer = turn.Offer,

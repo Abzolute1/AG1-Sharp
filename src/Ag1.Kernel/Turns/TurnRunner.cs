@@ -76,7 +76,7 @@ internal sealed class TurnRunner
     public OfferPick? Pick { get; init; }
 
     /// <summary>The owner's image tool choice for this message. Never inherited by automatic steps.</summary>
-    public ImageTool? Images { get; init; }
+    public TurnPictures Pictures { get; init; }
 
     /// <summary>Told the turn's id once its start is journaled, before the model is asked (2026-12-11: an owner's message to a goal is then given).</summary>
     public Action<TurnId>? Started { get; init; }
@@ -191,7 +191,7 @@ internal sealed class TurnRunner
         {
             EventPayload[] expired = [.. Record.Shelf.ExpiredAt(_ports.Time.GetUtcNow()).Select(static lease => new LeaseReleased(lease.ArtifactId, LeaseRelease.Expired))];
             int? goalTurn = ContinuesGoal && Record.ActiveGoal is { } goal ? goal.Turns + 1 : null;
-            await _history.RecordAsync(turn, [.. expired, new TurnStarted(turn, stored.Digest, stored.Size, _assembler.ToolSurface, Record.PolicyRevision, goalTurn), .. Record.Offers.Answers(turn, prompt, Pick, ContinuesGoal), .. Skills.SkillTurn.Events(prompt, _options.Skills, ContinuesGoal, Record.Context.Skills.Names)]).ConfigureAwait(false);
+            await _history.RecordAsync(turn, [.. expired, new TurnStarted(turn, stored.Digest, stored.Size, _assembler.ToolSurface, Record.PolicyRevision, goalTurn) { UploadedImage = Pictures.Uploaded }, .. Record.Offers.Answers(turn, prompt, Pick, ContinuesGoal), .. Skills.SkillTurn.Events(prompt, _options.Skills, ContinuesGoal, Record.Context.Skills.Names)]).ConfigureAwait(false);
         }
         catch
         {
@@ -307,8 +307,8 @@ internal sealed class TurnRunner
         _observer?.OnContextCompiled(Record.SessionId, compiled.Compiled, compiled.Events.OfType<ContextRebased>().FirstOrDefault());
 
         DateTimeOffset started = _ports.Time.GetUtcNow();
-        ModelRequest request = number == 1 && Images is not null && Record.ActiveGoal is null
-            ? compiled.Request.WithImages(Images) : compiled.Request;
+        ModelRequest request = number == 1 && Pictures.Tool is { } images && Record.ActiveGoal is null
+            ? compiled.Request.WithImages(images) : compiled.Request;
         (BlobReference stored, ModelResponse response) = await _exchange.SendAsync(scope.TurnId, number, request, () => _requests = number, allowance, cancellationToken).ConfigureAwait(false);
 
         // A write's or edit's precondition the model left out is the session's own last state of the file, put into the call before it is recorded (D-P8-104).

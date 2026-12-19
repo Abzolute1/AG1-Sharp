@@ -56,7 +56,7 @@ internal static class ConversationCollector
                 });
                 break;
             case TurnStarted started when stored.Seq.Value < beforeSeq:
-                var opened = new TurnEvents(started.TurnId, stored.Seq.Value, started.Prompt) { StartedUtc = stored.OccurredUtc, GoalTurn = started.GoalTurn };
+                var opened = new TurnEvents(started.TurnId, stored.Seq.Value, started.Prompt) { StartedUtc = stored.OccurredUtc, GoalTurn = started.GoalTurn, UploadedImage = started.UploadedImage };
                 turns.Add(opened);
                 byId[started.TurnId] = opened;
                 break;

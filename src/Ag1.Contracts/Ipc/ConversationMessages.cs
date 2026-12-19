@@ -75,7 +75,11 @@ public sealed record ConversationTurnBody(
     int? GoalTurn = null,
     bool? UnderGoal = null,
     ConversationOfferBody? Offer = null,
-    IReadOnlyList<string>? Skills = null);
+    IReadOnlyList<string>? Skills = null)
+{
+    /// <summary>Identifies a single verified upload. Absent for older turns, text-only messages and multiple attachments.</summary>
+    public Sha256Digest? UploadedImage { get; init; }
+}
 
 /// <summary>
 /// The replies the harness offered the owner for the question that ended a turn (the decision card of 2026-12-10), from its

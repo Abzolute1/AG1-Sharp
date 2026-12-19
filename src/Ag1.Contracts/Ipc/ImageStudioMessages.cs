@@ -50,6 +50,10 @@ public sealed record ImageRenderBody(
     /// <summary>The conversation to receive the resulting PNG. Omitted by standalone clients.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SessionId? SessionId { get; init; }
+
+    /// <summary>For a conversational correction after reopening the chat, the verified source visible at send time.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Domain.Primitives.Sha256Digest? Previous { get; init; }
 }
 
 /// <summary>A clean PNG for saving or iterating, plus a bounded premultiplied BGRA preview for the desktop to paint.</summary>

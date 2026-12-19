@@ -132,7 +132,7 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
 
             _restore = typed;
             view.Slot.Input.Text = string.Empty;
-            ImageCanvasBody next = await conversation.RenderImageAsync(request, token).ConfigureAwait(true);
+            ImageCanvasBody next = await conversation.RenderImageAsync(request, token, resumePicture: versions.Count == 0).ConfigureAwait(true);
             _restore = null;
             versions.Add(next, generated: next.SavedTurn is null);
             view.ShowImage(saved: next.SavedTurn is not null);

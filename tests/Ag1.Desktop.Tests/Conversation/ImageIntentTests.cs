@@ -47,6 +47,10 @@ public sealed class ImageIntentTests
     [InlineData("How do I draw a cow?")]
     [InlineData("Make an illustration in Python")]
     [InlineData("Create an image of a cow but just describe it for now")]
+    [InlineData("Change my password")]
+    [InlineData("Add this to my shopping list")]
+    [InlineData("Remove the background task")]
+    [InlineData("Make it a calendar reminder")]
     [InlineData("Thanks!")]
     [InlineData("No images please")]
     [InlineData("No, don't make their arm robotic")]
@@ -115,6 +119,13 @@ public sealed class ImageIntentTests
         Assert.NotEqual(ImagePurpose.Create, ImageIntent.Read(message));
         Assert.Equal(ImagePurpose.Edit, ImageIntent.Read(message, hasSource: true));
     }
+
+    [Theory]
+    [InlineData("No, make their arm robotic")]
+    [InlineData("no make their arm robotic")]
+    [InlineData("Make me have a flanell outfit, preserve my face and all other features")]
+    public void An_explicit_personal_edit_still_needs_a_picture_after_a_switch_to_an_empty_chat(string message) =>
+        Assert.Equal(ImagePurpose.Edit, ImageIntent.Read(message));
 
     [Fact]
     public void Uncertain_visual_requests_belong_to_the_model_and_never_force_a_tool()

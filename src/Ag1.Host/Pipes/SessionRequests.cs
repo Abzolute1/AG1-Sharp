@@ -79,7 +79,7 @@ internal sealed class SessionRequests
                 Contracts.Model.ImageTool? images = Images.ChatImageTool.ForMessage(from.IsOwner, original, attached);
                 // A reply of an offer is the owner's own press: from any other connection, or with files, the message is the sender's words.
                 OfferPick? pick = from.IsOwner && prompt.Offer is { } offer && prompt.Attachments is not { Count: > 0 } ? new OfferPick(offer.TurnId, offer.Choice) : null;
-                return IpcBody.Encode(await TurnAsync(from, prompt.SessionId, (actor, stop) => images is null
+                return IpcBody.Encode(await TurnAsync(from, prompt.SessionId, (actor, stop) => images is null && (!from.IsOwner || attached is null)
                     ? actor.PromptAsync(text, pick, stop) : PromptWithImagesAsync(actor, prompt.SessionId, text, images, attached, stop), cancellationToken).ConfigureAwait(false));
             case UiMethods.GoalStart:
                 // A goal starts as a turn of its session, attended as a prompt is (plan revision 43, G2).
@@ -146,16 +146,16 @@ internal sealed class SessionRequests
         (await _sessions.LoadAsync(sessionId, cancellationToken).ConfigureAwait(false)).Presenter.Attach(from);
     }
 
-    private async Task<TurnResult> PromptWithImagesAsync(SessionActor actor, SessionId session, string text, Contracts.Model.ImageTool images, Contracts.Model.ImagePart? attached, CancellationToken stop)
+    private async Task<TurnResult> PromptWithImagesAsync(SessionActor actor, SessionId session, string text, Contracts.Model.ImageTool? images, Contracts.Model.ImagePart? attached, CancellationToken stop)
     {
-        if (images.Source is not null)
+        if (images?.Source is not null)
         {
             images = ImageEdits is { } edits
                 ? await edits.CheckAsync(session, images, attached, stop).ConfigureAwait(false)
                 : throw new Ag1Exception(ErrorCodes.MethodUnavailable, "This chat cannot edit the last image.");
         }
 
-        return await actor.PromptWithImagesAsync(text, images, stop).ConfigureAwait(false);
+        return await actor.PromptWithImagesAsync(text, images, stop, attached?.Digest).ConfigureAwait(false);
     }
 
     /// <summary>Reserve the chat before loading it, so a second image request cannot wait and then send.</summary>

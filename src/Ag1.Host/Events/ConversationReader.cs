@@ -219,7 +219,7 @@ internal sealed class ConversationReader
         }
 
         long? turnElapsed = turn.Ended is { At: { } ended } ? Math.Max(0, (long)(ended - turn.StartedUtc).TotalMilliseconds) : null;
-        return changes.Onto(new ConversationTurnBody(turn.TurnId, turn.Seq, prompt, promptCut, answers, turn.Ended?.Outcome, turn.Ended?.Seq, turnElapsed) { StartedUtc = turn.StartedUtc, GoalTurn = turn.GoalTurn, UnderGoal = turn.UnderGoal ? true : null, Offer = turn.Offers.Body(), Skills = turn.Skills.Count > 0 ? turn.Skills : null });
+        return changes.Onto(new ConversationTurnBody(turn.TurnId, turn.Seq, prompt, promptCut, answers, turn.Ended?.Outcome, turn.Ended?.Seq, turnElapsed) { StartedUtc = turn.StartedUtc, UploadedImage = turn.UploadedImage, GoalTurn = turn.GoalTurn, UnderGoal = turn.UnderGoal ? true : null, Offer = turn.Offers.Body(), Skills = turn.Skills.Count > 0 ? turn.Skills : null });
     }
 
     /// <summary>

@@ -211,6 +211,7 @@ public sealed class StartUiTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
+    [InlineData(true, true)]
     public async Task One_desktop_picture_can_be_the_first_message_without_a_special_composer(bool bitmap, bool dedicated)
     {
         const string prompt = "Make me have a flanell outfit, preserve my face and all other features";
@@ -231,6 +232,7 @@ public sealed class StartUiTests
                     Interlocked.Increment(ref made);
                     return Chat(scene);
                 })
+                .Answer<ModelSetBody, ModelListBody>(UiMethods.ModelSet, picked => BoardScene.Models() with { InUse = picked.Profile, Default = picked.Profile })
                 .Answer<ImagePrepareBody, ImageCanvasBody>(ImageMethods.Prepare, _ => canvas)
                 .Answer<ImageRenderBody, ImageCanvasBody>(ImageMethods.Render, _ => canvas with { SavedTurn = turn })
                 .Answer<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, _ => new TurnResultBody(turn, TurnOutcome.EndTurn, 1, "Done.", BlockedOnApproval: false));
@@ -260,7 +262,8 @@ public sealed class StartUiTests
         Assert.False(host.WasCalled(UiMethods.SessionCreate));
         if (dedicated)
         {
-            await CheckPhotoAsync(app);
+            await CheckPhotoAsync(app, sameModel: bitmap);
+            Assert.Equal(!bitmap, host.WasCalled(UiMethods.ModelSet));
         }
 
         (await app.ElementAsync("start.send", Ct)).Invoke();
@@ -287,7 +290,7 @@ public sealed class StartUiTests
         }
     }
 
-    private static async Task CheckPhotoAsync(DesktopApp app)
+    private static async Task CheckPhotoAsync(DesktopApp app, bool sameModel)
     {
         await ImageEditorUiTests.LocalAsync(app, "start.model");
         await app.UntilAsync(static shown => shown.All(static e => e.AutomationId is not "start.attachment.remove")
@@ -300,7 +303,7 @@ public sealed class StartUiTests
 
         // A model choice must never consume the photo or send it, even when switching back.
         (await app.ElementAsync("start.model", Ct)).Invoke();
-        (await app.ElementAsync("composer.model.sonnet", Ct)).Invoke();
+        (await app.ElementAsync(sameModel ? "composer.model.qwen" : "composer.model.sonnet", Ct)).Invoke();
         await app.ElementAsync("start.attachment.remove", Ct);
         await app.UntilAsync(static shown => shown.All(static e => e.AutomationId is not "image.remove"), "back to chat with the same picture", Ct);
         await ImageEditorUiTests.LocalAsync(app, "start.model");

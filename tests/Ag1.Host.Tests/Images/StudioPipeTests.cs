@@ -116,6 +116,37 @@ public sealed class StudioPipeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_reopened_image_model_can_edit_the_last_picture_but_never_one_from_another_chat()
+    {
+        byte[] png = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
+        _server.Respond(call => call.Target is "/sdcpp/v1/capabilities" ? FixtureAnswer.Text(404, "WebUI") : FixtureAnswer.Text(200, "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}"));
+        await using HostBench bench = await LocalAsync();
+        TestClient owner = await bench.ConnectAsync();
+        SessionInfoBody session = await NewChatAsync(owner);
+        var request = new ImageRenderBody(ImageStudio.Local, "A person by the shore", 512, 512, Port: _server.Port) { SessionId = session.SessionId };
+        ImageCanvasBody first = await SendAsync(owner, request);
+        await bench.RestartAsync();
+        TestClient back = await bench.ConnectAsync();
+        ConversationBody page = await ReadAsync(back, session);
+        ConversationImageBody picture = Assert.Single(Assert.Single(Assert.Single(page.Turns).Answers).Images!);
+        Assert.NotNull(picture.Digest);
+        var edit = request with { Prompt = "No, make their arm robotic", Previous = picture.Digest };
+        var other = await NewChatAsync(back);
+        foreach (var invalid in new[] { edit with { SessionId = other.SessionId }, edit with { SessionId = null },
+            edit with { Source = first.Png }, edit with { Prompt = "Create an image of a cow" } })
+        {
+            HostCallException error = await Assert.ThrowsAsync<HostCallException>(() => SendAsync(back, invalid));
+            Assert.Equal(ErrorCodes.ProviderRequestInvalid.Value, error.Code);
+        }
+
+        Assert.Single(_server.Requests);
+        var second = await SendAsync(back, edit);
+        Assert.NotNull(second.SavedTurn);
+        Assert.Equal(["/sdapi/v1/txt2img", "/sdapi/v1/img2img"], _server.Requests.Where(static call => call.Method is "POST").Select(static r => r.Target), StringComparer.Ordinal);
+        Assert.Equal([false, true], (await bench.EventsAsync()).OfType<SessionImageCreated>().Select(static i => i.Edited));
+    }
+
+    [Fact]
     public async Task An_image_can_be_stopped_and_a_second_send_cannot_queue_or_leave_a_phantom_entry()
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

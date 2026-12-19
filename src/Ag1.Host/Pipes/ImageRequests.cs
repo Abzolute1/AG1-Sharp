@@ -19,6 +19,11 @@ internal static class ImageRequests
 
     private static async Task<ImageCanvasBody> RenderAsync(ImageRenderBody request, StudioService studio, SessionRequests sessions, CancellationToken cancellationToken)
     {
+        if (request.Previous is not null && (request.SessionId is null || sessions.ImageEdits is null))
+        {
+            throw new Ag1Exception(ErrorCodes.ProviderRequestInvalid, "Reopen the chat containing the picture you want to edit.");
+        }
+
         if (request.SessionId is not { } session)
         {
             return await studio.RenderAsync(request, cancellationToken).ConfigureAwait(false);
@@ -28,6 +33,11 @@ internal static class ImageRequests
         _ = StudioWire.Origin(request);
         return await sessions.ImageAsync(session, async actor =>
         {
+            if (request.Previous is not null)
+            {
+                request = await sessions.ImageEdits!.ResumeAsync(session, request, cancellationToken).ConfigureAwait(false);
+            }
+
             ImageCanvasBody? canvas = null;
             try
             {

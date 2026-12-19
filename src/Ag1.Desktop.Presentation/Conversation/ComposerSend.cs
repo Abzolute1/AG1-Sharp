@@ -26,11 +26,10 @@ public static class ComposerSend
             return await conversation.Update.SendAsync(turn.TurnId, text).ConfigureAwait(true);
         }
 
-        if (images is not null && !queue && !plan && goal is null && files is not { Count: > 0 }
-            && conversation.Turns is [.., { Outcome: Contracts.Events.TurnOutcome.EndTurn, GoalTurn: null, UnderGoal: not true, Answers: [.., { Images: { } pictures }] }])
+        if (images is not null && !queue && !plan && goal is null && files is not { Count: > 0 })
         {
             // Bind an edit to the picture visible when Send was pressed, before starting a local chat server.
-            images = images with { Source = Contracts.Ipc.ChatImageSource.From(pictures) };
+            images = images with { Source = conversation.RecentPicture() };
         }
 
         bool shown = !plan && goal is null && conversation.Pend(prompt);

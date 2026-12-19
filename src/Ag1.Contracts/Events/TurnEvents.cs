@@ -60,7 +60,11 @@ public sealed record TurnStarted(
     long PromptBytes,
     Sha256Digest ToolSurface,
     PolicyRevision PolicyRevision,
-    int? GoalTurn = null) : EventPayload;
+    int? GoalTurn = null) : EventPayload
+{
+    /// <summary>The prepared digest of one picture attached by the owner, established by the Host before this turn.</summary>
+    public Sha256Digest? UploadedImage { get; init; }
+}
 
 /// <summary>What one compiled request consists of.</summary>
 /// <param name="Messages">The number of messages in the history projection.</param>

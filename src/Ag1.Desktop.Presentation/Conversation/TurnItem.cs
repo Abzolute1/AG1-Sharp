@@ -22,6 +22,8 @@ public sealed record TurnItem(string TurnId, long Seq, string Prompt, bool Promp
     /// <summary>When the turn started, by the journal's time (D-P8-65); null from a Host before it. Its running line counts from here.</summary>
     public DateTimeOffset? StartedUtc { get; init; }
 
+    internal Domain.Primitives.Sha256Digest? UploadedImage { get; init; }
+
     /// <summary>
     /// Which of the goal's turns it is when the harness started it itself (plan revision 171): <see cref="Prompt"/> is then the
     /// harness's words, shown as its quiet line and never as the owner's message. Null for the owner's turns and from a Host before it.
