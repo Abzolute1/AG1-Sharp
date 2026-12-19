@@ -144,7 +144,12 @@ internal sealed class ScrollProbe
                 if (!_follow.IsFollowing && reference >= 0 && _repeater.TryGetElement(reference) is { } element)
                 {
                     double moved = before - (element.TransformToVisual(_scroll).TransformPoint(default).Y);
-                    summary.Step(step, Math.Min(step, Math.Max(0, room)), moved);
+                    if (!summary.Step(step, Math.Min(step, Math.Max(0, room)), moved) && summary.FirstMismatch is null)
+                    {
+                        summary.FirstMismatch = string.Create(CultureInfo.InvariantCulture,
+                            $" mismatch={index} frame={summary.Frames} ref={reference} step={step:F2} moved={moved:F2} offsetDelta={_scroll.VerticalOffset - asked + step:F2} room={room:F2} gap={_scroll.ScrollableHeight - _scroll.VerticalOffset:F2} top={before:F2} rested={_rested}");
+                    }
+
                     stuck = moved < 1 && room > 1 ? stuck + 1 : 0;
                 }
             }

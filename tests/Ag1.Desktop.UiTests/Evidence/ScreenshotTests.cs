@@ -167,12 +167,12 @@ public sealed class ScreenshotTests
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
         (await app.ElementAsync("details.toggle", Ct)).Invoke();
-        Element panel = await app.ElementAsync("details.views", Ct);
         Element totals = await SettingsScroll.WithinAsync(app, "details.views", static element => element.AutomationId is "details.changes", "the session's change totals", Ct, whole: true);
         Assert.Equal("2 files changed, 5 lines added, 0 removed", totals.Name);
         (await app.ElementAsync("details.changes.review", Ct)).Invoke();
-        await SettingsScroll.WithinAsync(app, "details.views", static element => element.AutomationId is "details.changes.files", "the changes list", Ct, whole: true);
-        ScrollToEnd(panel);
+        // The unstyled ItemsControl can be absent from UIA's control view. Read the actual rows it exposes.
+        await app.UntilAsync(static visible => visible.Any(static item => item is { AutomationId: "details.changes.review", Name: "Hide changed files" }), "the review list to open", Ct);
+        await app.ElementAsync("details.changes.file", Ct);
         IReadOnlyList<Element> files = await app.UntilAsync(static visible => visible.Count(static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal)) == 2, "both files", Ct);
         Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("docs/notes.md", StringComparison.Ordinal) && e.Name.Contains("4 lines added, 0 removed", StringComparison.Ordinal));
         Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("src/tidy.ps1", StringComparison.Ordinal) && e.Name.Contains("1 line added, 0 removed", StringComparison.Ordinal));

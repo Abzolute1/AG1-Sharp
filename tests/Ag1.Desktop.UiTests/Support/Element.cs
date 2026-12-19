@@ -40,6 +40,17 @@ internal sealed record Element(IUIAutomationElement Native, string AutomationId,
         native.CurrentIsEnabled,
         Text(native.CurrentFrameworkId));
 
+    /// <summary>Reads a single search result from <see cref="Uia.Snapshot"/>. Actions still target the live control.</summary>
+    internal static Element Cached(IUIAutomationElement native) => new(
+        native,
+        Text(native.CachedAutomationId),
+        Text(native.CachedName),
+        native.CachedControlType,
+        native.CachedIsKeyboardFocusable,
+        native.CachedIsOffscreen,
+        native.CachedIsEnabled,
+        Text(native.CachedFrameworkId));
+
     /// <summary>UI Automation's "element not available": the element left the tree after it was found.</summary>
     private const int ElementNotAvailable = unchecked((int)0x80040201);
 
@@ -48,17 +59,17 @@ internal sealed record Element(IUIAutomationElement Native, string AutomationId,
     /// read is not there: the change that removed it raises an event, and the caller's wait reads the tree again.
     /// </summary>
     public static IReadOnlyList<Element> Visible(Uia uia, IUIAutomationElement root) =>
-        Visible(root, uia.Automation.CreateTrueCondition());
+        Visible(uia, root, uia.Automation.CreateTrueCondition());
 
-    private static List<Element> Visible(IUIAutomationElement root, IUIAutomationCondition condition)
+    private static List<Element> Visible(Uia uia, IUIAutomationElement root, IUIAutomationCondition condition)
     {
-        IUIAutomationElementArray found = root.FindAll(TreeScope.TreeScope_Descendants, condition);
+        IUIAutomationElementArray found = root.FindAllBuildCache(TreeScope.TreeScope_Descendants, condition, uia.Snapshot);
         var elements = new List<Element>(found.Length);
         for (int index = 0; index < found.Length; index++)
         {
             try
             {
-                Element element = Of(found.GetElement(index));
+                Element element = Cached(found.GetElement(index));
                 if (!element.Offscreen)
                 {
                     elements.Add(element);
@@ -77,7 +88,7 @@ internal sealed record Element(IUIAutomationElement Native, string AutomationId,
     public static Element? Find(Uia uia, IUIAutomationElement root, string automationId) =>
         // Ask UI Automation to narrow the query before crossing the process boundary for
         // each property. Inspect all matches since a cached page can have a hidden copy.
-        Visible(root, uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, automationId))
+        Visible(uia, root, uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, automationId))
             .FirstOrDefault(element => string.Equals(element.AutomationId, automationId, StringComparison.Ordinal));
 
     /// <summary>Its help text, read when asked: a tooltip's words the app gives UI Automation too.</summary>

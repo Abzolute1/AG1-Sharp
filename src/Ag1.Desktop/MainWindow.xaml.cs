@@ -54,6 +54,10 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         // back a server an earlier run kept.
         Hosting.LocalModelServer.Follow(preferences);
         InitializeComponent();
+#if DEBUG
+        // The ScaleHost measures one child. Keep the test counter inside that child's layout.
+        MotionCount.Attach(Root);
+#endif
         _start = new ChatStartPresenter(Shell, Nav, preferences, StartScreen, ui, this, Composer);
         Context = new ShellContext(Shell, Nav, preferences, new Presentation.TaskPane.SessionOverview(), this) { Start = _start };
         _placement = WindowPlacement.Apply(this, preferences);

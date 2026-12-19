@@ -63,9 +63,20 @@ internal sealed class StatusView : BlockView
 
         AutomationProperties.SetAutomationId(this, StatusBlock.AutomationId);
         AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Polite);
-        Loaded += (_, _) => Start();
-        Unloaded += (_, _) => Stop();
+        Loaded += (_, _) =>
+        {
+            Motion.Changed += OnMotionChanged;
+            Start();
+        };
+        Unloaded += (_, _) =>
+        {
+            Motion.Changed -= OnMotionChanged;
+            Stop();
+        };
     }
+
+    private void OnMotionChanged(object? sender, EventArgs args) =>
+        _shimmer.Want(Block is StatusBlock status && Shines(status));
 
     protected override void Show(TranscriptBlock block)
     {

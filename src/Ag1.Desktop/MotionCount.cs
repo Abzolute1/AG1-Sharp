@@ -1,3 +1,4 @@
+#if DEBUG
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -12,11 +13,11 @@ namespace Ag1.Desktop;
 /// </summary>
 internal static class MotionCount
 {
-    /// <summary>Adds the count to <paramref name="window"/> when a test asked for it.</summary>
-    public static void Attach(Window window)
+    /// <summary>Adds the count to <paramref name="root"/> when a test asked for it.</summary>
+    public static void Attach(Panel root)
     {
-        ArgumentNullException.ThrowIfNull(window);
-        if (!Motion.Counted || window.Content is not Panel root)
+        ArgumentNullException.ThrowIfNull(root);
+        if (!Motion.Counted)
         {
             return;
         }
@@ -31,3 +32,4 @@ internal static class MotionCount
     private static void Show(TextBlock count) =>
         AutomationProperties.SetName(count, string.Create(CultureInfo.InvariantCulture, $"{Motion.Count} animations started"));
 }
+#endif

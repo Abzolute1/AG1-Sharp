@@ -16,12 +16,23 @@ internal sealed class Uia : IDisposable, IUIAutomationEventHandler, IUIAutomatio
     {
         Automation = (IUIAutomation)new CUIAutomation();
         Root = Automation.GetRootElement();
+        Snapshot = Automation.CreateCacheRequest();
+        Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId);
+        Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_NamePropertyId);
+        Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_ControlTypePropertyId);
+        Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_IsKeyboardFocusablePropertyId);
+        Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId);
+        Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_IsEnabledPropertyId);
+        Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_FrameworkIdPropertyId);
         Automation.AddAutomationEventHandler(UIA_EVENT_ID.UIA_Window_WindowOpenedEventId, Root, TreeScope.TreeScope_Children, null!, this);
         Automation.AddFocusChangedEventHandler(null!, this);
     }
 
     /// <summary>The UI Automation client.</summary>
     public IUIAutomation Automation { get; }
+
+    /// <summary>Properties returned together by each tree search. The request is reusable, the results are read anew.</summary>
+    internal IUIAutomationCacheRequest Snapshot { get; }
 
     /// <summary>The desktop's root element.</summary>
     public IUIAutomationElement Root { get; }
