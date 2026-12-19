@@ -22,7 +22,7 @@ internal sealed class MemoriesView : HostTopicView<MemoriesViewModel>
     public const string Icon = "M4,2.5 H12 V13.5 L8,10.5 L4,13.5 Z";
 
     public MemoriesView()
-        : base("What the model knows about you and how you like to work. Add your own here, or ask a model to remember something: it asks you first.", "memories")
+        : base("Manage what models remember across chats. AG1 asks before a model saves a memory about you.", "memories")
     {
     }
 
@@ -49,13 +49,10 @@ internal sealed class MemoriesView : HostTopicView<MemoriesViewModel>
         ArgumentNullException.ThrowIfNull(model);
         Body.Children.Add(SettingsParts.Heading("About you", first: true));
         Body.Children.Add(Switch(model, folders: false));
-        var given = new TextBlock { Text = (model.OwnerOn ? MemoriesViewModel.GivenLine : MemoriesViewModel.OffLine) + "  " + model.Count + " in use.", Style = SettingsParts.Style("Ag1SettingsHelp"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 8) };
-        AutomationProperties.SetAutomationId(given, "memories.given");
-        Body.Children.Add(given);
         Body.Children.Add(AddBox(model));
         if (model.Entries.Count == 0)
         {
-            Body.Children.Add(SettingsStates.Empty("Nothing kept about you yet", "Add how you like to work above, or tell a model \"remember that I prefer…\" in a chat.", "memories.empty", Icon));
+            Body.Children.Add(SettingsStates.Empty("No saved memories yet", "Add a preference above or ask a model to remember it in chat.", "memories.empty", Icon));
         }
         else
         {
@@ -69,17 +66,13 @@ internal sealed class MemoriesView : HostTopicView<MemoriesViewModel>
         Body.Children.Add(Switch(model, folders: true));
         foreach (FolderMemories folder in model.Folders)
         {
-            var path = new TextBlock { Text = folder.RootPath, Style = SettingsParts.Style("Ag1SettingsHelp"), Margin = new Thickness(0, 16, 0, 8) };
+            var path = new TextBlock { Text = folder.RootPath, Style = SettingsParts.Style("Ag1SettingsHelp"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 8) };
             Body.Children.Add(path);
             Border frame = SettingsParts.Frame(folder.Entries.Select(row => (UIElement)Row(model, row, folder: true, dim: !model.FoldersOn)));
             AutomationProperties.SetAutomationId(frame, "memories.folder." + folder.WorkspaceId);
             AutomationProperties.SetName(frame, "What models keep about " + folder.RootPath);
             Body.Children.Add(frame);
         }
-
-        TextBlock foot = SettingsParts.Foot((model.FoldersOn ? MemoriesViewModel.FolderLine : MemoriesViewModel.FoldersOffLine) + (model.Folders.Count == 0 ? " Nothing is kept about a folder yet." : string.Empty));
-        AutomationProperties.SetAutomationId(foot, "memories.folders.given");
-        Body.Children.Add(foot);
     }
 
     /// <summary>The switch of memories about the owner, or of notes about folders: saved at once, for every session from its next message.</summary>
@@ -91,7 +84,12 @@ internal sealed class MemoriesView : HostTopicView<MemoriesViewModel>
         AutomationProperties.SetAutomationId(toggle, folders ? "memories.folders.switch" : "memories.switch");
         AutomationProperties.SetName(toggle, name);
         toggle.Toggled += (_, _) => Faults.Run(async () => await model.SwitchAsync(folders, toggle.IsOn, CancellationToken.None).ConfigureAwait(true));
-        return SettingsParts.Frame([SettingsParts.Setting(name, folders ? "Give models what they kept about the folder they work in." : "Give the model these entries with each message, in every session.", toggle)]);
+        string words = folders
+            ? (on ? MemoriesViewModel.FolderLine : MemoriesViewModel.FoldersOffLine) + (model.Folders.Count == 0 ? " No folder notes yet." : string.Empty)
+            : (on ? MemoriesViewModel.GivenLine : MemoriesViewModel.OffLine) + "  " + model.Count + " in use.";
+        var detail = new TextBlock { Text = words };
+        AutomationProperties.SetAutomationId(detail, folders ? "memories.folders.given" : "memories.given");
+        return SettingsParts.Frame([SettingsParts.Setting(name, detail, toggle)]);
     }
 
     private static Grid AddBox(MemoriesViewModel model)
@@ -176,12 +174,13 @@ internal sealed class MemoriesView : HostTopicView<MemoriesViewModel>
 
     private static Grid Line(FrameworkElement start, FrameworkElement end)
     {
-        var line = new Grid { MinHeight = 56, Padding = new Thickness(16, 8, 16, 8), ColumnSpacing = 12 };
+        var line = new Grid { MinHeight = 56, Padding = new Thickness(0, 12, 0, 12), ColumnSpacing = 12 };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.Children.Add(start);
         Grid.SetColumn(end, 1);
         line.Children.Add(end);
+        SettingsLayout.Respond(line, start, end, end is Button ? 164 : 224);
         return line;
     }
 

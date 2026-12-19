@@ -27,6 +27,17 @@ public sealed partial class ThemeTokenTests
     }
 
     [Fact]
+    public void The_active_settings_row_stands_out_from_the_sidebar_in_each_theme()
+    {
+        foreach (ThemeTokens theme in ThemeTokens.All)
+        {
+            Assert.True(Contrast.Ratio(theme.Accent, theme.Sidebar) >= 1.18, theme.Name);
+            Assert.True(Contrast.Ratio(theme.Foreground, theme.Accent) >= Contrast.Minimum, theme.Name);
+            Assert.True(Contrast.Ratio(theme.MutedForeground, theme.Accent) >= Contrast.Minimum, theme.Name);
+        }
+    }
+
+    [Fact]
     public void The_token_record_holds_exactly_the_token_table()
     {
         Dictionary<string, string[]> table = TokenTable();

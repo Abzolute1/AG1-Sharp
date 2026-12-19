@@ -10,8 +10,8 @@ dictionary against this table.
 | sidebar | `#1d1d1d` | `#171b2e` | `#e3e2dd` |
 | card | `#282828` | `#242a46` | `#f6f5f1` |
 | popover | `#242424` | `#2a3051` | `#f9f8f4` |
-| muted / accent | `#252525` / `#2e2e2e` | `#343d60` / `#2e385b` | `#e2e2dd` |
-| muted-foreground | `#ababab` | `#bac6e2` | `#636461` |
+| muted / accent | `#252525` / `#2e2e2e` | `#343d60` / `#2e385b` | `#e2e2dd` / `#cecdc7` |
+| muted-foreground | `#ababab` | `#bac6e2` | `#555653` |
 | border | `#303030` | `#384363` | `#d4d3cd` |
 | primary / on-primary | `#ededed` / `#181818` | `#7285dc` / `#171b2e` (AG1 uses `#ffffff` here, which is 3.5:1; changed to reach 4.9:1) | `#414756` / `#ffffff` |
 | ring (focus) | `#a6a6a6` | `#7fa0dd` | `#536697` |

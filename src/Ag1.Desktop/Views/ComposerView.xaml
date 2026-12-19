@@ -43,7 +43,9 @@
           <Button x:Name="OpenLogButton" Grid.Column="1" Style="{StaticResource Ag1ChipButton}" Content="Open its log" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.AutomationId="composer.local.log" AutomationProperties.Name="Open the log of the model on this PC" />
         </Grid>
         <!-- The folder line (plan revision 150): while the chat has no turn, the folder it works in and the chooser; one quiet line under it. -->
-        <StackPanel x:Name="FolderSlot" Spacing="4" />
+        <Grid x:Name="ChatFolder">
+          <StackPanel x:Name="FolderSlot" Spacing="4" />
+        </Grid>
         <views:GoalTrackerView x:Name="GoalTracker" Visibility="{x:Bind local:Binds.Shown(Context.Shell.TaskPane.Goal.HasGoal), Mode=OneWay, FallbackValue=Collapsed}" />
       </StackPanel>
       <Border x:Name="Card" x:FieldModifier="internal" Grid.Row="1" Background="{StaticResource Ag1ComposerBrush}" BorderBrush="{StaticResource Ag1ComposerBorderBrush}" BorderThickness="1" CornerRadius="22" AutomationProperties.AutomationId="composer.card">
@@ -58,7 +60,9 @@
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
           <!-- The live to-do list (2026-12-10): its own view, above the plan strip, so that the plan's actions stay next to the input. -->
-          <views:TodoStripView x:Name="Todos" x:FieldModifier="internal" Grid.Row="0" />
+          <Grid x:Name="ChatTodos" Grid.Row="0">
+            <views:TodoStripView x:Name="Todos" x:FieldModifier="internal" />
+          </Grid>
           <!-- The plan strip (v11, stage D; Plan-v11): while a goal's plan waits for review. Review… opens it in the approval sheet;
                Send back with notes returns it to planning and gives the keyboard to the input. Its top corners are the card's, inside
                its hairline, unless the to-do list is over it. -->

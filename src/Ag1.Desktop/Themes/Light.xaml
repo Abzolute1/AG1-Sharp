@@ -7,8 +7,8 @@
   <Color x:Key="Ag1CardColor">#f6f5f1</Color>
   <Color x:Key="Ag1PopoverColor">#f9f8f4</Color>
   <Color x:Key="Ag1MutedColor">#e2e2dd</Color>
-  <Color x:Key="Ag1AccentColor">#e2e2dd</Color>
-  <Color x:Key="Ag1MutedForegroundColor">#636461</Color>
+  <Color x:Key="Ag1AccentColor">#cecdc7</Color>
+  <Color x:Key="Ag1MutedForegroundColor">#555653</Color>
   <Color x:Key="Ag1BorderColor">#d4d3cd</Color>
   <Color x:Key="Ag1PrimaryColor">#414756</Color>
   <Color x:Key="Ag1OnPrimaryColor">#ffffff</Color>

@@ -66,17 +66,19 @@ internal static class OwnerApp
         WindowCapture capture;
         try
         {
-            capture = settled ? WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(250)) : WindowCapture.Of(app.Window.CurrentNativeWindowHandle);
+            capture = settled ? WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(250), RecordMovement) : WindowCapture.Of(app.Window.CurrentNativeWindowHandle);
         }
         catch (TimeoutException timeout)
         {
-            // Keep a diagnostic pair for a failing stability check. A moving frame never passes as a capture.
-            Directory.CreateDirectory(Captures);
-            var handle = app.Window.CurrentNativeWindowHandle;
-            WindowCapture first = WindowCapture.Of(handle);
-            first.Save(Path.Combine(Captures, name + "-moving-a.png"));
-            WindowCapture.Of(handle).Save(Path.Combine(Captures, name + "-moving-b.png"));
             throw new TimeoutException($"The {name} view did not settle.", timeout);
+        }
+
+        void RecordMovement(WindowCapture first, WindowCapture second)
+        {
+            // Save the pair that actually differed. Two fresh frames can be identical.
+            Directory.CreateDirectory(Captures);
+            first.Save(Path.Combine(Captures, name + "-moving-a.png"));
+            second.Save(Path.Combine(Captures, name + "-moving-b.png"));
         }
 
         Directory.CreateDirectory(Captures);

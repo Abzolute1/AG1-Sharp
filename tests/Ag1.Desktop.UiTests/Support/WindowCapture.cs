@@ -106,10 +106,11 @@ internal sealed record WindowCapture(int Width, int Height, uint[] Pixels)
     /// transition still running is not what is kept. It captures again and again rather than sleeping.
     /// </summary>
     /// <exception cref="TimeoutException">The window kept changing for 10 s.</exception>
-    public static WindowCapture Settled(HWND handle, TimeSpan still)
+    public static WindowCapture Settled(HWND handle, TimeSpan still, Action<WindowCapture, WindowCapture>? onMovement = null)
     {
         long began = TimeProvider.System.GetTimestamp();
         WindowCapture last = Of(handle);
+        WindowCapture previous = last;
         long since = TimeProvider.System.GetTimestamp();
         int changes = 0, left = 0, top = 0, right = 0, bottom = 0;
         while (TimeProvider.System.GetElapsedTime(began) < TimeSpan.FromSeconds(10))
@@ -135,6 +136,7 @@ internal sealed record WindowCapture(int Width, int Height, uint[] Pixels)
                     }
                 }
 
+                previous = last;
                 last = next;
                 since = TimeProvider.System.GetTimestamp();
             }
@@ -144,6 +146,7 @@ internal sealed record WindowCapture(int Width, int Height, uint[] Pixels)
             }
         }
 
+        onMovement?.Invoke(previous, last);
         throw new TimeoutException(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The window kept changing for 10 s. {changes} changes in {last.Width} × {last.Height}, last at ({left}, {top}) to ({right}, {bottom})."));
     }
 
