@@ -42,6 +42,9 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable,
     /// <summary>Rename, pin, archive, delete and the Ultra switch of a session, through the Host.</summary>
     public SessionCare Care { get; }
 
+    /// <summary>Open an image editor bound to the current connection, if connected.</summary>
+    public ImageEditorClient? OpenImageEditor() => _link.Connection is { } active ? new ImageEditorClient(active) : null;
+
     /// <summary>Unsent messages owned by the window, across conversation view lifetimes.</summary>
     public ComposerDrafts Drafts { get; } = new();
 

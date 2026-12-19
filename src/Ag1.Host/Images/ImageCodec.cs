@@ -88,7 +88,7 @@ internal static class ImageCodec
     /// Decodes the first frame of <paramref name="bytes"/>, turned as its orientation says, at the size <paramref name="fit"/> gives for
     /// its upright size; refuses one that states more than <see cref="ImageLimits.MaxSourcePixels"/> before decoding any pixel.
     /// </summary>
-    private static async Task<(int Width, int Height, byte[] Pixels)> DecodeAsync(byte[] bytes, Func<int, int, (int, int)> fit, bool premultiplied = false)
+    internal static async Task<(int Width, int Height, byte[] Pixels)> DecodeAsync(byte[] bytes, Func<int, int, (int, int)> fit, bool premultiplied = false)
     {
         using var source = new InMemoryRandomAccessStream();
         await source.WriteAsync(bytes.AsBuffer());
@@ -118,7 +118,8 @@ internal static class ImageCodec
         return pixels.Length == (long)width * height * 4 ? (width, height, pixels) : throw new InvalidOperationException("The decoder gave pixels of another size.");
     }
 
-    private static async Task<byte[]> EncodeAsync(byte[] pixels, int width, int height, string mediaType)
+    /// <summary>Encode upright straight BGRA pixels, omitting metadata and auxiliary frames.</summary>
+    internal static async Task<byte[]> EncodeAsync(byte[] pixels, int width, int height, string mediaType)
     {
         bool jpeg = string.Equals(mediaType, "image/jpeg", StringComparison.Ordinal);
         using var target = new InMemoryRandomAccessStream();

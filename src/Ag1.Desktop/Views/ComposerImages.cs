@@ -99,6 +99,17 @@ internal static class ComposerImages
         }
     }
 
+    /// <summary>An explicit editor attachment follows the same temporary-file lifecycle as a pasted picture.</summary>
+    internal static async Task<string> StageAsync(ReadOnlyMemory<byte> png, TimeProvider time, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(PastedFolder);
+        RemoveOld(time);
+        string path = FreeName(time.GetLocalNow());
+        await using FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await file.WriteAsync(png, cancellationToken).ConfigureAwait(false);
+        return path;
+    }
+
     /// <summary>A file name for a picture pasted at <paramref name="now"/> that no file in the folder has yet.</summary>
     private static string FreeName(DateTimeOffset now)
     {

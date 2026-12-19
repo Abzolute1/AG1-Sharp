@@ -12,6 +12,12 @@ public static class ImageMethods
 {
     /// <summary>Owner only: an image's pixels at a size that fits, and on request its stored PNG or JPEG bytes, to copy or save.</summary>
     public const string Read = "image.read";
+
+    /// <summary>Owner only. Decode a chosen file into a metadata-free editing canvas on this PC.</summary>
+    public const string Prepare = "image.prepare";
+
+    /// <summary>Owner only. Submit one explicitly requested creation or edit to the selected image provider.</summary>
+    public const string Render = "image.render";
 }
 
 /// <summary><c>image.read</c>'s request.</summary>

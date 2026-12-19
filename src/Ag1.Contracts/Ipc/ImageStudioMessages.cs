@@ -1,0 +1,48 @@
+namespace Ag1.Contracts.Ipc;
+
+/// <summary>Limits for still images in the editor. The encoded image, preview or selection share a bounded IPC frame.</summary>
+public static class ImageStudio
+{
+    /// <summary>A single chosen local file, or an encoded canvas, in bytes.</summary>
+    public const int MaxFileBytes = 8 * 1024 * 1024;
+
+    /// <summary>Longest side of a canvas, in pixels.</summary>
+    public const int MaxSide = 1536;
+
+    /// <summary>Maximum pixels in a canvas, independently of the length of a side.</summary>
+    public const int MaxPixels = 1536 * 1024;
+
+    /// <summary>Longest side of the copy the desktop draws.</summary>
+    public const int PreviewSide = 768;
+
+    /// <summary>Prompt limit in UTF-16 code units.</summary>
+    public const int MaxPrompt = 4000;
+
+    /// <summary>Stable Diffusion WebUI API on the IPv4 loopback interface.</summary>
+    public const string Local = "webui";
+
+    /// <summary>The OpenAI Images API with a key saved under OpenAI.</summary>
+    public const string OpenAi = "openai";
+}
+
+/// <summary>One explicitly selected file, decoded locally. The host receives no path.</summary>
+public sealed record ImagePrepareBody(ReadOnlyMemory<byte> File);
+
+/// <summary>
+/// A single owner action. Local uses a loopback port and the loaded checkpoint. OpenAI requires its own model ID and
+/// explicit consent for this request. An edit supplies the canvas PNG and optionally one byte per pixel, 255 to replace
+/// or zero to keep. A missing mask edits the entire canvas.
+/// </summary>
+public sealed record ImageRenderBody(
+    string Service,
+    string Prompt,
+    int Width,
+    int Height,
+    int? Port = null,
+    string? Model = null,
+    bool? SendToOpenAi = null,
+    ReadOnlyMemory<byte>? Source = null,
+    ReadOnlyMemory<byte>? Mask = null);
+
+/// <summary>A clean PNG for saving or iterating, plus a bounded premultiplied BGRA preview for the desktop to paint.</summary>
+public sealed record ImageCanvasBody(int Width, int Height, ReadOnlyMemory<byte> Png, int PreviewWidth, int PreviewHeight, ReadOnlyMemory<byte> Pixels, bool Resized);
