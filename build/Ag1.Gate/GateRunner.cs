@@ -53,6 +53,7 @@ internal sealed class GateRunner
                 continue;
             }
 
+            await _log.WriteLineAsync($"Starting {step.Id} {step.Title}").ConfigureAwait(false);
             StepOutcome outcome = await RunStepAsync(step, context, cancellationToken).ConfigureAwait(false);
             context.Outcomes.Add(outcome);
             await _log.WriteLineAsync(string.Create(

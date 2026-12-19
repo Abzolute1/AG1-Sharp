@@ -10,6 +10,9 @@ internal sealed record CommandSpec(string FileName, IReadOnlyList<string> Argume
     /// <summary>Inspect the output in memory without recording machine inventories in the log or report.</summary>
     public bool OmitOutputFromLog { get; init; }
 
+    /// <summary>Optional wall-clock limit including startup and shutdown of an external test runner.</summary>
+    public TimeSpan? Timeout { get; init; }
+
     /// <summary>The command line as recorded in the gate report.</summary>
     public string Display => FileName + " " + string.Join(' ', Arguments.Select(static a => a.Contains(' ', StringComparison.Ordinal) ? $"\"{a}\"" : a));
 

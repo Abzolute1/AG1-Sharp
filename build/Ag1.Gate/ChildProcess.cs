@@ -51,14 +51,28 @@ internal sealed class ChildProcess
         process.Start();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (command.Timeout is { } timeout)
+        {
+            deadline.CancelAfter(timeout);
+        }
+
+        bool expired = false;
         try
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            process.Kill(entireProcessTree: true);
-            throw;
+            // A grandchild may still own the output pipe even though the test runner itself exited.
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            expired = true;
+            Append(output, "The test process exceeded its wall-clock limit. The gate fails this step without a retry.");
         }
 
         string text;
@@ -69,7 +83,7 @@ internal sealed class ChildProcess
 
         Directory.CreateDirectory(Path.GetDirectoryName(outputFile)!);
         await File.WriteAllTextAsync(outputFile, command.OmitOutputFromLog ? "Inventory omitted.\n" : text, cancellationToken).ConfigureAwait(false);
-        return new CommandResult(command.Display, process.ExitCode, Stopwatch.GetElapsedTime(started), outputFile, text);
+        return new CommandResult(command.Display, expired ? 124 : process.ExitCode, Stopwatch.GetElapsedTime(started), outputFile, text);
     }
 
     private static void Append(StringBuilder output, string? line)

@@ -48,8 +48,31 @@ internal sealed class TestStep : GateStep
         string[] arguments = _coverage
             ? ["test", "--project", $"tests/{_project}/{_project}.csproj", "-c", "Release", "--coverage", "--coverage-output-format", "cobertura", "--report-trx", "--results-directory", results, .. _filter]
             : ["test", "--project", $"tests/{_project}/{_project}.csproj", "-c", "Release", "--report-trx", "--results-directory", results, .. _filter];
-        CommandSpec command = CommandSpec.Dotnet("test-" + _resultsName, arguments) with { Environment = Environment?.Invoke(context) };
+        // Keep a stuck suite from consuming the entire hosted job and losing every other test result.
+        // The test platform gets time to report the long-running cases before the outer process limit.
+        int minutes = _project switch
+        {
+            "Ag1.Host.Tests" => 40,
+            "Ag1.Desktop.UiTests" => 110,
+            "Ag1.Setup.UiTests" => 35,
+            _ => 0,
+        };
+        if (minutes > 0)
+        {
+            arguments = [.. arguments, "--timeout", minutes.ToString(CultureInfo.InvariantCulture) + "m", "--long-running", "120", "--no-ansi"];
+        }
+
+        CommandSpec command = CommandSpec.Dotnet("test-" + _resultsName, arguments) with
+        {
+            Environment = Environment?.Invoke(context),
+            Timeout = minutes > 0 ? TimeSpan.FromMinutes(minutes + 5) : null,
+        };
         CommandResult run = await context.RunAsync(command, cancellationToken).ConfigureAwait(false);
+
+        if (run.ExitCode == 124)
+        {
+            return StepVerdict.Fail("The test process exceeded its wall-clock limit. See the test log for the last completed cases.");
+        }
 
         string directory = Path.Combine(context.GateDirectory, "tests", _resultsName);
         string? report = Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*.trx").FirstOrDefault() : null;
@@ -62,7 +85,20 @@ internal sealed class TestStep : GateStep
         context.TestRuns.Add(summary);
         string detail = string.Create(CultureInfo.InvariantCulture, $"{summary.Passed}/{summary.Total} passed, {summary.Failed} failed, {summary.Skipped} skipped");
         bool passed = run.ExitCode == 0 && summary.Total > 0 && summary.Failed == 0 && summary.Skipped == 0 && summary.Passed == summary.Total;
-        return passed ? StepVerdict.Pass(detail) : StepVerdict.Fail($"{detail} (exit {run.ExitCode})");
+        return passed ? StepVerdict.Pass(detail) : StepVerdict.Fail($"{detail} (exit {run.ExitCode})" + FailedCases(report));
+    }
+
+    // Emit case names as each suite finishes. The final report may not be available if the whole job is interrupted.
+    // Exclude theory arguments, captured output and machine-specific paths from the hosted progress log.
+    private static string FailedCases(string report)
+    {
+        string[] names = [.. XDocument.Load(report).Descendants()
+            .Where(static element => element.Name.LocalName is "UnitTestResult" && element.Attribute("outcome")?.Value is "Failed" or "Timeout" or "Aborted")
+            .Select(static element => element.Attribute("testName")?.Value ?? string.Empty)
+            .Where(static name => name.StartsWith("Ag1.", StringComparison.Ordinal))
+            .Select(static name => new string([.. name.TakeWhile(static c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')]))
+            .Distinct(StringComparer.Ordinal).Take(25)];
+        return names.Length == 0 ? string.Empty : " Cases: " + string.Join(", ", names);
     }
 
     /// <summary>Reads the <c>Counters</c> element of a TRX report.</summary>
