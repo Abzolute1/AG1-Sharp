@@ -100,6 +100,9 @@ internal sealed class RequestRouter
     /// <summary>The sites' icons a client asks for (audit of 2026-12-03); null for a Host composed without them.</summary>
     public Web.SiteIcons? Icons { get; init; }
 
+    /// <summary>Owner-initiated image generation and editing. Never exposed to model tools.</summary>
+    public Images.StudioService? Studio { get; init; }
+
     /// <summary>The user's web search choices (2026-12-03), for <c>web.settings.get</c> and <c>web.settings.set</c>.</summary>
     public Web.WebSettings? Web { get; init; }
 
@@ -121,15 +124,7 @@ internal sealed class RequestRouter
     public async Task<JsonElement> DispatchAsync(ClientConnection from, Envelope request, CancellationToken cancellationToken)
     {
         string method = request.Method ?? string.Empty;
-        if ((UiMethods.OwnerOnly.Contains(method, StringComparer.Ordinal) || LocalMethods.OwnerOnly.Contains(method, StringComparer.Ordinal) || ConnectionMethods.IsOwnerOnly(method) || PreviewMethods.OwnerOnly.Contains(method, StringComparer.Ordinal) || OutputMethods.OwnerOnly.Contains(method, StringComparer.Ordinal) || MemoryRequests.OwnerOnly(method)) && !from.IsOwner)
-        {
-            throw NotOwner(from, method);
-        }
-
-        if (UiMethods.NotYetAvailable.Contains(method, StringComparer.Ordinal))
-        {
-            throw new Ag1Exception(ErrorCodes.MethodUnavailable, $"'{method}' is not available in this build.");
-        }
+        MethodAccess.Check(from, method);
 
         if (SessionRequests.Handles(method))
         {
@@ -193,7 +188,8 @@ internal sealed class RequestRouter
             UiMethods.UsageLimitSet => IpcBody.Encode(await Usage().SetLimitsAsync(IpcBody.Decode<UsageLimitSetBody>(request.Body), cancellationToken).ConfigureAwait(false)),
             UiMethods.EventsSubscribe => await SubscribeAsync(from, request).ConfigureAwait(false),
             UiMethods.HostStatus => IpcBody.Encode(await StatusAsync(from, IpcBody.Decode<HostStatusRequestBody>(request.Body), cancellationToken).ConfigureAwait(false)),
-            SiteIconMethods.Read or ImageMethods.Read or WebMethods.SettingsGet or WebMethods.SettingsSet => await WebAsync(method, request, cancellationToken).ConfigureAwait(false),
+            ImageMethods.Read or ImageMethods.Prepare or ImageMethods.Render => await ImageRequests.HandleAsync(method, request.Body, _images, Studio, cancellationToken).ConfigureAwait(false),
+            SiteIconMethods.Read or WebMethods.SettingsGet or WebMethods.SettingsSet => await WebAsync(method, request, cancellationToken).ConfigureAwait(false),
             UiMethods.HostLogs => IpcBody.Encode(new HostLogsBody(LogDirectory ?? throw new Ag1Exception(ErrorCodes.MethodUnavailable, "This Host keeps no log."))),
             UiMethods.HostStop => Stop(),
             UiMethods.HostUninstall => IpcBody.Encode(await _uninstall.RunAsync(from, IpcBody.Decode<HostUninstallBody>(request.Body), cancellationToken).ConfigureAwait(false)),
@@ -247,15 +243,9 @@ internal sealed class RequestRouter
         result.Error?.Value,
         result.ErrorMessage is { Length: > 0 } said ? Ag1.Domain.Secrets.Redactor.Shared.Redact(said.Length > MaxErrorMessage ? said[..MaxErrorMessage] : said) : null);
 
-    /// <summary>Stops one worker (C34) or background task (C39) at once.</summary>
     /// <summary>The web methods (2026-12-03): a site's icon, and the user's web search choices.</summary>
     private async Task<JsonElement> WebAsync(string method, Envelope request, CancellationToken cancellationToken)
     {
-        if (string.Equals(method, ImageMethods.Read, StringComparison.Ordinal))
-        {
-            return IpcBody.Encode(await _images.ReadAsync(IpcBody.Decode<ImageReadBody>(request.Body), cancellationToken).ConfigureAwait(false));
-        }
-
         if (string.Equals(method, SiteIconMethods.Read, StringComparison.Ordinal))
         {
             return IpcBody.Encode(await (Icons ?? throw new Ag1Exception(ErrorCodes.MethodUnavailable, "This Host fetches no site icons.")).ReadAsync(IpcBody.Decode<SiteIconBody>(request.Body).Host, cancellationToken).ConfigureAwait(false));
@@ -370,19 +360,6 @@ internal sealed class RequestRouter
             default:
                 return IpcBody.Encode(await _requests.SetPolicyAsync(from, IpcBody.Decode<PolicySetBody>(request.Body), cancellationToken).ConfigureAwait(false));
         }
-    }
-
-    /// <summary>The refusal of an owner-only method from another connection: what is the owner's, and where to do it (row D-P8-115 for goals).</summary>
-    private static Ag1Exception NotOwner(ClientConnection from, string method)
-    {
-        string because = from.RoleReason is { } reason ? $"{from.Role}, because {reason}" : from.Role;
-        return new Ag1Exception(ErrorCodes.RoleNotPermitted, method is UiMethods.GoalPause or UiMethods.GoalResume
-            ? $"Pausing a goal, resuming it and changing its limits are the owner's. Do it from the desktop app, or from ag1s at a console whose input and output are not redirected; this connection is {because}."
-            : method is UiMethods.GoalContinue
-                ? $"Continuing an executing goal is the owner's. Do it from the desktop app, or from ag1s at a console whose input and output are not redirected; this connection is {because}."
-            : method is UiMethods.GoalSay
-                ? $"A message to a goal is the owner's: the model reads it as the owner's words. Give it from ag1s at a console whose input and output are not redirected; this connection is {because}."
-            : $"'{method}' is accepted only from an owner connection; this one is {because}.");
     }
 
     /// <summary>The run state of a session with an open turn or not, and its active goal's phase, if any.</summary>

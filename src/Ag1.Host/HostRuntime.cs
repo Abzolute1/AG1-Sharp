@@ -120,6 +120,9 @@ internal sealed class HostRuntime : IAsyncDisposable
             LogDirectory = log.Directory,
             Local = new LocalModels.LocalModelMethods(_local),
             Icons = sites,
+            Studio = new Images.StudioService(hostEgress, origin =>
+                ConnectionWiring.ProviderEgressOf(options, providers, staging, time, (candidate, network) => !network
+                    && string.Equals(origin, candidate, StringComparison.Ordinal), _providerPool), _sessions.Usage!.Limits, time),
             Web = web,
             Sandboxes = launcher.StatusAsync,
             Connections = connections,
