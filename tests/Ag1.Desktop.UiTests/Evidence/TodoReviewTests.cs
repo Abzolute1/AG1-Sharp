@@ -48,7 +48,7 @@ public sealed class TodoReviewTests
         string file = DisplayPreferences.FileIn(host.DataDirectory);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         await File.WriteAllTextAsync(file, "window=20,20,1800,1125,False\ntheme=" + theme + "\n", Ct);
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, Ct);
+        await using DesktopApp app = await Keyboard.LaunchAsync(host.DataDirectory, Ct);
         var run = new Run(app, host, scene, shown, tone, []);
 
         await OpenAndClosedAsync(run);

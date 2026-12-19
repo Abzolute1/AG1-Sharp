@@ -41,6 +41,8 @@ internal static class PolishCapture
         DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: true, environment, Ct);
         try
         {
+            // Start at the review's default size so the sidebar fits even at 150% scale.
+            Resize(app, Sizes[1]);
             await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "shell.host-status", StringComparison.Ordinal) && element.Name.EndsWith(", owner", StringComparison.Ordinal)), "the owner role", Ct);
             return app;
         }

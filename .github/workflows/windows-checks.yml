@@ -20,20 +20,29 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Gallery
-            label: Windows 11 scaled mockups
-            os: windows-11-arm
-          - phase: Interface
-            label: Windows 11 evidence and previews
-            os: windows-11-arm
-          - phase: Chat
-            label: Native image and transcript journeys
+          - phase: Native
+            label: Preview and console
             os: windows-latest
-          - phase: Installer
-            label: Installer and scale checks
+          - phase: Chat
+            label: Turns, images and approvals
+            os: windows-latest
+          - phase: Boards
+            label: Visible commands and connections
+            os: windows-latest
+          - phase: Gallery
+            label: Settings, files and layout
+            os: windows-latest
+          - phase: Interface
+            label: Plans, mockups and transcript
+            os: windows-latest
+          - phase: Sessions
+            label: Navigation, ownership and journals
+            os: windows-latest
+          - phase: Preview
+            label: Windows 11 script repairs
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 65
+    timeout-minutes: 62
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

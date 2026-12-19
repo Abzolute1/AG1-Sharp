@@ -338,7 +338,7 @@ internal sealed class PreviewWeb
     {
         if (Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out Uri? address) && Page.Owns(address) && Page.Key is { } key)
         {
-            args.Request.Headers.SetHeader(PreviewMethods.KeyHeader, key);
+            PreviewFileRequest.Prepare(_view.CoreWebView2, args, address, key, Safely);
             return;
         }
 

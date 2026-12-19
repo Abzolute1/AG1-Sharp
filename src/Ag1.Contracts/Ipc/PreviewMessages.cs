@@ -36,6 +36,9 @@ public static class PreviewMethods
 
     /// <summary>The header the pane carries the file server's key in, on every request of its page to the server.</summary>
     public const string KeyHeader = "X-AG1S-Preview";
+
+    /// <summary>Marks the browser's optional icon lookup on this file server. It conveys no permission.</summary>
+    public const string DefaultIconHeader = "X-AG1S-Default-Icon";
 }
 
 /// <summary>The body of <c>preview.requested</c>: one action for the pane to run.</summary>

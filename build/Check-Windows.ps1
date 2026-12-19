@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface', 'Payload', 'Performance', 'Platform', 'Installer', 'Shell', 'Chat', 'Native', 'Boards', 'Gallery')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface', 'Payload', 'Performance', 'Platform', 'Installer', 'Shell', 'Chat', 'Native', 'Boards', 'Gallery', 'Sessions', 'Preview')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -30,8 +30,38 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
         $options += '--'
         foreach ($class in $Classes) { $options += @('--filter-class', ((Split-Path -Leaf $path) + '.' + $class)) }
     }
-    $report = @(dotnet @options 2>&1)
-    $code = $LASTEXITCODE
+    if ($Project -eq 'Desktop.Ui') {
+        $minutes = if ($Label -eq 'PolishAuditTests') { 24 } else { 7 }
+        $options[$options.IndexOf('32m')] = "${minutes}m"
+        $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
+        $start.WorkingDirectory = (Get-Location).Path
+        $start.UseShellExecute = $false
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $start.WindowStyle = 'Hidden'
+        foreach ($item in $options) {
+            if ($item -eq '--report-trx') { $start.ArgumentList.Add('--no-build') }
+            $start.ArgumentList.Add($item)
+        }
+        $process = [Diagnostics.Process]::Start($start)
+        try {
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            if (!$process.WaitForExit(60000 * ($minutes + 1))) {
+                "Deadline for $Label. Terminating its disposable test process tree."
+                $process.Kill($true)
+                $null = $process.WaitForExit(15000)
+                $code = 124
+            } else { $code = $process.ExitCode }
+            $report = foreach ($reader in $stdout,$stderr) {
+                if ($reader.Wait(12000)) { $reader.Result -split '\r?\n' }
+                else { "A descendant retained a process stream in $Label" }
+            }
+        } finally { $process.Dispose() }
+    } else {
+        $report = @(dotnet @options 2>&1)
+        $code = $LASTEXITCODE
+    }
     $trx = Get-ChildItem -LiteralPath $out -File -Filter '*.trx' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($trx) {
         $result = ([xml](Get-Content -LiteralPath $trx.FullName -Raw)).TestRun.Results.UnitTestResult
@@ -115,7 +145,7 @@ switch ($Group) {
         1..10 | ForEach-Object { Invoke-RegressionCheck Desktop @('Shell.OpenRowTests') "session$_" -Coverage }
         Invoke-RegressionCheck Contracts @() contracts -Coverage
     }
-    { $_ -in 'Chat', 'Native', 'Boards', 'Gallery', 'Interface' } {
+    { $_ -in 'Chat', 'Native', 'Boards', 'Gallery', 'Sessions', 'Preview', 'Interface' } {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         $env:AG1S_VM_FOREGROUND = '1'
@@ -131,10 +161,79 @@ switch ($Group) {
         foreach ($name in 'approval','keep-server','memory','preview-tabs') {
             $null = [IO.Directory]::CreateDirectory((Join-Path $root $name))
         }
+        dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
+        if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
-            Shell = @(
+            Chat = @(
+                'Conversation.ConversationUiTests',
+                'Approvals.ApprovalDialogTests',
+                'Calm.CalmUiTests',
+                'Conversation.ImageEditorUiTests',
+                'Conversation.ImageOwnerUiTests',
+                'Conversation.SvgDrawingUiTests',
+                'Conversation.ThinkingFoldUiTests',
+                'Conversation.ThinkingWindowUiTests',
+                'Conversation.TranscriptScrollTests',
+                'TaskPane.WorkStopUiTests'
+            )
+            Native = @(
+                'Preview.PreviewUiTests',
+                'Preview.BoardOwnerUiTests',
+                'Preview.BoardPickPictureUiTests',
+                'Preview.BoardPictureTests',
+                'Preview.BoardSurfaceUiTests',
+                'Preview.BoardUiTests',
+                'Preview.MockupPromptFocusUiTests',
+                'Preview.MockupPromptUiTests',
+                'Preview.MockupUiTests',
+                'Preview.PreviewAgainUiTests',
+                'Preview.PreviewKeysUiTests',
+                'Preview.PreviewPictureUiTests',
+                'Preview.PreviewScriptPolicyUiTests'
+            )
+            Boards = @(
+                'Evidence.SheetScreenshotTests',
+                'Evidence.AnswerPictureScreenshotTests',
+                'Evidence.ApprovalCardScreenshotTests',
+                'Evidence.ApprovalScreenshotTests',
+                'Evidence.ChromeScreenshotTests',
+                'Evidence.KeepServerScreenshotTests',
+                'Evidence.MemoriesScreenshotTests',
+                'Evidence.MenuScreenshotTests',
+                'Evidence.ScreenshotTests',
+                'Evidence.SessionBoardTests',
+                'Evidence.ShellScreenshotTests',
+                'Evidence.StartScreenshotTests',
+                'Evidence.TranscriptScreenshotTests',
+                'Evidence.WiringBoardTests'
+            )
+            Gallery = @(
+                'Evidence.OutputsPanelTests',
+                'Evidence.SettingsConnectionsBoardTests',
+                'Evidence.PolishAuditTests',
+                'Evidence.SettingsBackendsUsageBoardTests',
+                'Evidence.SettingsBehaviourBoardTests',
+                'Evidence.SettingsBoardTests',
+                'Evidence.SettingsScreenshotTests'
+            )
+            Interface = @(
+                'Evidence.TodoReviewTests',
+                'Evidence.BoardSurfaceReviewTests',
+                'Evidence.DecisionCardReviewTests',
+                'Evidence.LongTranscriptTests',
+                'Evidence.MockupReviewTests',
+                'Evidence.PastedTextUiTests',
+                'Evidence.PlanOfferReviewTests',
+                'Evidence.PlanTabReviewTests',
+                'Evidence.PreviewTabsReviewTests',
+                'Evidence.SkillsReviewTests'
+            )
+            Sessions = @(
+                'Parity.ParityTests',
                 'Accessibility.AutomationTreeTests',
                 'Accessibility.KeyboardTests',
+                'Ownership.DesktopOwnerTests',
+                'Parity.ParityJournalTests',
                 'Settings.SettingsFocusUiTests',
                 'Shell.CaptionButtonsUiTests',
                 'Shell.FolderChooserUiTests',
@@ -146,59 +245,13 @@ switch ($Group) {
                 'Shell.StartUiTests',
                 'Theme.ThemeChoiceUiTests'
             )
-            Chat = @(
-                'Approvals.ApprovalDialogTests',
-                'Calm.CalmUiTests',
-                'Conversation.ConversationUiTests',
-                'Conversation.ImageEditorUiTests',
-                'Conversation.ImageOwnerUiTests',
-                'Conversation.SvgDrawingUiTests',
-                'Conversation.ThinkingFoldUiTests',
-                'Conversation.ThinkingWindowUiTests',
-                'Conversation.TranscriptScrollTests',
-                'TaskPane.WorkStopUiTests'
-            )
-            Native = @('Preview.PreviewUiTests')
-            Boards = @(
-                'Evidence.SettingsConnectionsBoardTests',
-                'Evidence.SessionBoardTests',
-                'Evidence.WiringBoardTests',
-                'Evidence.ScreenshotTests',
-                'Conversation.ConversationUiTests',
-                'Approvals.ApprovalDialogTests'
-            )
-            Gallery = @(
-                'Evidence.BoardSurfaceReviewTests',
-                'Evidence.ChromeScreenshotTests',
-                'Evidence.DecisionCardReviewTests',
-                'Evidence.MockupReviewTests',
-                'Evidence.SettingsBoardTests',
-                'Evidence.PolishAuditTests',
-                'Evidence.TodoReviewTests'
-            )
-            Interface = @(
-                'Evidence.ApprovalCardScreenshotTests',
-                'Evidence.KeepServerScreenshotTests',
-                'Evidence.MemoriesScreenshotTests',
-                'Evidence.PreviewTabsReviewTests'
+            Preview = @(
+                'Preview.PreviewUiTests'
             )
         }
-        if ($Group -eq 'Boards') {
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..2] connections
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][3..5] chat
-        } elseif ($Group -eq 'Chat') {
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][1] Calm
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][3] Editor
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][4..6] Images
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][7..9] Transcript
-        } elseif ($Group -eq 'Gallery') {
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..3] Windows
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][4..6] Tasks
-        } elseif ($Group -eq 'Interface') {
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..1] Cards
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][2..3] Panels
-        } else {
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group] $Group
+        foreach ($class in $cases[$Group]) {
+            $label = ($class -split '\.')[-1]
+            Invoke-RegressionCheck Desktop.Ui @($class) $label
         }
     }
 }

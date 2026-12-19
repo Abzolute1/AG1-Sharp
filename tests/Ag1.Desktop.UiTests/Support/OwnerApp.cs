@@ -19,10 +19,12 @@ internal static class OwnerApp
     /// <summary>A Host whose clients, the unseen app among them, have the role they ask for.</summary>
     public static Task<DesktopHost> HostAsync(CancellationToken cancellationToken) => DesktopHost.StartAsync(new FixedVerifier(), cancellationToken);
 
-    /// <summary>The app, unseen, connected as the owner.</summary>
-    public static async Task<DesktopApp> LaunchAsync(DesktopHost host, CancellationToken cancellationToken)
+    /// <summary>Connect as the owner. Only keyboard checks on a disposable VM need a foreground window.</summary>
+    public static async Task<DesktopApp> LaunchAsync(DesktopHost host, CancellationToken cancellationToken, bool keyboard = false)
     {
-        DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, cancellationToken);
+        DesktopApp app = keyboard
+            ? await Keyboard.LaunchAsync(host.Options.DataDirectory, cancellationToken)
+            : await DesktopApp.LaunchAsync(host.Options.DataDirectory, cancellationToken);
         try
         {
             await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "shell.host-status", StringComparison.Ordinal) && element.Name.EndsWith(", owner", StringComparison.Ordinal)), "the owner role", cancellationToken);

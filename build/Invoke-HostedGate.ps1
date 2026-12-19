@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [switch]$Release,
-    [ValidateSet('P8', 'P5', 'DesktopX64', 'Arm64', 'Permissions', 'Commands', 'Interface', 'Payload', 'Performance', 'Platform', 'Installer', 'Shell', 'Chat', 'Native', 'Boards', 'Gallery')]
+    [ValidateSet('P8', 'P5', 'DesktopX64', 'Arm64', 'Permissions', 'Commands', 'Interface', 'Payload', 'Performance', 'Platform', 'Installer', 'Shell', 'Chat', 'Native', 'Boards', 'Gallery', 'Sessions', 'Preview')]
     [string]$Phase = 'P8',
     [switch]$Diagnostics,
     [guid]$RunId = [guid]::Empty
@@ -77,7 +77,7 @@ function Invoke-StandardGate {
         & (Join-Path $PSScriptRoot 'Test-NativeDesktop.ps1')
         return
     }
-    if ($Phase -in 'Permissions', 'Commands', 'Interface', 'Payload', 'Performance', 'Platform', 'Installer', 'Shell', 'Chat', 'Native', 'Boards', 'Gallery') {
+    if ($Phase -in 'Permissions', 'Commands', 'Interface', 'Payload', 'Performance', 'Platform', 'Installer', 'Shell', 'Chat', 'Native', 'Boards', 'Gallery', 'Sessions', 'Preview') {
         & (Join-Path $PSScriptRoot 'Check-Windows.ps1') -Group $Phase
         return
     }

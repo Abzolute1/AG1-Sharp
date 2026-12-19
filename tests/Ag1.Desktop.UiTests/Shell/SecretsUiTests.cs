@@ -37,23 +37,7 @@ public sealed class SecretsUiTests
 
             // A Host before the provider setup asks in the approval sheet (SI-11), whose fields name the key and its fingerprint, never the
             // key; since it, the owner typing the key into the owner's own window is the authorisation (provider.key.set).
-            try
-            {
-                await ApproveIfAskedAsync(app, Canary, "Anthropic, Connected");
-            }
-            catch (TimeoutException failure)
-            {
-                bool saved = (await host.SecretStatusAsync("provider", "anthropic")).Present;
-                IReadOnlyList<Element> rows = Element.Visible(app.Uia, app.Window);
-                bool problem = rows.Any(static item => IsRow(item, "Anthropic, Key not accepted"));
-                bool editor = rows.Any(static item => item.AutomationId is "secrets.provider.anthropic.value");
-                bool refused = rows.Any(static item => item.Name.StartsWith("Not saved", StringComparison.Ordinal));
-                bool empty = rows.Any(static item => item.Name.StartsWith("Paste a key", StringComparison.Ordinal));
-                bool replace = rows.Any(static item => item.AutomationId is Row + ".group.replace");
-                IUIAutomationElementArray matches = app.Window.FindAll(TreeScope.TreeScope_Descendants, app.Uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, Row + ".group"));
-                bool hidden = matches.Length > 0 && matches.GetElement(0).CurrentIsOffscreen;
-                throw new TimeoutException($"Provider state saved={saved} refused={refused} empty={empty} problem={problem} editor={editor} replace={replace} groups={matches.Length} offscreen={hidden}.", failure);
-            }
+            await ApproveIfAskedAsync(app, Canary, "Anthropic, Connected");
             Ag1.Contracts.Ipc.SecretStatusBody status = await host.SecretStatusAsync("provider", "anthropic");
             Assert.True(status.Present);
             Assert.Matches("^[0-9a-f]{8}$", status.Fingerprint8);
