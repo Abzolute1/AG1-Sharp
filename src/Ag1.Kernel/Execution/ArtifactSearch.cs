@@ -61,6 +61,10 @@ internal static class ArtifactSearch
             }
 
             age++;
+            if (hits.Count == MostCandidates)
+            {
+                break;
+            }
         }
 
         return CognitionJson.Build(writer =>

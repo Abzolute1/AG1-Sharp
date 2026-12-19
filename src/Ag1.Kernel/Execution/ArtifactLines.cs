@@ -20,13 +20,17 @@ internal static class ArtifactLines
     /// <summary>The most bytes of text one read returns.</summary>
     public const int MostBytes = 32_768;
 
+    internal const int MinimumSlice = 256;
+
+    internal static int Smaller(int bytes) => Math.Max(MinimumSlice, bytes * 3 / 4);
+
     /// <summary>
     /// Lines <paramref name="range"/> (<c>"120"</c> or <c>"120-180"</c>) of <paramref name="artifact"/>, whose content is <paramref name="content"/>,
     /// at most <paramref name="mostBytes"/> bytes of them: the session's page, so that a part read back stays whole in the conversation (row
     /// D-P8-96), as a page read by offset does. The answer names the part it holds and the lines to read next.
     /// </summary>
     /// <exception cref="ToolException">The range is not one, or starts past the artifact's end.</exception>
-    public static JsonElement Read(ArtifactRecorded artifact, byte[] content, string range, int mostBytes = MostBytes)
+    public static JsonElement Read(ArtifactRecorded artifact, byte[] content, string range, int mostBytes = MostBytes, Func<string, bool>? fits = null)
     {
         mostBytes = Math.Clamp(mostBytes, 1, MostBytes);
         (int first, int? asked) = Parse(range);
@@ -39,23 +43,29 @@ internal static class ArtifactLines
 
         int last = Math.Min(total, Math.Min(asked ?? (first + NextLines - 1), first + MostLines - 1));
         int start = starts[first - 1];
-        while (last > first && End(starts, content, last) - start > mostBytes)
+        int end;
+        string text;
+        while (true)
         {
-            last--;
-        }
+            while (last > first && End(starts, content, last) - start > mostBytes)
+            {
+                last--;
+            }
 
-        // A single line longer than one read is shown in part; the rest is read by offset.
-        int end = Math.Min(End(starts, content, last), start + mostBytes);
-        while (end < content.Length && end > start && (content[end] & 0xC0) == 0x80)
-        {
-            end--;
-        }
+            // A single line longer than one read is shown in part. Resume at a whole UTF-8 character.
+            end = start + Math.Min(End(starts, content, last) - start, mostBytes);
+            while (end < content.Length && end > start && (content[end] & 0xC0) == 0x80)
+            {
+                end--;
+            }
 
-        var text = new StringBuilder();
-        string[] lines = Encoding.UTF8.GetString(content, start, end - start).Split('\n');
-        for (int index = 0; index < lines.Length && first + index <= last; index++)
-        {
-            text.Append((first + index).ToString(CultureInfo.InvariantCulture)).Append("| ").Append(lines[index].TrimEnd('\r')).Append('\n');
+            text = Numbered(content, start, end, first, last);
+            if (fits is null || end - start <= MinimumSlice || fits(text))
+            {
+                break;
+            }
+
+            mostBytes = Smaller(end - start);
         }
 
         return CognitionJson.Build(writer =>
@@ -75,13 +85,29 @@ internal static class ArtifactLines
 
             writer.WriteString("lines", string.Create(CultureInfo.InvariantCulture, $"{first}-{last}"));
             writer.WriteNumber("totalLines", total);
-            if (last < total)
+            if (end < End(starts, content, last))
+            {
+                writer.WriteBoolean("partialLine", true);
+            }
+            else if (last < total)
             {
                 writer.WriteString("nextLines", string.Create(CultureInfo.InvariantCulture, $"{last + 1}-{Math.Min(total, last + NextLines)}"));
             }
 
-            writer.WriteString("text", text.ToString());
+            writer.WriteString("text", text);
         });
+    }
+
+    private static string Numbered(byte[] content, int start, int end, int first, int last)
+    {
+        var text = new StringBuilder();
+        string[] lines = Encoding.UTF8.GetString(content, start, end - start).Split('\n');
+        for (int index = 0; index < lines.Length && first + index <= last; index++)
+        {
+            text.Append((first + index).ToString(CultureInfo.InvariantCulture)).Append("| ").Append(lines[index].TrimEnd('\r')).Append('\n');
+        }
+
+        return text.ToString();
     }
 
     private static (int First, int? Last) Parse(string range)

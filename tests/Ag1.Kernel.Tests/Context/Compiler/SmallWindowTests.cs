@@ -11,6 +11,94 @@ public sealed class SmallWindowTests
 {
     private const string Hash = "123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0";
 
+    [Theory]
+    [InlineData(true, false, false, true, "artifact")]
+    [InlineData(true, false, false, true, "grep")]
+    [InlineData(true, true, false, false, "artifact")]
+    [InlineData(true, false, true, false, "artifact")]
+    [InlineData(false, false, false, false, "artifact")]
+    public void A_new_page_or_search_can_replace_old_previews_before_it_has_to_be_evicted(bool local, bool appendOnly, bool leased, bool keep, string tool)
+    {
+        var branch = new List<BranchItem> { new UserItem(1, new UserMessage("Read these files.")) };
+        AddBatch(branch, "read", 14, 12_000);
+        var ledger = new Dictionary<long, Rung>();
+        for (int index = 2; index < branch.Count; index++)
+        {
+            var prior = (ResultItem)branch[index];
+            branch[index] = prior with { Leased = leased };
+            ledger[prior.Seq] = Rung.ResultStub;
+        }
+
+        int admitted = branch.Count;
+        AddBatch(branch, tool, 1, 2_560);
+        var page = (ResultItem)branch[^1];
+        if (string.Equals(tool, "artifact", StringComparison.Ordinal))
+        {
+            branch[^1] = page with { Stored = page.Stored! with { Page = new PageRange(0, 2_560, 12_000) } };
+        }
+
+        CompileOptions options = Branches.Options(16_384, admitted) with
+        {
+            Budget = Branches.Budget(16_384) with { SmallLocalWindow = local },
+            Counter = OpenAiCounter.Local,
+            Permit = appendOnly ? Ag1.Kernel.Context.Working.RewritePermit.AppendOnly : Ag1.Kernel.Context.Working.RewritePermit.Always,
+        };
+        CompileResult uncapped = ContextCompiler.Compile(branch, ledger, options);
+        CompileOptions fit = options with { ArrivalLine = uncapped.Stats.InView - 80 };
+        CompileResult result = ContextCompiler.Compile(branch, ledger, fit);
+
+        Assert.True(result.Stats.InView <= fit.ArrivalLine);
+        Assert.Equal(15, result.Projection.OfType<ToolResultMessage>().Count());
+        Assert.Equal(keep, result.Projection.OfType<ToolResultMessage>().Last().Equals(page.Written));
+        if (keep)
+        {
+            Assert.All(result.Reductions, reduction =>
+            {
+                Assert.True(reduction.Seq < page.Seq);
+                Assert.Equal(Rung.MetadataEvicted, reduction.Rung);
+            });
+            foreach (var reduction in result.Reductions)
+            {
+                ledger[reduction.Seq] = reduction.Rung;
+            }
+
+            CompileResult replay = ContextCompiler.Compile(branch, ledger, fit);
+            Assert.Empty(replay.Reductions);
+            Assert.Equal(result.Projection, replay.Projection);
+        }
+        else
+        {
+            Assert.Equal(page.Seq, Assert.Single(result.Reductions).Seq);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_new_artifact_page_can_replace_a_previously_sent_search_when_there_are_no_previews_left(bool leased)
+    {
+        var branch = new List<BranchItem> { new UserItem(1, new UserMessage("Find the numbers in these files.")) };
+        AddBatch(branch, "grep", 1, 4_000);
+        var prior = (ResultItem)branch[^1];
+        branch[^1] = prior with { Leased = leased };
+        int admitted = branch.Count;
+        AddBatch(branch, "artifact", 1, 3_900);
+        var page = (ResultItem)branch[^1];
+        branch[^1] = page with { Stored = page.Stored! with { Page = new PageRange(0, 3_900, 20_145) } };
+        CompileOptions options = Branches.Options(16_384, admitted) with
+        {
+            Budget = Branches.Budget(16_384) with { SmallLocalWindow = true },
+            Counter = OpenAiCounter.Local,
+        };
+        var ledger = new Dictionary<long, Rung>();
+        CompileResult full = ContextCompiler.Compile(branch, ledger, options);
+        CompileOptions fit = options with { ArrivalLine = full.Stats.InView - 400 };
+        CompileResult result = ContextCompiler.Compile(branch, ledger, fit);
+        Assert.True(result.Stats.InView <= fit.ArrivalLine);
+        Assert.Equal(leased ? page.Seq : prior.Seq, Assert.Single(result.Reductions).Seq);
+        Assert.Contains(leased ? prior.Written : page.Written, result.Projection);
+    }
+
     [Fact]
     public void A_read_exposes_the_first_lines_instead_of_repeating_the_source_metadata()
     {

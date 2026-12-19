@@ -140,9 +140,9 @@ internal sealed class CompactionView
         };
         int adjusted = WireCounter.LocalTextUnits(text);
         int tokens = budget.EstimateTokens(units - text.Length + adjusted);
-        if (adjusted > text.Length)
+        if (adjusted - text.Length > text.Length / 4)
         {
-            // An average learned from prose can underestimate a freshly expanded, densely numbered archive.
+            // A dense archive needs a floor, but a few accents in ordinary prose do not.
             tokens = Math.Max(tokens, (text.Length + 1) / 2);
         }
 

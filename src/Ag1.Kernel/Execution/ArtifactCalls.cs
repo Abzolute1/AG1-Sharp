@@ -3,6 +3,7 @@ using System.Text.Json;
 using Ag1.Contracts.Events;
 using Ag1.Domain.Errors;
 using Ag1.Domain.Ids;
+using Ag1.Kernel.Context.Compiler;
 using Ag1.Kernel.Context.Recorded;
 using Ag1.Kernel.Sessions;
 
@@ -70,7 +71,7 @@ internal sealed class ArtifactCalls
     /// </summary>
     private void RequireLeaseRoom(ArtifactRecorded leased)
     {
-        Context.Compiler.ContextBudget budget = Budget();
+        ContextBudget budget = Budget();
         long Cost(ArtifactRecorded artifact) => budget.EstimateTokens((int)Math.Min(int.MaxValue - EnvelopeUnits, artifact.Bytes) + EnvelopeUnits);
         long held = Shelf.ActiveLeases.Where(lease => lease.ArtifactId != leased.ArtifactId).Select(lease => Shelf.Artifact(lease.ArtifactId)).OfType<ArtifactRecorded>().Sum(Cost);
         long cost = Cost(leased);
@@ -83,22 +84,24 @@ internal sealed class ArtifactCalls
     }
 
     /// <summary>The session's context budget, with the calibration its estimates use now.</summary>
-    private Context.Compiler.ContextBudget Budget()
+    private ContextBudget Budget()
     {
         KernelOptions options = _scope.Options;
-        decimal factor = options.CalibrateTokens ? _scope.Record.Calibration.Effective : options.Context.Calibration;
-        return Context.Compiler.ContextBudget.From(options.Context with { Calibration = factor }, Context.Compiler.WorkingMemory.FloorOf(options.MaxOutputTokens));
+        CalibrationRecord calibration = _scope.Record.Calibration;
+        decimal factor = options.CalibrateTokens
+            ? calibration.Drifted ? calibration.Taken : calibration.Effective
+            : options.Context.Calibration;
+        return Context.Calibration.Budget(options, factor);
     }
 
     /// <summary>
     /// The most bytes a page may have so that, read back, it stays in the conversation (2026-12-03): three quarters of what one result
-    /// may keep (<see cref="Context.Compiler.ContextBudget.ResultCap"/>, a quarter of the target), less its envelope. A page above
+    /// may keep (<see cref="ContextBudget.ResultCap"/>, a quarter of the target), less its envelope. A page above
     /// the cap was stored again the moment it arrived, so a small window read the same page over and over and never saw it.
     /// A UTF-8 byte is at most one UTF-16 unit, so the bytes bound the units the estimate counts.
     /// </summary>
-    private int PageLimit()
+    private static int PageLimit(ContextBudget budget)
     {
-        Context.Compiler.ContextBudget budget = Budget();
         long units = (long)Math.Floor(budget.ResultCap * 3m / budget.Calibration) * 3 / 4 - EnvelopeUnits;
         while (units > MinPage && budget.EstimateTokens((int)Math.Min(int.MaxValue, units + EnvelopeUnits)) > budget.ResultCap * 3 / 4)
         {
@@ -161,9 +164,21 @@ internal sealed class ArtifactCalls
     private async Task<JsonElement> ReadAsync(ArtifactRecorded artifact, JsonElement arguments)
     {
         byte[] content = await ArtifactContent.ReadAsync(_scope.Ports.Blobs, artifact, CancellationToken.None).ConfigureAwait(false);
+        ContextBudget budget = Budget();
+        if (_scope.Record.Working.Current is { } working && working.Ceiling < budget.Target)
+        {
+            budget = budget.WithMarks((int)working.Ceiling, (int)working.LowWater);
+        }
+
+        // Bound the numbered text as it will actually appear. A raw byte limit misses
+        // both the cost of the line numbers and dense data on a small local wire.
+        WireCounter wire = WireCounter.For(_scope.Options.Provider);
+        bool Fits(string text) => budget.EstimateTokens(wire.ResultUnits(text, budget) + EnvelopeUnits)
+            + (budget.SmallLocalWindow ? 2 * WireCounter.TemplateTokensPerMessage : 0) <= budget.ResultCap * 9 / 10;
+
         if (Text(arguments, "lines") is { } lines)
         {
-            return ArtifactLines.Read(artifact, content, lines, PageLimit());
+            return ArtifactLines.Read(artifact, content, lines, PageLimit(budget), Fits);
         }
 
         int requested = Number(arguments, "offset") ?? 0;
@@ -175,9 +190,17 @@ internal sealed class ArtifactCalls
         // A page starts and ends on whole UTF-8 characters: a continuation byte is never its first or its last.
         // The schema bounds length to MinPage..MaxPage; a small context window takes less, and the result says so (2026-12-10).
         int asked = Number(arguments, "length") ?? DefaultPage;
-        int page = Math.Clamp(Math.Min(asked, PageLimit()), MinPage, MaxPage);
+        int page = Math.Clamp(Math.Min(asked, PageLimit(budget)), MinPage, MaxPage);
         int start = Boundary(content, requested);
-        int end = Boundary(content, Math.Min(content.Length, start + page));
+        int end = Boundary(content, start + Math.Min(content.Length - start, page));
+        string text = Encoding.UTF8.GetString(content, start, end - start);
+        while (page > ArtifactLines.MinimumSlice && !Fits(text))
+        {
+            page = ArtifactLines.Smaller(Math.Min(end - start, page));
+            end = Boundary(content, start + page);
+            text = Encoding.UTF8.GetString(content, start, end - start);
+        }
+
         return CognitionJson.Build(writer =>
         {
             if (page < asked && arguments.TryGetProperty("length", out _) && start + page < content.Length)
@@ -198,7 +221,7 @@ internal sealed class ArtifactCalls
                 writer.WriteNull("next");
             }
 
-            writer.WriteString("text", Encoding.UTF8.GetString(content, start, end - start));
+            writer.WriteString("text", text);
         });
     }
 
@@ -220,7 +243,11 @@ internal sealed class ArtifactCalls
 
         // An archive holds what left the view as it was sent, stubs and markers that name other artifacts among it: searched when it is
         // named, never with all the others, where every hit would be found twice (CV-7; audit 2026-12-02, X4).
-        IEnumerable<ArtifactRecorded> searched = arguments.TryGetProperty("id", out _) ? [Find(arguments)] : Shelf.Newest.Where(artifact => !Context.Compiler.Archive.Is(artifact)).Except(KeptOutput.DroppedOf(Shelf));
+        // A previous search or listing is another index, not a new copy of the evidence.
+        IEnumerable<ArtifactRecorded> searched = arguments.TryGetProperty("id", out _)
+            ? [Find(arguments)]
+            : Shelf.Newest.Where(static artifact => !Archive.Is(artifact)
+                && artifact is not { Kind: ArtifactKind.Result, Tool: KernelTools.Artifact }).Except(KeptOutput.DroppedOf(Shelf));
         return ArtifactSearch.RunAsync(_scope.Ports.Blobs, searched, query, limit, CancellationToken.None);
     }
 }

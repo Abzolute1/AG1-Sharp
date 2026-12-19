@@ -60,7 +60,7 @@ internal abstract class WireCounter
     public int Tokens(BranchItem item, ModelMessage? message, TailItem? previousTail, ContextBudget budget) => message switch
     {
         null => 0,
-        UserMessage user => budget.EstimateTokens(user.Text.Length + ImageUnits(user)),
+        UserMessage user => budget.EstimateTokens(ResultUnits(user.Text, budget) + ImageUnits(user)),
         TailMessage tail => TailTokens(item as TailItem, tail, previousTail, budget),
         // The assistant's arguments and the result text are counted separately. The model's
         // delimiters around both sides add up in a parallel batch before calibration can react.
@@ -71,15 +71,13 @@ internal abstract class WireCounter
     };
 
     /// <summary>
-    /// Local tokenizers can spend a token per digit. Large tables, identifiers and hashes can
-    /// arrive together before calibration has seen any of them. Price each digit as one token
-    /// in dense results on calibrated small windows. Use the same estimate regardless
-    /// of which state messages the wire keeps.
+    /// A small local window can receive dense data in a paste or several tool replies before
+    /// calibration sees their cost. Include the extra units on both local chat templates.
     /// </summary>
     internal int ResultUnits(string text, ContextBudget budget) =>
         budget.SmallLocalWindow && Images == ImageWire.Local ? LocalTextUnits(text) : text.Length;
 
-    /// <summary>Archives expanded for compaction and their original tool results share this digit allowance.</summary>
+    /// <summary>Use the same allowance in live messages and when expanding archives for a summary.</summary>
     internal static int LocalTextUnits(string text)
     {
         if (text.Length < 256)
@@ -88,15 +86,32 @@ internal abstract class WireCounter
         }
 
         int digits = 0;
-        foreach (char character in text)
+        int singletons = 0;
+        int extra = 0;
+        for (int index = 0; index < text.Length; index++)
         {
+            char character = text[index];
             if (char.IsAsciiDigit(character))
             {
                 digits++;
             }
+            else if (!char.IsAscii(character))
+            {
+                // Three units pay for one token. Wide scripts and supplementary characters
+                // can each take several pieces, even inside otherwise ordinary log lines.
+                extra += char.IsSurrogate(character) ? 3 : character >= '\u0800' ? 2 : 1;
+            }
+            else if (index > 0 && index + 1 < text.Length && char.IsAsciiDigit(text[index - 1])
+                && char.IsAsciiDigit(text[index + 1]))
+            {
+                // A lone letter in a hash, a date separator or a space between numbers can
+                // each form a separate token. Count it once, only in digit-heavy text.
+                singletons++;
+            }
         }
 
-        return digits > text.Length / 8 ? text.Length + (digits * (ContextBudget.UnitsPerToken - 1)) : text.Length;
+        int numeric = digits > text.Length / 8 ? (digits + singletons) * (ContextBudget.UnitsPerToken - 1) : 0;
+        return text.Length + extra + numeric;
     }
 
     /// <summary>

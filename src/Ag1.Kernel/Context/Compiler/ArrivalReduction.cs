@@ -35,6 +35,7 @@ internal static class ArrivalReduction
     public static void FitArrivals(this ReductionPass pass)
     {
         // As the last resort (row D-P8-96) every result in view, sent or not, protected or not: none is kept whole at a size that cannot be sent.
+        MakeRoomForRetrieval(pass);
         int from = pass.Options.SetAsideAll ? 0 : Math.Min(pass.Options.Admitted, pass.Slots.Length);
         SetAsideLargest(pass, from, Rung.ResultStub);
         if (pass.Options.SetAsideAll)
@@ -46,6 +47,48 @@ internal static class ArrivalReduction
                 && pass.Options.Permit != Working.RewritePermit.AppendOnly)
             {
                 new Rounds(pass.Slots, pass.Options).MakeRoomForLatest(pass);
+            }
+        }
+    }
+
+    /// <summary>
+    /// In a permitted rewrite shorten previews the model has seen before making it
+    /// request the search or page it just asked for a second time.
+    /// Keep the original artifact handles, call pairs, leases and skill pins.
+    /// </summary>
+    private static void MakeRoomForRetrieval(ReductionPass pass)
+    {
+        int admitted = Math.Min(pass.Options.Admitted, pass.Slots.Length);
+        if (pass.Total <= pass.Options.ArrivalLine || !pass.Options.Budget.SmallLocalWindow
+            || pass.Options.Permit == Working.RewritePermit.AppendOnly || admitted == 0
+            || !pass.Slots.Skip(admitted).Any(static slot => slot is
+            { Rung: Rung.Verbatim, Item: ResultItem { Tool: "artifact" or "grep", Stored: not null } }))
+        {
+            return;
+        }
+
+        // Newest first to preserve as much of the prefix as possible.
+        for (int index = admitted - 1; index >= 0 && pass.Total > pass.Options.ArrivalLine; index--)
+        {
+            Slot prior = pass.Slots[index];
+            if (prior is { LeaseHeld: false, Pinned: false, Rung: Rung.ResultStub, Item: ResultItem { Leased: false } })
+            {
+                pass.Raise(prior, Rung.MetadataEvicted);
+            }
+        }
+
+        // If only handles remain, trade an earlier whole search or page for a preview.
+        for (int index = admitted - 1; index >= 0 && pass.Total > pass.Options.ArrivalLine; index--)
+        {
+            Slot prior = pass.Slots[index];
+            if (prior is
+                {
+                    LeaseHeld: false, Pinned: false, Rung: Rung.Verbatim,
+                    Item: ResultItem { Tool: "artifact" or "grep", Leased: false } result
+                }
+                && ContextCompiler.Bytes(result) >= ContextCompiler.ResultStubBytes)
+            {
+                pass.Raise(prior, Rung.ResultStub);
             }
         }
     }

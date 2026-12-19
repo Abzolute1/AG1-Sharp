@@ -36,6 +36,13 @@ internal static class Calibration
 
     private static (ContextBudget Budget, Sha256Digest Key, int? Changed) Under(KernelOptions options, Sha256Digest toolSurface, decimal factor, bool changed)
     {
+        ContextBudget budget = Budget(options, factor);
+        return (budget, ConfigurationKey.Compute(options, budget, toolSurface), changed ? (int)(factor * 10_000m) : null);
+    }
+
+    /// <summary>Use the same wire allowances for a newly requested artifact page and the compile that will receive it.</summary>
+    internal static ContextBudget Budget(KernelOptions options, decimal factor)
+    {
         ContextBudget budget = ContextBudget.From(options.Context with { Calibration = factor }, Compiler.WorkingMemory.FloorOf(options.MaxOutputTokens));
         // Only measured small windows need a cold-start allowance for dense local output.
         // Keep this independent of whether the selected wire replays earlier state messages.
@@ -45,6 +52,6 @@ internal static class Calibration
             budget = budget with { SmallLocalWindow = true };
         }
 
-        return (budget, ConfigurationKey.Compute(options, budget, toolSurface), changed ? (int)(factor * 10_000m) : null);
+        return budget;
     }
 }

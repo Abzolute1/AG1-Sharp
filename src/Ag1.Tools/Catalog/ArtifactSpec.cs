@@ -115,7 +115,14 @@ internal sealed class ArtifactSpec : ToolSpec
         if (data.TryGetProperty("lines", out JsonElement lines) && data.TryGetProperty("totalLines", out JsonElement totalLines))
         {
             shown.Append(CultureInfo.InvariantCulture, $"\nlines {lines.GetString()} of {totalLines.GetInt64()}");
-            shown.Append(data.TryGetProperty("nextLines", out JsonElement nextLines) ? $"; next lines \"{nextLines.GetString()}\"" : "; the end");
+            if (data.TryGetProperty("partialLine", out JsonElement partial) && partial.ValueKind == JsonValueKind.True)
+            {
+                shown.Append(CultureInfo.InvariantCulture, $"; line continues at offset {offset + bytes}");
+            }
+            else
+            {
+                shown.Append(data.TryGetProperty("nextLines", out JsonElement nextLines) ? $"; next lines \"{nextLines.GetString()}\"" : "; the end");
+            }
         }
 
         return shown.Append('\n').Append(text.GetString()).ToString();
