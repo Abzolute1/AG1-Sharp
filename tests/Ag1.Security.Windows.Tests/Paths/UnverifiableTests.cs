@@ -8,6 +8,7 @@ using Ag1.Security.Windows.Paths;
 using Ag1.Security.Windows.Tests.Support;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32.Foundation;
+using Windows.Win32.Storage.FileSystem;
 
 namespace Ag1.Security.Windows.Tests.Paths;
 
@@ -38,6 +39,23 @@ public sealed class UnverifiableTests : IDisposable
             Assert.Equal(ErrorCodes.PathIoFailed, error.Code);
             Assert.Contains("failed with error", error.Message, StringComparison.Ordinal);
         });
+    }
+
+    [Fact]
+    public void An_error_while_inspecting_an_opened_folder_releases_its_handle_immediately()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_workspace.Root, "held")).FullName;
+        // Listing is permitted, but asking for the reparse tag on this handle is not. The query fails after the
+        // directory was opened without delete sharing. The failed open must not pin the directory until finalization.
+        WorkspacePathException error = Assert.Throws<WorkspacePathException>(() => AbsolutePath.Open(
+            folder,
+            FILE_ACCESS_RIGHTS.FILE_LIST_DIRECTORY,
+            FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE,
+            directory: true,
+            out _));
+        Assert.Equal(ErrorCodes.PathIoFailed, error.Code);
+        Directory.Delete(folder);
+        Assert.False(Directory.Exists(folder));
     }
 
     [Fact]

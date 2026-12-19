@@ -51,37 +51,44 @@ internal static class AbsolutePath
         }
 
         string[] components = path[3..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
-        SafeFileHandle current = NtFile.OpenDirectoryByPath(path[..3]);
-        for (int index = 0; index < components.Length; index++)
+        SafeFileHandle? current = NtFile.OpenDirectoryByPath(path[..3]);
+        try
         {
-            bool last = index == components.Length - 1;
-            NTCREATEFILE_CREATE_OPTIONS kind = last && !directory ? NTCREATEFILE_CREATE_OPTIONS.FILE_NON_DIRECTORY_FILE : NTCREATEFILE_CREATE_OPTIONS.FILE_DIRECTORY_FILE;
-            NTSTATUS status = NtFile.OpenChild(
-                current,
-                components[index],
-                last ? access : FILE_ACCESS_RIGHTS.FILE_READ_ATTRIBUTES,
-                last ? share : ShareAll,
-                NTCREATEFILE_CREATE_DISPOSITION.FILE_OPEN,
-                kind,
-                out SafeFileHandle next);
-            current.Dispose();
-            current = next;
-            Outcome outcome = Judge(status, current);
-            if (outcome != Outcome.Opened)
+            for (int index = 0; index < components.Length; index++)
             {
+                bool last = index == components.Length - 1;
+                NTCREATEFILE_CREATE_OPTIONS kind = last && !directory ? NTCREATEFILE_CREATE_OPTIONS.FILE_NON_DIRECTORY_FILE : NTCREATEFILE_CREATE_OPTIONS.FILE_DIRECTORY_FILE;
+                NTSTATUS status = NtFile.OpenChild(
+                    current,
+                    components[index],
+                    last ? access : FILE_ACCESS_RIGHTS.FILE_READ_ATTRIBUTES,
+                    last ? share : ShareAll,
+                    NTCREATEFILE_CREATE_DISPOSITION.FILE_OPEN,
+                    kind,
+                    out SafeFileHandle next);
                 current.Dispose();
-                return outcome;
+                current = next;
+                Outcome outcome = Judge(status, current);
+                if (outcome != Outcome.Opened)
+                {
+                    return outcome;
+                }
             }
-        }
 
-        if (components.Length == 0 && !directory)
+            if (components.Length == 0 && !directory)
+            {
+                return Outcome.NotFound;
+            }
+
+            handle = current;
+            current = null;
+            return Outcome.Opened;
+        }
+        finally
         {
-            current.Dispose();
-            return Outcome.NotFound;
+            // Keep ownership until every component has been checked. Querying the tag can itself fail.
+            current?.Dispose();
         }
-
-        handle = current;
-        return Outcome.Opened;
     }
 
     private static Outcome Judge(NTSTATUS status, SafeFileHandle opened)
