@@ -175,6 +175,34 @@ To hide reasoning, open the chat title menu and turn off **Show model thinking**
 Turn the switch back on to read any reasoning saved with earlier answers. This preference changes only the display.
 It doesn’t change what the model generates or how many tokens it uses.
 
+## Create and edit images
+
+Choose **Images** on the welcome screen or the landscape icon beside the message box. You can work without
+a chat model. The editor starts with a local provider each time you open it.
+
+- **Local WebUI** uses the checkpoint loaded in [Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API).
+  Start WebUI with its API enabled. Enter its port, usually 7860. AG1 contacts only the selected port at
+  `127.0.0.1` for this request. Use a server you trust with your prompt and images.
+- **OpenAI** uses the [Images API](https://developers.openai.com/api/docs/guides/image-generation).
+  Add your OpenAI key under **Settings → Models**. Select OpenAI in the editor, check the model ID and
+  confirm each request. Generating and editing can incur charges outside AG1’s cost totals. AG1 blocks
+  these requests while a spending limit is active. Stopping the wait cannot guarantee that the provider
+  stops processing or billing the request. AG1 never retries it automatically.
+
+To generate an image, choose a size, describe the picture and select **Generate image**. To edit a picture,
+open a still PNG, JPEG, WebP or BMP up to 8 MB, or use a result from the editor. Large images are resized
+locally to fit within 1,536 pixels per side and 1,572,864 pixels in total. Check the working dimensions
+below the picture.
+
+Paint over the area to change. Adjust the brush size, erase part of a selection or undo the last stroke.
+Describe the change and choose **Edit selection**. AG1 preserves the working image’s pixels outside the
+selection. Clear the selection to edit the whole image. **The provider receives the full working image
+even when you paint only a small area.** The editor removes the original file’s embedded metadata.
+
+Use the arrows to revisit recent versions and their selections. The editor keeps up to five canvases
+while it is open. Use **Save as** to keep a PNG. In an existing chat, **Attach to chat** adds a temporary
+copy to the draft for you to review. Sending that draft shares it with the chat model.
+
 ## Project instructions
 
 Rules you would otherwise repeat in every prompt, such as "use pnpm" or how to build and test, can be written once in an
@@ -635,6 +663,8 @@ jobs in Full access, or MCP servers configured for full rights. A remote MCP ser
 - The chosen model receives your prompts, context and tool results. These can include project files. If you choose
   a local model, network features such as GitHub, MCP, web tools and downloads can still contact other services.
   Review the permissions of tools, commands and servers before using them with sensitive files.
+- Opening a file in [Images](#create-and-edit-images) decodes it locally. Editing sends the prompt, full
+  working image and any selection to the chosen image provider. This provider is separate from your chat model.
 - `web_search` sends the search words to DuckDuckGo (`html.duckduckgo.com`, then `lite.duckduckgo.com`) and, when DuckDuckGo
   cannot answer or the question is about something recent, to Bing (`www.bing.com`). With a Brave Search key you added under
   Settings → Web search, Brave (`api.search.brave.com`) is asked first; the key stays in Windows' credential store and is sent

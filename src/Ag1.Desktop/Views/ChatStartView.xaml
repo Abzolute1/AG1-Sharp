@@ -70,16 +70,23 @@
             <Grid Grid.Row="2" Padding="8,0,8,8" ColumnSpacing="4">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <Button x:Name="AccessPicker" Style="{StaticResource Ag1ChipButton}" AutomationProperties.AutomationId="start.access" AutomationProperties.Name="How much the model may do in this new chat">
+              <Button x:Name="ImagesButton" Style="{StaticResource Ag1IconButton}"
+                      AutomationProperties.Name="Create or edit an image" AutomationProperties.AutomationId="start.images"
+                      ToolTipService.ToolTip="Create or edit an image">
+                <Path Width="18" Height="18" Stretch="None" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.25"
+                      Data="M4,3 H14 Q16,3 16,5 V13 Q16,15 14,15 H4 Q2,15 2,13 V5 Q2,3 4,3 M2.5,12 L6.5,8 L11,12.5 M9,10.5 L12,7.5 L15.5,11 M11.5,5.5 H12" />
+              </Button>
+              <Button x:Name="AccessPicker" Grid.Column="1" Style="{StaticResource Ag1ChipButton}" AutomationProperties.AutomationId="start.access" AutomationProperties.Name="How much the model may do in this new chat">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock x:Name="AccessLabel" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" />
                   <Path Width="10" Height="10" Stretch="Uniform" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.3" Data="M3,4.5 L6,7.5 L9,4.5" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <Button x:Name="ModelPicker" Grid.Column="1" HorizontalAlignment="Right" Style="{StaticResource Ag1ChipButton}" Padding="12,0,12,0" AutomationProperties.AutomationId="start.model" AutomationProperties.Name="Model for this new chat">
+              <Button x:Name="ModelPicker" Grid.Column="2" HorizontalAlignment="Right" Style="{StaticResource Ag1ChipButton}" Padding="12,0,12,0" AutomationProperties.AutomationId="start.model" AutomationProperties.Name="Model for this new chat">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                   <TextBlock x:Name="ModelLabel" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1SoftForegroundBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="240" />
                   <TextBlock x:Name="ModelEffort" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1SubtleForegroundBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" Visibility="Collapsed" />
@@ -88,7 +95,7 @@
               </Button>
               <Button
                   x:Name="SendButton"
-                  Grid.Column="2"
+                  Grid.Column="3"
                   Width="28"
                   Height="28"
                   MinHeight="0"

@@ -34,17 +34,17 @@
             <Button x:Name="AttachButton" Grid.Column="3" Content="Attach to chat" Style="{StaticResource Ag1QuietButton}"
                     AutomationProperties.AutomationId="image.attach" ToolTipService.ToolTip="Put a copy in the draft without sending it" />
           </Grid>
-          <Border Background="{StaticResource Ag1DrawingSurfaceBrush}" CornerRadius="10" BorderThickness="1"
+          <Border Background="{StaticResource Ag1BackgroundBrush}" CornerRadius="10" BorderThickness="1"
                   BorderBrush="{StaticResource Ag1BorderBrush}" Padding="8">
             <Grid x:Name="Viewport" Height="324">
               <StackPanel x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                 <Viewbox Width="72" Height="62" Margin="0,0,0,8" HorizontalAlignment="Center">
                   <Canvas Width="72" Height="62">
                     <Path Stroke="{StaticResource Ag1SubtleForegroundBrush}" StrokeThickness="1.5" Data="M8,10 H60 Q66,10 66,16 V48 Q66,54 60,54 H12 Q6,54 6,48 V16 Q6,10 12,10 M6,44 L23,28 L40,45 M35,40 L47,28 L66,47" />
-                    <Ellipse Canvas.Left="38" Canvas.Top="18" Width="6" Height="6" Fill="{StaticResource Ag1AccentBrush}" />
+                    <Ellipse Canvas.Left="38" Canvas.Top="18" Width="6" Height="6" Fill="{StaticResource Ag1MutedForegroundBrush}" />
                   </Canvas>
                 </Viewbox>
-                <TextBlock Text="Start with a description" Style="{StaticResource Ag1TextUiMedium}" TextAlignment="Center" />
+                <TextBlock Text="Start with a description" Foreground="{StaticResource Ag1ForegroundBrush}" Style="{StaticResource Ag1TextUiMedium}" TextAlignment="Center" />
                 <TextBlock Text="Or open an image to edit it." Style="{StaticResource Ag1TextHelp}" TextAlignment="Center"
                            Foreground="{StaticResource Ag1MutedForegroundBrush}" />
               </StackPanel>

@@ -55,7 +55,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         SendButton.Click += (_, _) => Send();
         QueueButton.Click += (_, _) => Send(queue: true);
         AttachButton.Click += (_, _) => Faults.Run(_attachments.AttachAsync);
-        ImagesButton.Click += (_, _) => Faults.Run(() => ImageEditorView.OpenAsync(this, _attachments));
+        ImagesButton.Click += (_, _) => Faults.Run(() => ImageEditorView.OpenAsync(this, Context?.Shell, _attachments));
         context.Shell.PropertyChanged += OnShellChanged;
         FollowDraft();
         FollowQueue();

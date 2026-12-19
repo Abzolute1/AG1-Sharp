@@ -14,6 +14,15 @@ public sealed class ImageEditorClient
     public Task<ImageCanvasBody> OpenAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) =>
         _connection.CallAsync<ImagePrepareBody, ImageCanvasBody>(ImageMethods.Prepare, new ImagePrepareBody(bytes), cancellationToken);
 
+    /// <summary>Show how to recover an owner connection without exposing the protocol message.</summary>
+    public static string Explain(HostCallException failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        return string.Equals(failure.Code, Domain.Errors.ErrorCodes.RoleNotPermitted.Value, StringComparison.Ordinal)
+            ? "Reopen Images from a visible AG1 window to generate or edit a picture."
+            : failure.Message;
+    }
+
     /// <summary>One explicitly requested generation or edit.</summary>
     public Task<ImageCanvasBody> RenderAsync(ImageRenderBody request, CancellationToken cancellationToken) =>
         _connection.CallAsync<ImageRenderBody, ImageCanvasBody>(ImageMethods.Render, request, cancellationToken);

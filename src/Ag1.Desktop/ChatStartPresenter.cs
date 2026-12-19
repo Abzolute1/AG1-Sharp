@@ -28,7 +28,7 @@ internal sealed class ChatStartPresenter
         Start = new ChatStart(new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences)), ui, Greeting.FileIn(SingleInstance.DataDirectory()), Clock(), history: GreetingHistory.Load(GreetingHistory.FileIn(SingleInstance.DataDirectory())));
         _controls = new ComposerControls(shell, view.PickerParts, nav.Show);
         _folders = new StartFolderPicker(shell, preferences, commands, Start, view, SelectWorkspace);
-        view.Attach(Start, () => Faults.Run(() => Start.SendAsync(CancellationToken.None)), () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer);
+        view.Attach(Start, () => Faults.Run(() => Start.SendAsync(CancellationToken.None)), () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer, () => Faults.Run(() => ImageEditorView.OpenAsync(view, shell)));
         shell.PropertyChanged += OnChanged;
         nav.PropertyChanged += OnChanged;
 

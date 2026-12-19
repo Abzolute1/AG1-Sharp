@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Conversation;
+using Ag1.Desktop.Presentation.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -34,12 +35,10 @@ internal sealed partial class ImageEditorView : UserControl
         NextButton.Click += (_, _) => Move(1);
         NewButton.Click += (_, _) =>
         {
-            if (Room(NewButton))
-            {
-                _versions.Add(null, generated: false);
-                Prompt.Text = string.Empty;
-                Present();
-            }
+            _versions.StartNew();
+            Prompt.Text = string.Empty;
+            Present();
+            Prompt.Focus(FocusState.Programmatic);
         };
         UndoMask.Click += (_, _) => Paint(undo: true);
         ClearMask.Click += (_, _) => Paint(undo: false);
@@ -55,26 +54,25 @@ internal sealed partial class ImageEditorView : UserControl
         _dialog.Closing += Closing;
     }
 
-    public static async Task OpenAsync(ComposerView view, ComposerAttachments attachments)
+    public static async Task OpenAsync(FrameworkElement view, ShellViewModel? shell, ComposerAttachments? attachments = null)
     {
-        if (view.XamlRoot is not { } root || view.Context is not { } context)
+        if (view.XamlRoot is not { } root || shell is null)
         {
             return;
         }
 
-        ConversationViewModel? origin = context.Shell.Conversation;
-        var editor = new ImageEditorView { _client = context.Shell.OpenImageEditor() };
-        if (origin is not null)
+        var editor = new ImageEditorView { _client = shell.OpenImageEditor() };
+        if (attachments is not null && view is ComposerView composer && shell.Conversation is { } origin)
         {
             editor._attach = async (image, token) =>
             {
-                if (!ReferenceEquals(origin, view.Context?.Shell.Conversation))
+                if (!ReferenceEquals(origin, composer.Context?.Shell.Conversation))
                 {
                     return false;
                 }
 
                 string path = await ComposerImages.StageAsync(image.Png, TimeProvider.System, token).ConfigureAwait(true);
-                if (!ReferenceEquals(origin, view.Context?.Shell.Conversation))
+                if (!ReferenceEquals(origin, composer.Context?.Shell.Conversation))
                 {
                     return false;
                 }
@@ -84,6 +82,7 @@ internal sealed partial class ImageEditorView : UserControl
             };
         }
 
+        editor.AttachButton.Visibility = Visible(editor._attach is not null);
         RoutedEventHandler onUnload = (_, _) => editor.Leave();
         view.Unloaded += onUnload;
         try
@@ -100,6 +99,7 @@ internal sealed partial class ImageEditorView : UserControl
     {
         _dialog.XamlRoot = root;
         _dialog.Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style;
+        _dialog.PrimaryButtonStyle = Application.Current.Resources["Ag1PrimaryButton"] as Style;
         _dialog.Content = this;
         _dialog.Title = "Images";
         _dialog.PrimaryButtonText = "Generate image";
@@ -215,8 +215,8 @@ internal sealed partial class ImageEditorView : UserControl
         }
 
         ConsentText.Text = image is null ? "Send this prompt to OpenAI once." : "Send the prompt, full image and any selection to OpenAI once.";
-        VersionNumber.Text = string.Create(CultureInfo.InvariantCulture, $"{_versions.Index + 1} / {_versions.Count}");
-        Versions.Visibility = Visible(_versions.Count > 1);
+        VersionNumber.Text = image is null ? "New" : string.Create(CultureInfo.InvariantCulture, $"{_versions.Index + 1} / {_versions.Count}");
+        Versions.Visibility = Visible(_versions.Count > 1 || _versions.CanGoBack);
         Fit();
         Changed();
     }
@@ -309,7 +309,7 @@ internal sealed partial class ImageEditorView : UserControl
             token.ThrowIfCancellationRequested();
             _versions.Add(next, generated: true);
             Present();
-            return "Image ready. Save a copy or describe your next edit.";
+            return _attach is null ? "Image ready. Save a copy or describe your next edit." : "Image ready. Save it, attach it to your draft or describe your next edit.";
         });
     }
 
@@ -355,7 +355,7 @@ internal sealed partial class ImageEditorView : UserControl
         }
         catch (HostCallException refused)
         {
-            Feedback.Text = refused.Message;
+            Feedback.Text = ImageEditorClient.Explain(refused);
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or COMException or ArgumentException)
         {

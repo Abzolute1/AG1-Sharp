@@ -78,15 +78,16 @@ public sealed class StartUiTests
     public async Task Choosing_a_project_before_the_first_send_defers_session_creation_until_send()
     {
         var scene = new BoardScene(TimeProvider.System.GetUtcNow());
+        SessionInfoBody projectChat = Chat(scene) with { WorkspaceId = scene.Code.WorkspaceId };
         int created = 0;
         await using ScriptedHost host = ScriptedHost.Start(scripted =>
         {
             scene.Serve(scripted);
-            scripted.Answer<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, _ => new SessionListBody(Volatile.Read(ref created) == 0 ? scene.Sessions() : [.. scene.Sessions(), Chat(scene)]))
+            scripted.Answer<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, _ => new SessionListBody(Volatile.Read(ref created) == 0 ? scene.Sessions() : [.. scene.Sessions(), projectChat]))
                 .Answer<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, _ =>
                 {
                     Interlocked.Increment(ref created);
-                    return Chat(scene);
+                    return projectChat;
                 })
                 .Answer<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, static _ => new TurnResultBody(TurnId.Parse("trn_0000000000000000000000000000000e"), TurnOutcome.EndTurn, 1, "Done.", BlockedOnApproval: false));
         });
@@ -104,12 +105,18 @@ public sealed class StartUiTests
             Ct);
         Assert.False(host.WasCalled(UiMethods.SessionCreate));
 
+        await app.UntilAsync(static visible => !visible.Any(static item =>
+            item.AutomationId.StartsWith("composer.folder.choice.", StringComparison.Ordinal)), "the folder menu to close", Ct);
         (await app.ElementAsync("start.box", Ct)).SetValue("Add the project readme");
+        await app.UntilAsync(static visible => visible.Any(static item => item.Enabled &&
+            string.Equals(item.AutomationId, "start.send", StringComparison.Ordinal)), "the project message to be ready", Ct);
         (await app.ElementAsync("start.send", Ct)).Invoke();
         await app.Uia.UntilAsync(() => host.WasCalled(UiMethods.PromptSend) ? app.Window : null, TimeSpan.FromSeconds(30), "the project chat's first message", Ct);
 
         SessionCreateBody create = IpcBody.Decode<SessionCreateBody>(host.Calls.Last(static call => string.Equals(call.Method, UiMethods.SessionCreate, StringComparison.Ordinal)).Body);
         Assert.Equal(scene.Code.WorkspaceId, create.WorkspaceId);
+        PromptSendBody prompt = IpcBody.Decode<PromptSendBody>(Assert.Single(host.Calls, static call => string.Equals(call.Method, UiMethods.PromptSend, StringComparison.Ordinal)).Body);
+        Assert.Equal((Made, "Add the project readme"), (prompt.SessionId, prompt.Prompt));
     }
 
     private static SessionInfoBody Chat(BoardScene scene) => new(Made, scene.Notes.WorkspaceId, "active", false, Run: SessionRunStates.Idle);

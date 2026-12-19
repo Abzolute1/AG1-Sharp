@@ -44,9 +44,10 @@ internal sealed partial class ChatStartView : UserControl
     }
 
     /// <summary>Shows <paramref name="start"/>; <paramref name="send"/> sends what its box holds.</summary>
-    internal void Attach(ChatStart start, Action send, Action chooseProject, Action useThisComputer)
+    internal void Attach(ChatStart start, Action send, Action chooseProject, Action useThisComputer, Action openImages)
     {
         ArgumentNullException.ThrowIfNull(start);
+        ImagesButton.Click += (_, _) => openImages();
         (_start, _send, _chooseProject, _useThisComputer) = (start, send, chooseProject, useThisComputer);
         start.PropertyChanged += OnChanged;
         Settle();

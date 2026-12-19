@@ -8,15 +8,17 @@ public sealed class ImageVersions
     /// <summary>Keep the most recent canvases, independent of provider or connection.</summary>
     public const int Limit = 5;
 
-    private readonly List<Version> _images = [new(null, generated: false)];
+    private readonly List<Version> _images = [];
+
+    private Version? Selected => Index < Count ? _images[Index] : null;
 
     public int Index { get; private set; }
 
     public int Count => _images.Count;
 
-    public ImageCanvasBody? Current => _images[Index].Image;
+    public ImageCanvasBody? Current => Selected?.Image;
 
-    public ImageSelection? Selection => _images[Index].Selection;
+    public ImageSelection? Selection => Selected?.Selection;
 
     public bool Unsaved => _images.Any(static frame => frame.Unsaved);
 
@@ -26,10 +28,14 @@ public sealed class ImageVersions
 
     public bool CanGoForward => Index + 1 < Count;
 
-    public void Save() => _images[Index].Unsaved = false;
+    public void Save() => Selected?.Unsaved = false;
 
-    public void Add(ImageCanvasBody? image, bool generated)
+    /// <summary>A blank prompt consumes no history slot or saved image. Back returns to the last canvas.</summary>
+    public void StartNew() => Index = Count;
+
+    public void Add(ImageCanvasBody image, bool generated)
     {
+        ArgumentNullException.ThrowIfNull(image);
         var next = new Version(image, generated);
         if (_images.Count == Limit)
         {
@@ -40,7 +46,13 @@ public sealed class ImageVersions
         Index = Count - 1;
     }
 
-    public void Move(int change) => Index = Math.Clamp(Index + Math.Sign(change), 0, Count - 1);
+    public void Move(int change)
+    {
+        if ((change < 0 && CanGoBack) || (change > 0 && CanGoForward))
+        {
+            Index += Math.Sign(change);
+        }
+    }
 
     /// <summary>A snapshot for one click. No earlier prompt or earlier consent is stored in history.</summary>
     public ImageRenderBody Request(bool cloud, string prompt, (int Width, int Height) size, int port, string model, bool confirmed) =>
@@ -48,12 +60,12 @@ public sealed class ImageVersions
             Port: cloud ? null : port, Model: cloud ? model.Trim() : null, SendToOpenAi: cloud && confirmed,
             Source: Current?.Png, Mask: Selection?.Snapshot());
 
-    private sealed class Version(ImageCanvasBody? image, bool generated)
+    private sealed class Version(ImageCanvasBody image, bool generated)
     {
-        public ImageCanvasBody? Image { get; } = image;
+        public ImageCanvasBody Image { get; } = image;
 
-        public ImageSelection? Selection { get; } = image is null ? null : new ImageSelection(image.Width, image.Height);
+        public ImageSelection Selection { get; } = new(image.Width, image.Height);
 
-        public bool Unsaved { get; set; } = image is not null && generated;
+        public bool Unsaved { get; set; } = generated;
     }
 }

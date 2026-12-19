@@ -250,7 +250,9 @@ The following policy will apply if SignPath Foundation approves code signing for
 Your chosen model provider receives prompts and context, which can include project files and tool results.
 Using a local model keeps inference local. Network features can still contact other services, including GitHub,
 MCP servers, search providers, websites for page content and icons, and model or backend download hosts.
-Commands run with your Windows account permissions can also use the network. Review the
+[Images](docs/user-guide.md#create-and-edit-images) has its own provider. Editing sends the entire working image
+to local WebUI or, with your confirmation, to OpenAI. Commands run with your Windows account permissions can
+also use the network. Review the
 [privacy details](docs/user-guide.md#privacy) before working with sensitive files.
 
 To remove AG1 Sharp, run `ag1s setup uninstall`; the user guide says what it removes and what it keeps.

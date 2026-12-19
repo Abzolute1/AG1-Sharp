@@ -18,6 +18,30 @@ public sealed class ImageVersionsTests
     }
 
     [Fact]
+    public void Starting_a_blank_prompt_takes_no_history_slot_even_when_all_images_are_unsaved()
+    {
+        var history = new ImageVersions();
+        history.Move(-1);
+        history.Move(1);
+        history.Save();
+        Assert.Equal(0, history.Count);
+        ImageCanvasBody first = Canvas(1);
+        history.Add(first, generated: true);
+        Assert.False(history.CanGoBack);
+        Assert.Equal(1, history.Count);
+        history.StartNew();
+        history.StartNew();
+        history.Save();
+        Assert.True(history.Unsaved);
+        Assert.True(history.CanGoBack);
+        Assert.Null(history.Current);
+        Assert.Equal(1, history.Count);
+        history.Move(-1);
+        Assert.Same(first, history.Current);
+        Assert.False(history.CanGoBack);
+    }
+
+    [Fact]
     public void Versions_remember_their_selection_and_do_not_remember_consent()
     {
         var history = new ImageVersions();
@@ -69,9 +93,13 @@ public sealed class ImageVersionsTests
         Assert.Equal(0, history.Index);
         history.Save();
         Assert.False(history.WouldDiscard);
-        history.Add(null, generated: false);
+        history.StartNew();
         Assert.Null(history.Current);
         Assert.Equal(ImageVersions.Limit, history.Count);
+        Assert.False(history.WouldDiscard);
+        history.Move(-1);
+        Assert.NotNull(history.Current);
+        history.Add(Canvas(10), generated: true);
         Assert.True(history.WouldDiscard);
         history.Move(1);
         Assert.False(history.CanGoForward);
