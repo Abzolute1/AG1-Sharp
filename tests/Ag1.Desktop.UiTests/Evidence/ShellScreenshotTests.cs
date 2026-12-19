@@ -93,10 +93,10 @@ public sealed class ShellScreenshotTests
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Done.", StringComparison.Ordinal)), "the conversation", Ct);
 
         (await app.ElementAsync("composer.access", Ct)).Invoke();
-        await app.ElementAsync("composer.access.interactive", Ct);
+        await app.ElementAsync("composer.access.standard", Ct);
         // v11, stage D: the autonomous mode is offered under its honest name, never as "Bypass permissions".
         IReadOnlyList<Element> visible = Element.Visible(app.Uia, app.Window);
-        Assert.Contains(visible, static element => string.Equals(element.AutomationId, "composer.access.autonomous", StringComparison.Ordinal) && element.Name.StartsWith("Act without asking", StringComparison.Ordinal));
+        Assert.Contains(visible, static element => string.Equals(element.AutomationId, "composer.access.full-access", StringComparison.Ordinal) && element.Name.StartsWith("Full access", StringComparison.Ordinal));
         Assert.DoesNotContain(visible, static element => element.Name.Contains("Bypass", StringComparison.Ordinal));
         Keep(app, "access-menu");
     }

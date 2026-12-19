@@ -65,6 +65,14 @@ internal static class FailureWords
 
         // Words of the Host or the tool, one line; a long one is cut.
         string line = said.ReplaceLineEndings(" ").Trim();
+        // A failed tool can append its machine code to an already useful explanation.
+        // Keep the words on the folded row. The full diagnostic stays in the session record.
+        int suffix = line.LastIndexOf(" (AG1-", StringComparison.Ordinal);
+        if (suffix > 0 && line.EndsWith(')') && ErrorCode.IsWellFormed(line[(suffix + 2)..^1]))
+        {
+            line = line[..suffix].TrimEnd();
+        }
+
         return line.Length <= 120 ? line : line[..119] + "…";
     }
 }

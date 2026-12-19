@@ -71,26 +71,7 @@ internal static unsafe class UserStationDeny
         }
 
         var handle = new HANDLE(station.DangerousGetHandle());
-        PSECURITY_DESCRIPTOR descriptor;
-        ACL* dacl;
-        WIN32_ERROR read = PInvoke.GetSecurityInfo(handle, SE_OBJECT_TYPE.SE_WINDOW_OBJECT, OBJECT_SECURITY_INFORMATION.DACL_SECURITY_INFORMATION, null, null, &dacl, null, &descriptor);
-        if (read != WIN32_ERROR.NO_ERROR)
-        {
-            throw Win32.Failure(ErrorCodes.ContainmentSetupFailed, "GetSecurityInfo(WinSta0)", (int)read);
-        }
-
-        RawAcl list;
-        try
-        {
-            byte[] bytes = new byte[dacl->AclSize];
-            new ReadOnlySpan<byte>(dacl, bytes.Length).CopyTo(bytes);
-            list = new RawAcl(bytes, 0);
-        }
-        finally
-        {
-            PInvoke.LocalFree((HLOCAL)descriptor.Value);
-        }
-
+        RawAcl list = WindowObjectAccess.Read(station, "WinSta0").List;
         var sid = new SecurityIdentifier(Sid);
         int[] ours = [.. Enumerable.Range(0, list.Count).Where(index => list[index] is CommonAce { AceQualifier: AceQualifier.AccessDenied, AccessMask: Denied, AceFlags: AceFlags.None } ace && ace.SecurityIdentifier == sid)];
         bool present = ours.Length > 0;

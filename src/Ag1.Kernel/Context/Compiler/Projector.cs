@@ -38,9 +38,17 @@ internal static class Projector
     };
 
     /// <summary>The one line that stands for a stub that was evicted (R4). It still names the artifact, so nothing is lost.</summary>
-    public static string EvictedLine(StubSource stored) =>
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[stored result evicted: 1 artifact, {stored.Bytes} bytes. {SearchHint}]\nartifact: {stored.ArtifactId}\n");
+    public static string EvictedLine(StubSource stored)
+    {
+        Span<char> line = stackalloc char[256];
+        return TryEvicted(stored, line, out int length)
+            ? new string(line[..length])
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[stored result evicted: 1 artifact, {stored.Bytes} bytes. {SearchHint}]\nartifact: {stored.ArtifactId}\n");
+    }
 
+    private static bool TryEvicted(StubSource stored, Span<char> line, out int length) =>
+        line.TryWrite(System.Globalization.CultureInfo.InvariantCulture,
+            $"[stored result evicted: 1 artifact, {stored.Bytes} bytes. {SearchHint}]\nartifact: {stored.ArtifactId}\n", out length);
 
     /// <summary>
     /// The message of the skills kept in view after a marker (skills of 2026-12-10, <see cref="SkillPins"/>): the harness's words and the
@@ -66,17 +74,83 @@ internal static class Projector
             return result.Message;
         }
 
+        return WrapResult(result, ResultText(result, stored, rung), boundary);
+    }
+
+    internal const string StubPrefix = "stub:";
+
+    internal static ToolResultMessage WrapResult(ResultItem result, string text, string boundary) =>
+        new(result.CallId, Envelope.Wrap(StubPrefix + result.Tool, result.OperationId, text, boundary), result.IsError);
+
+    /// <summary>
+    /// The common case of a read has no salient lines, so a stack buffer can hold the entire stub.
+    /// Evicted results have a fixed wording too. Keep the exact body for all other cases.
+    /// </summary>
+    internal static int MeasureResult(ResultItem result, StubSource stored, Rung rung, string boundary, out string? body)
+    {
+        int source = StubPrefix.Length + result.Tool.Length;
+        if (rung == Rung.MetadataEvicted && result.Message.Images is not { Count: > 0 } && !SkillPins.IsSkill(result))
+        {
+            Span<char> line = stackalloc char[256];
+            if (TryEvicted(stored, line, out int length))
+            {
+                body = null;
+                return Envelope.Units(source, result.OperationId, line[..length], boundary);
+            }
+        }
+
+        if (rung == Rung.ResultStub && stored.Page is null && !result.Shaped && result.Message.Images is not { Count: > 0 }
+            && string.Equals(stored.Tool, "read", StringComparison.Ordinal) && !SkillPins.IsSkill(result))
+        {
+            Span<char> buffer = stackalloc char[StubText.ReadBuffer];
+            ReadOnlySpan<char> input = stored.Text;
+            if (stored.Text is null)
+            {
+                EnvelopeText.TryInner(result.Message.Content, out input);
+            }
+
+            if (StubText.TryRead(stored, input, buffer, out int written))
+            {
+                body = null;
+                return Envelope.Units(source, result.OperationId, buffer[..written], boundary);
+            }
+        }
+
+        body = ResultText(result, stored, rung);
+        return Envelope.Units(source, result.OperationId, body, boundary);
+    }
+
+    internal static string ResultText(ResultItem result, StubSource stored, Rung rung)
+    {
         // A stub's text is the result's, read from inside its envelope when it is not held beside it (V12).
         // A large result is shaped (its head, a map, its tail) rather than stubbed (context pass 2B).
-        StubSource source = stored.Text is null ? stored with { Text = EnvelopeText.Inner(result.Message.Content) ?? string.Empty } : stored;
-        string text = SkillPins.StubOf(result) ?? (rung >= Rung.MetadataEvicted ? EvictedLine(stored) : result.Shaped && stored.Page is null ? ShapedText.For(source) : StubText.For(source));
+        string? text = SkillPins.StubOf(result);
+        if (text is null && rung < Rung.MetadataEvicted)
+        {
+            if (stored.Page is not null)
+            {
+                text = StubText.For(stored);
+            }
+            else if (!result.Shaped && stored.Text is null && string.Equals(stored.Tool, "read", StringComparison.Ordinal))
+            {
+                EnvelopeText.TryInner(result.Message.Content, out ReadOnlySpan<char> preview);
+                text = StubText.Read(stored, preview);
+            }
+            else
+            {
+                StubSource source = stored.Text is null ? stored with { Text = EnvelopeText.Inner(result.Message.Content) ?? string.Empty } : stored;
+                text = result.Shaped ? ShapedText.For(source) : StubText.For(source);
+            }
+        }
+
+        text ??= EvictedLine(stored);
         if (result.Message.Images is { Count: > 0 } images)
         {
             // The picture leaves with the words it came with; the stub says so, and how to see the page again (row D-P8-106).
             text += PictureSetAside(images.Count);
         }
 
-        return new ToolResultMessage(result.CallId, Envelope.Wrap("stub:" + result.Tool, result.OperationId, text, boundary), result.IsError);
+        return text;
     }
 
     /// <summary>

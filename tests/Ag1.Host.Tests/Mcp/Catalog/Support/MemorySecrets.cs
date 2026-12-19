@@ -6,6 +6,7 @@ namespace Ag1.Host.Tests.Mcp.Catalog.Support;
 /// <summary>A vault in memory that both stores and gives (2026-12-03), every value it was given kept for the test to read.</summary>
 internal sealed class MemorySecrets : ISecretStore, ISecretVault
 {
+    public Action? AfterWrite { get; set; }
     public bool LoseAcknowledgement { get; set; }
     public string? LoseNextWriteFor { get; set; }
     public string? RefuseDelete { get; set; }
@@ -34,6 +35,7 @@ internal sealed class MemorySecrets : ISecretStore, ISecretVault
             _values[kind + "/" + name] = text;
         }
 
+        AfterWrite?.Invoke();
         if (LoseAcknowledgement || string.Equals(name, LoseNextWriteFor, StringComparison.Ordinal))
         {
             LoseNextWriteFor = null;
@@ -55,6 +57,7 @@ internal sealed class MemorySecrets : ISecretStore, ISecretVault
 
     public ValueTask<bool> DeleteAsync(string kind, string name, CancellationToken cancellationToken)
     {
+        bool removed;
         lock (_gate)
         {
             if (string.Equals(name, RefuseDelete, StringComparison.Ordinal))
@@ -62,8 +65,11 @@ internal sealed class MemorySecrets : ISecretStore, ISecretVault
                 throw new IOException("Vault unavailable");
             }
 
-            return ValueTask.FromResult(_values.Remove(kind + "/" + name));
+            removed = _values.Remove(kind + "/" + name);
         }
+
+        AfterWrite?.Invoke();
+        return ValueTask.FromResult(removed);
     }
 
     /// <summary>A value the caller owns and disposes.</summary>

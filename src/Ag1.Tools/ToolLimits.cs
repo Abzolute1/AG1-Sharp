@@ -58,5 +58,5 @@ public static class ToolLimits
     /// The most output one command may produce before it is stopped: 8 MiB. This returns control promptly when a
     /// broken command repeats an error, while still leaving ample room for useful build and diagnostic output.
     /// </summary>
-    public const long ShellOutputLimitBytes = 8L * 1024 * 1024;
+    public const long ShellOutputLimitBytes = Domain.Tools.ToolOutputChunk.MaxCommandBytes;
 }

@@ -91,9 +91,11 @@ public sealed class FileProbeTests : IDisposable
         File.WriteAllText(file, "times");
 
         Assert.Equal(0u, Files.SetTimes(file, WriteProbes.FixedTime));
-        Assert.Equal(WriteProbes.FixedTime, File.GetCreationTimeUtc(file));
-        Assert.Equal(WriteProbes.FixedTime, File.GetLastAccessTimeUtc(file));
-        Assert.Equal(WriteProbes.FixedTime, File.GetLastWriteTimeUtc(file));
+        var snapshot = new FileInfo(file);
+        snapshot.Refresh();
+        Assert.Equal(WriteProbes.FixedTime, snapshot.CreationTimeUtc);
+        Assert.Equal(WriteProbes.FixedTime, snapshot.LastAccessTimeUtc);
+        Assert.Equal(WriteProbes.FixedTime, snapshot.LastWriteTimeUtc);
         Assert.Equal(FileNotFound, Files.SetTimes(Path.Combine(_directory, "missing.txt"), WriteProbes.FixedTime));
     }
 

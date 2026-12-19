@@ -36,7 +36,35 @@ internal static class StubText
             return string.Create(CultureInfo.InvariantCulture, $"{PageHeader}\nartifact: {source.ArtifactId}\npage: bytes {page.Offset} to {page.Offset + page.Bytes} of {page.Total}\n{PageRetrieval}\n");
         }
 
-        var stub = new StringBuilder();
+        return Detail(source, Preview(source.Text ?? string.Empty), SalientLines.For(source.Tool, source.Text ?? string.Empty));
+    }
+
+    /// <summary>A file read already identifies the file. No lines beyond its two ends are needed.</summary>
+    public static string Read(StubSource source, ReadOnlySpan<char> content)
+    {
+        Span<char> line = stackalloc char[ReadBuffer];
+        return TryRead(source, content, line, out int written)
+            ? new string(line[..written])
+            : Detail(source, Preview(content), []);
+    }
+
+    internal const int ReadBuffer = 2048;
+
+    /// <summary>Format a normal read into the caller's buffer. Unusually long paths use Detail.</summary>
+    internal static bool TryRead(StubSource source, ReadOnlySpan<char> content, Span<char> line, out int written)
+    {
+        Span<char> buffer = stackalloc char[(2 * PreviewUnits) + Gap.Length];
+        int count = Preview(content, buffer);
+        string? file = source.FileReference;
+        string? lines = file is null ? null : source.LineRange;
+        return line.TryWrite(CultureInfo.InvariantCulture,
+            $"{Header}\nartifact: {source.ArtifactId}\ntool: {source.Tool}\nsize: {source.Bytes} bytes\nsha256: {source.Sha256}\n{(file is null ? "" : "source: ")}{file}{(lines is null ? "" : " lines ")}{lines}{(file is null ? "" : "\n")}preview: {buffer[..count]}\n{Retrieval}\n",
+            out written);
+    }
+
+    private static string Detail(StubSource source, string preview, IReadOnlyList<string> salient)
+    {
+        var stub = new StringBuilder(768);
         stub.Append(Header).Append('\n');
         stub.Append("artifact: ").Append(source.ArtifactId).Append('\n');
         stub.Append("tool: ").Append(source.Tool).Append('\n');
@@ -47,9 +75,7 @@ internal static class StubText
             stub.Append("source: ").Append(file).Append(source.LineRange is { } lines ? " lines " + lines : string.Empty).Append('\n');
         }
 
-        string text = source.Text ?? string.Empty;
-        stub.Append("preview: ").Append(Preview(text)).Append('\n');
-        IReadOnlyList<string> salient = SalientLines.For(source.Tool, text);
+        stub.Append("preview: ").Append(preview).Append('\n');
         if (salient.Count > 0)
         {
             stub.Append("salient:\n");
@@ -63,18 +89,68 @@ internal static class StubText
     }
 
     /// <summary>The beginning and the end of the text with every run of white space made one space.</summary>
-    public static string Preview(string text)
+    public static string Preview(ReadOnlySpan<char> text)
     {
-        string flat = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        if (flat.Length <= 2 * PreviewUnits)
+        Span<char> buffer = stackalloc char[(2 * PreviewUnits) + Gap.Length];
+        int count = Preview(text, buffer);
+        return new string(buffer[..count]);
+    }
+
+    private static int Preview(ReadOnlySpan<char> text, Span<char> output)
+    {
+        // Collapse whitespace as Split/Join would, keeping only the two ends of a long output.
+        ReadOnlySpan<char> input = text.Trim();
+        Span<char> front = output[..(2 * PreviewUnits)];
+        int count = 0;
+        for (int index = 0; index < input.Length; index++)
         {
-            return flat;
+            if (count == front.Length)
+            {
+                return Ends(output, input);
+            }
+
+            if (char.IsWhiteSpace(input[index]))
+            {
+                front[count++] = ' ';
+                while (char.IsWhiteSpace(input[index + 1]))
+                {
+                    index++;
+                }
+            }
+            else
+            {
+                front[count++] = input[index];
+            }
+        }
+
+        return count;
+    }
+
+    private static int Ends(Span<char> front, ReadOnlySpan<char> input)
+    {
+        Span<char> back = stackalloc char[PreviewUnits];
+        int cursor = input.Length;
+        for (int at = back.Length - 1; at >= 0; at--)
+        {
+            if (char.IsWhiteSpace(input[--cursor]))
+            {
+                back[at] = ' ';
+                while (char.IsWhiteSpace(input[cursor - 1]))
+                {
+                    cursor--;
+                }
+            }
+            else
+            {
+                back[at] = input[cursor];
+            }
         }
 
         // Neither cut may fall between the two halves of one character.
-        int head = char.IsHighSurrogate(flat[PreviewUnits - 1]) ? PreviewUnits - 1 : PreviewUnits;
-        int tail = flat.Length - PreviewUnits;
-        tail += char.IsLowSurrogate(flat[tail]) ? 1 : 0;
-        return string.Concat(flat.AsSpan(0, head), Gap, flat.AsSpan(tail));
+        int head = char.IsHighSurrogate(front[PreviewUnits - 1]) ? PreviewUnits - 1 : PreviewUnits;
+        int tail = char.IsLowSurrogate(back[0]) ? 1 : 0;
+        Gap.AsSpan().CopyTo(front[head..]);
+        back[tail..].CopyTo(front[(head + Gap.Length)..]);
+        return head + Gap.Length + back.Length - tail;
     }
 }

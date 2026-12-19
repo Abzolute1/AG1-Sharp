@@ -49,14 +49,10 @@ internal static class SandboxHints
         + "without an administrator's setup. Run a script by its path in the workspace (node <file> works here); a tool that resolves real paths "
         + "itself cannot run in the sandbox: ask the user to run it, or to enable the optional setup for the folders above the workspace.";
 
-    /// <summary>
-    /// What the model is told when PowerShell itself could not enumerate a folder. Unlike the item cmdlets below, listing does
-    /// not have a real-path spelling that works in the contained session: it is the read boundary itself, so the Kernel may offer
-    /// the exact command with the owner's full rights.
-    /// </summary>
+    /// <summary>A failed directory listing doesn't establish which folder or which operation was denied.</summary>
     internal const string FolderListNote =
-        "The contained session could not list that folder. This is a folder-access boundary, not evidence that the folder is missing; "
-        + "with Full access, AG1 can repeat this exact command with your Windows account.";
+        "PowerShell could not list a folder. Check the path and use a folder the owner has granted to this workspace. "
+        + "The command was not repeated outside the sandbox.";
 
     /// <summary>Added to <see cref="FoldersNote"/> when Node's JavaScript realpath asked (2026-12-10, measured in shell and verifier containers).</summary>
     internal const string RealpathNote =
@@ -182,15 +178,14 @@ internal static class SandboxHints
         (string? note, string? blocked) = Rest(exitCode, tail, refusal);
         string? item = itemRefused ? (exitCode == 0 ? ItemHiddenLead : string.Empty) + ItemNote : null;
 
-        // Get-ChildItem's bare refusal is different from the mutating item cmdlets: there is no alternate in-sandbox spelling
-        // of the folder it can enumerate. It is only a folder-boundary result when the command itself failed; a later successful
-        // statement may hide it behind exit code 0, and must never cause the whole compound command to run outside containment.
-        bool listRefused = exitCode != 0 && (tail.Contains("Get-ChildItem : Access is denied", StringComparison.Ordinal)
-            || tail.Contains("Get-ChildItem: Access is denied", StringComparison.Ordinal));
-        string? list = listRefused && blocked is null ? FolderListNote : null;
-        if (list is not null)
+        // Output alone cannot distinguish a workspace boundary from a protected location or a compound command
+        // that already did other work. Keep the explanation, but do not offer to repeat the command with owner rights.
+        bool listRefused = tail.Contains("Get-ChildItem : Access is denied", StringComparison.Ordinal)
+            || tail.Contains("Get-ChildItem: Access is denied", StringComparison.Ordinal);
+        string? list = listRefused && exitCode is not (0 or null) ? FolderListNote : null;
+        if (listRefused)
         {
-            blocked = Folders;
+            blocked = null;
         }
 
         // A .NET method given a ws: path is told whatever the exit code, and blocks nothing: the real path works in the sandbox (2026-12-11).

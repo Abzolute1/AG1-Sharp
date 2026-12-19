@@ -31,11 +31,13 @@ public sealed class ApprovalDialogTests
         await FocusedAsync(app, "approval.deny");
         Assert.False((await app.ElementAsync("approval.approve", Ct)).Enabled);
 
-        // C41: the digest is under Details, closed at first; opening it changes nothing of what must be read.
+        // Full cards start open. The digest belongs to the end of the details, below
+        // this long diff. Collapsing and reopening must never confer approval.
         Element details = await app.ElementAsync("approval.details", Ct);
-        Assert.False(details.IsExpanded);
+        Assert.True(details.IsExpanded);
+        details.Collapse();
+        Assert.False((await app.ElementAsync("approval.approve", Ct)).Enabled);
         details.Expand();
-        Assert.Matches("^Digest [0-9a-f]{12}$", (await app.ElementAsync("approval.digest", Ct)).Name);
         app.Window.SetFocus();
         (await app.ElementAsync("approval.deny", Ct)).Focus();
         await FocusedAsync(app, "approval.deny");
@@ -57,6 +59,7 @@ public sealed class ApprovalDialogTests
         }
 
         Element approve = await app.Uia.UntilAsync(() => Element.Find(app.Uia, app.Window, "approval.approve") is { Enabled: true } enabled ? enabled : null, TimeSpan.FromSeconds(30), "Approve enabled", Ct);
+        Assert.Matches("^Digest [0-9a-f]{12}$", (await app.ElementAsync("approval.digest", Ct)).Name);
         approve.Native.SetFocus();
         await FocusedAsync(app, "approval.approve");
         Keyboard.Press(VIRTUAL_KEY.VK_RETURN);
@@ -129,7 +132,10 @@ public sealed class ApprovalDialogTests
             {
                 // The Host's own rule for the app, and the role asked for to this test's own clients (AppRuleVerifier, C27).
                 setup._host = unseen ? await OwnerApp.HostAsync(Ct) : await DesktopHost.StartAsync(Ct);
+                await setup._host.FullApprovalsAsync();
                 string session = await setup._host.CreateSessionAsync(DesktopHost.Script(ModelScript.Call(("w1", "write", write)), ModelScript.Say(write.Contains("long.txt", StringComparison.Ordinal) ? "Not written." : "Written.")));
+                await setup._host.SetModeAsync("locked-down");
+                await setup._host.SelectTranscriptModelAsync(session);
                 setup.Workspace = setup._host.WorkspaceOf(session);
                 setup._app = await DesktopApp.LaunchAsync(setup._host.Options.DataDirectory, unseen, Ct);
                 await setup._app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "shell.host-status", StringComparison.Ordinal) && element.Name.EndsWith(", owner", StringComparison.Ordinal)), "the owner role", Ct);

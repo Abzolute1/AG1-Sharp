@@ -178,4 +178,43 @@ internal sealed partial class GitHubCliFlow : GitHubFlow
 
     [GeneratedRegex(@"\b(?<code>[A-Z0-9]{4}-[A-Z0-9]{4})\b", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex OneTimeCode();
+
+    /// <summary>Only renew a CLI credential for the same GitHub user. Changing the active CLI account requires sign-in.</summary>
+    public static async Task<char[]?> ReplacementAsync(GitHubConnection connection, IUserPrograms programs, string? gh, Providers.StagingVault vault, GitHubAccount account, CancellationToken cancellationToken)
+    {
+        if (gh is null || !WorkspaceId.TryParse(connection.CliWorkspace, out WorkspaceId workspace))
+        {
+            return null;
+        }
+
+        char[]? token = await TokenAsync(programs, workspace, gh, cancellationToken).ConfigureAwait(false);
+        if (token is null)
+        {
+            return null;
+        }
+
+        bool same = false;
+        try
+        {
+            if (string.Equals(GitHubTokens.Digest(token), connection.TokenDigest, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            using var value = new Domain.Secrets.SecretValue(token);
+            using Providers.StagingVault.Staged candidate = vault.Stage(value);
+            GitHubWho who = await account.WhoAsync(cancellationToken, candidate.Reference).ConfigureAwait(false);
+            same = who.Accepted && !string.IsNullOrWhiteSpace(who.Login) && (connection.UserId is { } id
+                ? who.Id == id
+                : string.Equals(connection.Login, who.Login, StringComparison.OrdinalIgnoreCase));
+            return same ? token : null;
+        }
+        finally
+        {
+            if (!same)
+            {
+                Array.Clear(token);
+            }
+        }
+    }
 }

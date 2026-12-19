@@ -25,6 +25,9 @@ public sealed class ToolDisplayTests
 
     [Theory]
     [InlineData("done", null, false, "")]
+    [InlineData("failed", "'notes.txt' does not exist. (AG1-PTH-005)", true, "Failed: 'notes.txt' does not exist.")]
+    [InlineData("failed", "Check (AG1-PTH-005) first", true, "Failed: Check (AG1-PTH-005) first")]
+    [InlineData("failed", "Name (AG1-not a code)", true, "Failed: Name (AG1-not a code)")]
     [InlineData("failed", "AG1-TOL-003", true, "Failed: the tool failed")]
     [InlineData("denied", "the approval expired", true, "Not allowed: the approval expired")]
     [InlineData("cancelled", null, true, "Stopped")]

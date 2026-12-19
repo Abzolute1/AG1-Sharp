@@ -31,17 +31,28 @@ internal sealed class NodeRefusals
             ? new NodeRefusals(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ag1s-refusals-" + RandomNumberGenerator.GetHexString(32, lowercase: true) + ".txt"))
             : null;
 
+    // The preload writes a few ASCII bytes per incident. The child also knows the path, so neither
+    // the file size nor a single line is a safe allocation size. A truncated line is never evidence.
+    internal const int MaxMarkerChars = 32 * 1024;
+
     /// <summary>What was recorded, the file removed after it is read.</summary>
     public NodeRefusal Take()
     {
-        string text;
+        NodeRefusal result;
         try
         {
-            text = File.ReadAllText(Path);
+            if (!File.Exists(Path))
+            {
+                return NodeRefusal.None;
+            }
+
+            using StreamReader marker = File.OpenText(Path);
+            char[] sample = new char[MaxMarkerChars + 1];
+            int read = marker.ReadBlock(sample);
+            result = Parse(sample.AsSpan(0, read));
         }
         catch (Exception unread) when (unread is IOException or UnauthorizedAccessException)
         {
-            // Never written: nothing was refused.
             return NodeRefusal.None;
         }
 
@@ -54,8 +65,32 @@ internal sealed class NodeRefusals
             // Left in this process's temporary folder; nothing reads it again.
         }
 
-        return text.Split('\n').Any(static line => string.Equals(line.Trim(), "lost", StringComparison.Ordinal)) ? NodeRefusal.Lost
-            : string.IsNullOrWhiteSpace(text) ? NodeRefusal.None
-            : NodeRefusal.Refused;
+        return result;
+    }
+
+    private static NodeRefusal Parse(ReadOnlySpan<char> text)
+    {
+        if (text.Length > MaxMarkerChars)
+        {
+            text = text[..MaxMarkerChars];
+            text = text[..(text.LastIndexOf('\n') + 1)];
+        }
+
+        NodeRefusal result = NodeRefusal.None;
+        foreach (ReadOnlySpan<char> line in text.EnumerateLines())
+        {
+            ReadOnlySpan<char> kind = line.Trim();
+            if (kind.SequenceEqual("lost"))
+            {
+                return NodeRefusal.Lost;
+            }
+
+            if (kind.SequenceEqual("refused"))
+            {
+                result = NodeRefusal.Refused;
+            }
+        }
+
+        return result;
     }
 }

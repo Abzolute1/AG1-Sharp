@@ -48,15 +48,16 @@ public sealed class SandboxHintsTests
     }
 
     /// <summary>
-    /// A contained PowerShell cannot list a folder outside its session workspace. This is not the relative <c>ws:</c> spelling
-    /// problem of Remove-Item: the command failed before the folder was read, so Full access may repeat that exact listing with
-    /// the owner's Windows token. A later successful statement still prevents a replay of a compound command.
+    /// A generic denial can describe a protected folder or just one part of a longer command.
+    /// It gives a hint on failure but never grants or proposes a replay.
     /// </summary>
     [Fact]
-    public void A_bare_GetChildItem_folder_refusal_is_a_folder_block_only_when_the_command_failed()
+    public void A_bare_GetChildItem_folder_refusal_explains_the_failure_without_a_replay()
     {
         const string refused = "Get-ChildItem : Access is denied\nAt line:1 char:1";
-        Assert.Equal((SandboxHints.FolderListNote, SandboxHints.Folders), SandboxHints.Find(1, refused));
+        Assert.Equal((SandboxHints.FolderListNote, (string?)null), SandboxHints.Find(1, refused));
+        Assert.Equal((SandboxHints.FolderListNote, (string?)null), SandboxHints.Find(1, "Get-ChildItem: Access is denied"));
+        Assert.Equal((null, null), SandboxHints.Find(null, refused));
         Assert.Equal((null, null), SandboxHints.Find(0, refused));
 
         // An output from a real NTFS ACL denial names its path; it must not be mistaken for the containment boundary.

@@ -17,7 +17,6 @@ internal sealed class ReductionPass
     private readonly int _before;
     private readonly Rounds _rounds;
     private readonly List<Slot> _changed = [];
-    private readonly HashSet<Slot> _seen = [];
     private readonly int _lastTail;
     private readonly bool _statesOff;
     private readonly int _keptBefore;
@@ -48,7 +47,7 @@ internal sealed class ReductionPass
     public int Fixed => _options.Live is { } live && _live is { } units ? live.FixedTokens(_options.Budget, units) : _options.FixedTokens;
 
     /// <summary><see cref="Fixed"/> if <paramref name="leaving"/> left the projection: whole when the state the live one is written after leaves.</summary>
-    public int FixedWithout(IReadOnlySet<Slot> leaving) => _lastTail >= 0 && leaving.Contains(_slots[_lastTail]) ? _options.FixedTokens : Fixed;
+    public int FixedWithout(bool[] leaving) => _lastTail >= 0 && leaving[_lastTail] ? _options.FixedTokens : Fixed;
 
     /// <summary>The units of the live state as the wire writes it after the projection, as last settled; null when it is counted whole in <c>F</c>.</summary>
     public int? LiveUnits => _live;
@@ -135,10 +134,15 @@ internal sealed class ReductionPass
         }
 
         int latest = Array.FindLastIndex(_slots, static slot => slot.Item is AssistantItem);
-        for (int index = 0; index < latest && !AtLowWater; index++)
+        if (AtLowWater)
+        {
+            return;
+        }
+
+        for (int index = 0; index < latest; index++)
         {
             Slot slot = _slots[index];
-            if (HasReasoning(slot) && (slot.Protected || !Raise(slot, Rung.ThinkingDropped)))
+            if (slot.HasReasoning() && (slot.Protected || !Raise(slot, Rung.ThinkingDropped) || AtLowWater))
             {
                 break;
             }
@@ -160,7 +164,7 @@ internal sealed class ReductionPass
         int from = Math.Min(_options.ChangedFrom ?? int.MaxValue, _firstBoundSlot);
         for (int index = Math.Max(0, from); index < _slots.Length; index++)
         {
-            if (HasReasoning(_slots[index]))
+            if (_slots[index].HasReasoning())
             {
                 Raise(_slots[index], Rung.ThinkingDropped, force: true);
             }
@@ -199,6 +203,7 @@ internal sealed class ReductionPass
     /// </summary>
     public void PruneRounds()
     {
+        var run = new List<Slot>();
         int index = _slots.Length - 1;
         while (index >= 0 && !AtLowWater)
         {
@@ -210,15 +215,24 @@ internal sealed class ReductionPass
 
             // The prunable rounds that stand one right after the other from here back: they leave together, behind one marker, and only
             // when what they take away is more than the marker that stands for them.
-            var run = new List<Slot>();
+            run.Clear();
+            long bytes = 0;
+            long available = 0;
             for (Slot? answer = _slots[index]; answer is not null; answer = _rounds.Before(_rounds.Start(answer)))
             {
                 run.Add(answer);
+                int end = answer.Results.Max(static result => result.Index);
+                for (int at = _rounds.Start(answer); at <= end; at++)
+                {
+                    available += _slots[at].Tokens;
+                    bytes += _slots[at].Item is ResultItem { Stored: { } stored } ? stored.Bytes : 0L;
+                }
             }
 
             index = _rounds.Start(run[^1]) - 1;
-            Slot[] round = [.. run.SelectMany(answer => _slots[_rounds.Start(answer)..(answer.Results.Max(static result => result.Index) + 1)])];
-            if (run.Sum(_rounds.Saving) <= Book.StretchTokens(run.Count, round.Sum(static slot => slot.Item is ResultItem { Stored: { } stored } ? stored.Bytes : 0L)))
+            // Even removing every token of a short round may not pay for the required catalog.
+            int cost = Book.StretchTokens(run.Count, bytes);
+            if (available <= cost || run.Sum(_rounds.Saving) <= cost)
             {
                 continue;
             }
@@ -273,10 +287,6 @@ internal sealed class ReductionPass
         }
     }
 
-    /// <summary>Whether a slot is an answer that the projection shows with reasoning now.</summary>
-    private static bool HasReasoning(Slot slot) =>
-        slot is { Item: AssistantItem answer, Message: not null } && slot.Rung < Rung.ThinkingDropped && answer.Message.Blocks.Any(static block => block is ThinkingBlock or OpaqueBlock);
-
     /// <summary>The blocks of an answer besides its reasoning: what a reasoning block that stays is bound to.</summary>
     private static IEnumerable<AssistantBlock> Bound(ModelMessage? message) =>
         message is AssistantMessage answer ? answer.Blocks.Where(static block => block is not (ThinkingBlock or OpaqueBlock)) : [];
@@ -289,8 +299,13 @@ internal sealed class ReductionPass
     public (int Low, int High) Remove(Slot[] group, Rung rung)
     {
         (int low, int high) = (int.MaxValue, -1);
-        foreach (Slot slot in group.Where(slot => slot.Rung < rung))
+        foreach (Slot slot in group)
         {
+            if (slot.Rung >= rung)
+            {
+                continue;
+            }
+
             Move(slot, rung);
             (low, high) = (Math.Min(low, slot.Index), Math.Max(high, slot.Index));
             if (slot is { Item: AssistantItem, Index: > 0 } && _slots[slot.Index - 1] is { Item: TailItem } tail && tail.Rung < rung)
@@ -337,6 +352,21 @@ internal sealed class ReductionPass
             return false;
         }
 
+        if (ContextCompiler.TryMeasure(slot.Item, rung, _options, out int cost, out string? text))
+        {
+            if (!force && cost >= slot.Tokens)
+            {
+                return false;
+            }
+
+            int before = slot.Tokens;
+            slot.Rung = rung;
+            slot.Deferred = (text, _options);
+            slot.Tokens = cost;
+            Record(slot, before);
+            return true;
+        }
+
         (Rung was, ModelMessage? message, int tokens) = (slot.Rung, slot.Message, slot.Tokens);
         slot.Rung = rung;
         ContextCompiler.Project(slot, _options);
@@ -355,8 +385,9 @@ internal sealed class ReductionPass
     {
         _messages += slot.Tokens - tokensBefore;
         _kept += IsOffTarget(slot) ? slot.Tokens - tokensBefore : 0;
-        if (_seen.Add(slot))
+        if (!slot.Changed)
         {
+            slot.Changed = true;
             _changed.Add(slot);
         }
 

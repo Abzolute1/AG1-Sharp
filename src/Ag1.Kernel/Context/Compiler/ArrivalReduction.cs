@@ -47,27 +47,23 @@ internal static class ArrivalReduction
     /// <summary>Raises the largest result from <paramref name="from"/> on that is below <paramref name="rung"/> to it, while the request is above the line.</summary>
     private static void SetAsideLargest(ReductionPass pass, int from, Rung rung)
     {
-        var tried = new HashSet<Slot>();
-        while (pass.Total > pass.Options.ArrivalLine)
+        if (pass.Total <= pass.Options.ArrivalLine)
         {
-            Slot? largest = null;
-            for (int index = from; index < pass.Slots.Length; index++)
-            {
-                Slot slot = pass.Slots[index];
-                if (slot is { LeaseHeld: false, Item: ResultItem result } && slot.Rung < rung && (rung > Rung.ResultStub ? slot.IsStub : ContextCompiler.Bytes(result) >= ContextCompiler.ResultStubBytes)
-                    && !tried.Contains(slot) && (largest is null || slot.Tokens > largest.Tokens))
-                {
-                    largest = slot;
-                }
-            }
+            return;
+        }
 
-            if (largest is null)
+        // Raising a result changes only its own token cost. Sort once, stably, instead of scanning
+        // every result again for each eviction. Equal costs keep the earlier message first.
+        IEnumerable<Slot> candidates = pass.Slots.Skip(from).Where(slot =>
+            slot is { LeaseHeld: false, Item: ResultItem result } && slot.Rung < rung
+            && (rung > Rung.ResultStub ? slot.IsStub : ContextCompiler.Bytes(result) >= ContextCompiler.ResultStubBytes));
+        foreach (Slot slot in candidates.OrderByDescending(static slot => slot.Tokens))
+        {
+            pass.Raise(slot, rung);
+            if (pass.Total <= pass.Options.ArrivalLine)
             {
-                return;
+                break;
             }
-
-            tried.Add(largest);
-            pass.Raise(largest, rung);
         }
     }
 
@@ -108,10 +104,23 @@ internal static class ArrivalReduction
             {
                 pass.Raise(slot, Rung.ResultStub);
             }
-            else if (slot.Item is AssistantItem answer && answer.Message.Blocks.Any(call => call is ToolCallBlock block && Projector.HasStoredPayload(answer, block)))
+            else if (slot.Item is AssistantItem { Payloads.Count: > 0 } answer && HasLargePayload(answer))
             {
                 pass.Raise(slot, Rung.PayloadStub);
             }
         }
+    }
+
+    private static bool HasLargePayload(AssistantItem answer)
+    {
+        foreach (AssistantBlock block in answer.Message.Blocks)
+        {
+            if (block is ToolCallBlock call && Projector.HasStoredPayload(answer, call))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

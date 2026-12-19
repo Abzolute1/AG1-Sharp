@@ -124,6 +124,15 @@ public sealed class GateChecksTests
         Assert.Contains("contents: read", gate, StringComparison.Ordinal);
         Assert.Contains("persist-credentials: false", gate, StringComparison.Ordinal);
         Assert.Contains("Run managed tests", gate, StringComparison.Ordinal);
+        foreach (string workflow in new[] { "gate.yml", "fuzz.yml", "release.yml" })
+        {
+            string text = File.ReadAllText(Path.Combine(folder, workflow));
+            Assert.Contains("needs: node-pipe", text, StringComparison.Ordinal);
+            Assert.Contains("prepare-node-tests.py --part backport", text, StringComparison.Ordinal);
+            Assert.Contains("prepare-node-tests.py --part stock", text, StringComparison.Ordinal);
+            Assert.Contains("prepare-node-tests.py --part verify", text, StringComparison.Ordinal);
+        }
+
         foreach (string workflow in new[] { "fuzz.yml", "release.yml" })
         {
             string text = File.ReadAllText(Path.Combine(folder, workflow));

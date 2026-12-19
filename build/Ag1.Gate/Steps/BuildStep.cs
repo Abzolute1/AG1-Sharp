@@ -26,6 +26,9 @@ internal sealed class BuildStep : GateStep
         _name = name;
     }
 
+    /// <summary>The release build is always required. The separate UI probe executable is test only.</summary>
+    public string Configuration { get; init; } = "Release";
+
     public override string Id => "G2";
 
     public override string Title { get; }
@@ -33,7 +36,7 @@ internal sealed class BuildStep : GateStep
     public override async Task<StepVerdict> RunAsync(GateContext context, CancellationToken cancellationToken)
     {
         CommandResult build = await context.RunAsync(
-            CommandSpec.Dotnet(_name, "build", _target, "-c", "Release", "--no-restore"),
+            CommandSpec.Dotnet(_name, "build", _target, "-c", Configuration, "--no-restore"),
             cancellationToken).ConfigureAwait(false);
         if (build.ExitCode != 0)
         {

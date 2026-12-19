@@ -29,7 +29,7 @@ internal sealed class Rounds(Slot[] slots, CompileOptions options)
 
     /// <summary>Whether R5 may take the round of <paramref name="answer"/>: every result an evicted marker, nothing protected, nothing kept that must stay.</summary>
     public bool Prunable(Slot answer) =>
-        answer is { Protected: false, Paired: true, Item: AssistantItem item, Results.Count: > 0 } && answer.Rung < Rung.RoundPruned
+        answer is { Protected: false, Paired: true, Item: AssistantItem item, HasResults: true } && answer.Rung < Rung.RoundPruned
         && answer.Results.TrueForAll(static result => result is { Protected: false, Rung: Rung.MetadataEvicted })
         && !(_options.KeepsReasoning && KeepsTextWithoutReasoning(item));
 

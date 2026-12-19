@@ -12,4 +12,7 @@ public sealed record ToolOutputChunk(string Stream, ReadOnlyMemory<byte> Data, l
 {
     /// <summary>The most one chunk may carry: 64 KiB (§7.1 CO-5).</summary>
     public const int MaxBytes = 64 * 1024;
+
+    /// <summary>The shared limit for the command producer and the Host's redaction buffer.</summary>
+    public const int MaxCommandBytes = 8 * 1024 * 1024;
 }

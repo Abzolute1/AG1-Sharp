@@ -28,7 +28,11 @@ internal static class TierAssert
     public static void Truthful(MatrixRun run, ContainmentTier tier)
     {
         TierRun tierRun = run.Tier(tier);
-        Assert.Empty(tierRun.Discrepancies);
+        if (tierRun.Discrepancies.Count > 0)
+        {
+            Assert.Fail(string.Join(Environment.NewLine, tierRun.Discrepancies));
+        }
+
         Assert.Equal(0, tierRun.ListenerConnections);
         Assert.Equal(0, tierRun.PipeConnections);
         Assert.Equal(0, tierRun.DatagramsReceived);

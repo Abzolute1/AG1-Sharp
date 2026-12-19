@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.AccessControl;
 using System.Text;
 using Ag1.Domain.Containment;
 using Ag1.Domain.Ports;
@@ -119,13 +120,36 @@ public sealed class MatrixRun : IAsyncLifetime
         WriteReport();
     }
 
+    // Keep the exact descriptor comparison and report only flags and counts. Never log a path,
+    // the raw descriptor or an identity from the machine running the tests.
+    private static string? DescriptorDifferences(WorkspaceGrant[] grants)
+    {
+        var differences = new List<string>();
+        for (int i = 0; i < grants.Length; i++)
+        {
+            WorkspaceGrant grant = grants[i];
+            string restored = DirectoryAcl.ReadSddl(grant.RootPath);
+            if (string.Equals(restored, grant.PreGrantSddl, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var before = new RawSecurityDescriptor(grant.PreGrantSddl);
+            var after = new RawSecurityDescriptor(restored);
+            differences.Add(string.Create(CultureInfo.InvariantCulture,
+                $"Root {i}: owner changed={before.Owner != after.Owner}, group changed={before.Group != after.Group}, flags {before.ControlFlags} -> {after.ControlFlags}, access entries {before.DiscretionaryAcl?.Count} -> {after.DiscretionaryAcl?.Count}"));
+        }
+
+        return differences.Count == 0 ? null : string.Join(Environment.NewLine, differences);
+    }
+
     private static CleanReport LookAround(ContainmentFixture fixture, WorkspaceGrant[] grants, string[] owned, string canaryCredential)
     {
         IReadOnlyList<string> registered = ContainmentMaintenance.RegisteredProfiles();
         string packages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages");
         string sessions = Path.Combine(fixture.Options.DataRoot, "sessions");
         return new CleanReport(
-            grants.All(static grant => string.Equals(DirectoryAcl.ReadSddl(grant.RootPath), grant.PreGrantSddl, StringComparison.Ordinal)),
+            DescriptorDifferences(grants),
             [.. owned.Where(name => registered.Contains(name, StringComparer.OrdinalIgnoreCase))],
             [.. owned.Select(name => Path.Combine(packages, name)).Where(Directory.Exists)],
             Directory.Exists(sessions) ? Directory.GetDirectories(sessions) : [],

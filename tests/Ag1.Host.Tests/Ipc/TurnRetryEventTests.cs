@@ -24,9 +24,8 @@ public sealed class TurnRetryEventTests
         TestClient watcher = await bench.ConnectAsync(IpcProtocol.AutomationRole);
         await watcher.SubscribeAsync();
 
-        Task<TurnResultBody> turn = owner.PromptAsync(session.SessionId, "Answer.");
-        await watcher.WaitForAsync<TurnTextBody>(UiMethods.TurnText, static body => string.Equals(body.Text, "A whole answer.", StringComparison.Ordinal), turn);
-        TurnResultBody result = await turn;
+        TurnResultBody result = await owner.PromptAsync(session.SessionId, "Answer.");
+        await watcher.WaitForBroadcastAsync<TurnTextBody>(UiMethods.TurnText, static body => string.Equals(body.Text, "A whole answer.", StringComparison.Ordinal));
 
         string[] stream = [.. watcher.Events
             .Where(static envelope => envelope.Method is UiMethods.TurnText or UiMethods.TurnRetry)

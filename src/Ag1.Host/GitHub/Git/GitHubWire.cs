@@ -35,56 +35,79 @@ internal sealed class GitHubWire(IEgressClient egress, GitHubTokens tokens, GitH
         return new Uri(Origin + "/" + Uri.EscapeDataString(parts[0]) + "/" + Uri.EscapeDataString(parts[1]) + ".git/" + path);
     }
 
+    /// <summary>A fetch or push must use one account for discovery, authorization and transfer.</summary>
+    public int Account => tokens.Account;
+
+    public void RequireAccount(int account) => tokens.RequireAccount(account);
+
     /// <summary>Asks for <paramref name="service"/>'s advertisement of <paramref name="repository"/>; the caller disposes the answer.</summary>
     /// <exception cref="Ag1Exception">GitHub refused, in plain words, or the egress failed.</exception>
-    public Task<EgressResponse> AdvertiseAsync(string repository, string service, CancellationToken cancellationToken) =>
-        SendAsync(repository, "GET", "info/refs?service=" + service, service, body: null, cancellationToken);
+    public Task<EgressResponse> AdvertiseAsync(int account, string repository, string service, CancellationToken cancellationToken) =>
+        SendAsync(account, repository, "GET", "info/refs?service=" + service, service, body: null, cancellationToken);
 
     /// <summary>Sends <paramref name="body"/> to <paramref name="service"/> of <paramref name="repository"/>; the caller disposes the answer.</summary>
     /// <exception cref="Ag1Exception">GitHub refused, in plain words, or the egress failed.</exception>
-    public Task<EgressResponse> ExchangeAsync(string repository, string service, ReadOnlyMemory<byte> body, CancellationToken cancellationToken) =>
-        SendAsync(repository, "POST", service, service, body, cancellationToken);
+    public Task<EgressResponse> ExchangeAsync(int account, string repository, string service, ReadOnlyMemory<byte> body, CancellationToken cancellationToken) =>
+        SendAsync(account, repository, "POST", service, service, body, cancellationToken);
 
-    private async Task<EgressResponse> SendAsync(string repository, string method, string path, string service, ReadOnlyMemory<byte>? body, CancellationToken cancellationToken)
+    private async Task<EgressResponse> SendAsync(int account, string repository, string method, string path, string service, ReadOnlyMemory<byte>? body, CancellationToken cancellationToken)
     {
         if (service is not (UploadPack or ReceivePack))
         {
             throw new ArgumentException("git's services are git-upload-pack and git-receive-pack.", nameof(service));
         }
 
+        tokens.RequireAccount(account);
         await tokens.ReadyAsync(cancellationToken).ConfigureAwait(false);
-        int seen = tokens.Generation;
-        EgressResponse response = await OnceAsync(repository, method, path, service, body, cancellationToken).ConfigureAwait(false);
-        if (response.Status == 401 && await tokens.RenewAsync(seen, cancellationToken).ConfigureAwait(false))
+        for (int attempt = 0; ; attempt++)
         {
-            await response.DisposeAsync().ConfigureAwait(false);
-            response = await OnceAsync(repository, method, path, service, body, cancellationToken).ConfigureAwait(false);
-        }
+            int seen = tokens.Generation;
+            SecretHeader authorization = await tokens.AuthorizationAsync(account, git: true, cancellationToken).ConfigureAwait(false);
+            EgressResponse response = await OnceAsync(repository, method, path, service, body, authorization, cancellationToken).ConfigureAwait(false);
+            bool transferred = false;
+            try
+            {
+                tokens.RequireAccount(account);
+                if (response.Status == 401 && attempt == 0 && await tokens.RenewAsync(seen, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
 
-        if (response.Status is >= 200 and < 300)
-        {
-            return response;
-        }
+                if (response.Status is >= 200 and < 300)
+                {
+                    transferred = true;
+                    return response;
+                }
 
-        string said;
-        await using (response.ConfigureAwait(false))
-        {
-            using var reader = new StreamReader(response.Body);
-            char[] buffer = new char[1024];
-            int read = await reader.ReadBlockAsync(buffer, cancellationToken).ConfigureAwait(false);
-            said = new string([.. buffer.Take(read).Where(static c => !char.IsControl(c) || c == '\n')]).Trim();
+                string said = await ReadRefusalAsync(response.Body, cancellationToken).ConfigureAwait(false);
+                tokens.RequireAccount(account);
+                throw new Ag1Exception(Refusal(response.Status), Explain(repository, response, said));
+            }
+            finally
+            {
+                if (!transferred)
+                {
+                    await response.DisposeAsync().ConfigureAwait(false);
+                }
+            }
         }
-
-        throw new Ag1Exception(Refusal(response.Status), Explain(repository, response, said));
     }
 
-    private Task<EgressResponse> OnceAsync(string repository, string method, string path, string service, ReadOnlyMemory<byte>? body, CancellationToken cancellationToken)
+    private Task<EgressResponse> OnceAsync(string repository, string method, string path, string service, ReadOnlyMemory<byte>? body, SecretHeader authorization, CancellationToken cancellationToken)
     {
         List<KeyValuePair<string, string>> headers = body is null
             ? [new("Accept", "application/x-" + service + "-advertisement")]
             : [new("Content-Type", "application/x-" + service + "-request"), new("Accept", "application/x-" + service + "-result")];
-        var request = new EgressRequest(method, Address(repository, path), headers, [new SecretHeader("Authorization", GitHubApi.SecretRef, "Basic ", BasicUser: "x-access-token")], body, Scope);
+        var request = new EgressRequest(method, Address(repository, path), headers, [authorization], body, Scope);
         return egress.SendAsync(request, cancellationToken);
+    }
+
+    private static async Task<string> ReadRefusalAsync(Stream body, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(body);
+        char[] buffer = new char[1024];
+        int read = await reader.ReadBlockAsync(buffer, cancellationToken).ConfigureAwait(false);
+        return new string([.. buffer.Take(read).Where(static c => !char.IsControl(c) || c == '\n')]).Trim();
     }
 
     private static ErrorCode Refusal(int status) => status is 401 or 403 or 404 ? ErrorCodes.GitHubAccessDenied : ErrorCodes.GitHubStatus;

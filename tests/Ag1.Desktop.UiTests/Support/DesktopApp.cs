@@ -45,9 +45,9 @@ internal sealed class DesktopApp : IAsyncDisposable
 
     /// <summary>The built app of this configuration.</summary>
     /// <exception cref="InvalidOperationException">The solution has not been built in this configuration.</exception>
-    public static string Executable()
+    public static string Executable(bool probes = false)
     {
-        string configuration = typeof(DesktopApp).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
+        string configuration = probes ? "Debug" : typeof(DesktopApp).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
         string path = RepositoryPaths.Source("Ag1.Desktop", "bin", configuration, "net10.0-windows10.0.26100.0", "win-x64", "ag1s-desktop.exe");
         return File.Exists(path) ? path : throw new InvalidOperationException($"{path} is not built; build Ag1.slnx in {configuration} first.");
     }
@@ -84,7 +84,13 @@ internal sealed class DesktopApp : IAsyncDisposable
 
         // The app talks only to the Host beside it (audit 2026-12-02, P2): with this process's Host serving the data directory, it
         // runs from a linked install whose ag1s-host.exe is this process's image (LinkedInstall).
-        (string? linked, string executable) = DesktopHost.Serves(dataDirectory) ? LinkedInstall.Create(Executable()) : (null, Executable());
+        // These test-only features are compiled out of the shipping executable. All ordinary UI
+        // checks, including keyboard navigation, theme changes and startup, use the Release binary.
+        bool probes = environment?.Keys.Any(static key => key is "AG1S_DESKTOP_SCROLL_PROBE" or "AG1S_DESKTOP_PASTE_PROBE"
+            or "AG1S_DESKTOP_FOCUS_PROBE" or "AG1S_DESKTOP_BOARD_PROBE" or "AG1S_DESKTOP_SAMPLES"
+            or "AG1S_DESKTOP_START_HOUR" or "AG1S_DESKTOP_FIRSTCHANCE") == true;
+        string built = Executable(probes);
+        (string? linked, string executable) = DesktopHost.Serves(dataDirectory) ? LinkedInstall.Create(built) : (null, built);
         var uia = new Uia();
         // WinUI and its helpers may hold their current directory past window close.
         // Neither the disposable install nor the disposable data folder can serve as that directory.
@@ -120,7 +126,17 @@ internal sealed class DesktopApp : IAsyncDisposable
             IUIAutomationElement window = await uia.UntilAsync(() => WindowOf(uia, process.Id), TimeSpan.FromSeconds(30), "the desktop's window", cancellationToken);
             TimeSpan startup = TimeProvider.System.GetElapsedTime(started);
             uia.Watch(window);
-            return new DesktopApp(process, uia, window, startup, linked);
+            var app = new DesktopApp(process, uia, window, startup, linked);
+#if !DEBUG
+            // A normal launch closes the side panels. Use the same control as a user to open
+            // the session list. Startup above still measures only the first window event.
+            if (!probes && string.Equals(environment?.GetValueOrDefault("AG1S_DESKTOP_PANELS"), "kept", StringComparison.Ordinal))
+            {
+                (await app.ElementAsync("shell.toggle-sidebar", cancellationToken)).Invoke();
+                await app.ElementAsync("sidebar.settings", cancellationToken);
+            }
+#endif
+            return app;
         }
         catch
         {

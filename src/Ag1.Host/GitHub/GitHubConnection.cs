@@ -24,6 +24,9 @@ internal sealed record GitHubConnection(string Way, string? Login, string? Name,
     /// </summary>
     public string? TokenDigest { get; init; }
 
+    /// <summary>Identifies the refresh token saved with this access token. Older connections have only the access digest.</summary>
+    public string? RefreshDigest { get; init; }
+
     /// <summary>For the GitHub CLI: the folder its sign-in was run for, where its token is read again; null when not known.</summary>
     public string? CliWorkspace { get; init; }
 

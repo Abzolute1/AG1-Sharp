@@ -35,6 +35,26 @@ public sealed class GitHubGitTests : IDisposable
     }
 
     [Fact]
+    public async Task An_account_change_after_advertisement_cannot_transfer_a_push_as_the_replacement_account()
+    {
+        await _rig.ConnectAsync(GitHubWays.Device, Token);
+        string old = GitServer.Head(_server.Bare, "main");
+        string added = _server.Commit("a.txt", "A\n", "Add a");
+        await _rig.Parts.Client.PaceAsync(Ct);
+        Task<GitHubPushed> pending = _rig.Parts.Git.PushAsync(Order("main", added, _server.Bundle("main", old), added), Allow, Ct);
+        Assert.False(pending.IsCompleted);
+        Assert.Single(_asked);
+        await _rig.Parts.Tokens.ForgetAsync(Ct);
+        await _rig.ConnectAsync(GitHubWays.Token, "github_pat_next-user-fixture");
+        _rig.Time.Advance(TimeSpan.FromSeconds(1));
+
+        Ag1Exception refused = await Assert.ThrowsAsync<Ag1Exception>(() => pending.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.Equal(ErrorCodes.GitHubUnavailable, refused.Code);
+        Assert.Equal(old, GitServer.Head(_server.Bare, "main"));
+        Assert.DoesNotContain(_rig.Web.Requests, static request => request.Uri.AbsolutePath.EndsWith("/git-receive-pack", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_push_of_new_commits_moves_the_branch_by_one_compare_and_swap_with_the_token_as_the_egress_header()
     {
         await _rig.ConnectAsync(GitHubWays.Device, Token);
@@ -50,6 +70,7 @@ public sealed class GitHubGitTests : IDisposable
         Assert.Equal("https://github.com/octo/hello.git/git-receive-pack", push.Uri.AbsoluteUri);
         Assert.StartsWith(old + " " + added + " refs/heads/main\0", Encoding.ASCII.GetString(push.Body!.Value.Span[4..]), StringComparison.Ordinal);
         SecretHeader secret = Assert.Single(push.SecretHeaders);
+        Assert.Equal(Ag1.Host.GitHub.GitHubTokens.Digest(Token), secret.ExpectedFingerprint);
         Assert.Equal(("Authorization", "github", "Basic ", "x-access-token"), (secret.Name, secret.SecretRef, secret.Prefix, secret.BasicUser));
         Assert.DoesNotContain(_rig.Web.Requests, static request => request.Headers.Any(static header => header.Value.Contains(Token, StringComparison.Ordinal)));
     }

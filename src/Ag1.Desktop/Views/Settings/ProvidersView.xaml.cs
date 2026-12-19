@@ -65,6 +65,11 @@ internal sealed partial class ProvidersView : UserControl, ISettingsTopicView
 
     public event EventHandler? RosterChanged;
 
+    internal ProvidersViewModel? DirectoryModel => _providers;
+
+    /// <summary>Also raised on the first successful read, whichever half of Models loaded first.</summary>
+    internal event EventHandler? KeysRead;
+
     public void OpenProviders() =>
         AddHeading.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.05, AnimationDesired = Motion.Enabled });
 
@@ -166,7 +171,15 @@ internal sealed partial class ProvidersView : UserControl, ISettingsTopicView
 
     private void OnRowsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) => Show();
 
-    private void OnProvidersChanged(object? sender, PropertyChangedEventArgs args) => DispatcherQueue.TryEnqueue(Show);
+    private void OnProvidersChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (string.Equals(args.PropertyName, nameof(ProvidersViewModel.HasConnected), StringComparison.Ordinal))
+        {
+            KeysRead?.Invoke(this, EventArgs.Empty);
+        }
+
+        DispatcherQueue.TryEnqueue(Show);
+    }
 
     /// <summary>Puts the Host's rows in their frames and the page's words in place.</summary>
     private void Show()

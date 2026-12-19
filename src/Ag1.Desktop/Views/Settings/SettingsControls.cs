@@ -17,7 +17,7 @@ internal static class SettingsControls
     /// A bordered dropdown showing <paramref name="choices"/>[<paramref name="selected"/>]; choosing another calls <paramref name="chosen"/>
     /// with its index, and the dropdown shows it at once.
     /// </summary>
-    public static Button Dropdown(IReadOnlyList<string> choices, int selected, Action<int> chosen, double width, string automationId, string name)
+    public static Button Dropdown(IReadOnlyList<string> choices, int selected, Action<int> chosen, double width, string automationId, string name, Func<int, string>? optionId = null)
     {
         ArgumentNullException.ThrowIfNull(choices);
         ArgumentNullException.ThrowIfNull(chosen);
@@ -50,7 +50,8 @@ internal static class SettingsControls
             {
                 int at = index;
                 var item = new RadioMenuFlyoutItem { Text = choices[index], IsChecked = index == current, GroupName = automationId };
-                AutomationProperties.SetAutomationId(item, automationId + "." + index.ToString(CultureInfo.InvariantCulture));
+                AutomationProperties.SetAutomationId(item, automationId + "." + (optionId?.Invoke(index) ?? index.ToString(CultureInfo.InvariantCulture)));
+                AutomationProperties.SetName(item, choices[index]);
                 item.Click += (_, _) =>
                 {
                     if (at != current)

@@ -128,10 +128,24 @@ public sealed class ParityTests
     /// </summary>
     private static async Task<ParityJournal> RunAsync(DateTimeOffset at, string workspace, Action<string> populate, Func<DesktopHost, Ag1.Domain.Containment.WorkspaceGrant, Task> drive)
     {
+        // A grant records the exact traversal path through the Host data folder too.
+        // Recreate it empty under this scenario's registered root for every run.
+        string data = Path.Combine(Path.GetDirectoryName(workspace)!, "host");
+        Assert.False(Directory.Exists(data));
         populate(Directory.CreateDirectory(workspace).FullName);
         try
         {
-            await using DesktopHost host = await DesktopHost.StartAsync(HostPins.Fresh(at), Ct);
+            HostPins pins = HostPins.Fresh(at) with { DataDirectory = data };
+            await using DesktopHost host = await DesktopHost.StartAsync(pins, Ct);
+            // Identical prerequisites on both sides, including every associated journal event.
+            await host.FullApprovalsAsync();
+            await host.SetModeAsync("locked-down");
+            // Offline transcripts need a selection but no key. A saved secret would
+            // carry a different, correctly salted fingerprint on each fresh install.
+            TestClient owner = await host.OwnerClientAsync();
+            ModelListBody models = await owner.CallAsync<ModelAddBody, ModelListBody>(UiMethods.ModelAdd,
+                new ModelAddBody("parity", ModelProtocols.OpenAiCompat, new Uri("http://127.0.0.1:9"), "parity", 100_000, 8_000, ModelNetworks.Local, MakeDefault: true));
+            Assert.Equal("parity", models.InUse);
             Ag1.Domain.Containment.WorkspaceGrant granted = await host.GrantDirectoryAsync(workspace);
             await drive(host, granted);
             return await ParityJournal.ReadAsync(host.Options.JournalDirectory, Ct);
@@ -139,6 +153,10 @@ public sealed class ParityTests
         finally
         {
             Directory.Delete(workspace, recursive: true);
+            if (Directory.Exists(data))
+            {
+                Directory.Delete(data, recursive: true);
+            }
         }
     }
 
@@ -240,10 +258,12 @@ public sealed class ParityTests
         string evidence = string.Join(',', receipts.Select(static id => "\"" + id + "\""));
         return DesktopHost.Script(
             ModelScript.Call(("c1", "write", """{"path":"plan.md","content":"planned","expectedSha256":"absent"}""")),
-            ModelScript.Call(("c2", "submit_plan", """{"title":"Make Add add","steps":["Fix Calc.Add","Run the tests"],"risks":["None"]}""")),
+            ModelScript.Call(("draft", "submit_plan", """{"op":"add","items":[{"text":"Fix Calc.Add and test the change","produces":["src/Calc.cs"],"verifier":"calc.test"}]}""")),
+            ModelScript.Call(("c2", "submit_plan", """{"op":"submit","title":"Make Add add"}""")),
             ModelScript.Call(("c3", "write", fix)),
             ModelScript.Call(("c4", "check", """{"kind":"build","verifier":"calc"}""")),
             ModelScript.Call(("c5", "check", """{"kind":"test","verifier":"calc"}""")),
+            ModelScript.Call(("done", "todo", """{"op":"update","match_text":"S1: Fix Calc.Add and test the change","status":"done"}""")),
             ModelScript.Call(("c6", "complete", "{\"summary\":\"All tests pass.\",\"evidence\":[" + evidence + "]}")),
             ModelScript.Say(S1End));
     }

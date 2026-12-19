@@ -32,27 +32,35 @@ public sealed class SettingsScreenshotTests
         foreach ((string entry, string shown, string name) in new[]
         {
             ("settings.models", "models.provider.anthropic", "settings-models"),
-            ("settings.topic.local", "models.card.local", "settings-models-local"),
-            ("settings.topic.defaults", "models.default", "settings-models-defaults"),
-            ("settings.section.access", "settings.mode.interactive", "settings-access"),
+            ("settings.models", "models.none", "settings-models-defaults"),
+            ("settings.topic.local", "localmodels.add", "settings-models-local"),
+            ("settings.section.access", "settings.mode.standard", "settings-access"),
             ("settings.section.folders", "workspaces.grant", "settings-folders"),
-            ("settings.topic.toolchains", "settings.topic.toolchains", "settings-folders-toolchains"),
-            ("settings.topic.github", "secrets.provider.github.add", "settings-folders-github"),
-            ("settings.topic.tiers", "settings.topic.tiers", "settings-folders-tiers"),
-            ("settings.section.appearance", "settings.theme.graphite", "settings-appearance"),
+            ("settings.section.appearance", "settings.theme", "settings-appearance"),
             ("settings.section.keyboard", "settings.keyboard", "settings-keyboard"),
             ("settings.section.about", "settings.about.version", "settings-about"),
         })
         {
-            (await app.ElementAsync(entry, Ct)).Invoke();
-            await app.ElementAsync(shown, Ct);
+            (await SettingsScroll.PageAsync(app, entry, Ct)).Invoke();
+            await SettingsScroll.RevealAsync(app, shown, Ct);
             OwnerApp.Keep(app, name);
         }
 
+        (await SettingsScroll.PageAsync(app, "settings.section.folders", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, static item => string.Equals(item.Name, "Toolchains", StringComparison.Ordinal), "the toolchains heading", Ct);
+        OwnerApp.Keep(app, "settings-folders-toolchains");
+        await SettingsScroll.RevealAsync(app, static item => string.Equals(item.Name, "T3 Web", StringComparison.Ordinal), "the web tier", Ct);
+        OwnerApp.Keep(app, "settings-folders-tiers");
+
+        (await SettingsScroll.PageAsync(app, "settings.topic.github", Ct)).Invoke();
+        (await app.ElementAsync("github.other", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "secrets.provider.github.add", Ct);
+        OwnerApp.Keep(app, "settings-github");
+
         // The Models section: Anthropic's key field opened in place; the providers not built yet are coming, with nothing to press.
         (await app.ElementAsync("settings.models", Ct)).Invoke();
-        (await app.ElementAsync("models.provider.anthropic.add", Ct)).Invoke();
-        await app.ElementAsync("secrets.provider.anthropic.value", Ct);
+        (await SettingsScroll.RevealAsync(app, "models.provider.anthropic.add", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "secrets.provider.anthropic.value", Ct);
         IReadOnlyList<Element> shownRows = Element.Visible(app.Uia, app.Window);
         foreach (Element coming in shownRows.Where(static element => element.AutomationId.StartsWith("models.provider.", StringComparison.Ordinal) && element.Name.Contains(", Coming", StringComparison.Ordinal)))
         {
@@ -72,7 +80,8 @@ public sealed class SettingsScreenshotTests
 
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
         (await app.ElementAsync("settings.models", Ct)).Invoke();
-        IReadOnlyList<Element> shown = await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "models.provider.anthropic", StringComparison.Ordinal) && element.Name.StartsWith("Anthropic, Connected, ", StringComparison.Ordinal)), "Anthropic connected", Ct);
+        IReadOnlyList<Element> shown = await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "models.provider.anthropic.group", StringComparison.Ordinal) && element.Name.StartsWith("Anthropic, Connected", StringComparison.Ordinal)), "Anthropic connected", Ct);
+        Assert.Contains(shown, static element => string.Equals(element.AutomationId, "models.menu.claude-sonnet-5-5", StringComparison.Ordinal));
         Assert.DoesNotContain(shown, static element => element.Name.Contains("canary", StringComparison.Ordinal));
         Assert.DoesNotContain(shown, static element => string.Equals(element.AutomationId, "models.provider.anthropic.add", StringComparison.Ordinal));
         OwnerApp.Keep(app, "settings-models-connected");

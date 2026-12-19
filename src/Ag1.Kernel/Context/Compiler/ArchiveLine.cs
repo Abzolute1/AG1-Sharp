@@ -6,4 +6,4 @@ namespace Ag1.Kernel.Context.Compiler;
 /// <param name="Seq">The message's position, or the position the marker stood before.</param>
 /// <param name="Marker">The marker's kind; null for a message.</param>
 /// <param name="Bytes">The canonical JSON the message or the marker is stored as.</param>
-internal sealed record ArchiveLine(long Seq, MarkerKind? Marker, byte[] Bytes);
+internal readonly record struct ArchiveLine(long Seq, MarkerKind? Marker, byte[] Bytes);

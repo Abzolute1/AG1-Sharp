@@ -76,13 +76,14 @@ internal static class SkillPins
         for (int index = slots.Length - 1; index >= 0; index--)
         {
             Slot slot = slots[index];
-            if (!gone(slot))
+            if (!gone(slot) || FramesOf(slot.Item, options.Boundary) is not { } pending)
             {
                 continue;
             }
 
-            foreach (string frame in Enumerable.Reverse(FramesOf(slot.Item, options.Boundary)))
+            for (int at = pending.Count - 1; at >= 0; at--)
             {
+                string frame = pending[at];
                 int cost = options.Budget.EstimateTokens(frame.Length + 2);
                 if (cost <= left)
                 {
@@ -119,14 +120,18 @@ internal static class SkillPins
     /// The skill frames <paramref name="item"/> holds: a skill result's, or those the owner invoked in a prompt, outside every envelope of
     /// the session's <paramref name="boundary"/>, so that nothing an attached file holds is taken for one.
     /// </summary>
-    private static List<string> FramesOf(BranchItem item, string boundary)
+    private static List<string>? FramesOf(BranchItem item, string boundary)
     {
         if (IsSkill(item))
         {
             return [((ResultItem)item).Message.Content];
         }
 
-        return item is UserItem user ? Invoked(user.Message.Text, boundary) : [];
+        // A normal prompt has no skill frame. Check the required prefix before allocating
+        // a collection or constructing the end of the untrusted-data envelope.
+        return item is UserItem user && user.Message.Text.Contains("\n" + Opening, StringComparison.Ordinal)
+            ? Invoked(user.Message.Text, boundary)
+            : null;
     }
 
     private static List<string> Invoked(string text, string boundary)

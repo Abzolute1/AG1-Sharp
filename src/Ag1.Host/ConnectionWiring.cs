@@ -28,7 +28,7 @@ internal static class ConnectionWiring
 
     /// <summary>The catalog's and GitHub's methods, with the Host's GitHub every session's GitHub shares.</summary>
     public static (ConnectionMethods Methods, GitHubParts GitHub) Build(
-        HostOptions options, ConnectComposition? composition, IEgressClient hostEgress, ISecretStore secrets, ISecretVault vault, IContainmentLauncher launcher, IWorkspaceGrantStore grants, HostControl control, JournalReader reader, IIdSource ids, McpCatalog mcp, EventHub hub, TimeProvider time, Web.SiteIcons? sites = null, Func<string>? iconChoice = null)
+        HostOptions options, CatalogPending pending, ConnectComposition? composition, IEgressClient hostEgress, ISecretStore secrets, ISecretVault vault, IContainmentLauncher launcher, IWorkspaceGrantStore grants, HostControl control, JournalReader reader, IIdSource ids, McpCatalog mcp, EventHub hub, TimeProvider time, Web.SiteIcons? sites = null, Func<string>? iconChoice = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(mcp);
@@ -48,7 +48,7 @@ internal static class ConnectionWiring
             store,
             refresher,
             links,
-            new CatalogAdder(secrets, new PackageInstaller(programs)),
+            new CatalogAdder(secrets, new PackageInstaller(programs), pending),
             new McpMethods(new McpRequests(control, reader), reader, mcp),
             mcp,
             async token => PackageRuntimes.Facts(packages, await grants.ListToolchainsAsync(token).ConfigureAwait(false), find, nodes),

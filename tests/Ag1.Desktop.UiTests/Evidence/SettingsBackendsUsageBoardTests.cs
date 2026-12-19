@@ -26,29 +26,29 @@ public sealed class SettingsBackendsUsageBoardTests
         await using DesktopApp app = await LaunchAsync(host);
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
         (await app.ElementAsync("settings.models", Ct)).Invoke();
-        await app.ElementAsync("models.provider.anthropic", Ct);
+        await app.ElementAsync("models.menu.claude-sonnet-5-5", Ct);
 
         // Models → Backends: side by side; the owner's build opened in place; its removal asked first; the plan; the live download.
-        (await app.ElementAsync("settings.topic.backends", Ct)).Invoke();
-        await app.ElementAsync("backends.backend.b12606", Ct);
+        (await app.ElementAsync("settings.topic.local", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "backends.backend.b12606", Ct);
         Keep(app, "backends");
-        (await app.ElementAsync("backends.backend.tuned", Ct)).Invoke();
-        await app.ElementAsync("backends.backend.tuned.name", Ct);
+        (await SettingsScroll.RevealAsync(app, "backends.backend.tuned", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "backends.backend.tuned.name", Ct);
         Keep(app, "backends-open");
-        (await app.ElementAsync("backends.backend.tuned.remove", Ct)).Invoke();
-        await app.ElementAsync("backends.backend.tuned.keep", Ct);
+        (await SettingsScroll.RevealAsync(app, "backends.backend.tuned.remove", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "backends.backend.tuned.keep", Ct);
         await ScrollAsync(app, 100);
         Keep(app, "backends-remove-asks");
-        (await app.ElementAsync("backends.backend.tuned.keep", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "backends.backend.tuned.keep", Ct)).Invoke();
         await ScrollAsync(app, 100);
-        await app.ElementAsync("localmodels.download.dl-llama.pause", Ct);
+        await SettingsScroll.RevealAsync(app, "localmodels.download.dl-llama.pause", Ct);
         Keep(app, "backends-downloading");
         await ScrollAsync(app, 0);
-        (await app.ElementAsync("backends.backend.tuned", Ct)).Invoke();
-        (await app.ElementAsync("backends.download", Ct)).Invoke();
-        await app.ElementAsync("backends.plan.build", Ct);
+        (await SettingsScroll.RevealAsync(app, "backends.backend.tuned", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "backends.download", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "backends.plan.build", Ct);
         Keep(app, "backends-download-plan");
-        (await app.ElementAsync("backends.plan.latest", Ct)).Select();
+        (await SettingsScroll.RevealAsync(app, "backends.plan.latest", Ct)).Select();
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "backends.plan.build", StringComparison.Ordinal) && element.Name.Contains("b12688", StringComparison.Ordinal)), "the newest build's plan", Ct);
         Keep(app, "backends-download-newest");
 
@@ -62,7 +62,7 @@ public sealed class SettingsBackendsUsageBoardTests
         await ScrollAsync(app, 60);
         Keep(app, "usage-sessions");
         await ScrollAsync(app, 100);
-        await app.ElementAsync("usage.limit.day", Ct);
+        await SettingsScroll.RevealAsync(app, "usage.limit.day", Ct);
         Keep(app, "usage-limits");
         await ScrollAsync(app, 0);
         (await app.ElementAsync("usage.period.week", Ct)).Select();

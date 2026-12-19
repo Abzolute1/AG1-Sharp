@@ -47,6 +47,25 @@ public sealed class ProviderEgressTests : IAsyncDisposable
     private static EgressRequest Post(string url, bool local, params SecretHeader[] secrets) =>
         new("POST", new Uri(url), [new("Content-Type", "application/json")], secrets, Encoding.UTF8.GetBytes("{\"q\":1}"), new EgressScope([new Uri(url).GetLeftPart(UriPartial.Authority)], local));
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("x-access-token")]
+    public async Task A_changed_vault_value_is_refused_before_connecting_for_either_authentication_scheme(string? basicUser)
+    {
+        var connector = new Recording(new ProviderConnector());
+        ProviderEgress egress = Egress(connector);
+        var header = new SecretHeader("Authorization", "provider.key", basicUser is null ? "Bearer " : "Basic ", basicUser)
+        {
+            ExpectedFingerprint = SecretFingerprint.Of("another account"),
+        };
+
+        Ag1Exception refused = await Assert.ThrowsAsync<Ag1Exception>(() => egress.SendAsync(Post(_server.Origin + "/request", true, header), Ct));
+        Assert.Equal(ErrorCodes.SecretUnavailable, refused.Code);
+        Assert.DoesNotContain(Canary, refused.Message, StringComparison.Ordinal);
+        Assert.Empty(connector.Calls);
+        Assert.Empty(_server.Requests);
+    }
+
     [Fact]
     public async Task A_local_request_reaches_its_fixture_with_its_key_from_the_vault_and_the_body_is_read_as_it_arrives()
     {

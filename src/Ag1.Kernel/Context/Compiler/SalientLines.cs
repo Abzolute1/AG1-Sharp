@@ -46,11 +46,15 @@ internal static class SalientLines
     /// <summary>The salient lines of <paramref name="text"/>, the result of <paramref name="tool"/>, in their original order.</summary>
     public static IReadOnlyList<string> For(string tool, string text)
     {
+        // A file read needs no salient lines. Avoid splitting the whole file just to discard them.
+        if (string.Equals(tool, "read", StringComparison.Ordinal))
+        {
+            return [];
+        }
+
         string[] lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         IEnumerable<string> chosen = tool switch
         {
-            // A file read needs none: the stub's source line says exactly what was read.
-            "read" => [],
             "shell" or "job" => Command(lines),
             "grep" or "find" => lines.Take(1 + SearchMatches),
             "check" => Check(lines),

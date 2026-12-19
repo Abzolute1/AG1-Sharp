@@ -1,5 +1,7 @@
 using Ag1.Desktop.Presentation.Conversation;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -63,7 +65,10 @@ internal static class DiffLines
         Grid.SetColumn(text, 1);
         row.Children.Add(mark);
         row.Children.Add(text);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, line.Kind switch
+        // The text, not its layout grid, is exposed to a screen reader. Announce the
+        // change and its contents together, without also reading a disconnected sign.
+        AutomationProperties.SetAccessibilityView(mark, AccessibilityView.Raw);
+        AutomationProperties.SetName(text, line.Kind switch
         {
             DiffLineKind.Added => "Added: " + line.Text,
             DiffLineKind.Removed => "Removed: " + line.Text,

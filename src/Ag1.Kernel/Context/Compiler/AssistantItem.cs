@@ -12,7 +12,7 @@ namespace Ag1.Kernel.Context.Compiler;
 internal sealed record AssistantItem(long Seq, AssistantMessage Message, IReadOnlyDictionary<string, PayloadRef> Payloads) : BranchItem(Seq)
 {
     public AssistantItem(long seq, AssistantMessage message)
-        : this(seq, message, new Dictionary<string, PayloadRef>(StringComparer.Ordinal))
+        : this(seq, message, System.Collections.Frozen.FrozenDictionary<string, PayloadRef>.Empty)
     {
     }
 

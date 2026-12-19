@@ -51,7 +51,8 @@ internal sealed class GitHubAccount(GitHubClient client, GitHubKnown known)
     /// <exception cref="Ag1Exception">GitHub could not be reached, or refused.</exception>
     public async Task<IReadOnlyList<GitHubInstallation>> InstallationsAsync(CancellationToken cancellationToken)
     {
-        GitHubAnswer answer = await GetAsync("/user/installations?per_page=100", cancellationToken).ConfigureAwait(false);
+        int identity = client.Account;
+        GitHubAnswer answer = await GetAsync("/user/installations?per_page=100", cancellationToken, identity).ConfigureAwait(false);
         using JsonDocument? document = Parse(answer);
         if (!answer.Succeeded || document?.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("installations", out JsonElement listed) || listed.ValueKind != JsonValueKind.Array)
         {
@@ -71,11 +72,11 @@ internal sealed class GitHubAccount(GitHubClient client, GitHubKnown known)
             string page = CatalogText.Member(item, "html_url") is { } given && given.StartsWith(GitHubApp.Web + "/", StringComparison.Ordinal)
                 ? given
                 : string.Create(CultureInfo.InvariantCulture, $"{GitHubApp.Web}/settings/installations/{number}");
-            IReadOnlyList<string>? repositories = all ? null : await SelectedAsync(number, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<string>? repositories = all ? null : await SelectedAsync(number, identity, cancellationToken).ConfigureAwait(false);
             installations.Add(new GitHubInstallation(number, login, string.Equals(CatalogText.Member(account, "type"), "Organization", StringComparison.Ordinal), all, repositories, page, Permissions(item)));
         }
 
-        known.Installations = installations;
+        known.Installed(identity, installations);
         return installations;
     }
 
@@ -83,11 +84,12 @@ internal sealed class GitHubAccount(GitHubClient client, GitHubKnown known)
     /// <exception cref="Ag1Exception">GitHub could not be reached, or refused the token.</exception>
     public async Task<(IReadOnlyList<GitHubRepository> Repositories, bool More)> RepositoriesAsync(CancellationToken cancellationToken)
     {
+        int identity = client.Account;
         var repositories = new List<GitHubRepository>();
         for (int page = 1; page <= MaxRepositories / 100; page++)
         {
             string path = string.Create(CultureInfo.InvariantCulture, $"/user/repos?per_page=100&page={page}&sort=pushed&affiliation=owner,collaborator,organization_member");
-            GitHubAnswer answer = await GetAsync(path, cancellationToken).ConfigureAwait(false);
+            GitHubAnswer answer = await GetAsync(path, cancellationToken, identity).ConfigureAwait(false);
             using JsonDocument? document = Parse(answer);
             if (!answer.Succeeded || document?.RootElement.ValueKind != JsonValueKind.Array)
             {
@@ -98,7 +100,7 @@ internal sealed class GitHubAccount(GitHubClient client, GitHubKnown known)
             repositories.AddRange(document.RootElement.EnumerateArray().Select(Repository).OfType<GitHubRepository>());
             foreach (GitHubRepository repository in repositories.Skip(before))
             {
-                known.Saw(repository.FullName, repository.Private);
+                known.Saw(identity, repository.FullName, repository.Private);
             }
 
             if (document.RootElement.GetArrayLength() < 100)
@@ -116,18 +118,18 @@ internal sealed class GitHubAccount(GitHubClient client, GitHubKnown known)
     }
 
     /// <summary>The organisations the owner belongs to, by login.</summary>
-    public async Task<IReadOnlyList<string>> OrganisationsAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> OrganisationsAsync(CancellationToken cancellationToken, int? identity = null)
     {
-        GitHubAnswer answer = await GetAsync("/user/orgs?per_page=100", cancellationToken).ConfigureAwait(false);
+        GitHubAnswer answer = await GetAsync("/user/orgs?per_page=100", cancellationToken, identity).ConfigureAwait(false);
         using JsonDocument? document = Parse(answer);
         return answer.Succeeded && document?.RootElement.ValueKind == JsonValueKind.Array
             ? [.. document.RootElement.EnumerateArray().Select(static org => CatalogText.Member(org, "login")).OfType<string>().Where(GitHubAccessPolicy.IsName)]
             : [];
     }
 
-    private async Task<IReadOnlyList<string>?> SelectedAsync(long installation, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<string>?> SelectedAsync(long installation, int identity, CancellationToken cancellationToken)
     {
-        GitHubAnswer answer = await GetAsync(string.Create(CultureInfo.InvariantCulture, $"/user/installations/{installation}/repositories?per_page=100"), cancellationToken).ConfigureAwait(false);
+        GitHubAnswer answer = await GetAsync(string.Create(CultureInfo.InvariantCulture, $"/user/installations/{installation}/repositories?per_page=100"), cancellationToken, identity).ConfigureAwait(false);
         using JsonDocument? document = Parse(answer);
         if (!answer.Succeeded || document?.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("repositories", out JsonElement listed) || listed.ValueKind != JsonValueKind.Array)
         {
@@ -137,7 +139,7 @@ internal sealed class GitHubAccount(GitHubClient client, GitHubKnown known)
         GitHubRepository[] repositories = [.. listed.EnumerateArray().Select(Repository).OfType<GitHubRepository>()];
         foreach (GitHubRepository repository in repositories)
         {
-            known.Saw(repository.FullName, repository.Private);
+            known.Saw(identity, repository.FullName, repository.Private);
         }
 
         return [.. repositories.Select(static repository => repository.FullName)];
@@ -173,8 +175,8 @@ internal sealed class GitHubAccount(GitHubClient client, GitHubKnown known)
         return new GitHubRepository(full, CatalogText.Flag(repository, "private"), CatalogText.Clean(CatalogText.Member(repository, "description"), 200), permission);
     }
 
-    private Task<GitHubAnswer> GetAsync(string path, CancellationToken cancellationToken) =>
-        client.SendAsync("GET", path, "application/vnd.github+json", body: null, GitHubActionClass.Read, repository: null, cancellationToken);
+    private Task<GitHubAnswer> GetAsync(string path, CancellationToken cancellationToken, int? identity = null) =>
+        client.SendAsync("GET", path, "application/vnd.github+json", body: null, GitHubActionClass.Read, repository: null, cancellationToken, identity);
 
     private static JsonDocument? Parse(GitHubAnswer answer)
     {

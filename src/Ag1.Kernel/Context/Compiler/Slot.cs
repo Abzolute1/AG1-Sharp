@@ -26,14 +26,21 @@ internal sealed class Slot
     /// <summary>Whether the message was in the projection when the compile began.</summary>
     public bool InitiallyProjected => InitialMessage is not null;
 
+    private List<Slot>? _results;
+
+    public bool HasResults => _results is { Count: > 0 };
+
     /// <summary>For an answer: the results of its tool calls. For a result: empty.</summary>
-    public List<Slot> Results { get; } = [];
+    public List<Slot> Results => _results ??= new List<Slot>(1);
 
     public int Index { get; }
 
     public BranchItem Item { get; }
 
     public Rung Rung { get; set; }
+
+    /// <summary>Whether this pass already recorded the slot in its list of changes.</summary>
+    public bool Changed { get; set; }
 
     /// <summary>Whether the protected window or a lease keeps this message from being reduced.</summary>
     public bool Protected { get; set; }
@@ -48,7 +55,28 @@ internal sealed class Slot
     public bool Paired { get; set; }
 
     /// <summary>What the request carries for the message; null when it carries nothing.</summary>
-    public ModelMessage? Message { get; set; }
+    public ModelMessage? Message
+    {
+        get
+        {
+            if (Deferred is { } pending)
+            {
+                field = ContextCompiler.Materialize((ResultItem)Item, Rung, pending.Text, pending.Options);
+                Deferred = null;
+            }
+
+            return field;
+        }
+
+        set
+        {
+            Deferred = null;
+            field = value;
+        }
+    }
+
+    /// <summary>The pending result, including the body when it must not be reconstructed.</summary>
+    public (string? Text, CompileOptions Options)? Deferred { get; set; }
 
     /// <summary>The estimated tokens of <see cref="Message"/> on the request's wire.</summary>
     public int Tokens { get; set; }
@@ -58,6 +86,24 @@ internal sealed class Slot
 
     /// <summary>For a recorded tail: the tail after it in the same user turn, whose cost may change when this one leaves (V8).</summary>
     public Slot? NextTail { get; set; }
+
+    /// <summary>Whether a slot is an answer that the projection shows with reasoning now.</summary>
+    public bool HasReasoning()
+    {
+        if (Item is AssistantItem answer && Rung < Rung.ThinkingDropped && Message is not null)
+        {
+            IReadOnlyList<AssistantBlock> blocks = answer.Message.Blocks;
+            for (int index = 0; index < blocks.Count; index++)
+            {
+                if (blocks[index] is ThinkingBlock or OpaqueBlock)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Whether the message is currently a stub of a stored result.</summary>
     public bool IsStub => Item is ResultItem { Stored: not null } && Rung >= Rung.ResultStub;

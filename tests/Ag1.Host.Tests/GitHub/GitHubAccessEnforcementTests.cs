@@ -94,8 +94,8 @@ public sealed class GitHubAccessEnforcementTests
     public async Task Decide_is_the_one_decision_point_with_the_folder_the_model_and_what_is_known_of_the_repository()
     {
         using GitHubRig rig = await RigAsync();
-        rig.Parts.Known.Saw("me/app", isPrivate: true);
-        rig.Parts.Known.Saw("octo/hello", isPrivate: false);
+        rig.Parts.Known.Saw(rig.Parts.Tokens.Account, "me/app", isPrivate: true);
+        rig.Parts.Known.Saw(rig.Parts.Tokens.Account, "octo/hello", isPrivate: false);
         GitHubApi api = Api(rig, static () => GitHubAccessPolicy.Initial, static () => new GitHubModel("local", "Qwen", Local: true), new GitHubFolder("me/app", ["octo/hello"]));
 
         GitHubVerdict own = api.Decide(new GitHubQuestion("me/app", GitHubActionClass.Comment, SessionMode.Standard, Tainted: true));

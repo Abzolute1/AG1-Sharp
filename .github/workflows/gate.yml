@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   gate:
+    if: github.event_name != 'workflow_dispatch'
     name: validate
     runs-on: windows-latest
     timeout-minutes: 340
@@ -33,9 +34,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Manual P8 restores inside the standard user process.
       - name: Bootstrap restore
-        if: github.event_name != 'workflow_dispatch'
         run: |
           dotnet restore Ag1.slnx --locked-mode
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -44,7 +43,6 @@ jobs:
           dotnet tool restore
 
       - name: Run managed tests
-        if: github.event_name != 'workflow_dispatch'
         shell: pwsh
         run: |
           # The reference scanner checks the compiled clients as well as the kernel.
@@ -57,13 +55,78 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
+  node-pipe:
+    if: github.event_name == 'workflow_dispatch'
+    name: Build the AppContainer-compatible Node test fixture
+    runs-on: windows-2022
+    timeout-minutes: 280
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use Python for the source build
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.10'
+
+      - name: Cache the test build by recipe
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/dev-toolchains/node-v22.17.1-libuv-localpipe
+          key: node-pipe-win2022-x64-${{ hashFiles('build/prepare-node-tests.py') }}
+
+      - name: Build or verify the test-only Node and libuv backport
+        run: python build/prepare-node-tests.py --part backport
+
+      - name: Pass the test fixture to the offline gate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: node-pipe-fixture
+          path: artifacts/dev-toolchains/node-v22.17.1-libuv-localpipe/
+          retention-days: 1
+          if-no-files-found: error
+
+  manual:
+    name: Full P8 gate
+    needs: node-pipe
+    runs-on: windows-latest
+    timeout-minutes: 340
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Fetch the Node test fixture
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: node-pipe-fixture
+          path: artifacts/dev-toolchains/node-v22.17.1-libuv-localpipe/
+
+      - name: Use Python for the test tools
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.10'
+
+      - name: Check the backport and prepare the stock Node test tools
+        run: |
+          python build/prepare-node-tests.py --part verify
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python build/prepare-node-tests.py --part stock
+
       - name: Run the P8 gate
-        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: ./build/Invoke-HostedGate.ps1
 
       - name: Keep the gate's report
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gate-P8

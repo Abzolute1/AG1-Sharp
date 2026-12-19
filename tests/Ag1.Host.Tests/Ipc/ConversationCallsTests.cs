@@ -94,9 +94,9 @@ public sealed class ConversationCallsTests
         TestClient watcher = await bench.ConnectAsync(IpcProtocol.AutomationRole);
         await watcher.SubscribeAsync();
 
-        Task<TurnResultBody> turn = owner.PromptAsync(session.SessionId, "Think first.");
-        await watcher.WaitForAsync<TurnTextBody>(UiMethods.TurnThinking, body => body.SessionId == session.SessionId && string.Equals(body.Text, "Weighing the options.", StringComparison.Ordinal), turn);
-        await turn;
+        await owner.PromptAsync(session.SessionId, "Think first.");
+        await watcher.WaitForBroadcastAsync<TurnTextBody>(UiMethods.TurnThinking, body => body.SessionId == session.SessionId && string.Equals(body.Text, "Weighing the options.", StringComparison.Ordinal));
+        await watcher.WaitForBroadcastAsync<TurnTextBody>(UiMethods.TurnText, body => body.SessionId == session.SessionId && string.Equals(body.Text, "Done.", StringComparison.Ordinal));
 
         Assert.Single(watcher.EventsOf<TurnTextBody>(UiMethods.TurnThinking));
         Assert.Equal(["Done."], watcher.EventsOf<TurnTextBody>(UiMethods.TurnText).Select(static body => body.Text), StringComparer.Ordinal);
@@ -115,9 +115,12 @@ public sealed class ConversationCallsTests
         TestClient watcher = await bench.ConnectAsync(IpcProtocol.AutomationRole);
         await watcher.SubscribeAsync();
 
-        Task<TurnResultBody> turn = owner.PromptAsync(session.SessionId, "Go.");
-        await watcher.WaitForAsync<TurnRateBody>(UiMethods.TurnRate, body => body.SessionId == session.SessionId && body.Generated == 285, turn);
-        await turn;
+        // Make the lag deterministic. The issuing client can return while the reader is stalled.
+        watcher.Stall = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await owner.PromptAsync(session.SessionId, "Go.");
+        Assert.Empty(watcher.EventsOf<TurnRateBody>(UiMethods.TurnRate));
+        watcher.Stall.SetResult();
+        await watcher.WaitForBroadcastAsync<TurnRateBody>(UiMethods.TurnRate, body => body.SessionId == session.SessionId && body.Generated == 285);
         await owner.PromptAsync(session.SessionId, "Again.");
 
         Assert.Equal(
@@ -140,9 +143,8 @@ public sealed class ConversationCallsTests
         TestClient watcher = await bench.ConnectAsync(IpcProtocol.AutomationRole);
         await watcher.SubscribeAsync();
 
-        Task<TurnResultBody> turn = owner.PromptAsync(session.SessionId, "Go.");
-        await watcher.WaitForAsync<TurnRateBody>(UiMethods.TurnRate, body => body.SessionId == session.SessionId && body.Generated == 937, turn);
-        await turn;
+        await owner.PromptAsync(session.SessionId, "Go.");
+        await watcher.WaitForBroadcastAsync<TurnRateBody>(UiMethods.TurnRate, body => body.SessionId == session.SessionId && body.Generated == 937);
 
         Assert.Equal([(120, 300_500L, 937, 5_000_000L)], watcher.EventsOf<TurnRateBody>(UiMethods.TurnRate).Select(static body => (body.PromptTokens, body.PromptMicros, body.Generated, body.GeneratedMicros)));
     }

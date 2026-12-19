@@ -125,37 +125,51 @@ public sealed class BoardLogicTests
     public void A_layout_is_kept_by_workspace_and_folder_and_found_again()
     {
         string data = TestManifest.CreateFolder("ag1s-boards-");
-        WorkspaceId workspace = WorkspaceId.Parse("wsp_0000000000000000000000000000000a");
-        WorkspaceId other = WorkspaceId.Parse("wsp_0000000000000000000000000000000b");
-        var layout = new BoardLayoutBody([new BoardFrameBody("home.html", 0, 0), new BoardFrameBody("phone.html", 1376, 0, 390, 844)], new BoardViewBody(-40, 12.5, 0.33));
+        try
+        {
+            WorkspaceId workspace = WorkspaceId.Parse("wsp_0000000000000000000000000000000a");
+            WorkspaceId other = WorkspaceId.Parse("wsp_0000000000000000000000000000000b");
+            var layout = new BoardLayoutBody([new BoardFrameBody("home.html", 0, 0), new BoardFrameBody("phone.html", 1376, 0, 390, 844)], new BoardViewBody(-40, 12.5, 0.33));
 
-        new PreviewBoardMemory(data).Save(workspace, "mockups", layout);
-        BoardLayoutBody? found = new PreviewBoardMemory(data).Load(workspace, "MOCKUPS");
+            new PreviewBoardMemory(data).Save(workspace, "mockups", layout);
+            BoardLayoutBody? found = new PreviewBoardMemory(data).Load(workspace, "MOCKUPS");
 
-        Assert.NotNull(found);
-        Assert.Equal(layout.View, found.View);
-        Assert.Equal(layout.Frames, found.Frames);
-        Assert.Null(new PreviewBoardMemory(data).Load(other, "mockups"));
-        Assert.Null(new PreviewBoardMemory(data).Load(workspace, "design"));
-        Assert.Single(Directory.GetFiles(Path.Combine(data, PreviewBoardMemory.FolderName)));
-        Assert.Throws<ArgumentException>(() => new PreviewBoardMemory(data).Save(workspace, "mockups", layout with { View = new BoardViewBody(0, 0, 99) }));
+            Assert.NotNull(found);
+            Assert.Equal(layout.View, found.View);
+            Assert.Equal(layout.Frames, found.Frames);
+            Assert.Null(new PreviewBoardMemory(data).Load(other, "mockups"));
+            Assert.Null(new PreviewBoardMemory(data).Load(workspace, "design"));
+            Assert.Single(Directory.GetFiles(Path.Combine(data, PreviewBoardMemory.FolderName)));
+            Assert.Throws<ArgumentException>(() => new PreviewBoardMemory(data).Save(workspace, "mockups", layout with { View = new BoardViewBody(0, 0, 99) }));
+        }
+        finally
+        {
+            TestManifest.DeleteFolder(data);
+        }
     }
 
     [Fact]
     public void A_kept_file_that_is_broken_or_out_of_bounds_is_as_if_there_were_none()
     {
         string data = TestManifest.CreateFolder("ag1s-boards-");
-        WorkspaceId workspace = WorkspaceId.Parse("wsp_0000000000000000000000000000000a");
-        var memory = new PreviewBoardMemory(data);
-        memory.Save(workspace, "mockups", new BoardLayoutBody([]));
-        string file = Directory.GetFiles(Path.Combine(data, PreviewBoardMemory.FolderName)).Single();
+        try
+        {
+            WorkspaceId workspace = WorkspaceId.Parse("wsp_0000000000000000000000000000000a");
+            var memory = new PreviewBoardMemory(data);
+            memory.Save(workspace, "mockups", new BoardLayoutBody([]));
+            string file = Directory.GetFiles(Path.Combine(data, PreviewBoardMemory.FolderName)).Single();
 
-        File.WriteAllText(file, "{ not json");
-        BoardLayoutBody? broken = memory.Load(workspace, "mockups");
-        File.WriteAllText(file, """{"view":{"x":0,"y":0,"zoom":50},"frames":[]}""");
-        BoardLayoutBody? outOfBounds = memory.Load(workspace, "mockups");
+            File.WriteAllText(file, "{ not json");
+            BoardLayoutBody? broken = memory.Load(workspace, "mockups");
+            File.WriteAllText(file, """{"view":{"x":0,"y":0,"zoom":50},"frames":[]}""");
+            BoardLayoutBody? outOfBounds = memory.Load(workspace, "mockups");
 
-        Assert.Null(broken);
-        Assert.Null(outOfBounds);
+            Assert.Null(broken);
+            Assert.Null(outOfBounds);
+        }
+        finally
+        {
+            TestManifest.DeleteFolder(data);
+        }
     }
 }

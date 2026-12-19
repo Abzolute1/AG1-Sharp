@@ -57,40 +57,109 @@ internal sealed class ShellSessions(ShellViewModel shell, ShellLink link, IUiDis
     /// Starts a session in <paramref name="workspaceId"/>, or a chat with no folder when null, and selects it once the Host lists it (C16);
     /// when one there has no message yet, that one is opened again instead (<see cref="BlankSessions"/>). Its id, or null when refused.
     /// </summary>
-    private async Task<string?> StartAsync(string? workspaceId, CancellationToken cancellationToken)
+    internal async Task<string?> StartAsync(string? workspaceId, CancellationToken cancellationToken, string? movingFrom = null)
     {
-        if (BlankSessions.Reusable(shell.Sessions, workspaceId, shell.SelectedSession?.SessionId) is { } blank)
-        {
-            ui.Post(() =>
-            {
-                shell.SelectedSession = blank;
-                noticeChanged(null);
-            });
-            return blank.SessionId;
-        }
-
+        cancellationToken.ThrowIfCancellationRequested();
         if (link.Connection is not { } connection)
         {
             return null;
         }
 
-        (string? id, IReadOnlyList<SessionItem> sessions, string? notice) = await SessionStarts.CreateAsync(connection, workspaceId, cancellationToken).ConfigureAwait(false);
-        ui.Post(() =>
+        // A grant can complete on a worker. Inspect the live session list and its drafts only
+        // on the dispatcher. The caller must never receive the id of a chat we refused to open.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(link.Life, cancellationToken);
+        (bool done, string? reused) = await OnUiAsync<(bool, string?)>(() =>
         {
-            if (!ReferenceEquals(connection, link.Connection))
+            SessionItem? blank = BlankSessions.Reusable(shell.Sessions, workspaceId, shell.SelectedSession?.SessionId);
+            if (!ReferenceEquals(connection, link.Connection) || !CanOpen(movingFrom, blank?.SessionId))
             {
-                return;
+                return (true, null);
             }
 
-            if (id is not null)
+            if (blank is null)
             {
-                replace(sessions);
-                shell.SelectedSession = shell.Sessions.FirstOrDefault(session => string.Equals(session.SessionId, id, StringComparison.Ordinal)) ?? shell.SelectedSession;
+                return (false, null);
+            }
+
+            shell.SelectedSession = blank;
+            noticeChanged(null);
+            return (true, blank.SessionId);
+        }, stop.Token).ConfigureAwait(false);
+        if (done)
+        {
+            return reused;
+        }
+
+        (string? id, IReadOnlyList<SessionItem> sessions, string? notice) = await SessionStarts.CreateAsync(connection, workspaceId, stop.Token).ConfigureAwait(false);
+        return await OnUiAsync(() =>
+        {
+            if (!ReferenceEquals(connection, link.Connection) || !CanOpen(movingFrom, id))
+            {
+                return null;
             }
 
             noticeChanged(notice);
+            if (id is null)
+            {
+                return null;
+            }
+
+            replace(sessions);
+            SessionItem? destination = shell.Sessions.FirstOrDefault(session => string.Equals(session.SessionId, id, StringComparison.Ordinal));
+            if (destination is null || (movingFrom is not null && (!destination.IsBlank || destination.IsClosed || destination.Facts.Archived)))
+            {
+                return null;
+            }
+
+            shell.SelectedSession = destination;
+            return id;
+        }, stop.Token).ConfigureAwait(false);
+    }
+
+    private Task<T> OnUiAsync<T>(Func<T> apply, CancellationToken cancellationToken)
+    {
+        var reply = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ui.Post(() =>
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                reply.TrySetCanceled(cancellationToken);
+                return;
+            }
+
+            try
+            {
+                reply.TrySetResult(apply());
+            }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                reply.TrySetException(failure);
+            }
         });
-        return id;
+        return reply.Task.WaitAsync(cancellationToken);
+    }
+
+    private bool CanOpen(string? movingFrom, string? target)
+    {
+        if (movingFrom is null)
+        {
+            return true;
+        }
+
+        if (shell.SelectedSession is not { IsBlank: true, IsClosed: false } original || !string.Equals(original.SessionId, movingFrom, StringComparison.Ordinal)
+            || shell.Conversation is not { Turns.Count: 0, IsSending: false, IsRunning: false } open
+            || !string.Equals(open.SessionId, movingFrom, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (target is not null && !string.Equals(target, movingFrom, StringComparison.Ordinal) && shell.Drafts.HasStoredDraft(target))
+        {
+            noticeChanged("That folder already has an unsent draft. Open it from the sidebar or finish your current draft here.");
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>

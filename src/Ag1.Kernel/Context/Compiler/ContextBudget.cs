@@ -106,7 +106,7 @@ public sealed record ContextBudget(int Target, int LowWater, int LeaseBudget, in
     {
         ArgumentOutOfRangeException.ThrowIfNegative(utf16Units);
         int thirds = (utf16Units + UnitsPerToken - 1) / UnitsPerToken;
-        return (int)Math.Ceiling(thirds * Calibration);
+        return Calibration == 1m ? thirds : (int)Math.Ceiling(thirds * Calibration);
     }
 
     private static int Floor(decimal value) => (int)Math.Floor(value);

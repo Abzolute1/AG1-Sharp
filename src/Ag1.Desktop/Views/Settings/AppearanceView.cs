@@ -84,18 +84,26 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
 
     private void Change(Appearance appearance) => Preferences.Appearance = appearance;
 
-    /// <summary>The colour theme: Graphite, the one theme of this look; a theme kept from before shows too, so it can be left.</summary>
+    /// <summary>Offer the same choices as the command palette. Graphite remains the default.</summary>
     private Grid Theme()
     {
-        ThemeChoice[] offered = Preferences.Theme == ThemeChoice.Graphite ? [ThemeChoice.Graphite] : [ThemeChoice.Graphite, Preferences.Theme];
+        ThemeChoice[] offered = Enum.GetValues<ThemeChoice>();
         Button choice = SettingsControls.Dropdown(
             [.. offered.Select(static theme => theme == ThemeChoice.System ? "Follow Windows" : theme.ToString())],
             Array.IndexOf(offered, Preferences.Theme),
             index => _context?.Commands.ChooseTheme(offered[index]),
             SettingsParts.ChoiceWidth,
             "settings.theme",
-            "Colour theme");
-        return SettingsParts.Setting("Colour theme", "Graphite is the neutral dark theme.", choice);
+            "Colour theme",
+            optionId: index => offered[index] switch
+            {
+                ThemeChoice.Graphite => "graphite",
+                ThemeChoice.Tokyo => "tokyo",
+                ThemeChoice.Light => "light",
+                ThemeChoice.System => "system",
+                _ => throw new InvalidOperationException("Unknown theme."),
+            });
+        return SettingsParts.Setting("Colour theme", "Use a fixed theme or follow the Windows colour setting.", choice);
     }
 
     /// <summary>

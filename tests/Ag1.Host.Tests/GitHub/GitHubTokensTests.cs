@@ -1,5 +1,6 @@
 using Ag1.Contracts.Ipc;
 using Ag1.Domain.GitHub;
+using Ag1.Domain.Secrets;
 using Ag1.Host.GitHub;
 using Ag1.Host.Tests.Mcp.Catalog.Support;
 
@@ -59,6 +60,71 @@ public sealed class GitHubTokensTests
         Assert.Same(old, rig.Parts.Store.Connection);
         Assert.Equal(old.TokenDigest, new GitHubConnectionStore(rig.Folder.Path, ClientId).Connection?.TokenDigest);
         Assert.Equal((seen, account), (tokens.Generation, tokens.Account));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Every_durable_write_is_safe_to_restart_including_the_writes_of_a_rollback(bool rollBack)
+    {
+        using GitHubRig rig = await AppAsync();
+        GitHubTokens tokens = rig.Parts.Tokens;
+        GitHubConnection old = Assert.IsType<GitHubConnection>(rig.Parts.Store.Connection);
+        var cuts = new List<(string? Token, string? Refresh, byte[] Metadata)>();
+        string path = Path.Combine(rig.Folder.Path, "github.json");
+        rig.Secrets.AfterWrite = () => cuts.Add((rig.Token, rig.Refresh, File.ReadAllBytes(path)));
+        if (rollBack)
+        {
+            Directory.CreateDirectory(path + ".partial");
+        }
+
+        Exception? error = await Record.ExceptionAsync(() => tokens.CommitAsync(tokens.Generation, null, old with { Login = "other" }, NewAccess.ToCharArray(), NewRefresh.ToCharArray(), Ct));
+        Assert.Equal(rollBack, error is IOException or UnauthorizedAccessException);
+        Assert.Equal(rollBack ? 6 : 3, cuts.Count);
+        foreach ((string? token, string? refresh, byte[] metadata) in cuts)
+        {
+            Assert.True(refresh is null || (token, refresh) is (Access, Refresh) or (NewAccess, NewRefresh));
+            await AssertRestartAsync(token, refresh, metadata);
+        }
+
+        GitHubConnection after = Assert.IsType<GitHubConnection>(new GitHubConnectionStore(rig.Folder.Path, ClientId).Connection);
+        Assert.Equal(rollBack ? old.Login : "other", after.Login);
+        Assert.Equal(GitHubTokens.Digest(rollBack ? Access : NewAccess), after.TokenDigest);
+        Assert.Equal(rollBack ? old.RefreshDigest : GitHubTokens.Digest(NewRefresh), after.RefreshDigest);
+    }
+
+    private static async Task AssertRestartAsync(string? token, string? refresh, byte[] metadata)
+    {
+        using var restart = new GitHubRig(ClientId);
+        await File.WriteAllBytesAsync(Path.Combine(restart.Folder.Path, "github.json"), metadata, Ct);
+        using var kept = new SecretValue(Assert.IsType<string>(token));
+        _ = await restart.Secrets.SetAsync(SecretNames.ProviderKind, GitHubApi.SecretRef, kept, Ct);
+        if (refresh is not null)
+        {
+            using var renewal = new SecretValue(refresh);
+            _ = await restart.Secrets.SetAsync(SecretNames.ProviderKind, GitHubTokens.RefreshRef, renewal, Ct);
+        }
+
+        restart.Web.Serve(RefreshPage, 200, Refreshed);
+        bool canRenew = (token, refresh) == (Access, Refresh);
+        Assert.Equal(canRenew, await restart.Parts.Tokens.RenewAsync(0, Ct));
+        Assert.Equal(canRenew ? 1 : 0, restart.SignIns.Count);
+    }
+
+    [Fact]
+    public async Task A_changed_refresh_value_is_never_sent_after_a_restart()
+    {
+        using GitHubRig rig = await AppAsync();
+        GitHubConnection old = Assert.IsType<GitHubConnection>(rig.Parts.Store.Connection);
+        Assert.True(await rig.Parts.Tokens.CommitAsync(0, null, old, NewAccess.ToCharArray(), NewRefresh.ToCharArray(), Ct));
+        using var replacement = new SecretValue(Refresh);
+        _ = await rig.Secrets.SetAsync(SecretNames.ProviderKind, GitHubTokens.RefreshRef, replacement, Ct);
+        var restart = new GitHubParts(rig.Folder.Path, rig.Web, rig.Secrets, rig.Secrets, rig.Programs, static _ => null, rig.Time, ClientId);
+
+        Assert.False(await restart.Tokens.RenewAsync(0, Ct));
+        Assert.Empty(rig.SignIns);
+        Assert.NotNull(restart.Store.Connection?.Problem);
+        Assert.Equal(NewAccess, rig.Token);
     }
 
     [Theory]
@@ -223,11 +289,45 @@ public sealed class GitHubTokensTests
     }
 
     [Fact]
+    public async Task A_manually_replaced_credential_gets_its_own_account_and_forgets_the_old_repository_and_etag()
+    {
+        using GitHubRig rig = await AppAsync();
+        string user = GitHubRig.Api("/user");
+        rig.Web.Serve(user, 200, """{"login":"octocat","id":123}""", ("ETag", "\"old\""));
+        _ = await rig.Parts.Connector.StatusAsync(check: true, Ct);
+        rig.Parts.Known.SawDefault(rig.Parts.Tokens.Account, "octo/hello", "old-branch");
+        int generation = rig.Parts.Tokens.Generation;
+        int identity = rig.Parts.Tokens.Account;
+        const string Pasted = "github_pat_other0123456789";
+        using var value = new Ag1.Domain.Secrets.SecretValue(Pasted);
+        _ = await rig.Secrets.SetAsync(Ag1.Domain.Secrets.SecretNames.ProviderKind, GitHubApi.SecretRef, value, Ct);
+        rig.Web.Serve(user, 200, """{"login":"someone","id":456}""");
+
+        GitHubStatusBody status = await rig.Parts.Connector.StatusAsync(check: false, Ct);
+        Assert.Equal(("someone", GitHubWays.Token, false), (status.Login, status.Way, status.Renews));
+        Assert.Null(status.Problem);
+        Assert.Equal(456, rig.Parts.Store.Connection!.UserId);
+        Assert.Equal(GitHubTokens.Digest(Pasted), rig.Parts.Store.Connection.TokenDigest);
+        Assert.Null(rig.Parts.Store.Connection.RefreshDigest);
+        Assert.Null(rig.Parts.Known.DefaultBranch("octo/hello"));
+        Assert.Null(ScriptedWeb.HeaderOf(rig.Web.Requests[^1], "If-None-Match"));
+        Assert.Equal(identity + 1, rig.Parts.Tokens.Account);
+        Assert.False(await rig.Parts.Tokens.RenewAsync(generation, Ct));
+        Assert.Empty(rig.SignIns);
+
+        _ = await rig.Secrets.DeleteAsync(Ag1.Domain.Secrets.SecretNames.ProviderKind, GitHubApi.SecretRef, Ct);
+        Assert.False((await rig.Parts.Connector.StatusAsync(check: false, Ct)).Connected);
+        Assert.Null(rig.Parts.Store.Connection);
+        Assert.Equal(identity + 2, rig.Parts.Tokens.Account);
+    }
+
+    [Fact]
     public async Task The_github_clis_token_is_read_again_when_github_refuses_the_kept_copy()
     {
         using var rig = new GitHubRig(clientId: null, GitHubRig.Gh);
         await rig.ConnectAsync(GitHubWays.Cli, "gho_old0123456789");
         rig.Programs.Script = static _ => new FakePrograms.Run(0, "gho_new0123456789\n", string.Empty);
+        rig.Web.Serve(GitHubRig.Api("/user"), 200, """{"login":"octocat","id":42}""");
         int reads = 0;
         rig.Web.Serve(GitHubRig.Api("/repos/octo/hello"), _ => ++reads == 1
             ? new ScriptedWeb.Answer(401, "{\"message\":\"Bad credentials\"}", [])
@@ -240,6 +340,30 @@ public sealed class GitHubTokensTests
         FakePrograms.Started asked = Assert.Single(rig.Programs.Starts);
         Assert.Equal(("auth token --hostname github.com", GitHubRig.Home), (asked.Line, asked.Workspace));
         Assert.Equal(GitHubTokens.Digest("gho_new0123456789"), rig.Parts.Store.Connection!.TokenDigest);
+    }
+
+    [Theory]
+    [InlineData("someone", 10, false)]
+    [InlineData("octocat", 10, true)]
+    [InlineData("octocat", 0, true)]
+    public async Task Changing_the_active_cli_account_does_not_retry_the_request_as_the_new_user(string login, int id, bool recordedId)
+    {
+        using var rig = new GitHubRig(clientId: null, GitHubRig.Gh);
+        await rig.ConnectAsync(GitHubWays.Cli, "gho_old0123456789");
+        if (recordedId)
+        {
+            rig.Parts.Store.Keep(rig.Parts.Store.Connection! with { UserId = 42 });
+        }
+
+        rig.Programs.Script = static _ => new FakePrograms.Run(0, "gho_new0123456789\n", string.Empty);
+        rig.Web.Serve(GitHubRig.Api("/repos/octo/hello"), 401, "{}");
+        rig.Web.Serve(GitHubRig.Api("/user"), 200, $$"""{"login":"{{login}}","id":{{id}}}""");
+        GitHubAnswer answer = await ReadAsync(rig);
+
+        Assert.Equal(GitHubFailures.SignedOut, answer.Problem);
+        Assert.Equal("gho_old0123456789", rig.Token);
+        Assert.Equal(["GET /repos/octo/hello", "GET /user"], rig.Sent);
+        Assert.Equal("octocat", rig.Parts.Store.Connection!.Login);
     }
 
     [Fact]

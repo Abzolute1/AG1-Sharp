@@ -17,6 +17,7 @@ internal sealed class MarkerBook
     private readonly List<Covered> _catalogs = [];
     private readonly int[] _coveredBy;
     private int _openLow = -1;
+    private (int Rounds, long Bytes, int Tokens)? _lastStretch;
     private (int Rounds, long Bytes) _open;
 
     public MarkerBook(Slot[] slots, CompileOptions options)
@@ -50,7 +51,17 @@ internal sealed class MarkerBook
     public int Tokens { get; private set; }
 
     /// <summary>What a catalog marker for <paramref name="rounds"/> rounds with <paramref name="bytes"/> bytes of results takes: what a stretch must save to be worth one (V16).</summary>
-    public int StretchTokens(int rounds, long bytes) => _options.Budget.EstimateTokens(_options.Forms.Catalog(rounds, bytes, LongestId, _options.Boundary).Text.Length);
+    public int StretchTokens(int rounds, long bytes)
+    {
+        if (_lastStretch is { } last && last.Rounds == rounds && last.Bytes == bytes)
+        {
+            return last.Tokens;
+        }
+
+        int tokens = _options.Budget.EstimateTokens(_options.Forms.Catalog(rounds, bytes, LongestId, _options.Boundary).Text.Length);
+        _lastStretch = (rounds, bytes, tokens);
+        return tokens;
+    }
 
     /// <summary>The estimated tokens of <paramref name="marker"/>.</summary>
     public int Cost(Marker marker) => _options.Budget.EstimateTokens(marker.Form.Units);
@@ -80,27 +91,33 @@ internal sealed class MarkerBook
     }
 
     /// <summary>
-    /// The messages of <paramref name="archived"/> were archived now: the stretches they were part of lose their markers, a stretch of
-    /// which rounds remain gets a new one, and the custody marker is <paramref name="custodyTokens"/> from now on.
+    /// The messages of <paramref name="archived"/> were archived now. The marker cost was
+    /// calculated by <see cref="TokensIf"/> for this exact selection, immediately before commit.
     /// </summary>
-    public void Archived(HashSet<Slot> archived, int custodyTokens)
+    public void Archived(Slot[] archived, int markerTokens)
     {
-        Tokens = TokensIf(archived, custodyTokens);
-        foreach (int at in archived.Select(slot => _coveredBy[slot.Index]).Where(static at => at >= 0).Distinct().ToArray())
+        Tokens = markerTokens;
+        if (_catalogs.Count > 0)
         {
-            _catalogs[at] = _catalogs[at] with { Dropped = true };
+            foreach (Slot slot in archived)
+            {
+                if (_coveredBy[slot.Index] is >= 0 and var at && !_catalogs[at].Dropped)
+                {
+                    _catalogs[at] = _catalogs[at] with { Dropped = true };
+                }
+            }
         }
 
         _openLow = -1;
     }
 
     /// <summary>What the markers take once <paramref name="archived"/> is archived and the custody marker takes <paramref name="custodyTokens"/>.</summary>
-    public int TokensIf(HashSet<Slot> archived, int custodyTokens)
+    public int TokensIf(bool[] archived, int custodyTokens)
     {
         bool[] dropped = new bool[_catalogs.Count];
-        foreach (Slot slot in archived)
+        for (int index = 0; _catalogs.Count > 0 && index < archived.Length; index++)
         {
-            if (_coveredBy[slot.Index] is >= 0 and var at)
+            if (archived[index] && _coveredBy[index] is >= 0 and var at)
             {
                 dropped[at] = true;
             }
@@ -129,7 +146,7 @@ internal sealed class MarkerBook
         return tokens;
 
         // A pruned round that stays pruned and that no catalog marker which still stands covers.
-        bool Free(Slot slot) => slot.Rung == Rung.RoundPruned && !archived.Contains(slot)
+        bool Free(Slot slot) => slot.Rung == Rung.RoundPruned && !archived[slot.Index]
             && (_coveredBy[slot.Index] < 0 || _catalogs[_coveredBy[slot.Index]].Dropped || dropped[_coveredBy[slot.Index]]);
     }
 
@@ -190,6 +207,11 @@ internal sealed class MarkerBook
     /// </summary>
     private void ReadCatalogs()
     {
+        if (!Array.Exists(_slots, static slot => slot.InitialRung == Rung.RoundPruned))
+        {
+            return;
+        }
+
         var bySeq = new Dictionary<long, int>(_slots.Length);
         foreach (Slot slot in _slots)
         {
@@ -251,8 +273,7 @@ internal sealed class MarkerBook
         }
 
         lines.AddRange(DroppedCatalogs(archived));
-        lines.AddRange(archived.Where(static slot => slot.InitialRung < Rung.SegmentArchived && slot.InitialMessage is not null).Select(static slot => (slot.Index, Archive.Line(slot.Item.Seq, slot.InitialMessage!))));
-        Archive archive = Archive.Of(_options.Boundary, Archive.Custody, archived[0].Item.Seq, lines.OrderBy(static line => line.Index).Select(static line => line.Line));
+        Archive archive = Archive.Of(_options.Boundary, Archive.Custody, archived[0].Item.Seq, Lines(archived, Rung.SegmentArchived, lines));
         string stretches = Markers.Stretches(_slots, static slot => slot.Rung);
         string state = Markers.StateOf(archived[0].Item.Seq, archived[^1].Item.Seq, archive.ArtifactId);
         return Markers.Make(MarkerKind.Custody, archived[0], state, _options, () => _options.Forms.Custody(stretches, archive.ArtifactId, _options.Boundary), archive);
@@ -276,19 +297,52 @@ internal sealed class MarkerBook
 
             Slot[] run = _slots[index..(end + 1)];
             index = end;
-            var lines = new List<(int Index, ArchiveLine Line)>(DroppedCatalogs(run));
-            lines.AddRange(run.Where(static slot => slot.InitialRung < Rung.RoundPruned && slot.InitialMessage is not null).Select(static slot => (slot.Index, Archive.Line(slot.Item.Seq, slot.InitialMessage!))));
-            Archive archive = Archive.Of(_options.Boundary, Archive.Catalog, run[0].Item.Seq, lines.OrderBy(static line => line.Index).Select(static line => line.Line));
+            Archive archive = Archive.Of(_options.Boundary, Archive.Catalog, run[0].Item.Seq, Lines(run, Rung.RoundPruned, DroppedCatalogs(run)));
             (int rounds, long bytes) = (Rounds(run), Bytes(run));
             yield return Markers.Make(MarkerKind.Catalog, run[0], Markers.StateOf(run[0].Item.Seq, run[^1].Item.Seq, archive.ArtifactId), _options, () => _options.Forms.Catalog(rounds, bytes, archive.ArtifactId, _options.Boundary), archive);
         }
+    }
+
+    // Slots are already in branch order. Only sort the former markers, inserting them before any
+    // message at the same position, preserving the original marker order when two share a position.
+    private ArchiveLine[] Lines(Slot[] slots, Rung rung, IEnumerable<(int Index, ArchiveLine Line)> markers)
+    {
+        var before = markers.OrderBy(static line => line.Index).ToArray();
+        int count = before.Length;
+        foreach (Slot slot in slots)
+        {
+            count += slot.InitialRung < rung && slot.InitialMessage is not null ? 1 : 0;
+        }
+
+        var lines = new ArchiveLine[count];
+        int at = 0;
+        int next = 0;
+        foreach (Slot slot in slots)
+        {
+            if (slot.InitialRung < rung && slot.InitialMessage is { } message)
+            {
+                while (next < before.Length && before[next].Index <= slot.Index)
+                {
+                    lines[at++] = before[next++].Line;
+                }
+
+                lines[at++] = Archive.Line(slot.Item.Seq, message, _options.Restored);
+            }
+        }
+
+        while (next < before.Length)
+        {
+            lines[at++] = before[next++].Line;
+        }
+
+        return lines;
     }
 
     private bool Uncovered(Slot slot) => slot.Rung == Rung.RoundPruned && (_coveredBy[slot.Index] < 0 || _catalogs[_coveredBy[slot.Index]].Dropped);
 
     /// <summary>The lines of the catalog markers that stood, that no longer stand, and that covered any of <paramref name="slots"/>.</summary>
     private IEnumerable<(int Index, ArchiveLine Line)> DroppedCatalogs(Slot[] slots) =>
-        slots.Select(slot => _coveredBy[slot.Index]).Where(at => at >= 0 && _catalogs[at].Dropped).Distinct()
+        _catalogs.Count == 0 ? [] : slots.Select(slot => _coveredBy[slot.Index]).Where(at => at >= 0 && _catalogs[at].Dropped).Distinct()
             .Select(at => _catalogs[at].Marker).Select(static marker => (marker.Index, Archive.Line(marker.BeforeSeq, MarkerKind.Catalog, marker.Form.Message!)));
 
     private static int Rounds(Slot[] slots) => slots.Count(static slot => slot.Item is AssistantItem);

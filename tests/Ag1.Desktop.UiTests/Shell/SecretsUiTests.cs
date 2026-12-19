@@ -44,7 +44,18 @@ public sealed class SecretsUiTests
             Assert.DoesNotContain(Texts(app), static text => text.Contains(Canary, StringComparison.Ordinal));
             Assert.Null(Element.Find(app.Uia, app.Window, "secrets.provider.anthropic.value"));
 
-            (await app.ElementAsync(Row + ".remove", Ct)).Invoke();
+            // A replacement never survives leaving Models. The saved key must still
+            // be manageable when the independent provider and model reads finish again.
+            (await app.ElementAsync(Row + ".group.replace", Ct)).Invoke();
+            Type(await app.ElementAsync(Row + ".group.value", Ct), "discard-" + Canary);
+            (await app.ElementAsync("settings.section.general", Ct)).Invoke();
+            await app.ElementAsync("settings.notifications", Ct);
+            (await app.ElementAsync("settings.models", Ct)).Invoke();
+            await app.ElementAsync(Row + ".group.replace", Ct);
+            Assert.Null(Element.Find(app.Uia, app.Window, Row + ".group.value"));
+            Assert.Equal(status.Fingerprint8, (await host.SecretStatusAsync("provider", "anthropic")).Fingerprint8);
+
+            (await app.ElementAsync(Row + ".group.remove", Ct)).Invoke();
             await ApproveIfAskedAsync(app, Canary, "Anthropic, no key");
             Assert.False((await host.SecretStatusAsync("provider", "anthropic")).Present);
         }
@@ -83,7 +94,9 @@ public sealed class SecretsUiTests
 
     /// <summary>Whether <paramref name="element"/> is Anthropic's row, its name starting with <paramref name="start"/>.</summary>
     private static bool IsRow(Element element, string start) =>
-        string.Equals(element.AutomationId, Row, StringComparison.Ordinal) && element.Name.StartsWith(start, StringComparison.Ordinal);
+        (string.Equals(element.AutomationId, Row, StringComparison.Ordinal)
+            || string.Equals(element.AutomationId, Row + ".group", StringComparison.Ordinal))
+        && element.Name.StartsWith(start, StringComparison.Ordinal);
 
     /// <summary>Every name and value in the window, on screen or scrolled out of it.</summary>
     private static List<string> Texts(DesktopApp app)

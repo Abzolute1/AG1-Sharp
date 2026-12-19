@@ -41,8 +41,24 @@ internal static class NodeSandbox
                 return options;
             }
 
-            using FileStream target = File.Create(path);
-            source.CopyTo(target);
+            // Publish a complete preload in one rename. A failed or concurrent setup must
+            // neither truncate a running command's script nor publish a partial script.
+            string pending = Path.Combine(folder, Path.GetRandomFileName());
+            var target = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                using (target)
+                {
+                    source.CopyTo(target);
+                }
+
+                File.Move(pending, path, overwrite: true);
+            }
+            catch
+            {
+                File.Delete(pending);
+                throw;
+            }
         }
         catch (Exception unwritten) when (unwritten is IOException or UnauthorizedAccessException)
         {

@@ -13,7 +13,7 @@ internal static class PassResult
     /// <summary>The tool whose reads of stubbed results are counted (seam for pass 2B).</summary>
     private const string ArtifactTool = "artifact";
 
-    public static CompileResult Of(ReductionPass pass, CompileOptions options, int leasedTokens, IReadOnlyDictionary<string, Slot> callers)
+    public static CompileResult Of(ReductionPass pass, CompileOptions options, int leasedTokens)
     {
         Slot[] slots = pass.Slots;
         IReadOnlyList<Marker> initial = pass.Book.Initial;
@@ -64,29 +64,30 @@ internal static class PassResult
         // F with the live state as the wire writes it after this projection, where it is written as what changed (CompileOptions.Live).
         // Over the target by what it measures: not the states kept in place, nor the live state's saving (CompileOptions.StatesOffTarget).
         (int fixedTokens, long offTarget) = (pass.Fixed, pass.OffTarget);
+        var totals = new ProjectionTotals(slots, options, firstChanged);
         var stats = new CompileStats(
             pass.Before,
             after,
             options.Budget.Target,
             options.Budget.LowWater,
             fixedTokens,
-            slots.Count(static slot => slot.Protected),
+            totals.Protected,
             leasedTokens,
-            slots.Where(static slot => slot.IsStub && slot.Rung < Rung.MetadataEvicted).Sum(static slot => slot.Tokens),
+            totals.Resident,
             (int)Math.Max(0, fixedTokens + after + correction - offTarget - options.Budget.Target),
             unchanged,
             rebase,
             rebase ? unchanged : -1,
-            pass.Changed.GroupBy(static slot => slot.Rung).ToDictionary(static group => group.Key, static group => group.Count()),
-            slots.Where(static slot => slot.Rung > Rung.Verbatim).GroupBy(static slot => slot.Rung).ToDictionary(static group => group.Key, static group => group.Count()))
+            totals.ReducedTo,
+            totals.AtRung)
         {
-            ProtectedTokens = slots.Where(static slot => slot.Protected).Sum(static slot => slot.Tokens),
+            ProtectedTokens = totals.ProtectedTokens,
             Correction = correction,
-            OutsideView = slots.Where(static slot => slot.Rung > Rung.Verbatim).Sum(slot => (long)Math.Max(0, ContextCompiler.AsWritten(slot, options) - slot.Tokens)),
-            FetchedBack = FetchedBack(slots, callers),
-            ResultTokens = slots.Where(static slot => slot is { Item: ResultItem, Message: not null }).Sum(static slot => slot.Tokens),
-            CacheLostTokens = rebase ? slots.Where(slot => slot.Index >= firstChanged && slot.Index < options.Admitted).Sum(static slot => (long)slot.InitialTokens) : 0,
-            Retrievable = slots.Count(static slot => slot.Rung > Rung.Verbatim && slot.Item is ResultItem { Stored: not null } or AssistantItem { Payloads.Count: > 0 }),
+            OutsideView = totals.OutsideView,
+            FetchedBack = FetchedBack(slots),
+            ResultTokens = totals.Results,
+            CacheLostTokens = totals.Lost,
+            Retrievable = totals.Retrievable,
             LiveUnits = pass.LiveUnits,
             OffTarget = offTarget,
         };
@@ -113,16 +114,9 @@ internal static class PassResult
     /// pass 2B): content the model wanted back. A result shaped when it arrived is left out while it stands so: reading parts of it is how it
     /// is meant to be used, not a sign that the view is too lean.
     /// </summary>
-    private static int FetchedBack(Slot[] slots, IReadOnlyDictionary<string, Slot> callers)
+    private static int FetchedBack(Slot[] slots)
     {
-        var stubbed = new HashSet<string>(
-            slots.Where(static slot => slot is { IsStub: true } && !(slot.Rung == Rung.ResultStub && ((ResultItem)slot.Item).Shaped)).Select(static slot => ((ResultItem)slot.Item).Stored!.ArtifactId),
-            StringComparer.Ordinal);
-        if (stubbed.Count == 0 || callers.Count == 0)
-        {
-            return 0;
-        }
-
+        HashSet<string>? stubbed = null;
         int fetched = 0;
         for (int index = Math.Max(0, Array.FindLastIndex(slots, static slot => slot.Item is UserItem)); index < slots.Length; index++)
         {
@@ -134,7 +128,22 @@ internal static class PassResult
             foreach (AssistantBlock block in answer.Message.Blocks)
             {
                 // A read of what the view shows in part, or a search across the store, which is the model looking for what it no longer sees.
-                fetched += block is ToolCallBlock { Name: ArtifactTool } call && Asked(call.ArgumentsText) is var (op, id) && (op switch
+                if (block is not ToolCallBlock { Name: ArtifactTool } call)
+                {
+                    continue;
+                }
+
+                stubbed ??= new HashSet<string>(
+                    slots.Where(static slot => slot is { IsStub: true } && !(slot.Rung == Rung.ResultStub && ((ResultItem)slot.Item).Shaped))
+                        .Select(static slot => ((ResultItem)slot.Item).Stored!.ArtifactId),
+                    StringComparer.Ordinal);
+                if (stubbed.Count == 0)
+                {
+                    return 0;
+                }
+
+                var (op, id) = Asked(call.ArgumentsText);
+                fetched += (op switch
                 {
                     "read" => id is not null && stubbed.Contains(id),
                     "search" => id is null || stubbed.Contains(id),

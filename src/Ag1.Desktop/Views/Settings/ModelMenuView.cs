@@ -18,9 +18,22 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
     private readonly StackPanel _groups = new();
     private TextBox? _search;
 
-    public ModelMenuView()
+    private readonly ProvidersView _directory;
+    private readonly List<Action> _closeEditors = [];
+
+    public ModelMenuView(ProvidersView directory)
         : base("The models you can use, by provider. Switch on the ones the model menu under the message box offers.", "models.menu")
     {
+        _directory = directory;
+        // The model list and the provider list arrive independently. The second
+        // response must complete the page even when a key was saved before startup.
+        directory.KeysRead += (_, _) =>
+        {
+            if (Model is { IsReady: true } ready)
+            {
+                Groups(ready);
+            }
+        };
     }
 
     /// <inheritdoc />
@@ -55,14 +68,25 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
     public override void Left()
     {
         base.Left();
+        CloseEditors();
         if (_search is { } search)
         {
             search.Text = string.Empty;
         }
     }
 
+    private void CloseEditors()
+    {
+        foreach (Action close in _closeEditors)
+        {
+            close();
+        }
+    }
+
     private void Groups(ModelMenuViewModel model)
     {
+        CloseEditors();
+        _closeEditors.Clear();
         _groups.Children.Clear();
         IReadOnlyList<(string ProviderId, string Provider, IReadOnlyList<ModelMenuRow> Rows)> groups = model.Groups;
         foreach ((string providerId, string provider, IReadOnlyList<ModelMenuRow> rows) in groups)
@@ -76,6 +100,19 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
             parts.AddRange(rows.Select(row => (UIElement)Row(model, row)));
 
             _groups.Children.Add(SettingsParts.Group(provider, [.. parts]));
+        }
+
+        // A connected service can temporarily offer no models. Keep its credential
+        // manageable without requiring it to return a usable model first.
+        if (string.IsNullOrWhiteSpace(model.Query) && _directory.DirectoryModel is { } directory)
+        {
+            foreach (ProviderRow row in directory.ConnectedRows)
+            {
+                if (!groups.Any(group => string.Equals(group.ProviderId, row.Id, StringComparison.Ordinal)) && Key(row.Id) is { } key)
+                {
+                    _groups.Children.Add(SettingsParts.Group(row.Name, key));
+                }
+            }
         }
 
         if (groups.Count == 0)
@@ -120,7 +157,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
     /// </summary>
     private StackPanel? Key(string providerId)
     {
-        if (Context?.Shell.ModelsPage?.Providers is not { } providers || providers.ConnectedRows.FirstOrDefault(row => string.Equals(row.Id, providerId, StringComparison.Ordinal)) is not { } provider || provider.Info.NeedsAddress)
+        if (_directory.DirectoryModel is not { } providers || providers.ConnectedRows.FirstOrDefault(row => string.Equals(row.Id, providerId, StringComparison.Ordinal)) is not { } provider || provider.Info.NeedsAddress)
         {
             return null;
         }
@@ -133,6 +170,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
         Named(field, provider.AutomationId + ".group.value", "New API key for " + provider.Name);
         Named(replace, provider.AutomationId + ".group.replace", "Replace the key of " + provider.Name);
         Named(remove, provider.AutomationId + ".group.remove", "Remove the key of " + provider.Name + "; its models leave the menu");
+        Named(cancel, provider.AutomationId + ".group.cancel", "Cancel replacing the key of " + provider.Name);
         Named(save, provider.AutomationId + ".group.save", "Save the new key of " + provider.Name);
         var note = new TextBlock { Text = provider.Note, Style = SettingsParts.Style("Ag1SettingsHelp"), TextWrapping = TextWrapping.Wrap, Visibility = provider.HasNote ? Visibility.Visible : Visibility.Collapsed };
         AutomationProperties.SetLiveSetting(note, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
@@ -141,16 +179,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
         buttons.Children.Add(replace);
         buttons.Children.Add(remove);
         var head = SettingsParts.Setting("API key", provider.State.Length > 0 ? provider.State + ", kept in Windows' credential vault" : "No key", buttons);
-        // The field narrows with the column, up to the shared field width, so a small window never pushes its buttons out.
-        var line = new Grid { ColumnSpacing = 8, Margin = new Thickness(16, 0, 16, 12), Visibility = Visibility.Collapsed };
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = SettingsParts.FieldWidth });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(save, 1);
-        Grid.SetColumn(cancel, 2);
-        line.Children.Add(field);
-        line.Children.Add(save);
-        line.Children.Add(cancel);
+        Grid line = Editor(field, save, cancel);
         var block = new StackPanel();
         block.Children.Add(head);
         block.Children.Add(line);
@@ -161,7 +190,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
         {
             field.Password = string.Empty;
             line.Visibility = Visibility.Collapsed;
-            replace.IsEnabled = provider.CanChange;
+            replace.IsEnabled = provider.CanReplace;
         }
 
         void Send()
@@ -185,6 +214,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
             });
         }
 
+        _closeEditors.Add(Close);
         replace.Click += (_, _) =>
         {
             line.Visibility = Visibility.Visible;
@@ -195,8 +225,24 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
         save.Click += (_, _) => Send();
         SendOnEnter(field, Send);
         remove.Click += (_, _) => Faults.Run(() => providers.RemoveAsync(provider, CancellationToken.None));
-        AutomationProperties.SetAutomationId(block, provider.AutomationId + ".group");
+        Named(block, provider.AutomationId + ".group", provider.AccessibleName);
+        AutomationProperties.SetAccessibilityView(block, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
         return block;
+    }
+
+    private static Grid Editor(PasswordBox field, Button save, Button cancel)
+    {
+        // The field narrows with the column, up to the shared field width, so a small window never pushes its buttons out.
+        var line = new Grid { ColumnSpacing = 8, Margin = new Thickness(16, 0, 16, 12), Visibility = Visibility.Collapsed };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = SettingsParts.FieldWidth });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(save, 1);
+        Grid.SetColumn(cancel, 2);
+        line.Children.Add(field);
+        line.Children.Add(save);
+        line.Children.Add(cancel);
+        return line;
     }
 
     private static void SendOnEnter(PasswordBox field, Action send)

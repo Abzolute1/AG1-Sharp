@@ -89,7 +89,7 @@ public sealed class ChromeScreenshotTests
 
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
         (await app.ElementAsync("settings.section.appearance", Ct)).Invoke();
-        await app.ElementAsync("settings.theme." + theme.ToLowerInvariant(), Ct);
+        await app.ElementAsync("settings.theme", Ct);
         WindowCapture capture = Keep(app, "desktop-" + theme.ToLowerInvariant() + "-settings");
         Assert.True(capture.ShareOf(tokens.Background) > 0.2, $"{tokens.Background} covers {capture.ShareOf(tokens.Background):P1} of the window.");
     }

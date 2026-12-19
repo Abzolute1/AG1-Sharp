@@ -19,8 +19,8 @@ namespace Ag1.Kernel.Tests.Context;
 
 /// <summary>
 /// Audit 2026-12-02, V12: a compile is near-linear in the length of the conversation, steady (below pressure, an admitted prefix,
-/// a round appended) and canonical (a changed configuration key over a long recorded history, under pressure). Nothing here asserts
-/// a time: a time under load says nothing. What is asserted is how the work grows from 2,000 to 20,000 messages — the forms worded
+/// a round appended) and canonical (a changed configuration key over a long recorded history, under pressure). Measure the work
+/// as the conversation grows from 2,000 to 20,000 messages, including the complete archive and journal. Count the forms worded
 /// per compile, which a steady compile keeps to the messages that are new, and the ratio of the medians, which a quadratic compile
 /// puts near 100 and a linear one near 10. The measured medians are written to <c>artifacts/perf</c> for the report.
 /// </summary>
@@ -35,12 +35,15 @@ public sealed class CompileScalingTests
     /// <summary>A linear compile grows about tenfold from 2,000 to 20,000 messages; a quadratic one about a hundredfold.</summary>
     private const double MostGrowth = 35;
 
-    /// <summary>
-    /// What a canonical compile under pressure may grow by: before the markers were kept with running counts (V12) it grew about fifteenfold
-    /// in Release on the reference machine, the markers read again at every pruned round; since, about fivefold, the wording of the stubs
-    /// at the smaller size weighing most. A Debug build, which the gate runs and which other tests may share the machine with, grows about
-    /// tenfold since and is given room for that.
-    /// </summary>
+    // This fixture sends the same 589 messages at either size. The archive nevertheless grows from
+    // 1,412 to 19,412 messages (0.65 to 9 MB). Reducing a small compile to a few milliseconds makes
+    // a wall-clock ratio below the growth in input a poor sole arbiter. Retain that guard for slow
+    // runs. A faster run must finish the entire large compile inside 100 ms and remain near-linear.
+    // For both routes require sub-ninefold allocation growth AND fixed memory ceilings, which do not
+    // depend on CPU speed, JIT tiers or stop-the-world pauses. Always record which timing test passed.
+    private const double QuickMilliseconds = 100;
+    private const int MiB = 1024 * 1024;
+    private const int MaxAllocationGrowth = 9;
 #if DEBUG
     private const double MostCanonicalGrowth = 20;
 #else
@@ -67,11 +70,21 @@ public sealed class CompileScalingTests
     [Fact]
     public async Task A_canonical_compile_under_pressure_grows_linearly()
     {
-        double small = await CanonicalAsync(Small);
-        double large = await CanonicalAsync(Large);
-        Report("context-canonical.txt", small, large);
-        Assert.True(large / Math.Max(small, 0.05) < MostCanonicalGrowth, string.Create(CultureInfo.InvariantCulture, $"a canonical compile took {small:F2} ms at {Small} messages and {large:F2} ms at {Large}"));
+        Sample small = await CanonicalAsync(Small);
+        Sample large = await CanonicalAsync(Large);
+        double growth = large.Milliseconds / Math.Max(small.Milliseconds, 0.05);
+        bool scaled = growth < MostCanonicalGrowth;
+        bool quick = large.Milliseconds < QuickMilliseconds && growth < MostGrowth;
+        string timing = scaled ? "ratio" : quick ? "under_100ms" : "failed";
+        string details = string.Create(CultureInfo.InvariantCulture, $"growth={growth:F2}\ntiming_path={timing}\nallocated_bytes_{Small}={small.Bytes}\nallocated_bytes_{Large}={large.Bytes}\n");
+        Report("context-canonical.txt", small.Milliseconds, large.Milliseconds, details);
+        Assert.InRange(small.Bytes, 1L, 4L * MiB);
+        Assert.InRange(large.Bytes, 1L, 24L * MiB);
+        Assert.True(large.Bytes < MaxAllocationGrowth * small.Bytes, string.Create(CultureInfo.InvariantCulture, $"canonical allocation grew from {small.Bytes} to {large.Bytes} bytes"));
+        Assert.True(scaled || quick, string.Create(CultureInfo.InvariantCulture, $"a canonical compile took {small.Milliseconds:F2} ms at {Small} messages and {large.Milliseconds:F2} ms at {Large}"));
     }
+
+    private sealed record Sample(double Milliseconds, long Bytes);
 
     /// <summary>The median time of a steady compile over <paramref name="messages"/> messages, and the forms the last one worded.</summary>
     private static (double Milliseconds, int Worded) Steady(int messages)
@@ -102,7 +115,7 @@ public sealed class CompileScalingTests
     }
 
     /// <summary>The median time of the canonical compile of <paramref name="messages"/> recorded messages under a key that changed.</summary>
-    private static async Task<double> CanonicalAsync(int messages)
+    private static async Task<Sample> CanonicalAsync(int messages)
     {
         var record = new SessionRecord(new SessionId(1));
         var blobs = new MemoryBlobs();
@@ -119,18 +132,49 @@ public sealed class CompileScalingTests
         var second = first with { Context = new CompilerOptions(WindowTokens: 120_000) };
         StoredConversation stored = await RecordedHistory.LoadAsync(record, blobs, CancellationToken.None);
         double[] milliseconds = new double[Runs];
+        long[] allocations = new long[Runs];
+        CompiledContext? last = null;
         for (int run = 0; run < Runs; run++)
         {
             var rekeyed = new ContextAssembler(record, ToolCatalog.CreateDefault(), ids, second, cold: false);
             rekeyed.Load(stored);
             rekeyed.Admit(record.Messages.Count);
+            long initialBytes = GC.GetAllocatedBytesForCurrentThread();
             long started = TimeProvider.System.GetTimestamp();
             CompiledContext compiled = rekeyed.Compile(Tail, 8_192, ModelEffort.Medium, Turn, 2);
             milliseconds[run] = TimeProvider.System.GetElapsedTime(started).TotalMilliseconds;
+            allocations[run] = GC.GetAllocatedBytesForCurrentThread() - initialBytes;
             Assert.True(compiled.Compiled.Compile!.Rebase);
+            Assert.Equal(last?.Digest ?? compiled.Digest, compiled.Digest);
+            last = compiled;
         }
 
-        return Median(milliseconds);
+        VerifyHistory(stored, last!);
+        Array.Sort(allocations);
+        return new Sample(Median(milliseconds), allocations[Runs / 2]);
+    }
+
+    // Outside the timed region, reconstruct the archive without the restored-byte cache and
+    // compare the entire journal sequence and request. Skipping work cannot buy a faster pass.
+    private static void VerifyHistory(StoredConversation stored, CompiledContext compiled)
+    {
+        CompileResult result = compiled.Result!;
+        int messages = stored.Messages.Count;
+        int archived = messages - 588;
+        Assert.Equal(589, result.Projection.Count);
+        Assert.Equal(messages - 442, result.Reductions.Count);
+        Assert.Equal(archived, result.Reductions.Count(static entry => entry.Rung == Rung.SegmentArchived));
+        Archive archive = Assert.Single(result.Markers).Archive!;
+        Archive expected = Archive.Of("check", Archive.Custody, 1,
+            stored.Messages.Take(archived).Select(static message => Archive.Line(message.Seq, message.Message)));
+        Assert.Equal(expected.Digest, archive.Digest);
+        Assert.True(expected.Content.AsSpan().SequenceEqual(archive.Content));
+        Assert.Equal(result.Reductions.Select(static entry => entry.Seq).Order(),
+            compiled.Events.OfType<ContextReduced>().SelectMany(static change => change.Entries).Select(static entry => entry.MessageSeq));
+        string expectedDigest = messages == Small
+            ? "sha256:fae5ff2f97ad5dc8bb5df310443f54d3889a99b5d947b241331e97d537031f8e"
+            : "sha256:d5b663ead3b5784f6396b3f1b8ab6617f003a3920b7231e9adb87798959607f4";
+        Assert.Equal(expectedDigest, compiled.Digest.ToString(), StringComparer.Ordinal);
     }
 
     private static void Store(MemoryBlobs blobs, IEnumerable<byte[]> contents)
@@ -167,11 +211,12 @@ public sealed class CompileScalingTests
         return milliseconds[milliseconds.Length / 2];
     }
 
-    private static void Report(string file, double small, double large)
+    private static void Report(string file, double small, double large, string details = "")
     {
         string directory = Path.Combine(RepositoryPaths.Root, "artifacts", "perf");
         Directory.CreateDirectory(directory);
         string text = string.Create(CultureInfo.InvariantCulture, $"median_ms_{Small}={small:F3}\nmedian_ms_{Large}={large:F3}\n");
+        text += details;
         File.WriteAllText(Path.Combine(directory, file), text);
         TestContext.Current.SendDiagnosticMessage(file + ": " + text.ReplaceLineEndings(" "));
     }

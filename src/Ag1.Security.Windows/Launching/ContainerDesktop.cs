@@ -9,7 +9,6 @@ using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Security;
-using Windows.Win32.Security.Authorization;
 using Windows.Win32.System.StationsAndDesktops;
 
 namespace Ag1.Security.Windows.Launching;
@@ -102,33 +101,10 @@ internal sealed unsafe class ContainerDesktop
     public bool IsOpen => !_station.IsClosed && !_desktop.IsClosed;
 
     /// <summary>The desktop's access list as Windows holds it, and whether it is protected from inheritance.</summary>
-    internal (RawAcl List, bool Protected) DesktopAccess() => AccessOf(_desktop, "the containers' desktop");
+    internal (RawAcl List, bool Protected) DesktopAccess() => WindowObjectAccess.Read(_desktop, "the containers' desktop");
 
     /// <summary>The station's access list as Windows holds it: Windows' own or another program's when the station was there before.</summary>
-    internal (RawAcl List, bool Protected) StationAccess() => AccessOf(_station, "the containers' window station");
-
-    private static (RawAcl List, bool Protected) AccessOf(SafeHandle handle, string what)
-    {
-        PSECURITY_DESCRIPTOR descriptor;
-        ACL* dacl;
-        WIN32_ERROR read = PInvoke.GetSecurityInfo(new HANDLE(handle.DangerousGetHandle()), SE_OBJECT_TYPE.SE_WINDOW_OBJECT, OBJECT_SECURITY_INFORMATION.DACL_SECURITY_INFORMATION, null, null, &dacl, null, &descriptor);
-        if (read != WIN32_ERROR.NO_ERROR)
-        {
-            throw Win32.Failure(ErrorCodes.ContainmentSetupFailed, $"GetSecurityInfo({what})", (int)read);
-        }
-
-        try
-        {
-            byte[] bytes = new byte[dacl->AclSize];
-            new ReadOnlySpan<byte>(dacl, bytes.Length).CopyTo(bytes);
-            PInvoke.GetSecurityDescriptorControl(descriptor, out ushort control, out _);
-            return (new RawAcl(bytes, 0), (control & (ushort)SECURITY_DESCRIPTOR_CONTROL.SE_DACL_PROTECTED) != 0);
-        }
-        finally
-        {
-            PInvoke.LocalFree((HLOCAL)descriptor.Value);
-        }
-    }
+    internal (RawAcl List, bool Protected) StationAccess() => WindowObjectAccess.Read(_station, "the containers' window station");
 
     private static ContainerDesktop Create()
     {
@@ -187,7 +163,7 @@ internal sealed unsafe class ContainerDesktop
             throw SystemResources.Failure(ErrorCodes.ContainmentSetupFailed, "CreateDesktopExW", error);
         }
 
-        return new ContainerDesktop(created, desk, NameOf(created) + "\\" + desktopName);
+        return new ContainerDesktop(created, desk, WindowObjectAccess.Name(created) + "\\" + desktopName);
     }
 
     private static T WithDescriptor<T>(string sddl, Func<SECURITY_ATTRIBUTES, T> create)
@@ -206,15 +182,6 @@ internal sealed unsafe class ContainerDesktop
         {
             PInvoke.LocalFree((HLOCAL)descriptor.Value);
         }
-    }
-
-    private static string NameOf(SafeHandle station)
-    {
-        char* buffer = stackalloc char[256];
-        uint needed;
-        return PInvoke.GetUserObjectInformation(new HANDLE(station.DangerousGetHandle()), USER_OBJECT_INFORMATION_INDEX.UOI_NAME, buffer, 256 * sizeof(char), &needed)
-            ? new string(buffer)
-            : throw Win32.Failure(ErrorCodes.ContainmentSetupFailed, "GetUserObjectInformationW");
     }
 
     /// <summary>The logon SID of the Host's own token: the one session's processes, not every process of the user.</summary>

@@ -4,6 +4,7 @@ using Ag1.Desktop.UiTests.Support;
 using Ag1.Domain.Ids;
 using Ag1.Domain.Ports;
 using Ag1.Testing;
+using Windows.Win32.UI.Accessibility;
 
 namespace Ag1.Desktop.UiTests.Conversation;
 
@@ -70,13 +71,24 @@ public sealed class ThinkingFoldUiTests
         Keep(app, "thinking-folded");
 
         // Unfolded by its header: the whole text in the transcript's flow, as tall as its words, the choice kept.
+        Element transcript = await app.ElementAsync("conversation.scroll", Ct);
+        var scroll = (IUIAutomationScrollPattern)transcript.Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+        double before = Extent(transcript, scroll);
         writing.First(element => string.Equals(element.AutomationId, id, StringComparison.Ordinal)).Invoke();
-        _ = await app.UntilAsync(static shown => shown.Any(static element => IsPart(element, ".text") && Height(element) > 400), "the unfolded thinking at its height", Ct);
+        // UI Automation clips a text block's bounding rectangle to the viewport on a short display.
+        // Measure the actual growth of the transcript too, and require both ends of the text.
+        _ = await app.UntilAsync(shown => shown.Any(element => IsPart(element, ".text")
+            && element.Name.StartsWith("The owner asks for a detailed SVG", StringComparison.Ordinal)
+            && element.Name.EndsWith(" the end of it", StringComparison.Ordinal)
+            && (Height(element) > 400 || (Height(element) > 0 && Extent(transcript, scroll) - before > 400))), "the unfolded thinking at its height", Ct);
         Assert.Contains("thinking.open=True", await File.ReadAllTextAsync(DisplayPreferences.FileIn(host.DataDirectory), Ct), StringComparison.Ordinal);
         Keep(app, "thinking-unfolded");
     }
 
     private static bool IsPart(Element element, string part) => element.AutomationId.StartsWith("conversation.thinking.", StringComparison.Ordinal) && element.AutomationId.EndsWith(part, StringComparison.Ordinal);
+
+    private static double Extent(Element transcript, IUIAutomationScrollPattern scroll) =>
+        scroll.CurrentVerticalViewSize is > 0 and var percent ? 100 * Height(transcript) / percent : 0;
 
     private static double Height(Element element)
     {

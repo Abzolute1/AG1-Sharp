@@ -27,16 +27,21 @@ internal sealed class GitHubParts
         Time = time;
         DataDirectory = dataDirectory;
         Store = new GitHubConnectionStore(dataDirectory, clientId);
-        Known = new GitHubKnown();
-        Tokens = new GitHubTokens(Store, secrets, vault, egress, programs, find, time);
+        var staging = vault as Providers.StagingVault ?? new Providers.StagingVault(vault);
+        Tokens = new GitHubTokens(Store, secrets, vault, egress, RereadAsync, time);
+        Known = new GitHubKnown(Tokens);
         Client = new GitHubClient(egress, Tokens, Store, Known, time);
         Git = new GitHubGit(new GitHubWire(egress, Tokens, Store, Known), Client, Known);
         Account = new GitHubAccount(Client, Known);
         Activity = new GitHubActivity(dataDirectory);
         Access = new GitHubAccessStore(dataDirectory, time);
-        Connector = new GitHubConnector(Store, Tokens, vault, Account, Known, Client, egress, programs, find, time);
+        Connector = new GitHubConnector(Store, Tokens, staging, Account, Known, Client, egress, programs, find, time);
         Methods = new GitHubOwnerMethods(Connector, Account, Access, Activity, time);
         Vault = vault;
+
+        // A renewal only runs after the constructed client has received a refusal.
+        Task<char[]?> RereadAsync(GitHubConnection connection, CancellationToken token) =>
+            GitHubCliFlow.ReplacementAsync(connection, programs, find("gh.exe"), staging, Account!, token);
     }
 
     /// <summary>The connection as it was made.</summary>

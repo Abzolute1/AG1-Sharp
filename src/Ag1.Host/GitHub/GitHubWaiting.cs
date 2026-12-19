@@ -23,14 +23,15 @@ internal static class GitHubWaiting
     /// <summary>Waits at most <paramref name="most"/> for the checks of <paramref name="commit"/> in <paramref name="repository"/>.</summary>
     public static async Task<GitHubChecksWait> WaitAsync(GitHubClient client, string repository, string commit, TimeSpan most, TimeProvider time, CancellationToken cancellationToken)
     {
+        int identity = client.Account;
         string root = "/repos/" + string.Join('/', repository.Split('/').Select(Uri.EscapeDataString)) + "/commits/" + Uri.EscapeDataString(commit);
         DateTimeOffset start = time.GetUtcNow();
         TimeSpan pause = First;
         int reads = 0;
         while (true)
         {
-            GitHubAnswer statuses = await client.SendAsync("GET", root + "/status", GitHubRequest.Json, null, GitHubActionClass.Read, repository, cancellationToken).ConfigureAwait(false);
-            GitHubAnswer checks = await client.SendAsync("GET", root + "/check-runs?per_page=100", GitHubRequest.Json, null, GitHubActionClass.Read, repository, cancellationToken).ConfigureAwait(false);
+            GitHubAnswer statuses = await client.SendAsync("GET", root + "/status", GitHubRequest.Json, null, GitHubActionClass.Read, repository, cancellationToken, identity).ConfigureAwait(false);
+            GitHubAnswer checks = await client.SendAsync("GET", root + "/check-runs?per_page=100", GitHubRequest.Json, null, GitHubActionClass.Read, repository, cancellationToken, identity).ConfigureAwait(false);
             reads++;
             TimeSpan waited = time.GetUtcNow() - start;
             bool settled = Settled(statuses, checks, waited);

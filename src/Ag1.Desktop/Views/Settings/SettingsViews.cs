@@ -44,7 +44,7 @@ internal static class SettingsViews
     private static StackedTopicView Models()
     {
         var providers = new ProvidersView { ShowsConnected = false };
-        var menu = new ModelMenuView();
+        var menu = new ModelMenuView(providers);
         var defaults = new DefaultsView(providers.OpenProviders);
         providers.RosterChanged += (_, _) => Faults.Run(() => Task.WhenAll(menu.ShowAsync("models"), defaults.ShowAsync("models")));
         return new StackedTopicView(menu, defaults, providers);

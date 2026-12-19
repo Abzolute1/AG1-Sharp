@@ -110,11 +110,16 @@ internal sealed class ArtifactLinker
     public AssistantItem Link(AssistantItem item, TurnId? turn, PendingRecords pending)
     {
         IReadOnlyList<ArtifactRecorded> known = _record.Artifacts(item.Seq);
+        if (turn is null && known.Count == 0)
+        {
+            // On restore only an existing artifact may stand for a call.
+            return item;
+        }
+
         Dictionary<string, PayloadRef>? payloads = null;
         foreach (ToolCallBlock call in item.Message.Blocks.OfType<ToolCallBlock>())
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(call.ArgumentsText);
-            if (bytes.Length < ContextCompiler.PayloadStubBytes
+            if (Encoding.UTF8.GetByteCount(call.ArgumentsText) < ContextCompiler.PayloadStubBytes
                 || call.Id.Length is 0 or > MaxCallIdLength
                 || call.Id.Any(char.IsControl)
                 || payloads?.ContainsKey(call.Id) == true
@@ -128,6 +133,7 @@ internal sealed class ArtifactLinker
             ArtifactRecorded? artifact = known.FirstOrDefault(one => one.Kind == ArtifactKind.Payload && !Archive.Is(one) && string.Equals(one.Selector, call.Id, StringComparison.Ordinal));
             if (artifact is null && turn is { } owner)
             {
+                byte[] bytes = Encoding.UTF8.GetBytes(call.ArgumentsText);
                 artifact = new ArtifactRecorded(ArtifactId.New(_ids), ArtifactKind.Payload, Sha256Digest.Compute(bytes), bytes.Length, prepared.Entry.Name, TurnId: owner, Selector: call.Id, MessageSeq: item.Seq);
                 pending.Add(artifact, bytes);
             }

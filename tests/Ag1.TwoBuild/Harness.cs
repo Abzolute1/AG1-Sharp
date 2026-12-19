@@ -63,10 +63,10 @@ internal static class Harness
     /// The window of the compacting session (audit 2026-12-02, V2): a target of twice the head and 1,000 tokens, so that three reads of
     /// just under a quarter of it, which the protected window keeps, with the head are above it, and only a summary can help.
     /// </summary>
-    private static readonly int CompactingWindow = (int)Math.Ceiling(((2 * HeadTokens()) + 1_000) / 0.62m);
+    private static readonly int CompactingWindow = (int)Math.Ceiling(((2 * HeadTokens(plainSession: true)) + 1_000) / 0.62m);
 
     /// <summary>The size of each read of the compacting session: just under a quarter of its target, so that it arrives whole.</summary>
-    internal static readonly int CompactingRead = (ContextBudget.From(new CompilerOptions(CompactingWindow), new KernelOptions(ReadOnlyMemory<byte>.Empty).MaxOutputTokens).ResultCap - 200) * 3;
+    internal static readonly int CompactingRead = (ContextBudget.From(new CompilerOptions(CompactingWindow), 4_096).ResultCap - 200) * 3;
 
     internal static readonly byte[] BoundaryKey = [.. Enumerable.Range(1, 32).Select(static value => (byte)value)];
 
@@ -99,9 +99,18 @@ internal static class Harness
     }
 
     /// <summary>The estimated tokens of a request's fixed head under the default catalog: a third of its UTF-16 units, as the budget estimates.</summary>
-    private static int HeadTokens()
+    private static int HeadTokens(bool plainSession = false)
     {
-        byte[] tools = ModelCodec.EncodeTools([.. ToolCatalog.CreateDefault().Entries.Select(static entry => entry.ToDefinition())]);
+        // The compacting fixture must overflow with just the tools a plain session sees. Counting
+        // preview and goal-only tools here made the window too large to ever request a summary.
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
+        if (plainSession)
+        {
+            hidden.UnionWith(ShownTools.Hidden(new SessionRecord(new SessionId(1)), new KernelOptions(BoundaryKey)));
+            hidden.UnionWith(OfferedCatalog.PreviewTools);
+        }
+
+        byte[] tools = ModelCodec.EncodeTools([.. ToolCatalog.CreateDefault().Entries.Where(entry => !hidden.Contains(entry.Name)).Select(static entry => entry.ToDefinition())]);
         int units = Kernel.Context.SystemPrompt.Text.Length + Encoding.UTF8.GetCharCount(tools);
         return (units + 2) / 3;
     }

@@ -42,6 +42,8 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
     private string? _held;
     private int _slowDowns;
 
+    public int Account => tokens.Account;
+
     /// <summary>Sends one request and answers what GitHub said; a refusal carries its sentence.</summary>
     /// <param name="method">The HTTP method.</param>
     /// <param name="pathAndQuery">The path under the API's origin, every segment encoded.</param>
@@ -51,8 +53,11 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
     /// <param name="repository">The repository it names, <c>owner/name</c>, for the failure sentences; null for none.</param>
     /// <param name="cancellationToken">Stops it.</param>
     /// <exception cref="Ag1Exception">Not on the list (<c>AG1-GH-008</c>), held back by a rate limit (<c>AG1-GH-009</c>), or the egress failed.</exception>
-    public async Task<GitHubAnswer> SendAsync(string method, string pathAndQuery, string accept, ReadOnlyMemory<byte>? body, GitHubActionClass actionClass, string? repository, CancellationToken cancellationToken)
+    /// <param name="expectedAccount">The account that began a longer Git operation, when applicable.</param>
+    public async Task<GitHubAnswer> SendAsync(string method, string pathAndQuery, string accept, ReadOnlyMemory<byte>? body, GitHubActionClass actionClass, string? repository, CancellationToken cancellationToken, int? expectedAccount = null)
     {
+        int account = expectedAccount ?? tokens.Account;
+        tokens.RequireAccount(account);
         GitHubEndpoints.Check(method, pathAndQuery, actionClass);
         lock (_gate)
         {
@@ -63,6 +68,7 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
         }
 
         await tokens.ReadyAsync(cancellationToken).ConfigureAwait(false);
+        tokens.RequireAccount(account);
         bool read = string.Equals(method, "GET", StringComparison.Ordinal);
         if (!read)
         {
@@ -70,16 +76,19 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
         }
 
         int seen = tokens.Generation;
-        GitHubAnswer answer = await SendOnceAsync(method, pathAndQuery, accept, body, read, cancellationToken).ConfigureAwait(false);
+        GitHubAnswer answer = await SendOnceAsync(method, pathAndQuery, accept, body, read, account, cancellationToken).ConfigureAwait(false);
         if (answer.Status == 401 && await tokens.RenewAsync(seen, cancellationToken).ConfigureAwait(false))
         {
-            answer = await SendOnceAsync(method, pathAndQuery, accept, body, read, cancellationToken).ConfigureAwait(false);
+            answer = await SendOnceAsync(method, pathAndQuery, accept, body, read, account, cancellationToken).ConfigureAwait(false);
         }
 
+        tokens.RequireAccount(account);
         if (read && answer.Status is 301 or 302 or 303 or 307 && GitHubStorage.IsLogs(pathAndQuery))
         {
             // A job's log is kept in GitHub's storage, which the API sends the reader to, without the token (stage 2).
-            return await GitHubStorage.FollowAsync(egress, answer.Header("Location"), cancellationToken).ConfigureAwait(false);
+            GitHubAnswer logs = await GitHubStorage.FollowAsync(egress, answer.Header("Location"), cancellationToken).ConfigureAwait(false);
+            tokens.RequireAccount(account);
+            return logs;
         }
 
         if (answer.Succeeded)
@@ -88,9 +97,10 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
             return answer;
         }
 
-        string? problem = Limited(answer) ?? GitHubFailures.Explain(answer.Status, answer.Header, answer.Message, store.Connection?.Way, repository, known.Installations, store.AppSlug);
+        string? problem = Limited(answer, account) ?? GitHubFailures.Explain(answer.Status, answer.Header, answer.Message, store.Connection?.Way, repository, known.Installations, store.AppSlug);
         if (answer.Status == 401 && store.Connection is { } connection)
         {
+            tokens.RequireAccount(account);
             // Renewing did not help: the connection says so until the owner connects again; renewing may have said why already.
             if (connection.Problem is { } already)
             {
@@ -135,16 +145,20 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
             _keptOrder.Clear();
             _resumeAt = default;
             _held = null;
+            _lastChange = DateTimeOffset.MinValue;
+            _slowDowns = 0;
         }
     }
 
     // A staged credential must never use an installed token's ETag, renewal or error state.
     public Task<GitHubAnswer> CheckCandidateAsync(string reference, CancellationToken cancellationToken) =>
-        SendOnceAsync("GET", "/user", "application/vnd.github+json", null, true, cancellationToken, reference);
+        SendOnceAsync("GET", "/user", "application/vnd.github+json", null, true, tokens.Account, cancellationToken, reference);
 
-    private async Task<GitHubAnswer> SendOnceAsync(string method, string pathAndQuery, string accept, ReadOnlyMemory<byte>? body, bool read, CancellationToken cancellationToken, string? candidate = null)
+    private async Task<GitHubAnswer> SendOnceAsync(string method, string pathAndQuery, string accept, ReadOnlyMemory<byte>? body, bool read, int account, CancellationToken cancellationToken, string? candidate = null)
     {
-        int account = tokens.Account;
+        SecretHeader authorization = candidate is null
+            ? await tokens.AuthorizationAsync(account, git: false, cancellationToken).ConfigureAwait(false)
+            : new SecretHeader("Authorization", candidate, "Bearer ");
         string key = account.ToString(CultureInfo.InvariantCulture) + " " + accept + " " + pathAndQuery;
         GitHubAnswer? kept = null;
         List<KeyValuePair<string, string>> headers = [new("Accept", accept), new("X-GitHub-Api-Version", ApiVersion)];
@@ -165,25 +179,26 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
             headers.Add(new("Content-Type", "application/json"));
         }
 
-        var request = new EgressRequest(method, new Uri(Origin + pathAndQuery), headers, [new SecretHeader("Authorization", candidate ?? GitHubApi.SecretRef, "Bearer ")], read ? null : body, Scope);
+        var request = new EgressRequest(method, new Uri(Origin + pathAndQuery), headers, [authorization], read ? null : body, Scope);
         EgressResponse response = await egress.SendAsync(request, cancellationToken).ConfigureAwait(false);
         await using (response.ConfigureAwait(false))
         {
             if (response.Status == 304 && kept is not null)
             {
+                tokens.RequireAccount(account);
                 return kept with { FromKept = true };
             }
 
             (byte[] bytes, bool truncated) = await ReadAsync(response.Body, cancellationToken).ConfigureAwait(false);
             var answer = new GitHubAnswer(response.Status, response.Headers, bytes, truncated);
-            if (candidate is null && account != tokens.Account)
+            if (candidate is null)
             {
-                throw new Ag1Exception(ErrorCodes.GitHubUnavailable, "The GitHub account changed during the request. Try again.");
+                tokens.RequireAccount(account);
             }
 
             if (candidate is null && read && answer.Succeeded && !truncated && bytes.Length <= MaxKeptBytes && answer.Header("ETag") is not null)
             {
-                Keep(key, answer);
+                Keep(key, answer, account);
             }
 
             return answer;
@@ -191,7 +206,7 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
     }
 
     /// <summary>When the answer is a rate limit: when sending resumes, held for every request until then, and its sentence.</summary>
-    private string? Limited(GitHubAnswer answer)
+    private string? Limited(GitHubAnswer answer, int account)
     {
         if (answer.Status is not (403 or 429))
         {
@@ -209,7 +224,9 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
         }
         else if (string.Equals(answer.Header("x-ratelimit-remaining"), "0", StringComparison.Ordinal) && !secondary)
         {
-            resumes = long.TryParse(answer.Header("x-ratelimit-reset"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long reset) ? DateTimeOffset.FromUnixTimeSeconds(reset) : now.AddMinutes(1);
+            resumes = long.TryParse(answer.Header("x-ratelimit-reset"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long reset)
+                && reset > now.ToUnixTimeSeconds() && reset <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+                ? DateTimeOffset.FromUnixTimeSeconds(reset) : now.AddMinutes(1);
             resumes = resumes < now.AddSeconds(1) ? now.AddMinutes(1) : resumes;
             words = GitHubFailures.HourlyLimit(resumes);
         }
@@ -228,6 +245,7 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
 
         lock (_gate)
         {
+            tokens.RequireAccount(account);
             _resumeAt = resumes;
             _held = words;
         }
@@ -235,10 +253,11 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
         return words;
     }
 
-    private void Keep(string key, GitHubAnswer answer)
+    private void Keep(string key, GitHubAnswer answer, int account)
     {
         lock (_gate)
         {
+            tokens.RequireAccount(account);
             if (!_kept.ContainsKey(key))
             {
                 _keptOrder.Enqueue(key);

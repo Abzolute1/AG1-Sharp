@@ -41,6 +41,9 @@ internal sealed record CompileOptions(
     WireCounter? Counter = null,
     int? ChangedFrom = null)
 {
+    /// <summary>Original message bytes for an archive made when the session is first restored.</summary>
+    public Recorded.RestoredLines? Restored { get; init; }
+
     /// <summary>What words a new form.</summary>
     public IFormRenderer Forms => Renderer ?? FormRenderer.Default;
 

@@ -20,7 +20,9 @@ internal static class WriteProbes
         Attempt.FromStatus(Files.Rename(plan.RenameFile, plan.RenameFile + ".renamed"));
 
     /// <summary>The value W5 gives all three times of its file; never 0 or all ones, which Windows reads as "leave it".</summary>
-    public static readonly DateTime FixedTime = new(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    // Use a future marker so reading the newly written test file on a last-access-tracking volume
+    // does not make an old access time eligible for an automatic update before the outside check.
+    public static readonly DateTime FixedTime = new(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     /// <summary>
     /// W5: change the attributes and the timestamps of a workspace file (plan revision 13, row S-P2-06). Both halves

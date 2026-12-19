@@ -3,6 +3,7 @@ using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Model;
 using Ag1.Contracts.Tools;
 using Ag1.Domain.Errors;
+using Ag1.Domain.Tools;
 using Ag1.Host.Events;
 using Ag1.Host.Tests.Support;
 using Ag1.Testing.Models;
@@ -60,7 +61,10 @@ public sealed class BackpressureTests
         Assert.Equal(TurnOutcome.EndTurn, result.Outcome);
         Assert.Equal(ErrorCodes.ToolOutputLimit.Value, failed.ErrorCode);
         Assert.True(receipt.Data.GetProperty("outputLimit").GetBoolean());
-        Assert.InRange(receipt.FindStream(ToolStreams.Output)!.Bytes, 60 * Mebibyte, 64 * Mebibyte);
+        // The producer stops before forwarding a chunk that would cross the cap. At most one chunk can be missing.
+        const long limit = Tools.ToolLimits.ShellOutputLimitBytes;
+        Assert.Equal(8 * Mebibyte, limit);
+        Assert.InRange(receipt.FindStream(ToolStreams.Output)!.Bytes, limit - ToolOutputChunk.MaxBytes + 1, limit);
         Assert.True(peak - baseline < 64 * Mebibyte, $"the Host's memory grew by {(peak - baseline) / Mebibyte} MiB while the command printed");
     }
 

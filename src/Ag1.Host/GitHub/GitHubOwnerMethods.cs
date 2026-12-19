@@ -85,7 +85,7 @@ internal sealed class GitHubOwnerMethods(GitHubConnector connector, GitHubAccoun
         }
 
         (IReadOnlyList<GitHubRepository> repositories, bool more) = await account.RepositoriesAsync(cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<string> organisations = await account.OrganisationsAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<string> organisations = await account.OrganisationsAsync(cancellationToken, accountId).ConfigureAwait(false);
         string[] owners = [.. repositories.Select(static repository => repository.FullName[..repository.FullName.IndexOf('/', StringComparison.Ordinal)]).Concat(organisations).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
         if (connector.Account != accountId)
         {

@@ -145,6 +145,10 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable,
     public Task<string?> NewSessionAsync(string? workspaceId, CancellationToken cancellationToken) =>
         _sessions.NewSessionAsync(workspaceId, cancellationToken);
 
+    /// <summary>The folder chooser opens only while the same unsent conversation is still selected.</summary>
+    public Task<string?> ChangeFolderAsync(string from, string? workspaceId, CancellationToken cancellationToken) =>
+        _sessions.StartAsync(workspaceId, cancellationToken, from);
+
     /// <summary>
     /// Closes <paramref name="sessionId"/> through <c>session.close</c>: it keeps its history and takes no more messages. The list
     /// follows; a refusal is said in <see cref="Notice"/>.

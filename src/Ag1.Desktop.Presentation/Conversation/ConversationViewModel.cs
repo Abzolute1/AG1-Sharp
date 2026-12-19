@@ -26,7 +26,8 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     private readonly Channel<bool> _rereads = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
     private readonly Task _rereading;
     private readonly StreamBatch _batch;
-    private int _sending;
+    // Separate from view lifetime. Closing the view leaves a send alive on the Host.
+    private CancellationTokenSource? _sending;
     private int _wantAll;
     private int _wantOpen;
 
@@ -134,7 +135,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     /// <summary>
     /// Sends <paramref name="prompt"/> as a turn of the session and waits for it to end; while a turn runs, it is queued instead and
     /// sent when that turn ends. The turn belongs to the session, not to this window (P7): closing the window or opening another
-    /// session never cancels it; Stop does, through <c>turn.stop</c>. With <paramref name="planFirst"/> it starts a goal in
+    /// session never cancels it. Stop targets the request that started it. With <paramref name="planFirst"/> it starts a goal in
     /// plan-first mode instead, its objective the message (C33); with <paramref name="goal"/> a goal that works at once, with its criteria
     /// and budgets (row D-P8-87). <paramref name="attachments"/> go with a message as <c>prompt.send</c> names them; a goal takes none.
     /// <paramref name="offer"/> is the reply of a decision card pressed to send it (2026-12-10); any message takes the cards' buttons away.
@@ -149,7 +150,8 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             return true;
         }
 
-        if (IsRunning || Interlocked.CompareExchange(ref _sending, 1, 0) != 0)
+        using var stop = new CancellationTokenSource();
+        if (IsRunning || Interlocked.CompareExchange(ref _sending, stop, null) is not null)
         {
             _ui.Post(() =>
             {
@@ -177,9 +179,16 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             // With Plan chosen under the input (C33), the message starts a goal in plan-first mode: the model investigates,
             // and its plan waits for the owner's approval.
             TurnResultBody result = planFirst || goal is not null
-                ? await _connection.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, goal?.Body(_sessionId, text) ?? new GoalStartBody(_sessionId, text, Mode: GoalModes.PlanFirst), CancellationToken.None).ConfigureAwait(false)
-                : await _connection.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(_sessionId, text, attachments, offer), CancellationToken.None).ConfigureAwait(false);
+                ? await _connection.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, goal?.Body(_sessionId, text) ?? new GoalStartBody(_sessionId, text, Mode: GoalModes.PlanFirst), stop.Token).ConfigureAwait(false)
+                : await _connection.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(_sessionId, text, attachments, offer), stop.Token).ConfigureAwait(false);
             notice = TurnNotices.Of(result);
+        }
+        catch (HostCallException refused) when (stop.IsCancellationRequested && string.Equals(refused.Code, Ag1.Domain.Errors.ErrorCodes.ToolCancelled.Value, StringComparison.Ordinal))
+        {
+            // Cancellation reached the Host before the actor journaled a turn.
+            // Give an unaccepted draft back and avoid a misleading service error.
+            taken = pends && Transcript.Pending.Taken;
+            notice = "Stopped.";
         }
         catch (HostCallException refused)
         {
@@ -194,7 +203,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         }
         finally
         {
-            Interlocked.Exchange(ref _sending, 0);
+            Interlocked.Exchange(ref _sending, null);
         }
 
         if (_life.IsCancellationRequested)
@@ -216,14 +225,29 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     /// Shows <paramref name="prompt"/> at once as the owner's bubble, before anything is asked of the Host or the model (the owner,
     /// 2026-12-13); on the UI thread. False when it would be queued behind a running turn, which shows it in the queue instead.
     /// </summary>
-    public bool Pend(string prompt) => !IsRunning && Volatile.Read(ref _sending) == 0 && prompt?.Trim() is { Length: > 0 } text && Transcript.Pending.Show(text);
+    public bool Pend(string prompt) => !IsRunning && Volatile.Read(ref _sending) is null && prompt?.Trim() is { Length: > 0 } text && Transcript.Pending.Show(text);
 
     /// <summary>
-    /// Asks the Host to stop the session's running turn through <c>turn.stop</c>, whoever sent it; it ends as cancelled. What is queued
-    /// stays queued, and is sent once the turn has ended.
+    /// Stops this view's own in-flight RPC by id, including during admission before a running turn is visible.
+    /// A turn found already running, including one sent by another client, is stopped through <c>turn.stop</c>.
+    /// What is queued stays queued until the turn ends.
     /// </summary>
     public async Task StopAsync()
     {
+        if (Volatile.Read(ref _sending) is { } own)
+        {
+            try
+            {
+                await own.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
+            {
+                // This send just ended. Never let a late click cancel the next one.
+            }
+
+            return;
+        }
+
         try
         {
             TurnStopResultBody stopped = await _connection.CallAsync<SessionRefBody, TurnStopResultBody>(UiMethods.TurnStop, new SessionRefBody(_sessionId), _life.Token).ConfigureAwait(false);

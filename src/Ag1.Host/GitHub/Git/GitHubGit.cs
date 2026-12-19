@@ -32,14 +32,18 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
     private static readonly string[] FetchCapabilities = ["side-band-64k", "ofs-delta", "no-progress"];
 
     /// <summary>The repository's default branch as GitHub names it, read once and kept; null when it could not be read.</summary>
-    public async Task<string?> DefaultBranchAsync(string repository, CancellationToken cancellationToken)
+    public Task<string?> DefaultBranchAsync(string repository, CancellationToken cancellationToken) =>
+        DefaultBranchAsync(wire.Account, repository, cancellationToken);
+
+    private async Task<string?> DefaultBranchAsync(int account, string repository, CancellationToken cancellationToken)
     {
+        wire.RequireAccount(account);
         if (known.DefaultBranch(repository) is { } kept)
         {
             return kept;
         }
 
-        GitHubAnswer answer = await client.SendAsync("GET", Repos(repository), Domain.GitHub.GitHubRequest.Json, null, GitHubActionClass.Read, repository, cancellationToken).ConfigureAwait(false);
+        GitHubAnswer answer = await client.SendAsync("GET", Repos(repository), Domain.GitHub.GitHubRequest.Json, null, GitHubActionClass.Read, repository, cancellationToken, account).ConfigureAwait(false);
         if (!answer.Succeeded || answer.Truncated)
         {
             return null;
@@ -48,10 +52,11 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
         using var document = System.Text.Json.JsonDocument.Parse(answer.Body);
         if (document.RootElement.TryGetProperty("default_branch", out System.Text.Json.JsonElement name) && name.GetString() is { Length: > 0 } branch)
         {
-            known.SawDefault(repository, branch);
+            wire.RequireAccount(account);
+            known.SawDefault(account, repository, branch);
             if (document.RootElement.TryGetProperty("private", out System.Text.Json.JsonElement hidden) && hidden.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
             {
-                known.Saw(repository, hidden.GetBoolean());
+                known.Saw(account, repository, hidden.GetBoolean());
             }
 
             return branch;
@@ -68,6 +73,7 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
     public async Task<GitHubPushed> PushAsync(GitHubPushOrder order, Func<GitHubPush, GitHubVerdict> table, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
+        int account = wire.Account;
         ArgumentNullException.ThrowIfNull(table);
         if (!GitBranchName.IsValid(order.Branch) || !GitCommits.IsId(order.Commit))
         {
@@ -89,14 +95,15 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
             throw new Ag1Exception(ErrorCodes.GitHubPushRefused, "What the folder's git gave to push is not a git bundle (" + unreadable.Message.TrimEnd('.') + "); nothing was sent.", unreadable);
         }
 
-        string? defaultBranch = await DefaultBranchAsync(order.Repository, cancellationToken).ConfigureAwait(false)
+        string? defaultBranch = await DefaultBranchAsync(account, order.Repository, cancellationToken).ConfigureAwait(false)
             ?? throw new Ag1Exception(ErrorCodes.GitHubGitFailed, $"GitHub did not say which branch of {order.Repository} is its default, so nothing was pushed. Try again.");
         GitAdvertisement remote;
-        await using (EgressResponse advertised = await wire.AdvertiseAsync(order.Repository, GitHubWire.ReceivePack, cancellationToken).ConfigureAwait(false))
+        await using (EgressResponse advertised = await wire.AdvertiseAsync(account, order.Repository, GitHubWire.ReceivePack, cancellationToken).ConfigureAwait(false))
         {
             remote = await ReadAdvertisementAsync(advertised.Body, GitHubWire.ReceivePack, cancellationToken).ConfigureAwait(false);
         }
 
+        wire.RequireAccount(account);
         string? old = remote.Heads.GetValueOrDefault(order.Branch);
         bool isDefault = string.Equals(order.Branch, defaultBranch, StringComparison.Ordinal);
         Dictionary<string, GitCommit> commits = Verified(order.Commits);
@@ -107,8 +114,9 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
         }
 
         // A push that only adds commits is no force, whatever was asked; one that would remove commits is a force, refused unless asked.
-        bool addsOnly = old is null || await AddsOnlyAsync(order, old, commits, cancellationToken).ConfigureAwait(false);
+        bool addsOnly = old is null || await AddsOnlyAsync(account, order, old, commits, cancellationToken).ConfigureAwait(false);
         bool forced = order.Forced && !addsOnly;
+        wire.RequireAccount(account);
         GitHubVerdict verdict = table(new GitHubPush(order.Branch, isDefault, forced));
         if (verdict.Outcome == GitHubOutcome.Refuse)
         {
@@ -122,7 +130,7 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
 
         byte[] request = Request(old ?? GitCommits.Zero, order.Commit, order.Branch, remote.Capabilities, pack.Span);
         await client.PaceAsync(cancellationToken).ConfigureAwait(false);
-        (string? reason, string said) = await SendPushAsync(order.Repository, request, order.Branch, cancellationToken).ConfigureAwait(false);
+        (string? reason, string said) = await SendPushAsync(account, order.Repository, request, order.Branch, cancellationToken).ConfigureAwait(false);
         int count = commits.Count;
         if (reason is null)
         {
@@ -140,15 +148,17 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
     public async Task<GitHubFetched> FetchAsync(GitHubFetchOrder order, string inbox, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(order);
+        int account = wire.Account;
         GitAdvertisement remote;
-        await using (EgressResponse advertised = await wire.AdvertiseAsync(order.Repository, GitHubWire.UploadPack, cancellationToken).ConfigureAwait(false))
+        await using (EgressResponse advertised = await wire.AdvertiseAsync(account, order.Repository, GitHubWire.UploadPack, cancellationToken).ConfigureAwait(false))
         {
             remote = await ReadAdvertisementAsync(advertised.Body, GitHubWire.UploadPack, cancellationToken).ConfigureAwait(false);
         }
 
+        wire.RequireAccount(account);
         if (remote.DefaultBranch is { } named)
         {
-            known.SawDefault(order.Repository, named);
+            known.SawDefault(account, order.Repository, named);
         }
 
         Dictionary<string, string> heads = order.Branch is null
@@ -168,6 +178,7 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
         await WriteNewAsync(Path.Combine(inbox, order.Name + ".heads"), string.Concat(heads.Select(static head => head.Value + " " + head.Key + "\n")) + (remote.DefaultBranch is { } chosen ? "default " + chosen + "\n" : string.Empty), cancellationToken).ConfigureAwait(false);
         HashSet<string> haves = [.. order.Haves.Where(GitCommits.IsId).Take(MaxHaves)];
         string[] wants = [.. heads.Values.Distinct(StringComparer.Ordinal).Where(want => !haves.Contains(want)).Order(StringComparer.Ordinal)];
+        wire.RequireAccount(account);
         if (wants.Length == 0)
         {
             return new GitHubFetched(heads, remote.DefaultBranch, null, 0);
@@ -177,10 +188,11 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
         string name = order.Name + ".pack";
         string path = Path.Combine(inbox, name);
         long bytes;
-        await using (EgressResponse answer = await wire.ExchangeAsync(order.Repository, GitHubWire.UploadPack, request, cancellationToken).ConfigureAwait(false))
+        await using (EgressResponse answer = await wire.ExchangeAsync(account, order.Repository, GitHubWire.UploadPack, request, cancellationToken).ConfigureAwait(false))
         {
             bytes = await GitPackReceiver.ReceiveAsync(answer.Body, path, remote.Capabilities.Contains("side-band-64k"), MaxFetchBytes, cancellationToken).ConfigureAwait(false);
         }
+        wire.RequireAccount(account);
         return new GitHubFetched(heads, remote.DefaultBranch, name, bytes);
     }
 
@@ -265,7 +277,7 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
     /// Whether the push only adds commits on top of <paramref name="old"/>: a walk through the commits read reaches it, or GitHub says
     /// <paramref name="old"/> is behind or at a commit where the walk left the commits read.
     /// </summary>
-    private async Task<bool> AddsOnlyAsync(GitHubPushOrder order, string old, IReadOnlyDictionary<string, GitCommit> commits, CancellationToken cancellationToken)
+    private async Task<bool> AddsOnlyAsync(int account, GitHubPushOrder order, string old, IReadOnlyDictionary<string, GitCommit> commits, CancellationToken cancellationToken)
     {
         (bool proven, IReadOnlyList<string> edge) = GitCommits.Descends(order.Commit, old, commits);
         if (proven)
@@ -275,7 +287,7 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
 
         foreach (string reached in edge)
         {
-            GitHubAnswer compared = await client.SendAsync("GET", Repos(order.Repository) + "/compare/" + old + "..." + reached + "?per_page=1", Domain.GitHub.GitHubRequest.Json, null, GitHubActionClass.Read, order.Repository, cancellationToken).ConfigureAwait(false);
+            GitHubAnswer compared = await client.SendAsync("GET", Repos(order.Repository) + "/compare/" + old + "..." + reached + "?per_page=1", Domain.GitHub.GitHubRequest.Json, null, GitHubActionClass.Read, order.Repository, cancellationToken, account).ConfigureAwait(false);
             if (compared.Succeeded && ComparedStatus().Match(Encoding.UTF8.GetString(compared.Body)) is { Success: true } status && status.Groups["state"].Value is "ahead" or "identical")
             {
                 return true;
@@ -285,12 +297,14 @@ internal sealed partial class GitHubGit(GitHubWire wire, GitHubClient client, Gi
         return false;
     }
 
-    private async Task<(string? Reason, string Said)> SendPushAsync(string repository, byte[] request, string branch, CancellationToken cancellationToken)
+    private async Task<(string? Reason, string Said)> SendPushAsync(int account, string repository, byte[] request, string branch, CancellationToken cancellationToken)
     {
-        await using EgressResponse answer = await wire.ExchangeAsync(repository, GitHubWire.ReceivePack, request, cancellationToken).ConfigureAwait(false);
+        await using EgressResponse answer = await wire.ExchangeAsync(account, repository, GitHubWire.ReceivePack, request, cancellationToken).ConfigureAwait(false);
         try
         {
-            return await GitPushReport.ReadAsync(answer.Body, branch, cancellationToken).ConfigureAwait(false);
+            var report = await GitPushReport.ReadAsync(answer.Body, branch, cancellationToken).ConfigureAwait(false);
+            wire.RequireAccount(account);
+            return report;
         }
         catch (InvalidDataException unreadable)
         {

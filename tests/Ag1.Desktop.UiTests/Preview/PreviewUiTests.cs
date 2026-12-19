@@ -107,8 +107,14 @@ public sealed class PreviewUiTests
         await TheGamePlaysAsync(ResultAsync);
         await NothingLeavesAsync(host, app, ResultAsync);
 
-        // The pane shows the game's title in its header, beside the conversation.
-        Assert.Contains(await app.UntilAsync(static shown => shown.Any(static element => string.Equals(element.AutomationId, "preview.title", StringComparison.Ordinal)), "the preview's title", Ct), static element => string.Equals(element.AutomationId, "preview.title", StringComparison.Ordinal) && string.Equals(element.Name, "Little game", StringComparison.Ordinal));
+        // Opening the game after hello.html replaces the single-page heading with tabs.
+        // Check both the game's actual title and that this is the page being shown.
+        Element game = await app.Uia.UntilAsync(
+            () => Element.Find(app.Uia, app.Window, "preview.tab.game/index.html") is { Name: "Little game, shown" } current ? current : null,
+            TimeSpan.FromSeconds(30),
+            "the selected game tab and title",
+            Ct);
+        Assert.Equal("Shown", Element.Text(game.Native.CurrentItemStatus));
 
         // 6. The user presses the page's button in the pane (through UI Automation's Invoke: no pointer moves); the model's next read sees it.
         IReadOnlyList<Element> shown = await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Count 0", StringComparison.Ordinal)), "the page's button", Ct);

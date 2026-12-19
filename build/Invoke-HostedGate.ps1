@@ -52,6 +52,16 @@ function Invoke-StandardGate {
         if ($identity.Name.Split('\')[-1] -ne $name -or [IO.Path]::GetFileName($env:USERPROFILE) -ne $name) {
             throw 'The disposable test profile did not load.'
         }
+        # Keep the fixture directories inside this user profile even when the runner's
+        # process environment names a system-wide temp folder with different inheritance.
+        $local = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+        if (!$local -or !$local.StartsWith($env:USERPROFILE + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The disposable user has no private local application directory.'
+        }
+        $scratch = [IO.Directory]::CreateDirectory((Join-Path $local 'AG1GateTemp'))
+        $env:TEMP = $scratch.FullName
+        $env:TMP = $scratch.FullName
+        "Test temp file system: $([IO.DriveInfo]::new($scratch.Root.FullName).DriveFormat)"
         # Only the disposable user's profile trusts this one checkout, which belongs to the runner.
         git config --global --add safe.directory $root
         if ($LASTEXITCODE) { throw 'Could not mark the runner checkout as trusted for the test user.' }

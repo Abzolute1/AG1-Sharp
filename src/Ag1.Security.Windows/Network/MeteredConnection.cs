@@ -32,7 +32,7 @@ public static unsafe class MeteredConnection
         HRESULT initialised = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
         try
         {
-            return Cost() is uint cost && (cost & (Fixed | Variable | OverDataLimit | Roaming)) != 0;
+            return Billable(Cost());
         }
         finally
         {
@@ -42,6 +42,9 @@ public static unsafe class MeteredConnection
             }
         }
     }
+
+    internal static bool Billable(uint? cost) =>
+        cost is { } flags && (flags & (Fixed | Variable | OverDataLimit | Roaming)) != 0;
 
     private static uint? Cost()
     {

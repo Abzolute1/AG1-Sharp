@@ -14,7 +14,7 @@ namespace Ag1.Host.GitHub;
 /// <c>github</c> tool sends (<c>provider/github</c>), checked with GitHub before it is kept, and never written to a file or a log.
 /// Disconnecting removes AG1 Sharp's own copy and says where on GitHub the grant itself is removed.
 /// </summary>
-internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens tokens, ISecretVault vault, GitHubAccount account, GitHubKnown known, GitHubClient client, IEgressClient egress, IUserPrograms programs, Func<string, string?> find, TimeProvider time)
+internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens tokens, Providers.StagingVault vault, GitHubAccount account, GitHubKnown known, GitHubClient client, IEgressClient egress, IUserPrograms programs, Func<string, string?> find, TimeProvider time)
 {
     private const string Waiting = "waiting";
     private const string Connected = "connected";
@@ -22,7 +22,6 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
     private readonly Dictionary<string, GitHubFlow> _flows = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();
     private int _next;
-    private readonly Providers.StagingVault _staging = vault as Providers.StagingVault ?? new Providers.StagingVault(vault);
 
     public int Account => tokens.Account;
 
@@ -39,18 +38,17 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
     /// <summary>The connection's status; with <paramref name="check"/>, GitHub is asked about the token, and where the app is installed, now.</summary>
     public async Task<GitHubStatusBody> StatusAsync(bool check, CancellationToken cancellationToken)
     {
-        bool connected = await ConnectedAsync(cancellationToken).ConfigureAwait(false);
-        GitHubConnection? connection = connected ? store.Connection : null;
-        if (connection is not null && !await tokens.KeptAsync(connection, cancellationToken).ConfigureAwait(false))
+        var (connection, changed, observed) = await tokens.ObserveAsync(cancellationToken).ConfigureAwait(false);
+        if (changed)
         {
-            // A token was pasted since this connection was made: it is the connection now, and nothing renews it.
-            connection = null;
-            check = true;
+            known.Clear();
+            client.Forget();
         }
 
-        if (connected && (check || connection?.Login is null))
+        if (connection is not null && (check || connection.Login is null))
         {
-            connection = await CheckAsync(connection ?? new GitHubConnection(GitHubWays.Token, null, null, [], null, null, null, null, null), cancellationToken).ConfigureAwait(false);
+            connection = await CheckAsync(connection, cancellationToken).ConfigureAwait(false);
+            tokens.RequireAccount(observed);
         }
 
         IReadOnlyList<GitHubInstallation>? installations = null;
@@ -70,6 +68,7 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
             }
         }
 
+        tokens.RequireAccount(observed);
         return Body(connection, installations);
     }
 
@@ -177,7 +176,7 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
         ArgumentNullException.ThrowIfNull(token);
         int seen = expected ?? tokens.Generation;
         using var value = new Domain.Secrets.SecretValue(token);
-        using Providers.StagingVault.Staged candidate = _staging.Stage(value);
+        using Providers.StagingVault.Staged candidate = vault.Stage(value);
         string digest = GitHubTokens.Digest(token);
         DateTimeOffset now = time.GetUtcNow();
         var fresh = new GitHubConnection(way, null, null, [], null, null, Iso(now), null, null)
@@ -211,7 +210,6 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
     /// <summary>Asks GitHub who the vault's token belongs to, and records what it said with what was known of the connection.</summary>
     private async Task<GitHubConnection> CheckAsync(GitHubConnection known, CancellationToken cancellationToken, string? candidate = null)
     {
-        GitHubConnection? before = store.Connection;
         string now = Iso(time.GetUtcNow());
         string? kind = await KindAsync(known.Way, candidate, cancellationToken).ConfigureAwait(false);
         GitHubConnection connection;
@@ -238,7 +236,7 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
             connection = connection with { TokenDigest = held?.Use(static span => GitHubTokens.Digest(span)) };
         }
 
-        if (candidate is null && !store.TryUpdate(before, connection))
+        if (candidate is null && !store.TryUpdate(known, connection))
         {
             return store.Connection ?? throw Failed("Your GitHub connection changed. Check again.");
         }
@@ -249,7 +247,7 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
     /// <summary>The kind of the vault's token in words, from its prefix.</summary>
     private async Task<string?> KindAsync(string way, string? candidate, CancellationToken cancellationToken)
     {
-        using Domain.Secrets.SecretValue? token = await _staging.TryGetAsync(candidate ?? GitHubApi.SecretRef, cancellationToken).ConfigureAwait(false);
+        using Domain.Secrets.SecretValue? token = await vault.TryGetAsync(candidate ?? GitHubApi.SecretRef, cancellationToken).ConfigureAwait(false);
         string prefix = token?.Use(static span => span.Length >= 11 ? new string(span[..11]) : new string(span)) ?? string.Empty;
         return prefix switch
         {

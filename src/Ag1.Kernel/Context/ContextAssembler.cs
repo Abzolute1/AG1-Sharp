@@ -44,6 +44,7 @@ internal sealed class ContextAssembler
     private readonly IToolCatalog _catalog;
     private readonly ArtifactLinker _linker;
     private readonly FormStore _store = new();
+    private RestoredLines? _restored;
     private readonly List<BranchItem> _branch = [];
     private ContextBudget _budget;
     private Sha256Digest _key;
@@ -190,6 +191,10 @@ internal sealed class ContextAssembler
     /// </summary>
     public void Load(StoredConversation stored)
     {
+        _restored = stored.Lines;
+        _branch.EnsureCapacity(stored.Messages.Count);
+        _store.Reserve(stored.Messages.Count);
+        var pending = new PendingRecords(_held);
         foreach (StoredMessage one in stored.Messages)
         {
             _store.Add(one.Seq, Rung.Verbatim, Projected.Stored(one.Message, one.Digest, one.Bytes));
@@ -204,7 +209,7 @@ internal sealed class ContextAssembler
             {
                 UserMessage user => new UserItem(one.Seq, user),
                 TailMessage tail => new TailItem(one.Seq, tail),
-                AssistantMessage answer => _linker.Link(new AssistantItem(one.Seq, answer) { OutputTokens = _record.Context.OutputTokens(one.Seq) }, turn: null, new PendingRecords(_held)),
+                AssistantMessage answer => _linker.Link(new AssistantItem(one.Seq, answer) { OutputTokens = _record.Context.OutputTokens(one.Seq) }, turn: null, pending),
                 ToolResultMessage result => Recorded(one.Seq, result, one.Artifacts.FirstOrDefault(static artifact => artifact is { Record.Kind: ArtifactKind.Result })),
                 _ => throw new InvalidOperationException("The journal holds a message of a kind this build does not know."),
             });
@@ -320,12 +325,14 @@ internal sealed class ContextAssembler
             Room = wire.WritesChangedLines ? (long)memory.Window - memory.Output - memory.Margin : long.MaxValue, // States off the target: the whole fits the window.
             // The markers of the last compile stand while what they cover does (V16); a new key starts the ledger, and them, again.
             Markers = rekeyed ? [] : _record.Markers,
+            Restored = _restored,
             Correction = rekeyed ? 0 : _record.Estimates.CorrectionFor(_key, _options.CalibrateTokens, _record.Context.PendingRebase, _budget.Calibration),
             KeepsReasoning = WireCounter.RequiresReasoning(_options.Provider),
             Permit = plan?.Permit ?? RewritePermit.Always,
             ArrivalLine = plan is { FitArrivals: true } ? (long)Math.Floor(memory.Trigger * plan.ArrivalScale) : int.MaxValue,
             SetAsideAll = plan is { SetAsideAll: true },
         };
+        _restored = null;
         CompileResult result = ContextCompiler.Compile(WithLeases(), rekeyed ? Summarised() : _record.Ledger, options);
         _store.ForgetMarkersExcept([.. result.Markers.Select(static marker => marker.Form)]);
 

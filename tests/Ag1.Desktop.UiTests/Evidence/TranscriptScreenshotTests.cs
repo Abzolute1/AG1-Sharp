@@ -116,8 +116,20 @@ public sealed class TranscriptScreenshotTests
         Keep(app, "desktop-graphite-transcript-work-open");
 
         ScrollTo(await app.ElementAsync("conversation.scroll", Ct), 100);
-        await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.changes.trn_", StringComparison.Ordinal)), "the change", Ct);
+        // The diff belongs to its edit row. Open it and require both sides of the change.
+        IReadOnlyList<Element> rows = await app.UntilAsync(static visible => visible.Any(IsEdit), "the edit row", Ct);
+        Assert.Single(rows, IsEdit).Invoke();
+        ScrollTo(await app.ElementAsync("conversation.scroll", Ct), 100);
+        await app.UntilAsync(static visible =>
+            visible.Any(static element => string.Equals(element.Name, "Removed: - buy paint for the hall", StringComparison.Ordinal))
+            && visible.Any(static element => string.Equals(element.Name, "Added: - Buy paint for the hall", StringComparison.Ordinal)),
+            "the removed and added lines of the edit", Ct);
         Keep(app, "desktop-graphite-transcript-diff");
+
+        static bool IsEdit(Element element) =>
+            element.AutomationId.StartsWith("conversation.call.trn_", StringComparison.Ordinal)
+            && element.AutomationId.EndsWith(".c5", StringComparison.Ordinal)
+            && element.Name.StartsWith("Edited NOTES.md", StringComparison.Ordinal);
     }
 
     [Fact]

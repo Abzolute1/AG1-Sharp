@@ -31,9 +31,44 @@ internal sealed class CompileEvents(List<BranchItem> branch, FormStore store, IF
 
         // The archives the markers made now name (X4), recorded before anything that refers to them.
         events.AddRange(Archive.Records(result.Markers.Select(static marker => marker.Archive).OfType<Archive>(), record.Shelf, turn, pending));
-        ReducedMessage[] entries = [.. result.Reductions.OrderBy(static entry => entry.Seq).Select(entry => Describe(entry, pending))];
-        events.AddRange(entries.Chunk(ContextReduced.MaxEntries).Select(chunk => new ContextReduced(turn, number, chunk)));
+        int remaining = result.Reductions.Count;
+        int index = 0;
+        ReducedMessage[] entries = new ReducedMessage[Math.Min(remaining, ContextReduced.MaxEntries)];
+        foreach (LedgerEntry entry in InOrder(result.Reductions))
+        {
+            entries[index++] = Describe(entry, pending);
+            if (index == entries.Length)
+            {
+                events.Add(new ContextReduced(turn, number, entries));
+                remaining -= index;
+                entries = remaining == 0 ? [] : new ReducedMessage[Math.Min(remaining, ContextReduced.MaxEntries)];
+                index = 0;
+            }
+        }
+
         return events;
+    }
+
+    /// <summary>
+    /// The pass reports a slot once, at its final rung, in order of first change. A large rebase
+    /// changes most slots. Use the same contiguous sequence numbers as Describe to journal those
+    /// changes in branch order in a single scan. A small edit only needs to sort its own entries.
+    /// </summary>
+    private IEnumerable<LedgerEntry> InOrder(IReadOnlyList<LedgerEntry> entries)
+    {
+        if (entries.Count == 0 || entries.Count * 4 < branch.Count)
+        {
+            return entries.OrderBy(static entry => entry.Seq);
+        }
+
+        var bySlot = new LedgerEntry?[branch.Count];
+        long start = branch[0].Seq;
+        foreach (LedgerEntry entry in entries)
+        {
+            bySlot[checked((int)(entry.Seq - start))] = entry;
+        }
+
+        return bySlot.OfType<LedgerEntry>();
     }
 
     /// <summary>

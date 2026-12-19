@@ -9,8 +9,7 @@ namespace Ag1.Desktop.Tests.Conversation;
 
 /// <summary>
 /// How the session view sends, queues and stops turns (Session-v11; the Host's turns of P7 belong to their session) against a scripted
-/// Host: a follow-up written while a turn runs is queued and sent when it ends; Stop goes through <c>turn.stop</c> for any turn of the
-/// session, one this window sent or one it found running; closing the session's view never cancels a turn. The Host's turns are test data.
+/// Host. Stop targets an outgoing request by id or a turn found running by session. Closing the view leaves both alone.
 /// </summary>
 public sealed class TurnControlTests
 {
@@ -110,6 +109,33 @@ public sealed class TurnControlTests
         await conversation.StopAsync();
 
         Assert.Equal("The reply was not stopped. No answer to turn.stop.", ui.Read(() => conversation.Notice));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stop_during_admission_cancels_only_the_original_request_and_preserves_unaccepted_text(bool plan)
+    {
+        var waiting = new TaskCompletionSource<TurnResultBody>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(script => script
+            .Answer(UiMethods.ConversationRead, new ConversationBody([], More: false))
+            .Answer<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, _ => waiting.Task)
+            .Answer<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, body => string.Equals(body.Prompt, "Next.", StringComparison.Ordinal) ? Task.FromResult(Ended()) : waiting.Task));
+        var ui = new InlineUi();
+        await using var conversation = new ConversationViewModel(host.Connection, ui, TypedId.Format(Session));
+        Task<bool> sent = conversation.SendAsync("Read the notes.", planFirst: plan);
+        await host.UntilAsync(plan ? UiMethods.GoalStart : UiMethods.PromptSend, 1);
+        await conversation.StopAsync();
+        await conversation.StopAsync();
+        await host.UntilAsync(ScriptedConnection.Cancelled, 1);
+        waiting.SetException(new HostCallException(Ag1.Domain.Errors.ErrorCodes.ToolCancelled.Value, "The request was cancelled."));
+
+        Assert.False(await sent.WaitAsync(TestContext.Current.CancellationToken));
+        await InlineUi.UntilAsync(conversation, static view => !view.IsRunning, TestContext.Current.CancellationToken);
+        Assert.Equal("Stopped.", ui.Read(() => conversation.Notice));
+        Assert.Equal((1, 0), (host.Count(ScriptedConnection.Cancelled), host.Count(UiMethods.TurnStop)));
+        Assert.True(await conversation.SendAsync("Next."));
+        Assert.Equal("Next.", host.Bodies<PromptSendBody>(UiMethods.PromptSend)[^1].Prompt);
     }
 
     private static TurnResultBody Ended() => new(First, TurnOutcome.EndTurn, 1, "Done.", BlockedOnApproval: false);

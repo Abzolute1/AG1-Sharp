@@ -48,7 +48,12 @@ every key the Host keeps.
 Nothing needs to be set up before a first chat if a model server already runs on this PC: the Host looks for llama.cpp,
 Ollama, LM Studio and vLLM on their usual ports and offers what they serve.
 
-To use a provider, add its key. In the desktop: Settings, then Providers. In a terminal:
+To use a provider, open **Settings → Models → Add provider**. Choose the provider and select **Add key**.
+For a compatible server, use **Custom server**. Check the address before saving. If two servers offer the same model,
+AG1 keeps their connections separate. To change which models appear under the message box, use the switches in **Models**.
+The model for new sessions is on the same page. Choosing a different default leaves existing conversations on their current model.
+
+To add an Anthropic key from a terminal, run the following command.
 
 ```
 ag1s provider add anthropic
@@ -73,7 +78,8 @@ on Sonnet 5.5.
 
 ## Local models
 
-The app can also run a model on your PC. In the desktop, Settings, then Local model; in a terminal, `ag1s local`:
+Open **Settings → Local models** to add a file, manage downloads or change the backend that runs the model.
+You can also manage local models from a terminal.
 
 ```
 ag1s local spec                         this PC's graphics card, its memory, the system memory and the processor
@@ -139,6 +145,21 @@ ag1s run --prompt "List the projects and their tests."
 `--workspace C:\code\my-app` names another folder than the one you are in. `ag1s --help` lists everything by task. What is asked
 first depends on the access level, below.
 
+### Drafts and folders
+
+Switching sessions keeps the unsent text and attachments with their original chat while the window stays open.
+Closing the app clears these drafts. If a send fails while you are typing, AG1 puts your earlier message ahead
+of your new text.
+
+Before you send the first message you can select the folder above the text box. Your words and long pastes move
+with you. AG1 checks attached files by their original paths. Files the new folder cannot use and references to a
+mockup board stay with the original chat. If the destination already has a draft, AG1 leaves both drafts in place.
+
+### Appearance and navigation
+
+Choose **Settings → Appearance** for Graphite, Tokyo, Light or Follow Windows. At narrow widths the settings list
+shows icons. Hover over an icon to see its name. Widen the window to see the labels and search field again.
+
 ## Project instructions
 
 Rules you would otherwise repeat in every prompt, such as "use pnpm" or how to build and test, can be written once in an
@@ -192,6 +213,13 @@ while the folder's own is private, asks first.
 `ag1s run --workspace C:\code\my-app --access full-access`. A session's level can be changed while it runs, from its next
 action: `ag1s session access <session> locked-down`; `default` follows the default again.
 
+### Reviewing a request
+
+Under **Settings → Access → Approval cards**, choose **Full** to open each request with its details visible.
+Read through the entire request to enable approval. The **Small** setting lets you approve from the summary.
+Expand it with **Alt+D** to inspect the exact command or change. Check the folder, the scope of the approval
+and whether the command will run with your Windows account permissions before deciding.
+
 ## Goals
 
 A goal runs until its checks pass, the budget runs out, or it stalls:
@@ -206,7 +234,7 @@ checking the work. Add `--plan-first` to have it plan first: nothing can change 
 without it (400 lines of specification files given with `--spec`, or 8 criteria and requirements together) is first offered plan
 first, as a card that says it comes from AG1, not the model: press "Plan first" or "Start now", or answer from a terminal with
 `ag1s session send <session> --prompt "Plan first"`. The answer works after a restart of AG1 too. `ag1s plan offer off` (or the
-switch in Settings, Models, Defaults) turns the offer off for every goal; a script passes `--no-plan-offer` to `ag1s run` instead,
+switch in Settings → Models) turns the offer off for every goal; a script passes `--no-plan-offer` to `ag1s run` instead,
 and its goal starts as given with nothing recorded as declined. The dev runner `build\Invoke-DevSupervisedRun.ps1` passes it unless
 you give `-PlanOffer`. A goal never completes on
 its own word: its tests must pass at the end, on the source as it is then. Tests are certified for .NET (`dotnet test`) and
@@ -470,6 +498,9 @@ choose its repositories; until you do, it can see none, and Settings, GitHub say
 app's sign-in lasts eight hours and AG1 Sharp renews it by itself for six months; after that, or if you revoke it on GitHub,
 it asks you to connect again. The app may read and change code, issues, pull requests and workflow runs, and read checks and
 commit statuses, in the repositories you chose. It cannot change workflow files, settings, secrets or keys.
+
+When you switch GitHub accounts, reconnect in AG1. Queued requests for the previous account stop.
+Review which repositories the new account can access before resuming work.
 
 Other ways to connect sit under "Other ways to connect": the GitHub CLI's own browser sign-in when the CLI is installed
 (`winget install GitHub.cli`), or a fine-grained token you paste. Whatever the way, AG1 Sharp keeps its copy of the token in the

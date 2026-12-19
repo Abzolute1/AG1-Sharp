@@ -99,7 +99,6 @@ GetKernelObjectSecurity
 SetKernelObjectSecurity
 OpenFileById
 FILE_ID_DESCRIPTOR
-TreeSetNamedSecurityInfo
 CreateWindowStation
 CreateDesktopEx
 GetProcessWindowStation

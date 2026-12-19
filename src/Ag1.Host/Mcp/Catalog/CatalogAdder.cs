@@ -15,7 +15,7 @@ namespace Ag1.Host.Mcp.Catalog;
 /// vault; a package installed first (no code of it runs while it is installed) and registered to run in the access chosen. A key stored
 /// for a server the owner then refused is removed again. Nothing here starts the server; the caller tests it once it is added.
 /// </summary>
-internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller installer)
+internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller installer, CatalogPending pending)
 {
     /// <summary>The kind of secret the vault keeps a server's keys under: the kind its references name.</summary>
     private const string Kind = SecretNames.ProviderKind;
@@ -65,28 +65,10 @@ internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller instal
         }
     }
 
-    /// <summary>Removes the keys stored for a server that was not added after all.</summary>
-    public async Task ForgetAsync(IReadOnlyList<string> stored)
-    {
-        ArgumentNullException.ThrowIfNull(stored);
-        Exception? first = null;
-        foreach (string reference in stored)
-        {
-            try
-            {
-                _ = await secrets.DeleteAsync(Kind, reference, CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception failure) when (failure is Ag1Exception or IOException or UnauthorizedAccessException or OperationCanceledException)
-            {
-                first ??= failure;
-            }
-        }
+    /// <summary>Forget only an unclaimed key still holding this attempt's value.</summary>
+    public Task ForgetAsync(IReadOnlyList<string> stored) => pending.ReconcileAsync(stored, CancellationToken.None);
 
-        if (first is not null)
-        {
-            throw new Ag1Exception(ErrorCodes.VaultFailed, "MCP setup stopped. The vault could not confirm removal of every temporary credential.", first);
-        }
-    }
+    public void Committed(IReadOnlyList<string> stored) => pending.Committed(stored);
 
     /// <summary>The access a package runs in: the one asked for, which must be offered, or the one recommended.</summary>
     public static string AccessOf(CatalogOption option, string? asked)
@@ -202,6 +184,7 @@ internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller instal
             using var secret = new SecretValue(chars);
             // Each attempt owns a fresh random reference. A vault can persist it and then
             // lose the acknowledgement, including when the caller cancels mid-write.
+            pending.Begin(reference, secret);
             stored.Add(reference);
             _ = await secrets.SetAsync(Kind, reference, secret, cancellationToken).ConfigureAwait(false);
         }

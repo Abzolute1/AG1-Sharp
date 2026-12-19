@@ -35,6 +35,8 @@ internal sealed class FolderLine
     private readonly Task<BroadPlaces> _places = Task.Run(static () => BroadPlaces.ForCurrentUser(SingleInstance.DataDirectory(), AppContext.BaseDirectory));
     private FolderChooserModel? _model;
     private ConversationViewModel? _conversation;
+    private string? _movingFrom;
+    private string? _destination;
 
     public FolderLine(ShellContext context, Panel slot, TextBox composer, Func<IReadOnlyList<string>, Task> attach)
     {
@@ -82,7 +84,8 @@ internal sealed class FolderLine
 
     /// <summary>The open session while it can still change folder: blank, open, and without a turn.</summary>
     private SessionItem? Openable =>
-        _context.Shell is { State: ConnectionState.Connected, SelectedSession: { IsBlank: true, IsClosed: false } session } && (_conversation?.Turns.Count ?? 0) == 0 ? session : null;
+        _context.Shell is { State: ConnectionState.Connected, SelectedSession: { IsBlank: true, IsClosed: false } session, Conversation: { Turns.Count: 0 } live }
+        && string.Equals(live.SessionId, session.SessionId, StringComparison.Ordinal) ? session : null;
 
     private static TextBlock Words(string style, string brush) => new()
     {
@@ -167,7 +170,7 @@ internal sealed class FolderLine
         BroadPlaces places = await _places.ConfigureAwait(true);
         if (_model is null)
         {
-            _model = new FolderChooserModel(new ShellFolderCalls(() => _context.Shell.Settings, _context.Shell.NewSessionAsync), places, new Hosting.DispatcherQueueUi(_line.DispatcherQueue), TimeProvider.System);
+            _model = new FolderChooserModel(new ShellFolderCalls(() => _context.Shell.Settings, ChangeFolderAsync), places, new Hosting.DispatcherQueueUi(_line.DispatcherQueue), TimeProvider.System);
             _model.PropertyChanged += (_, _) => Show();
         }
 
@@ -199,7 +202,7 @@ internal sealed class FolderLine
         FolderChooserModel model = await ModelAsync().ConfigureAwait(true);
         model.Clear();
         IReadOnlyList<WorkspaceChoice> choices = await model.ChoicesAsync([.. _context.Shell.Sessions], CancellationToken.None).ConfigureAwait(true);
-        if (Openable is not null)
+        if (Openable is { } current && string.Equals(current.SessionId, session.SessionId, StringComparison.Ordinal))
         {
             _chooser.Open(_line, choices, session.WorkspacePath);
         }
@@ -237,30 +240,56 @@ internal sealed class FolderLine
         }
     }
 
-    /// <summary>
-    /// Runs a choice; once a session is opened, its composer holds the words typed so far and the files attached to the chat left
-    /// behind, attached again by the new folder's rules.
-    /// </summary>
+    private async Task ChangeFolderAsync(string? workspaceId, CancellationToken cancellationToken)
+    {
+        if (_movingFrom is { } source)
+        {
+            _destination = await _context.Shell.ChangeFolderAsync(source, workspaceId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Only a successful move to the requested chat can carry the draft. Recheck every file by its original absolute path.</summary>
     private async Task LandAsync(Func<FolderChooserModel, Task<string?>> choose)
     {
-        FolderChooserModel model = await ModelAsync().ConfigureAwait(true);
-        ConversationViewModel? before = _context.Shell.Conversation;
-        if (await choose(model).ConfigureAwait(true) is not { } carried)
+        if (_movingFrom is not null || Openable is not { } source || _context.Shell.Conversation is not { } before)
         {
             return;
         }
 
-        if (!string.Equals(_composer.Text, carried, StringComparison.Ordinal))
+        _movingFrom = source.SessionId;
+        try
         {
+            FolderChooserModel model = await ModelAsync().ConfigureAwait(true);
+            if (await choose(model).ConfigureAwait(true) is null || _destination is not { } target
+                || Openable is not { } opened || !string.Equals(opened.SessionId, target, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            ComposerDrafts drafts = _context.Shell.Drafts;
+            if (drafts.MoveToFolder(source.SessionId, target, _composer.Text) is not { } carried)
+            {
+                return;
+            }
+
             _composer.Text = carried;
-        }
+            _composer.SelectionStart = carried.Length;
+            AttachedFile[] files = [.. before.Attachments.Items.Where(static file => !file.IsPasted && !file.IsMockup)];
+            if (files.Length > 0)
+            {
+                await _attach([.. files.Select(static file => file.FullPath)]).ConfigureAwait(true);
+                drafts.ConfirmMovedFiles(source.SessionId, target, files);
+            }
 
-        _composer.SelectionStart = carried.Length;
-        if (!ReferenceEquals(before, _context.Shell.Conversation) && before?.Attachments.Take() is { Count: > 0 } files)
+            if (string.Equals(_context.Shell.Conversation?.SessionId, target, StringComparison.Ordinal))
+            {
+                _ = _composer.Focus(FocusState.Programmatic);
+            }
+        }
+        finally
         {
-            await _attach(files).ConfigureAwait(true);
+            _movingFrom = null;
+            _destination = null;
         }
-
-        _ = _composer.Focus(FocusState.Programmatic);
     }
 }

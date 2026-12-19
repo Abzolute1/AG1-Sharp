@@ -190,6 +190,7 @@ internal sealed class GitHubApi : IGitHub
     public async Task<GitHubResponse> SendAsync(OperationId operationId, GitHubRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        int identity = _client.Account;
         bool write = request.Writes;
         if (request.Method is not ("GET" or "POST" or "PATCH" or "PUT") || write != (request.Body is { Length: > 0 }) || (!write && request.Body.HasValue)
             || write == (request.Class == GitHubActionClass.Read)
@@ -222,8 +223,8 @@ internal sealed class GitHubApi : IGitHub
                 }
             }
 
-            GitHubAnswer answer = await _client.SendAsync(request.Method, request.PathAndQuery, request.Accept, request.Body, request.Class, repository, cancellationToken).ConfigureAwait(false);
-            Learn(repository, segments, answer);
+            GitHubAnswer answer = await _client.SendAsync(request.Method, request.PathAndQuery, request.Accept, request.Body, request.Class, repository, cancellationToken, identity).ConfigureAwait(false);
+            Learn(identity, repository, segments, answer);
             Record(repository, what, write, model, answer.Succeeded ? "Done" : answer.Problem ?? Said(answer), answer.Status, answer.Succeeded ? LinkOf(answer.Body) : null);
             return new GitHubResponse(answer.Status, answer.Header("Content-Type"), answer.Body, answer.Truncated, answer.Succeeded ? null : answer.Problem);
         }
@@ -277,7 +278,7 @@ internal sealed class GitHubApi : IGitHub
     }
 
     /// <summary>Whether a repository read is private, from GitHub's own answer about it.</summary>
-    private void Learn(string repository, string[] segments, GitHubAnswer answer)
+    private void Learn(int identity, string repository, string[] segments, GitHubAnswer answer)
     {
         if (segments.Length != 4 || !answer.Succeeded || answer.Truncated)
         {
@@ -289,12 +290,12 @@ internal sealed class GitHubApi : IGitHub
             using JsonDocument document = JsonDocument.Parse(answer.Body);
             if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("private", out JsonElement value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False)
             {
-                _known.Saw(repository, value.GetBoolean());
+                _known.Saw(identity, repository, value.GetBoolean());
             }
 
             if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("default_branch", out JsonElement branch) && branch.GetString() is { Length: > 0 } name)
             {
-                _known.SawDefault(repository, name);
+                _known.SawDefault(identity, repository, name);
             }
         }
         catch (JsonException)

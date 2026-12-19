@@ -258,7 +258,10 @@ public sealed class CatalogAddTests : IDisposable
 
     private async Task<CatalogEntry> EntryAsync(string id) => (await new CatalogStore(_folder.Path).FindAsync(id, Ct))!;
 
-    private CatalogAdder Adder() => new(_secrets, new PackageInstaller(_programs));
+    private CatalogAdder Adder() => new(_secrets, new PackageInstaller(_programs), Pending());
+
+    private CatalogPending Pending(params Ag1.Mcp.Trust.McpServerDefinition[] servers) =>
+        new(_folder.Path, new byte[32], _secrets, _secrets, _ => Task.FromResult<IReadOnlyList<Ag1.Mcp.Trust.McpServerDefinition>>(servers));
 
     private PackageFacts Facts(bool nodeContained) => new(
         @"C:\Program Files\nodejs\node.exe",

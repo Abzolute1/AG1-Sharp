@@ -228,16 +228,31 @@ public sealed class GateRunnerTests
         IReadOnlyList<GateStep> five = PhaseRegistry.CreateDefault().StepsFor("P5");
         IReadOnlyList<GateStep> six = PhaseRegistry.CreateDefault().StepsFor("P6");
 
-        // Plan revision 102, C46: P5's 37 phase steps, the desktop built in Release, the view models' and the UI tests, the cold
+        // Plan revision 102, C46: P5's 37 phase steps, the desktop in Release and a separate Debug probe build, the view models' and the UI tests, the cold
         // start alone, then the three closing steps.
-        Assert.Equal(44, six.Count);
+        Assert.Equal(45, six.Count);
+        Assert.Equal("Release", Assert.IsType<BuildStep>(six[37]).Configuration, StringComparer.Ordinal);
+        Assert.Equal("Debug", Assert.IsType<BuildStep>(six[38]).Configuration, StringComparer.Ordinal);
         Assert.Equal(five.Take(37).Select(static step => step.Title), six.Take(37).Select(static step => step.Title), StringComparer.Ordinal);
         Assert.Equal(
-            [("G2", "build Ag1.Desktop"), ("G5", "tests Ag1.Desktop.Tests"), ("G5", "tests Ag1.Desktop.UiTests"), ("G7", "cold start")],
-            six.Skip(37).Take(4).Select(static step => (step.Id, step.Title)));
-        Assert.Equal(["G8", "G9", "G10"], six.Skip(41).Select(static step => step.Id), StringComparer.Ordinal);
+            [("G2", "build Ag1.Desktop"), ("G2", "build desktop UI probes"), ("G5", "tests Ag1.Desktop.Tests"), ("G5", "tests Ag1.Desktop.UiTests"), ("G7", "cold start")],
+            six.Skip(37).Take(5).Select(static step => (step.Id, step.Title)));
+        Assert.Equal(["G8", "G9", "G10"], six.Skip(42).Select(static step => step.Id), StringComparer.Ordinal);
         Assert.Equal(80, PhaseRegistry.CoverageThresholds(["P1", "P2", "P3", "P4", "P5", "P6"])["Ag1.Desktop.Presentation"]);
         Assert.DoesNotContain("Ag1.Desktop.Presentation", PhaseRegistry.CoverageThresholds(["P1", "P2", "P3", "P4", "P5"]).Keys, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void The_gate_collects_all_desktop_screenshots_in_its_own_folders()
+    {
+        using var fixture = new GateFixture();
+        GateContext context = fixture.NewContext("P8");
+        TestStep desktop = Assert.IsType<TestStep>(Assert.Single(PhaseRegistry.CreateDefault().StepsFor("P8"), static step => string.Equals(step.Title, "tests Ag1.Desktop.UiTests", StringComparison.Ordinal)));
+        Assert.NotNull(desktop.Environment);
+        IReadOnlyDictionary<string, string> folders = desktop.Environment(context);
+        Assert.Equal(["AG1_APPROVAL_OUT", "AG1_KEEP_SERVER_OUT", "AG1_MEMORY_OUT", "AG1_PREVIEW_TABS_OUT"], folders.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.Equal(4, folders.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(folders.Values, folder => Assert.StartsWith(Path.Combine(context.GateDirectory, "screenshots") + Path.DirectorySeparatorChar, folder, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -246,11 +261,11 @@ public sealed class GateRunnerTests
         IReadOnlyList<GateStep> six = PhaseRegistry.CreateDefault().StepsFor("P6");
         IReadOnlyList<GateStep> seven = PhaseRegistry.CreateDefault().StepsFor("P7");
 
-        // Plan revision 118, C17: P6's 41 phase steps, the MCP client's tests and G6-P7, then the three closing steps.
-        Assert.Equal(46, seven.Count);
-        Assert.Equal(six.Take(41).Select(static step => step.Title), seven.Take(41).Select(static step => step.Title), StringComparer.Ordinal);
-        Assert.Equal([("G5", "tests Ag1.Mcp.Tests"), ("G6", "G6-P7 injection and containment")], seven.Skip(41).Take(2).Select(static step => (step.Id, step.Title)));
-        Assert.Equal(["G8", "G9", "G10"], seven.Skip(43).Select(static step => step.Id), StringComparer.Ordinal);
+        // Plan revision 118, C17: P6's 42 phase steps, the MCP client's tests and G6-P7, then the three closing steps.
+        Assert.Equal(47, seven.Count);
+        Assert.Equal(six.Take(42).Select(static step => step.Title), seven.Take(42).Select(static step => step.Title), StringComparer.Ordinal);
+        Assert.Equal([("G5", "tests Ag1.Mcp.Tests"), ("G6", "G6-P7 injection and containment")], seven.Skip(42).Take(2).Select(static step => (step.Id, step.Title)));
+        Assert.Equal(["G8", "G9", "G10"], seven.Skip(44).Select(static step => step.Id), StringComparer.Ordinal);
         Assert.Equal(85, PhaseRegistry.CoverageThresholds(["P1", "P2", "P3", "P4", "P5", "P6", "P7"])["Ag1.Mcp"]);
         Assert.DoesNotContain("Ag1.Mcp", PhaseRegistry.CoverageThresholds(["P1", "P2", "P3", "P4", "P5", "P6"]).Keys, StringComparer.Ordinal);
     }
@@ -263,16 +278,16 @@ public sealed class GateRunnerTests
 
         // Run the setup, bundle and UI suites before the install test and the exam that cites it,
         // the exam, the documentation, the release package (release only), then the three closing steps.
-        Assert.Equal(53, eight.Count);
-        Assert.Equal(seven.Take(43).Select(static step => step.Title), eight.Take(43).Select(static step => step.Title), StringComparer.Ordinal);
+        Assert.Equal(54, eight.Count);
+        Assert.Equal(seven.Take(44).Select(static step => step.Title), eight.Take(44).Select(static step => step.Title), StringComparer.Ordinal);
         Assert.Equal(
             ["tests Ag1.Setup.Tests", "tests Ag1.Setup.Bundle.Tests", "tests Ag1.Setup.UiTests"],
-            eight.Skip(43).Take(3).Select(static step => step.Title), StringComparer.Ordinal);
-        Assert.Equal(("G15", "install and uninstall in an isolated profile", false), (eight[46].Id, eight[46].Title, eight[46].ReleaseOnly));
-        Assert.Equal(("G12", "product acceptance exam", false), (eight[47].Id, eight[47].Title, eight[47].ReleaseOnly));
-        Assert.Equal(("G14", "documentation truthfulness", false), (eight[48].Id, eight[48].Title, eight[48].ReleaseOnly));
-        Assert.Equal(("G13", "release package", true), (eight[49].Id, eight[49].Title, eight[49].ReleaseOnly));
-        Assert.Equal(["G8", "G9", "G10"], eight.Skip(50).Select(static step => step.Id), StringComparer.Ordinal);
+            eight.Skip(44).Take(3).Select(static step => step.Title), StringComparer.Ordinal);
+        Assert.Equal(("G15", "install and uninstall in an isolated profile", false), (eight[47].Id, eight[47].Title, eight[47].ReleaseOnly));
+        Assert.Equal(("G12", "product acceptance exam", false), (eight[48].Id, eight[48].Title, eight[48].ReleaseOnly));
+        Assert.Equal(("G14", "documentation truthfulness", false), (eight[49].Id, eight[49].Title, eight[49].ReleaseOnly));
+        Assert.Equal(("G13", "release package", true), (eight[50].Id, eight[50].Title, eight[50].ReleaseOnly));
+        Assert.Equal(["G8", "G9", "G10"], eight.Skip(51).Select(static step => step.Id), StringComparer.Ordinal);
     }
 
     [Fact]

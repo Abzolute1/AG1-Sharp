@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using Ag1.Security.Windows.Ipc;
+using Windows.Win32;
 
 namespace Ag1.Security.Windows.Tests.Ipc;
 
@@ -28,5 +29,35 @@ public sealed class PipeEndTests
 
         Assert.True(PipeEnd.ClientClosed(server));
         Assert.Equal(0, await reading.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+    }
+
+    [Fact]
+    public async Task Inspecting_a_busy_pipe_neither_consumes_its_header_nor_loses_the_disconnect()
+    {
+        string name = $"ag1s-test-buffered-{Environment.ProcessId}";
+        using NamedPipeServerStream server = UserPipe.CreateServer(name, firstInstance: true);
+        Task waiting = server.WaitForConnectionAsync(Ct);
+        await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await client.ConnectAsync(Ct);
+        await waiting;
+        byte[] sent = [4, 0, 0, 0, 0, 128, 255, 1];
+        await client.WriteAsync(sent, Ct);
+
+        byte[] head = new byte[4];
+        Assert.True(PInvoke.PeekNamedPipe(server.SafePipeHandle, head, out uint read, out uint available, out _));
+        Assert.Equal(4u, read);
+        Assert.Equal((uint)sent.Length, available);
+        Assert.Equal(sent[..4], head);
+        Assert.False(PipeEnd.ClientClosed(server));
+        Assert.True(PInvoke.PeekNamedPipe(server.SafePipeHandle, head));
+        Assert.Equal(sent[..4], head);
+
+        var received = new byte[sent.Length];
+        await server.ReadExactlyAsync(received, Ct);
+        Assert.Equal(sent, received);
+        await client.DisposeAsync();
+        Assert.True(PipeEnd.ClientClosed(server));
+        await server.DisposeAsync();
+        Assert.True(PipeEnd.ClientClosed(server));
     }
 }

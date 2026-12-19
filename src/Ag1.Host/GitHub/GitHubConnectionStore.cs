@@ -115,6 +115,7 @@ internal sealed class GitHubConnectionStore
         writer.WriteString("accessExpiresAt", connection.AccessExpiresAt);
         writer.WriteString("refreshExpiresAt", connection.RefreshExpiresAt);
         writer.WriteString("tokenDigest", connection.TokenDigest);
+        writer.WriteString("refreshDigest", connection.RefreshDigest);
         writer.WriteString("cliWorkspace", connection.CliWorkspace);
         writer.WriteString("clientId", connection.ClientId);
         if (connection.UserId is { } userId)
@@ -152,6 +153,7 @@ internal sealed class GitHubConnectionStore
                 AccessExpiresAt = Text(held, "accessExpiresAt"),
                 RefreshExpiresAt = Text(held, "refreshExpiresAt"),
                 TokenDigest = Text(held, "tokenDigest"),
+                RefreshDigest = Text(held, "refreshDigest"),
                 CliWorkspace = Text(held, "cliWorkspace"),
                 ClientId = Text(held, "clientId"),
                 UserId = held.TryGetProperty("userId", out JsonElement user) && user.ValueKind == JsonValueKind.Number && user.TryGetInt64(out long number) && number > 0 ? number : null,

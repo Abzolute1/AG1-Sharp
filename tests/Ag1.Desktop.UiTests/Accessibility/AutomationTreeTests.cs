@@ -51,14 +51,17 @@ public sealed class AutomationTreeTests
         IReadOnlyList<Element> selected = Element.Visible(app.Uia, app.Window);
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
         (await app.ElementAsync("settings.section.appearance", Ct)).Invoke();
-        await app.ElementAsync("settings.theme.graphite", Ct);
+        Element theme = await app.ElementAsync("settings.theme", Ct);
+        Assert.Equal("Colour theme: Graphite", theme.Name, StringComparer.Ordinal);
         IReadOnlyList<Element> settings = Element.Visible(app.Uia, app.Window);
 
         AssertNamed(selected);
         Assert.Contains(selected, static element => string.Equals(element.AutomationId, "composer.input", StringComparison.Ordinal));
         Assert.Contains(selected, static element => string.Equals(element.Name, "The model's thinking for answer 1", StringComparison.Ordinal));
         AssertNamed(settings);
-        Assert.Contains(settings, static element => string.Equals(element.AutomationId, "settings.theme.tokyo", StringComparison.Ordinal));
+        Assert.Contains(settings, static element => string.Equals(element.AutomationId, "settings.theme", StringComparison.Ordinal));
+        theme.Invoke();
+        Assert.Equal("Tokyo", (await app.ElementAsync("settings.theme.tokyo", Ct)).Name, StringComparer.Ordinal);
     }
 
     private static void AssertNamed(IReadOnlyList<Element> visible)

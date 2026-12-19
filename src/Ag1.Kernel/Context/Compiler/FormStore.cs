@@ -11,14 +11,36 @@ namespace Ag1.Kernel.Context.Compiler;
 /// </summary>
 internal sealed class FormStore
 {
+    private static readonly Projected Absent = new(null);
+    // Restored originals are dense and one-based. Keep them out of the sparse reduction index.
+    private Projected?[] _originals = [];
     private readonly Dictionary<(long Seq, Rung Rung), Projected> _forms = [];
     private readonly Dictionary<ModelMessage, Projected> _byMessage = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(MarkerKind Kind, long BeforeSeq, string State), Projected> _markers = [];
 
+    /// <summary>Each restored message has one recorded original. Avoid growing both indexes as they arrive.</summary>
+    public void Reserve(int originals)
+    {
+        if (_forms.Count == 0 && _originals.Length == 0)
+        {
+            _originals = new Projected?[originals];
+        }
+
+        _byMessage.EnsureCapacity(originals);
+    }
+
     /// <summary>Takes in a form that exists: a message as it was written, or a recorded form at a rung.</summary>
     public Projected Add(long seq, Rung rung, Projected form)
     {
-        _forms[(seq, rung)] = form;
+        if (Original(seq, rung))
+        {
+            _originals[seq - 1] = form;
+        }
+        else
+        {
+            _forms[(seq, rung)] = form;
+        }
+
         if (form.Message is { } message)
         {
             _byMessage[message] = form;
@@ -34,11 +56,30 @@ internal sealed class FormStore
         _byMessage[form.Message!] = form;
     }
 
+    /// <summary>Whether the session has a form whose recorded wording must be used at this rung.</summary>
+    public bool Has(long seq, Rung rung) => Known(seq, rung) is not null;
+
+    private bool Original(long seq, Rung rung) => rung == Rung.Verbatim && seq > 0 && seq <= _originals.Length;
+
+    private Projected? Known(long seq, Rung rung) =>
+        Original(seq, rung) ? _originals[seq - 1] : _forms.Count == 0 ? null : _forms.GetValueOrDefault((seq, rung));
+
     /// <summary>The form of <paramref name="item"/> at <paramref name="rung"/>: the one that exists, or a new one from <paramref name="renderer"/>.</summary>
-    public Projected Get(BranchItem item, Rung rung, IFormRenderer renderer, string boundary) =>
-        _forms.TryGetValue((item.Seq, rung), out Projected? known)
-            ? known
-            : Add(item.Seq, rung, rung == Rung.Verbatim ? Projected.Written(item.Written) : Projected.Written(renderer.Reduce(item, rung, boundary)));
+    public Projected Get(BranchItem item, Rung rung, IFormRenderer renderer, string boundary)
+    {
+        if (Known(item.Seq, rung) is { } known)
+        {
+            return known;
+        }
+
+        // A message that left the projection entirely has no bytes to remember or index.
+        if (rung >= Rung.SegmentArchived && renderer is FormRenderer)
+        {
+            return Absent;
+        }
+
+        return Add(item.Seq, rung, rung == Rung.Verbatim ? Projected.Written(item.Written) : Projected.Reduced(renderer.Reduce(item, rung, boundary)));
+    }
 
     /// <summary>The marker of <paramref name="kind"/> written for <paramref name="state"/>: the one that exists, or a new one.</summary>
     public Projected Marker(MarkerKind kind, long beforeSeq, string state, Func<UserMessage> render)
@@ -85,6 +126,16 @@ internal sealed class FormStore
     /// <summary>Forgets every form of one message: the message itself was taken out of the branch again.</summary>
     public void Remove(long seq)
     {
+        if (Original(seq, Rung.Verbatim))
+        {
+            if (_originals[seq - 1]?.Message is { } message)
+            {
+                _byMessage.Remove(message);
+            }
+
+            _originals[seq - 1] = null;
+        }
+
         foreach (Rung rung in Enum.GetValues<Rung>())
         {
             if (_forms.TryGetValue((seq, rung), out Projected? form))

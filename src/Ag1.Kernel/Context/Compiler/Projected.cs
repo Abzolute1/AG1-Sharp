@@ -1,4 +1,5 @@
 using Ag1.Contracts.Model;
+using Ag1.Domain.Canonical;
 using Ag1.Domain.Primitives;
 
 namespace Ag1.Kernel.Context.Compiler;
@@ -38,7 +39,7 @@ internal sealed class Projected
     public bool IsStored { get; private set; }
 
     /// <summary>The digest and the length of the message's canonical JSON.</summary>
-    public (Sha256Digest Digest, int Bytes) Encoded => _encoded ??= Encode(Message);
+    public (Sha256Digest Digest, int Bytes) Encoded => _encoded ??= Fingerprint(Bytes());
 
     /// <summary>
     /// A form produced now, as the message that reading its stored bytes back gives. What is kept in memory and
@@ -52,18 +53,36 @@ internal sealed class Projected
         }
 
         byte[] bytes = ModelCodec.EncodeMessage(message);
-        return new Projected(ModelCodec.DecodeMessage(bytes), bytes, (Sha256Digest.Compute(bytes), bytes.Length), stored: false);
+        return new Projected(ModelCodec.DecodeMessage(bytes), bytes, Fingerprint(bytes), stored: false);
     }
+
+    /// <summary>
+    /// A reduction may be superseded by another rung in the same pass. A plain text result is immutable and
+    /// round-trips unchanged, so only encode it if it survives and needs a digest or a blob. Let the codec
+    /// validate large results and normalize unpaired surrogates exactly as it does for every other form.
+    /// </summary>
+    public static Projected Reduced(ModelMessage? message) =>
+        message switch
+        {
+            ToolResultMessage { Images: null, ToolCallId: { } id, Content: { } text } when Plain(id, text) => new Projected(message),
+            AssistantMessage { Blocks: [TextBlock { Text: { } text } block] } when Plain(string.Empty, text) =>
+                new Projected(new AssistantMessage([block])),
+            _ => Written(message),
+        };
+
+    private static bool Plain(string id, string text) =>
+        (long)id.Length + text.Length <= (CanonicalJson.MaxInputBytes - 256) / 6
+        && !id.AsSpan().ContainsAnyInRange('\ud800', '\udfff')
+        && !text.AsSpan().ContainsAnyInRange('\ud800', '\udfff');
 
     /// <summary>A form read back from the blob store.</summary>
     public static Projected Stored(ModelMessage message, Sha256Digest digest, int bytes) => new(message, bytes: null, (digest, bytes), stored: true);
 
     /// <summary>The digest and the length of the canonical JSON of <paramref name="message"/>; of nothing for no message.</summary>
-    public static (Sha256Digest Digest, int Bytes) Encode(ModelMessage? message)
-    {
-        byte[] bytes = message is null ? [] : ModelCodec.EncodeMessage(message);
-        return (Sha256Digest.Compute(bytes), bytes.Length);
-    }
+    public static (Sha256Digest Digest, int Bytes) Encode(ModelMessage? message) =>
+        Fingerprint(message is null ? [] : ModelCodec.EncodeMessage(message));
+
+    private static (Sha256Digest Digest, int Bytes) Fingerprint(byte[] bytes) => (Sha256Digest.Compute(bytes), bytes.Length);
 
     /// <summary>The UTF-16 units of a message that the token estimate counts.</summary>
     public static int UnitsOf(ModelMessage? message) => message switch

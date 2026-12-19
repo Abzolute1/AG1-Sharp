@@ -18,10 +18,11 @@ internal static class RecordedHistory
 {
     public static async Task<StoredConversation> LoadAsync(SessionRecord record, IBlobStore blobs, CancellationToken cancellationToken)
     {
+        var lines = new RestoredLines();
         var messages = new List<StoredMessage>(record.Messages.Count);
         foreach (RecordedMessage recorded in record.Messages)
         {
-            (ModelMessage message, int bytes) = await ReadMessageAsync(blobs, recorded.Digest, cancellationToken).ConfigureAwait(false);
+            (ModelMessage message, int bytes) = await ReadMessageAsync(blobs, recorded.Digest, cancellationToken, lines).ConfigureAwait(false);
             StoredForm? reduced = null;
             if (record.FormDigest(recorded.MessageSeq) is { } digest)
             {
@@ -49,13 +50,15 @@ internal static class RecordedHistory
             markers.Add(new StoredMarker(marker, message, bytes));
         }
 
-        return new StoredConversation(messages, markers);
+        return new StoredConversation(messages, markers) { Lines = lines };
     }
 
     /// <summary>The stored message under <paramref name="digest"/> and the size of its bytes.</summary>
-    public static async Task<(ModelMessage Message, int Bytes)> ReadMessageAsync(IBlobStore blobs, Sha256Digest digest, CancellationToken cancellationToken)
+    public static async Task<(ModelMessage Message, int Bytes)> ReadMessageAsync(IBlobStore blobs, Sha256Digest digest, CancellationToken cancellationToken, RestoredLines? lines = null)
     {
         byte[] bytes = await ReceiptStore.ReadAsync(blobs, digest, cancellationToken).ConfigureAwait(false);
-        return (ModelCodec.DecodeMessage(bytes), bytes.Length);
+        ModelMessage message = ModelCodec.DecodeMessage(bytes);
+        lines?.Remember(message, bytes);
+        return (message, bytes.Length);
     }
 }

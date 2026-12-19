@@ -14,6 +14,7 @@ start shell commands and background jobs directly with your account permissions,
 Use it only with projects and tools you trust. [Read about access levels](docs/user-guide.md#how-much-it-may-do-without-asking).
 
 - [User guide](docs/user-guide.md)
+- [What changed in 0.1.1](docs/releases/0.1.1.md)
 - [Download for Windows](https://znapfile.com/)
 - [Releases and checksums](https://github.com/Abzolute1/AG1-Sharp/releases)
 
@@ -145,13 +146,20 @@ Each of these is proven by tests:
 
 ## Build and test
 
-Once per machine, online (downloads the pinned packages and the SBOM tool):
+Prepare the dependencies online once per machine. Full Windows x64 checks also need Python 3.12
+and the Visual Studio 2022 C++ build tools to build a test copy of Node.js. The first build can take a while.
 
 ```
 dotnet restore Ag1.slnx --locked-mode
 dotnet restore tests/Ag1.AnalyzerCanary/Ag1.AnalyzerCanary.csproj --locked-mode
 dotnet tool restore
+py -3.12 build/prepare-node-tests.py
 ```
+
+The Node tests exercise the stock 22.17.0 and 26.14.0 releases as well as 22.17.1 built with the
+[upstream libuv AppContainer fix](https://github.com/libuv/libuv/commit/2cadaa40167050baf7c6905ac897e6fb57afb2c6).
+The script verifies the downloads and the patched source. The three fixtures live in `artifacts/dev-toolchains/`
+and are excluded from the installer. The gate requires all three to run.
 
 Run the offline checks from a non-elevated terminal in an interactive Windows session.
 

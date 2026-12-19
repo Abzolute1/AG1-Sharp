@@ -213,8 +213,20 @@ internal sealed class PhaseRegistry
     private static GateStep[] PhaseSix() =>
     [
         new BuildStep("src/Ag1.Desktop/Ag1.Desktop.csproj", "build Ag1.Desktop", "build-desktop"),
+        // Keep the test-only probes in a separate build. Neither the shipping app nor the
+        // cold-start measurement may load the scripted data or accept probe commands.
+        new BuildStep("src/Ag1.Desktop/Ag1.Desktop.csproj", "build desktop UI probes", "build-desktop-probes") { Configuration = "Debug" },
         new TestStep("G5", "Ag1.Desktop.Tests", "Ag1.Desktop.Tests", coverage: true),
-        new TestStep("G5", "Ag1.Desktop.UiTests", "Ag1.Desktop.UiTests", coverage: false, "--filter-not-class", ColdStartClass),
+        new TestStep("G5", "Ag1.Desktop.UiTests", "Ag1.Desktop.UiTests", coverage: false, "--filter-not-class", ColdStartClass)
+        {
+            Environment = static context => new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["AG1_APPROVAL_OUT"] = Path.Combine(context.GateDirectory, "screenshots", "approval"),
+                ["AG1_KEEP_SERVER_OUT"] = Path.Combine(context.GateDirectory, "screenshots", "keep-server"),
+                ["AG1_MEMORY_OUT"] = Path.Combine(context.GateDirectory, "screenshots", "memory"),
+                ["AG1_PREVIEW_TABS_OUT"] = Path.Combine(context.GateDirectory, "screenshots", "preview-tabs"),
+            },
+        },
         new TestStep("G7", "Ag1.Desktop.UiTests", "cold-start", coverage: false, "--filter-class", ColdStartClass) { Name = "cold start" },
     ];
 

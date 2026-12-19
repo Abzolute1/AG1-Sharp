@@ -17,13 +17,22 @@ internal static class SettingsScroll
     public static Task<Element> RevealAsync(DesktopApp app, string automationId, CancellationToken cancellationToken, bool whole = false) =>
         RevealAsync(app, element => string.Equals(element.AutomationId, automationId, StringComparison.Ordinal), automationId, cancellationToken, whole);
 
+    /// <summary>Navigate by the real left list, including the last pages below the fold on a small screen.</summary>
+    public static Task<Element> PageAsync(DesktopApp app, string id, CancellationToken cancellationToken) =>
+        RevealAsync(app, element => string.Equals(element.AutomationId, id, StringComparison.Ordinal), id, cancellationToken, navigation: true);
+
     /// <summary>
     /// Scrolls the column from its top down, pass after pass, until a visible element meets <paramref name="match"/>, and returns it;
     /// one step further when <paramref name="whole"/>. Throws when nothing meets it within 30 s.
     /// </summary>
-    public static async Task<Element> RevealAsync(DesktopApp app, Func<Element, bool> match, string what, CancellationToken cancellationToken, bool whole = false)
+    public static async Task<Element> RevealAsync(DesktopApp app, Func<Element, bool> match, string what, CancellationToken cancellationToken, bool whole = false, bool navigation = false)
     {
-        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("settings.scroll", cancellationToken)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+        if (!whole && Element.Visible(app.Uia, app.Window).FirstOrDefault(match) is { } present)
+        {
+            return present;
+        }
+
+        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync(navigation ? "settings.navigation" : "settings.scroll", cancellationToken)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
         long start = TimeProvider.System.GetTimestamp();
         while (TimeProvider.System.GetElapsedTime(start) < Patience)
         {
@@ -37,12 +46,20 @@ internal static class SettingsScroll
                     _ = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(300));
                 }
 
+                Element? current = Element.Visible(app.Uia, app.Window).FirstOrDefault(match);
                 if (found is not null)
                 {
-                    return found;
+                    // A narrow row may leave the viewport after that last step. Restore it before invoking.
+                    if (current is not null)
+                    {
+                        return current;
+                    }
+
+                    scroll.SetScrollPercent(-1, Math.Max(0, percent - 10));
+                    return (await app.UntilAsync(visible => visible.Any(match), what, cancellationToken)).First(match);
                 }
 
-                found = Element.Visible(app.Uia, app.Window).FirstOrDefault(match);
+                found = current;
                 if (found is not null && (!whole || scroll.CurrentVerticallyScrollable == 0))
                 {
                     return found;

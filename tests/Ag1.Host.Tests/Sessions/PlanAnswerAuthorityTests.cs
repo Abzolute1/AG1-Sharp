@@ -77,37 +77,44 @@ public sealed class PlanAnswerAuthorityTests
     public async Task The_dev_runners_switch_that_grants_host_control_questions_never_accepts_a_plan()
     {
         string data = TestManifest.CreateFolder("ag1s-dev-switch-");
-        var options = new HostOptions(Path.Combine(data, "data"), $"ag1s-test-{Environment.ProcessId}-plan-dev-{Path.GetFileName(data)}", AppContext.BaseDirectory, AppContext.BaseDirectory, Offline: true, "test-host")
+        try
         {
-            Containers = Ag1.Testing.Containment.NoContainers.Instance,
-            DevHeadlessOwner = true,
-            DevAutoApprove = true,
-        };
-        await using HostBench bench = await HostBench.StartAsync(environment: options);
-        TestClient owner = await bench.ConnectAsync();
-        // Nobody answers anything at this client: a host-control question is granted by the switch, and a plan is not.
-        owner.OnControlQuestion = static _ => null;
-        PolicyBody looser = await owner.CallAsync<PolicySetBody, PolicyBody>(UiMethods.PolicySet, new PolicySetBody("autonomous"));
-        await bench.GrantAsync(bench.NewDirectory());
-        SessionInfoBody session = await owner.CreateSessionAsync((await bench.Grants.ListAsync(Ct))[0].WorkspaceId, PlanScript);
-        Task<TurnResultBody> goal = owner.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, new GoalStartBody(session.SessionId, "Build the store", Mode: GoalModes.PlanFirst));
-        await owner.WaitForAsync<ApprovalRequestedBody>(UiMethods.ApprovalRequested, static asked => asked.Reasons.Contains(AskReason.PlanAcceptance), goal);
-        ApprovalRequestedBody plan = owner.EventsOf<ApprovalRequestedBody>(UiMethods.ApprovalRequested).Single(static asked => asked.Reasons.Contains(AskReason.PlanAcceptance));
+            var options = new HostOptions(Path.Combine(data, "data"), $"ag1s-test-{Environment.ProcessId}-plan-dev-{Path.GetFileName(data)}", AppContext.BaseDirectory, AppContext.BaseDirectory, Offline: true, "test-host")
+            {
+                Containers = Ag1.Testing.Containment.NoContainers.Instance,
+                DevHeadlessOwner = true,
+                DevAutoApprove = true,
+            };
+            await using HostBench bench = await HostBench.StartAsync(environment: options);
+            TestClient owner = await bench.ConnectAsync();
+            // Nobody answers anything at this client: a host-control question is granted by the switch, and a plan is not.
+            owner.OnControlQuestion = static _ => null;
+            PolicyBody looser = await owner.CallAsync<PolicySetBody, PolicyBody>(UiMethods.PolicySet, new PolicySetBody("autonomous"));
+            await bench.GrantAsync(bench.NewDirectory());
+            SessionInfoBody session = await owner.CreateSessionAsync((await bench.Grants.ListAsync(Ct))[0].WorkspaceId, PlanScript);
+            Task<TurnResultBody> goal = owner.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, new GoalStartBody(session.SessionId, "Build the store", Mode: GoalModes.PlanFirst));
+            await owner.WaitForAsync<ApprovalRequestedBody>(UiMethods.ApprovalRequested, static asked => asked.Reasons.Contains(AskReason.PlanAcceptance), goal);
+            ApprovalRequestedBody plan = owner.EventsOf<ApprovalRequestedBody>(UiMethods.ApprovalRequested).Single(static asked => asked.Reasons.Contains(AskReason.PlanAcceptance));
 
-        // A switch that took plans would have accepted it as it was asked. The Host is asked what waits, a call it answers after it put the
-        // plan to the owner: this plan still does, on no clock, and the owner's own yes below is the first answer it gets.
-        SessionListBody listed = await owner.CallAsync<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, new SessionListRequestBody(Waiting: true));
-        Assert.Equal(SessionWaiting.Plan, listed.Sessions.Single(row => row.SessionId == session.SessionId).Waiting);
+            // A switch that took plans would have accepted it as it was asked. The Host is asked what waits, a call it answers after it put the
+            // plan to the owner: this plan still does, on no clock, and the owner's own yes below is the first answer it gets.
+            SessionListBody listed = await owner.CallAsync<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, new SessionListRequestBody(Waiting: true));
+            Assert.Equal(SessionWaiting.Plan, listed.Sessions.Single(row => row.SessionId == session.SessionId).Waiting);
 
-        // The switch is on: the policy change, a host-control question, was granted without being put to anyone.
-        Assert.Equal(SessionMode.Autonomous, looser.Mode);
-        Assert.Empty(owner.ControlQuestions);
-        Assert.Contains((await bench.EventsAsync()).OfType<ApprovalControlConsumed>(), static _ => true);
-        IReadOnlyList<EventPayload> events = await bench.EventsAsync();
-        Assert.Empty(events.OfType<PlanAccepted>());
-        Assert.Empty(events.OfType<PlanRejected>());
-        Assert.False(goal.IsCompleted);
-        await OwnerAcceptsAsync(bench, owner, plan, goal);
+            // The switch is on: the policy change, a host-control question, was granted without being put to anyone.
+            Assert.Equal(SessionMode.Autonomous, looser.Mode);
+            Assert.Empty(owner.ControlQuestions);
+            Assert.Contains((await bench.EventsAsync()).OfType<ApprovalControlConsumed>(), static _ => true);
+            IReadOnlyList<EventPayload> events = await bench.EventsAsync();
+            Assert.Empty(events.OfType<PlanAccepted>());
+            Assert.Empty(events.OfType<PlanRejected>());
+            Assert.False(goal.IsCompleted);
+            await OwnerAcceptsAsync(bench, owner, plan, goal);
+        }
+        finally
+        {
+            TestManifest.DeleteFolder(data);
+        }
     }
 
     /// <summary>An owner's session whose plan-first goal has put its plan to the owner, who has not answered it.</summary>

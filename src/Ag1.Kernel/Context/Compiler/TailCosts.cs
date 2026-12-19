@@ -20,6 +20,12 @@ internal static class TailCosts
             return null;
         }
 
+        if (!Array.Exists(slots, static slot => slot.Item is TailItem))
+        {
+            // No state is available to diff against, so the live state is always sent whole.
+            return options.Live?.Tail.Text.Length;
+        }
+
         // A wire may write a tail whole again once the last whole one stands far back (TailText.InPlace): the distance is counted here as
         // the wire counts it, over what the projection shows, so that both choose alike.
         // A wire that keeps every state in place writes a state after the one before it across user messages and markers too (TailText.InPlace).

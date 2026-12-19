@@ -54,7 +54,7 @@ public sealed class MenuScreenshotTests
     }
 
     [Fact]
-    public async Task The_access_menu_offers_each_level_the_Host_has_in_one_line_of_what_it_does_then_Plan()
+    public async Task The_access_menu_offers_each_level_the_Host_has_in_one_line_of_what_it_does_then_Plan_and_Goal()
     {
         await using DesktopHost host = await OwnerApp.HostAsync(Ct);
         string session = await OwnerApp.IdleAsync(host, "notes", "Tidy the notes");
@@ -62,12 +62,12 @@ public sealed class MenuScreenshotTests
         await OwnerApp.OpenAsync(app, session, Ct);
 
         (await app.ElementAsync("composer.access", Ct)).Invoke();
-        IReadOnlyList<Element> menu = await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "composer.access.plan", StringComparison.Ordinal)), "the levels", Ct);
+        IReadOnlyList<Element> menu = await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "composer.access.goal", StringComparison.Ordinal)), "the levels", Ct);
         Assert.Equal(
-            ["composer.access.read-only", "composer.access.interactive", "composer.access.autonomous", "composer.access.plan"],
+            ["composer.access.standard", "composer.access.full-access", "composer.access.locked-down", "composer.access.plan", "composer.access.goal"],
             menu.Where(static element => element.AutomationId.StartsWith("composer.access.", StringComparison.Ordinal) && element.ControlType == Windows.Win32.UI.Accessibility.UIA_CONTROLTYPE_ID.UIA_MenuItemControlTypeId && !element.AutomationId.EndsWith(".settings", StringComparison.Ordinal)).Select(static element => element.AutomationId),
             StringComparer.Ordinal);
-        Assert.Contains(menu, static element => string.Equals(element.AutomationId, "composer.access.interactive", StringComparison.Ordinal) && element.Name.EndsWith(", chosen", StringComparison.Ordinal));
+        Assert.Contains(menu, static element => string.Equals(element.AutomationId, "composer.access.standard", StringComparison.Ordinal) && element.Name.EndsWith(", chosen", StringComparison.Ordinal));
         OwnerApp.Keep(app, "access-menu");
     }
 }

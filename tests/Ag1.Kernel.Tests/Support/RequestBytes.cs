@@ -8,6 +8,10 @@ namespace Ag1.Kernel.Tests.Support;
 internal static class RequestBytes
 {
     /// <summary>The system prompt, the tool definitions, each message in order, the request's settings, and its project instructions.</summary>
+    // System and tools precede the messages. Output limit/effort and instructions follow them.
+    // Keep the reverse mapping here so a replay never mistakes a setting for the request tail.
+    public static IReadOnlyList<byte[]> Messages(IReadOnlyList<byte[]> parts) => [.. parts.Skip(2).SkipLast(2)];
+
     public static IReadOnlyList<byte[]> Of(ModelRequest request) =>
     [
         Encoding.UTF8.GetBytes(request.System),

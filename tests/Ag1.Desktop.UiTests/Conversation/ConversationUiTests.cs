@@ -22,6 +22,7 @@ public sealed class ConversationUiTests
     {
         await using DesktopHost host = await DesktopHost.StartAsync(Ct);
         string session = await host.CreateSessionAsync(DesktopHost.Script(ModelScript.Say("Hello from the model.")));
+        await host.SelectTranscriptModelAsync(session);
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         Element composer = await app.ElementAsync("composer.input", Ct);
@@ -49,6 +50,7 @@ public sealed class ConversationUiTests
             ModelScript.Call(("c1", "shell", """{"command":"Start-Sleep -Seconds 300"}""")),
             ModelScript.Say("Unused.")));
         await host.SetModeAsync("autonomous");
+        await host.SelectTranscriptModelAsync(session);
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         Element composer = await app.ElementAsync("composer.input", Ct);
@@ -141,7 +143,9 @@ public sealed class ConversationUiTests
         // C22: the ended turn's work is one closed line, its answer apart and in view; opening the line shows the steps.
         IReadOnlyList<Element> folded = await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.work.trn_", StringComparison.Ordinal)), "the work's line", Ct);
         Element work = folded.First(static element => element.AutomationId.StartsWith("conversation.work.trn_", StringComparison.Ordinal));
-        Assert.StartsWith("Worked for ", work.Name, StringComparison.Ordinal);
+        Assert.StartsWith("A file could not be read", work.Name, StringComparison.Ordinal);
+        Assert.Contains("notes.txt", work.Name, StringComparison.Ordinal);
+        Assert.DoesNotContain("AG1-PTH-", work.Name, StringComparison.Ordinal);
         Assert.Contains("· 1 step", work.Name, StringComparison.Ordinal);
         Assert.DoesNotContain(folded, static element => element.AutomationId.StartsWith("conversation.call.trn_", StringComparison.Ordinal));
         Assert.Contains(folded, static element => string.Equals(element.Name, "There are no notes yet.", StringComparison.Ordinal));
@@ -149,10 +153,11 @@ public sealed class ConversationUiTests
 
         IReadOnlyList<Element> shown = await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.call.trn_", StringComparison.Ordinal)), "the call's row", Ct);
         Element row = shown.First(static element => element.AutomationId.StartsWith("conversation.call.trn_", StringComparison.Ordinal));
-        Assert.StartsWith("Read notes.txt", row.Name, StringComparison.Ordinal);
+        Assert.Equal("Read notes.txt. Failed", row.Name);
         Assert.DoesNotContain(shown, static element => element.Name.StartsWith("Tools:", StringComparison.Ordinal));
         row.Invoke();
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, """{"path":"notes.txt"}""", StringComparison.Ordinal)), "the call's arguments", Ct);
+        // Read calls show the requested path directly. Other parts of the window can also name the file.
+        Assert.Equal("notes.txt", (await app.ElementAsync(row.AutomationId + ".detail", Ct)).Name);
 
         // The reasoning is the second step's: the first only called the tool.
         IReadOnlyList<Element> closed = await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "The model's thinking for answer 2", StringComparison.Ordinal)), "the thought", Ct);

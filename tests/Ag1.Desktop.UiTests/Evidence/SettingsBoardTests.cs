@@ -49,14 +49,14 @@ public sealed class SettingsBoardTests
 
         // Models → Providers: Anthropic connected; OpenAI's key field opened in place, as on the board; the other providers.
         (await app.ElementAsync("settings.models", Ct)).Invoke();
-        await app.ElementAsync("models.provider.anthropic", Ct);
+        await app.ElementAsync("models.menu.claude-sonnet-5-5", Ct);
         Keep(app, "providers");
-        (await app.ElementAsync("models.provider.openai.add", Ct)).Invoke();
-        await app.ElementAsync("secrets.provider.openai.value", Ct);
+        (await app.ElementAsync("models.add-provider", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "models.provider.openai.add", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "secrets.provider.openai.value", Ct);
         Keep(app, "providers-add-key");
-        (await app.ElementAsync("models.provider.another.open", Ct)).Invoke();
-        await ScrollAsync(app, 100);
-        await app.ElementAsync("models.provider.address.value", Ct);
+        (await SettingsScroll.RevealAsync(app, "models.provider.another.open", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "models.provider.address.value", Ct);
         Keep(app, "providers-another");
 
         // Models → Local models: the library, a model opened in place, all its settings, the recommended downloads, the live download.
@@ -72,8 +72,7 @@ public sealed class SettingsBoardTests
         Keep(app, "local-models-all-settings");
         await ScrollAsync(app, 0);
         (await app.ElementAsync("localmodels.model.qwen36-35b", Ct)).Invoke();
-        await ScrollAsync(app, 100);
-        await app.ElementAsync("localmodels.download.dl-gemma.pause", Ct);
+        await SettingsScroll.RevealAsync(app, "localmodels.download.dl-gemma.pause", Ct);
         Keep(app, "local-models-downloading");
         await ScrollAsync(app, 0);
         (await app.ElementAsync("localmodels.download", Ct)).Invoke();
@@ -89,28 +88,28 @@ public sealed class SettingsBoardTests
 
         Keep(app, "local-models-download");
 
-        // A narrow window: the left list folds into a menu above the title.
+        // A narrow window keeps the navigation icons and drops the search field.
         HWND window = app.Window.CurrentNativeWindowHandle;
         Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 720, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
-        await app.ElementAsync("settings.topics", Ct);
+        await NarrowAsync(app);
         Keep(app, "local-models-narrow");
         Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
 
         foreach ((string entry, string shown, string name) in new[]
         {
-            ("settings.section.appearance", "settings.theme.graphite", "appearance"),
+            ("settings.section.appearance", "settings.theme", "appearance"),
             ("settings.section.keyboard", "settings.keyboard", "keyboard"),
             ("settings.section.about", "settings.about.version", "about"),
         })
         {
-            (await app.ElementAsync(entry, Ct)).Invoke();
+            (await SettingsScroll.PageAsync(app, entry, Ct)).Invoke();
             await app.ElementAsync(shown, Ct);
             Keep(app, name);
         }
     }
 
     [Fact]
-    public async Task Every_area_has_the_same_frame_and_a_narrow_tab_row_folds_into_More()
+    public async Task Every_reading_page_has_the_same_frame_and_a_narrow_window_keeps_its_navigation()
     {
         await using DesktopHost host = await OwnerApp.HostAsync(Ct);
         await using DesktopApp app = await LaunchAsync(host);
@@ -118,24 +117,27 @@ public sealed class SettingsBoardTests
         Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
 
-        // Each area's tab, the first row of its left list (an area of one lists its own name), and what shows once it is read.
+        // The current flat navigation shares one reading column. Usage has a wider table.
         var places = new List<(string Area, int List, int Title, int Right)>();
-        foreach ((string tab, string row, string shown, string name) in new[]
+        foreach ((string row, string heading, string shown, string name) in new[]
         {
-            ("settings.section.general", "settings.topic.settings", "settings.notifications", "frame-general"),
-            ("settings.models", "settings.topic.providers", "models.provider.anthropic", "frame-models"),
-            ("settings.section.access", "settings.topic.access", "settings.mode", "frame-access"),
-            ("settings.section.connections", "settings.topic.mcp", "settings.topic.mcp", "frame-connections"),
-            ("settings.section.folders", "settings.topic.workspaces", "settings.topic.workspaces", "frame-folders"),
-            ("settings.section.appearance", "settings.topic.appearance", "settings.theme.graphite", "frame-appearance"),
-            ("settings.section.keyboard", "settings.topic.keyboard", "settings.keyboard", "frame-keyboard"),
-            ("settings.section.about", "settings.topic.about", "settings.about.version", "frame-about"),
+            ("settings.section.general", "General", "settings.notifications", "frame-general"),
+            ("settings.models", "Models", "models.search", "frame-models"),
+            ("settings.section.access", "Access", "settings.mode.standard", "frame-access"),
+            ("settings.topic.mcp", "MCP servers", "mcp.tab.installed", "frame-connections"),
+            ("settings.section.folders", "Folders and tools", "workspaces.grant", "frame-folders"),
+            ("settings.section.appearance", "Appearance", "settings.theme", "frame-appearance"),
+            ("settings.section.keyboard", "Keyboard", "settings.keyboard", "frame-keyboard"),
+            ("settings.section.about", "About", "settings.about.version", "frame-about"),
         })
         {
-            (await app.ElementAsync(tab, Ct)).Invoke();
+            (await SettingsScroll.PageAsync(app, row, Ct)).Invoke();
             await app.ElementAsync(shown, Ct);
+            await ScrollAsync(app, 0);
             Windows.Win32.Foundation.RECT first = (await app.ElementAsync(row, Ct)).Native.CurrentBoundingRectangle;
-            Windows.Win32.Foundation.RECT title = (await app.ElementAsync("settings.title", Ct)).Native.CurrentBoundingRectangle;
+            Element pageTitle = await app.ElementAsync("settings.title", Ct);
+            Assert.Equal(heading, pageTitle.Name);
+            Windows.Win32.Foundation.RECT title = pageTitle.Native.CurrentBoundingRectangle;
             places.Add((name, first.left, title.left, title.right));
             Keep(app, name);
         }
@@ -144,12 +146,23 @@ public sealed class SettingsBoardTests
         Assert.True(places.All(place => place.List == places[0].List && place.Title == places[0].Title), "The frame moved between areas: " + seen);
         await File.WriteAllTextAsync(Path.Combine(Captures, "frame-x.txt"), seen + Environment.NewLine, Ct);
 
-        // A narrow window: the list folds into a menu, the areas that do not fit fold into More, the shown one's underline under it.
+        int wide = (await app.ElementAsync("settings.navigation", Ct)).Native.CurrentBoundingRectangle.right;
         Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 720, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
-        await app.ElementAsync("settings.section.more", Ct);
-        await app.ElementAsync("settings.topics", Ct);
-        Keep(app, "tabs-narrow");
+        await NarrowAsync(app);
+        Assert.True((await app.ElementAsync("settings.navigation", Ct)).Native.CurrentBoundingRectangle.right < wide);
+        (await SettingsScroll.PageAsync(app, "settings.models", Ct)).Invoke();
+        await app.ElementAsync("models.search", Ct);
+        Keep(app, "navigation-narrow");
         Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        await app.ElementAsync("settings.search", Ct);
+    }
+
+    private static async Task NarrowAsync(DesktopApp app)
+    {
+        await app.UntilAsync(static visible =>
+            !visible.Any(static element => string.Equals(element.AutomationId, "settings.search", StringComparison.Ordinal))
+            && visible.Any(static element => element is { AutomationId: "settings.models", Name: "Models" }),
+            "named navigation icons in a narrow window", Ct);
     }
 
     private static async Task<DesktopApp> LaunchAsync(DesktopHost host)

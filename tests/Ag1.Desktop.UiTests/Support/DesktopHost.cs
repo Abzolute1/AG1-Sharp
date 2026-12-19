@@ -104,7 +104,7 @@ internal sealed class DesktopHost : IAsyncDisposable
     private static async Task<DesktopHost> StartAsync(Ag1.Host.Pipes.IClientVerifier verifier, HostPins? pins, ProviderComposition? providers, CancellationToken cancellationToken)
     {
         string container = TestManifest.CreateFolder("ag1s-desk-");
-        string data = Path.Combine(container, "data");
+        string data = pins?.DataDirectory ?? Path.Combine(container, "data");
         using var identity = WindowsIdentity.GetCurrent();
         (_, string pipe) = HostEnvironment.Locate(identity.User!.Value, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), data);
         // The Host's containers come from the tests' shared pool (2026-12-03); the slots go back when the Host is disposed.
@@ -144,6 +144,30 @@ internal sealed class DesktopHost : IAsyncDisposable
 
     /// <summary>Has the owner client approve whatever it is asked (C26's captures: a write and a plan).</summary>
     public async Task ApproveEverythingAsync() => (await OwnerAsync()).ApproveEverything();
+
+    /// <summary>
+    /// UI sends need a real selection even when the answer comes from a transcript.
+    /// Use a synthetic key in this isolated, offline Host and the same model picker API as Settings.
+    /// </summary>
+    public async Task SelectTranscriptModelAsync(string? session = null)
+    {
+        Assert.True(Options.Offline);
+        TestClient owner = await OwnerAsync();
+        ProviderBody saved = await owner.CallAsync<ProviderSetKeyBody, ProviderBody>(UiMethods.ProviderSetKey, new ProviderSetKeyBody("anthropic", "sk-ant-evidence-0000000000"u8.ToArray()));
+        Assert.True(saved.Connected);
+        ModelListBody selected = await owner.CallAsync<ModelSetBody, ModelListBody>(UiMethods.ModelSet,
+            new ModelSetBody("claude-sonnet-5-5", session is null ? null : Ag1.Domain.Ids.SessionId.Parse(session), session is null ? null : "high"));
+        Assert.Equal("claude-sonnet-5-5", selected.InUse);
+    }
+
+    /// <summary>Full cards require every field to be read. Small cards have their own tests.</summary>
+    public async Task FullApprovalsAsync()
+    {
+        TestClient owner = await OwnerAsync();
+        SessionSettingsBody settings = await owner.CallAsync<SessionSettingsSetBody, SessionSettingsBody>(
+            AgentMethods.Set, new SessionSettingsSetBody(ApprovalCards: ApprovalCards.Full));
+        Assert.Equal(ApprovalCards.Full, settings.ApprovalCards);
+    }
 
     /// <summary>Starts a goal in <paramref name="sessionId"/> through the owner client, plan-first when asked (C26).</summary>
     public async Task StartGoalAsync(string sessionId, string objective, bool planFirst) =>
@@ -280,6 +304,20 @@ internal sealed class DesktopHost : IAsyncDisposable
         Ag1.Security.Windows.Secrets.WindowsVault.Forget(Ag1.Security.Windows.Secrets.WindowsVault.PrefixOf(Options.DataDirectory));
         _owned?.Dispose();
         ((PooledContainers)Options.Containers).Dispose();
-        TestManifest.DeleteFolder(_container);
+        // WebView2 can release its last profile file just after BrowserProcessExited.
+        // Retry only transient file races in this Host's own registered test directory.
+        // A persistent lock must fail the test and leave the manifest intact.
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                TestManifest.DeleteFolder(_container);
+                return;
+            }
+            catch (IOException error) when (attempt < 6 && (error.HResult & 0xFFFF) is 2 or 3 or 32 or 33 or 145 && Directory.Exists(_container))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50 << attempt), TimeProvider.System, CancellationToken.None);
+            }
+        }
     }
 }

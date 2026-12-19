@@ -14,7 +14,7 @@ public sealed class CleanlinessTests
     public CleanlinessTests(MatrixRun run) => _clean = run.Clean!;
 
     [Fact]
-    public void Both_workspace_roots_have_their_descriptors_back() => Assert.True(_clean.DescriptorsRestored);
+    public void Both_workspace_roots_have_their_descriptors_back() => Assert.True(_clean.DescriptorDifferences is null, _clean.DescriptorDifferences);
 
     [Fact]
     public void No_profile_of_the_run_is_registered_any_more() => Assert.Empty(_clean.ProfilesLeft);

@@ -242,6 +242,7 @@ internal sealed class CatalogMethods(CatalogStore store, CatalogRefresher refres
             throw;
         }
 
+        adder.Committed(registration.Stored);
         links.Link(name, new CatalogLink(entry.Id, entry.Version, option.Id, registration.Access, registration.Folder));
         McpTestResultBody test = await mcp.TestAsync(new McpTestBody(name, registration.Body.Stdio is null ? null : workspace), cancellationToken).ConfigureAwait(false);
         return new McpCatalogAddedBody(Describe(server), test, registration.Folder);

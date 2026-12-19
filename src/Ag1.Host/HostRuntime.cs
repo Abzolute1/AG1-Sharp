@@ -45,6 +45,7 @@ internal sealed class HostRuntime : IAsyncDisposable
     private readonly HostLog _log;
     private readonly ProviderDirectory _directory;
     private readonly LocalModels.LocalModelService _local;
+    private readonly Mcp.Catalog.CatalogPending _pendingMcp;
     private readonly Preview.PreviewRequests _preview;
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -92,7 +93,9 @@ internal sealed class HostRuntime : IAsyncDisposable
         var sessionModels = new SessionModels(models, kernel, providers?.ModelEgress is { } through ? through(hostEgress) : hostEgress, time) { Agents = agents, Skills = SkillLibrary = Skills.SkillLibrary.In(options.DataDirectory, options.SkillsProfile, options.BundledSkills) };
         Mcp = new McpCatalog(launcher, _vault, control, _reader, ids, time, options.BuildId, hostEgress) { Changed = hub.OnMcpChanged };
         var sites = new Web.SiteIcons(hostEgress, options.DataDirectory, time, options.Offline, () => web.Icons);
-        (Pipes.ConnectionMethods connections, GitHubParts gitHub) = ConnectionWiring.Build(options, providers?.Connect, hostEgress, _vault, staging, launcher, Grants, control, _reader, ids, Mcp, hub, time, sites, () => web.Icons);
+        _pendingMcp = new Mcp.Catalog.CatalogPending(options.DataDirectory, boundaryKey, _vault, _vault,
+            async token => (await _reader.ListMcpServersAsync(token).ConfigureAwait(false)).Select(McpRegistry.DefinitionOf).ToArray());
+        (Pipes.ConnectionMethods connections, GitHubParts gitHub) = ConnectionWiring.Build(options, _pendingMcp, providers?.Connect, hostEgress, _vault, staging, launcher, Grants, control, _reader, ids, Mcp, hub, time, sites, () => web.Icons);
         connected.Value = gitHub;
         // The preview (P9.0, revision 167): one per session loaded while a desktop shows previews; its boards' layouts are kept here (P9.0b, revision 177); its pictures are kept as the owner's images are and refused to a model the Host knows cannot see (row D-P8-106).
         _preview = new Preview.PreviewRequests(new Preview.PreviewBroker(time), new Preview.PreviewServers(_reader, Grants, new Preview.Board.PreviewBoardMemory(options.DataDirectory), new Preview.Mockups.MockupStore(options.DataDirectory)), options.DataDirectory, composition?.Resolver ?? new SystemResolver(), ids, time) { Blobs = writer.Blobs, Blind = session => Images.ImageReads.Blind(sessionModels.Catalog, session) };
@@ -270,6 +273,10 @@ internal sealed class HostRuntime : IAsyncDisposable
             if (writer.Fault is null)
             {
                 await runtime._grantStore.ReconcileAsync(cancellationToken).ConfigureAwait(false);
+                if (!await runtime._pendingMcp.RecoverAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    log.Warn("start", "Some interrupted MCP setups could not be checked. Their credentials will be checked again at the next start.");
+                }
 
                 // A user who never chose an access level has the default, Standard, from now on (2026-12-03): journaled once.
                 await Ag1.Kernel.Sessions.PolicyStore.EnsureDefaultModeAsync(writer, runtime._reader, ids, cancellationToken).ConfigureAwait(false);

@@ -95,7 +95,10 @@ internal sealed record Element(IUIAutomationElement Native, string AutomationId,
     /// <summary>Selects a radio button or a list item.</summary>
     public void Select() => ((IUIAutomationSelectionItemPattern)Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_SelectionItemPatternId)).Select();
 
-    /// <summary>Opens an expander, such as the approval dialog's Details (C41).</summary>
+    /// <summary>Closes a disclosure.</summary>
+    public void Collapse() => ((IUIAutomationExpandCollapsePattern)Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ExpandCollapsePatternId)).Collapse();
+
+    /// <summary>Opens the disclosure.</summary>
     public void Expand() => ((IUIAutomationExpandCollapsePattern)Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ExpandCollapsePatternId)).Expand();
 
     /// <summary>Sets a text field's text through the Value pattern, as a screen reader's typing would, without a key (v11, stage C).</summary>

@@ -29,7 +29,7 @@ internal static class ContextCompiler
     public static CompileResult Compile(IReadOnlyList<BranchItem> branch, IReadOnlyDictionary<long, Rung> ledger, CompileOptions options)
     {
         Slot[] slots = Load(branch, ledger, options);
-        Dictionary<string, Slot> callers = MarkPairs(slots);
+        Dictionary<string, Pair> callers = MarkPairs(slots);
         var pass = new ReductionPass(slots, options);
 
         // Within a turn the scheduler allows no rewrite (context pass 2B): over its target, the view is sent as it is and only grows.
@@ -55,7 +55,7 @@ internal static class ContextCompiler
 
         // What arrived since the last request and still does not fit is set aside, largest first: it was never sent (2026-12-04).
         pass.FitArrivals();
-        return PassResult.Of(pass, options, leased, callers);
+        return PassResult.Of(pass, options, leased);
     }
 
     /// <summary>Reads the branch at the rungs the ledger gives, after checking that it is one the compiler takes.</summary>
@@ -113,6 +113,39 @@ internal static class ContextCompiler
         return projected.Units;
     }
 
+    /// <summary>
+    /// Price a stub without materializing an envelope that may leave the view immediately. Only the
+    /// built-in renderer has this known wording. A recorded form always wins, as does a wire that
+    /// needs the content to count digits. Preserve the exact body unless it can be reconstructed.
+    /// </summary>
+    public static bool TryMeasure(BranchItem item, Rung rung, CompileOptions options, out int cost, out string? body)
+    {
+        if (item is ResultItem { Stored: { } stored } result
+            && rung is Rung.ResultStub or Rung.MetadataEvicted
+            && options.Forms is FormRenderer && !options.Budget.ReserveDenseDigits
+            && options.Store?.Has(result.Seq, rung) != true)
+        {
+            cost = options.Budget.EstimateTokens(Projector.MeasureResult(result, stored, rung, options.Boundary, out body));
+            return true;
+        }
+
+        cost = 0;
+        body = null;
+        return false;
+    }
+
+    /// <summary>Commit the deferred result if and when a later stage actually needs its message.</summary>
+    public static ModelMessage? Materialize(ResultItem item, Rung rung, string? body, CompileOptions options)
+    {
+        if (body is null)
+        {
+            return Projection(item, rung, options).Message;
+        }
+
+        ToolResultMessage result = Projector.WrapResult(item, body, options.Boundary);
+        return options.Store?.Add(item.Seq, rung, Projected.Reduced(result)).Message ?? result;
+    }
+
     /// <summary>The form of a message at a rung: the one that exists when the options carry the session's forms, a new one otherwise.</summary>
     public static Projected Projection(BranchItem item, Rung rung, CompileOptions options) =>
         options.Store?.Get(item, rung, options.Forms, options.Boundary) ?? new Projected(options.Forms.Reduce(item, rung, options.Boundary));
@@ -121,63 +154,81 @@ internal static class ContextCompiler
     /// A result may be reduced only when exactly one call has its id and it is the only result for that id; a call's arguments only when
     /// the call has exactly one result. Anything else is left exactly as it is. Returns the answer that holds each call id, the first.
     /// </summary>
-    private static Dictionary<string, Slot> MarkPairs(Slot[] slots)
+    private static Dictionary<string, Pair> MarkPairs(Slot[] slots)
     {
-        var calls = new Dictionary<string, int>(StringComparer.Ordinal);
-        var results = new Dictionary<string, int>(StringComparer.Ordinal);
-        var callers = new Dictionary<string, Slot>(StringComparer.Ordinal);
+        var pairs = new Dictionary<string, Pair>(slots.Length / 4, StringComparer.Ordinal);
         foreach (Slot slot in slots)
         {
             if (slot.Item is AssistantItem assistant)
             {
-                foreach (AssistantBlock block in assistant.Message.Blocks)
+                IReadOnlyList<AssistantBlock> blocks = assistant.Message.Blocks;
+                for (int index = 0; index < blocks.Count; index++)
                 {
-                    if (block is ToolCallBlock call)
+                    if (blocks[index] is ToolCallBlock call)
                     {
-                        calls[call.Id] = calls.GetValueOrDefault(call.Id) + 1;
-                        callers.TryAdd(call.Id, slot);
+                        Pair prior = pairs.GetValueOrDefault(call.Id);
+                        pairs[call.Id] = new Pair(prior.Caller ?? slot, prior.Result, prior.Duplicate || prior.Caller is not null);
                     }
                 }
             }
             else if (slot.Item is ResultItem result)
             {
-                results[result.CallId] = results.GetValueOrDefault(result.CallId) + 1;
+                Pair prior = pairs.GetValueOrDefault(result.CallId);
+                pairs[result.CallId] = new Pair(prior.Caller, Result: true, prior.Duplicate || prior.Result);
             }
         }
 
-        bool Sound(string id) => calls.GetValueOrDefault(id) == 1 && results.GetValueOrDefault(id) == 1;
         foreach (Slot slot in slots)
         {
-            slot.Paired = slot.Item switch
+            slot.Paired = true;
+            if (slot.Item is AssistantItem assistant)
             {
-                ResultItem result => Sound(result.CallId),
-                AssistantItem assistant => assistant.Message.Blocks.All(block => block is not ToolCallBlock call || Sound(call.Id)),
-                _ => true,
-            };
-
-            // A sound round is linked: the answer knows the results of its calls.
-            if (slot is { Paired: true, Item: ResultItem answered } && callers.TryGetValue(answered.CallId, out Slot? answer) && answer.Paired && answer.Index < slot.Index)
+                IReadOnlyList<AssistantBlock> blocks = assistant.Message.Blocks;
+                for (int index = 0; index < blocks.Count; index++)
+                {
+                    if (blocks[index] is ToolCallBlock call && pairs[call.Id] is not { Result: true, Duplicate: false })
+                    {
+                        slot.Paired = false;
+                        break;
+                    }
+                }
+            }
+            else if (slot.Item is ResultItem result)
             {
-                answer.Results.Add(slot);
+                Pair pair = pairs[result.CallId];
+                slot.Paired = pair.Caller is not null && !pair.Duplicate;
+                if (slot.Paired && pair.Caller is { Paired: true } answer && answer.Index < slot.Index)
+                {
+                    answer.Results.Add(slot);
+                }
             }
         }
 
-        return callers;
+        return pairs;
     }
+
+    private readonly record struct Pair(Slot? Caller, bool Result, bool Duplicate);
 
     /// <summary>
     /// Marks the protected window (§7.12.2) and the leased results with their calls, newest first, while they
     /// fit the lease budget. Returns the tokens the leases keep protected beyond the window.
     /// </summary>
-    private static int Protect(Slot[] slots, bool pressure, CompileOptions options, Dictionary<string, Slot> callers)
+    private static int Protect(Slot[] slots, bool pressure, CompileOptions options, Dictionary<string, Pair> callers)
     {
         int lastUser = Array.FindLastIndex(slots, static slot => slot.Item is UserItem);
-        int[] answers = [.. slots.Where(static slot => slot.Item is AssistantItem).Select(static slot => slot.Index)];
+        // Find only the last protected answers. Below pressure these are the answers before
+        // the last prompt, and under pressure the answers at the end of the entire branch.
+        int from = Math.Max(lastUser, 0);
+        int remaining = ProtectedAssistantTurns;
+        for (int at = (pressure ? slots.Length : lastUser) - 1; at >= 0 && remaining > 0; at--)
+        {
+            if (slots[at].Item is AssistantItem)
+            {
+                from = at;
+                remaining--;
+            }
+        }
 
-        // Below pressure: the last user message, the three answers before it, and everything after.
-        // Under pressure: the last user message itself, and the last three answers onward.
-        int[] counted = pressure ? answers : [.. answers.Where(index => index < lastUser)];
-        int from = counted.Length == 0 ? Math.Max(lastUser, 0) : counted[Math.Max(0, counted.Length - ProtectedAssistantTurns)];
         from = pressure ? from : Math.Min(from, Math.Max(lastUser, 0));
         foreach (Slot slot in slots)
         {
@@ -196,7 +247,7 @@ internal static class ContextCompiler
                 continue;
             }
 
-            Slot? call = callers.GetValueOrDefault(leasedResult.CallId);
+            Slot? call = callers.GetValueOrDefault(leasedResult.CallId).Caller;
             int cost = AsWritten(result, options) + (call is { Protected: false } ? AsWritten(call, options) : 0);
             if (leased + cost > options.Budget.LeaseBudget)
             {
@@ -214,7 +265,9 @@ internal static class ContextCompiler
 
     /// <summary>The estimated tokens of a message as it was written, on the request's wire.</summary>
     public static int AsWritten(Slot slot, CompileOptions options) =>
-        options.Wire.Tokens(slot.Item, Projection(slot.Item, Rung.Verbatim, options).Message, null, options.Budget);
+        slot.InitialRung == Rung.Verbatim
+            ? slot.InitialTokens
+            : options.Wire.Tokens(slot.Item, Projection(slot.Item, Rung.Verbatim, options).Message, null, options.Budget);
 
     /// <summary>
     /// The UTF-8 size of a result's text: what the thresholds of R1 are measured in. A result with a picture counts as at least the

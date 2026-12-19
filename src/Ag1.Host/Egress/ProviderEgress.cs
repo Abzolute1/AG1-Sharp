@@ -91,6 +91,12 @@ internal sealed class ProviderEgress : IEgressClient
         {
             using SecretValue? value = await _vault.TryGetAsync(secret.SecretRef, cancellationToken).ConfigureAwait(false)
                 ?? throw Refused(ErrorCodes.SecretUnavailable, $"The vault holds no secret '{secret.SecretRef}', so nothing was sent.");
+            if (secret.ExpectedFingerprint is { } expected
+                && !string.Equals(expected, value.Use(static span => SecretFingerprint.Of(span)), StringComparison.Ordinal))
+            {
+                throw Refused(ErrorCodes.SecretUnavailable, "The saved credential changed while the request was waiting. Nothing was sent.");
+            }
+
             string user = secret.BasicUser ?? string.Empty;
             headers.Add(new KeyValuePair<string, string>(secret.Name, secret.Prefix + (secret.BasicUser is null ? value.Use(static span => new string(span)) : value.Use(span => Basic(user, span)))));
         }

@@ -43,4 +43,35 @@ public sealed class FolderChooserHostTests
         Assert.Equal(opened.SessionId, shell.SelectedSession?.SessionId);
         Assert.Single(ui.Read(() => shell.Sessions.Where(session => string.Equals(session.WorkspaceId, opened.WorkspaceId, StringComparison.Ordinal)).ToArray()));
     }
+
+    [Fact]
+    public async Task The_chooser_never_reports_a_move_into_an_existing_draft_or_from_a_chat_that_is_no_longer_open()
+    {
+        await using HostBench bench = await HostBench.StartAsync();
+        TestClient owner = await bench.ConnectAsync();
+        string from = TypedId.Format((await owner.GrantAsync(bench.NewDirectory("from"))).WorkspaceId);
+        string to = TypedId.Format((await owner.GrantAsync(bench.NewDirectory("to"))).WorkspaceId);
+        string third = TypedId.Format((await owner.GrantAsync(bench.NewDirectory("third"))).WorkspaceId);
+        var ui = new InlineUi();
+        await using var shell = new ShellViewModel(new BenchConnector(bench.Options.PipeName), ui, "test-desktop");
+        await shell.ConnectAsync(startHost: false, Ct);
+        string other = Assert.IsType<string>(await shell.NewSessionAsync(to, Ct));
+        string original = Assert.IsType<string>(await shell.NewSessionAsync(from, Ct));
+        shell.Drafts.SwitchTo(other, string.Empty);
+        shell.Drafts.SwitchTo(original, "existing draft");
+
+        Assert.Null(await shell.ChangeFolderAsync(original, to, Ct));
+        Assert.Equal(original, shell.SelectedSession?.SessionId);
+        Assert.Contains("unsent draft", shell.Notice, StringComparison.Ordinal);
+        Assert.Null(await shell.ChangeFolderAsync(other, third, Ct));
+        Assert.Equal(2, ui.Read(() => shell.Sessions.Count));
+        Assert.Equal(original, shell.SelectedSession?.SessionId);
+        Assert.Equal("existing draft", shell.Drafts.SwitchTo(other, "latest"));
+        Assert.Equal("latest", shell.Drafts.SwitchTo(original, "existing draft"));
+
+        string opened = Assert.IsType<string>(await shell.ChangeFolderAsync(original, third, Ct));
+        Assert.Equal(opened, shell.Conversation?.SessionId);
+        Assert.Equal(third, shell.SelectedSession?.WorkspaceId);
+        Assert.Null(shell.Notice);
+    }
 }

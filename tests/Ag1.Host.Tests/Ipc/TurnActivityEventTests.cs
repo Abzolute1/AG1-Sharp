@@ -29,9 +29,8 @@ public sealed class TurnActivityEventTests
         TestClient watcher = await bench.ConnectAsync(IpcProtocol.AutomationRole);
         await watcher.SubscribeAsync();
 
-        Task<TurnResultBody> turn = owner.PromptAsync(session.SessionId, "Write the plan.");
-        await watcher.WaitForAsync<TurnTextBody>(UiMethods.TurnText, static body => string.Equals(body.Text, "Written.", StringComparison.Ordinal), turn);
-        TurnResultBody result = await turn;
+        TurnResultBody result = await owner.PromptAsync(session.SessionId, "Write the plan.");
+        await watcher.WaitForBroadcastAsync<TurnTextBody>(UiMethods.TurnText, static body => string.Equals(body.Text, "Written.", StringComparison.Ordinal));
 
         string[] heard = [.. watcher.Events
             .Where(static envelope => envelope.Method is UiMethods.TurnActivity or UiMethods.TurnRetry)

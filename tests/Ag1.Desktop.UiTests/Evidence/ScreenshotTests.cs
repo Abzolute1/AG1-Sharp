@@ -57,10 +57,16 @@ public sealed class ScreenshotTests
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
         IReadOnlyList<Element> shown = await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.work.trn_", StringComparison.Ordinal)), "the work's line", Ct);
-        Assert.Contains("· 3 steps · 2 notices · 1 failed", shown.First(static element => element.AutomationId.StartsWith("conversation.work.trn_", StringComparison.Ordinal)).Name, StringComparison.Ordinal);
+        Element work = shown.First(static element => element.AutomationId.StartsWith("conversation.work.trn_", StringComparison.Ordinal));
+        Assert.StartsWith("Listed a folder, searched the files, a file could not be read", work.Name, StringComparison.Ordinal);
+        Assert.Contains("missing.txt", work.Name, StringComparison.Ordinal);
+        Assert.EndsWith("· 3 steps", work.Name, StringComparison.Ordinal);
         AssertDrawn(Keep(app, "desktop-graphite-work-folded"), ThemeTokens.Graphite, sidebar: true);
-        shown.First(static element => element.AutomationId.StartsWith("conversation.work.trn_", StringComparison.Ordinal)).Invoke();
-        await app.UntilAsync(static visible => visible.Count(static element => element.AutomationId.StartsWith("conversation.call.trn_", StringComparison.Ordinal)) == 3, "the three calls", Ct);
+        work.Invoke();
+        static bool IsCall(Element element) => element.AutomationId.StartsWith("conversation.call.trn_", StringComparison.Ordinal);
+        IReadOnlyList<Element> open = await app.UntilAsync(static visible => visible.Count(IsCall) == 3, "the three calls", Ct);
+        Assert.Equal(["Listed the folder. Nothing found", "Searched for “absent-word”. Nothing found", "Read missing.txt. Failed"],
+            open.Where(IsCall).Select(static element => element.Name), StringComparer.Ordinal);
         AssertDrawn(Keep(app, "desktop-graphite-work-open"), ThemeTokens.Graphite, sidebar: true);
     }
 
@@ -71,7 +77,7 @@ public sealed class ScreenshotTests
         // the session panel no longer has a Todo of its own.
         await using DesktopHost host = await DesktopHost.StartAsync(Ct);
         string session = await host.CreateSessionAsync(DesktopHost.Script(
-            Ag1.Testing.Models.ModelScript.Call(("t1", "todo", """{"op":"add","text":"Read the notes."}"""), ("t2", "todo", """{"op":"add","text":"Write a summary."}"""), ("t3", "task_state", """{"op":"add","kind":"decision","statement":"Summarise in five lines.","reason":"Short is better."}""")),
+            Ag1.Testing.Models.ModelScript.Call(("t1", "todo", """{"op":"add","text":"Read the notes."}"""), ("t2", "todo", """{"op":"add","text":"Write a summary."}""")),
             Ag1.Testing.Models.ModelScript.Say("Planned.")));
         await host.PromptAsync(session, "Plan it.");
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
@@ -125,8 +131,10 @@ public sealed class ScreenshotTests
         string session = await host.CreateSessionAsync(DesktopHost.Script(
             Ag1.Testing.Models.ModelScript.Call(("e1", "episode", """{"op":"open","title":"Fix the flaky cache test"}""")),
             Ag1.Testing.Models.ModelScript.Call(("e2", "episode", """{"op":"close","outcome":"partial"}""")),
+            Ag1.Testing.Models.ModelScript.Call(("e3", "complete", """{"summary":"Recorded partial progress.","evidence":[]}""")),
             Ag1.Testing.Models.ModelScript.Say("Done.")));
-        await host.PromptAsync(session, "Fix it.");
+        // Episodes are goal tools. A goal with no verifier waits for the owner's review.
+        await host.StartGoalAsync(session, "Fix it.", planFirst: false);
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Done.", StringComparison.Ordinal)), "the conversation", Ct);
@@ -150,16 +158,33 @@ public sealed class ScreenshotTests
                 ("c1", "write", """{"path":"docs/notes.md","content":"# Notes\n\n- one\n- two\n","expectedSha256":"absent"}"""),
                 ("c2", "write", """{"path":"src/tidy.ps1","content":"Get-ChildItem\n","expectedSha256":"absent"}""")),
             Ag1.Testing.Models.ModelScript.Say("Both files are written."),
-            Ag1.Testing.Models.ModelScript.Call(("p1", "submit_plan", """{"title":"Tidy the notes","steps":["Read the notes.","Sort them by date.","Write the summary."],"risks":["A note is lost."],"verification":["Count the notes before and after."]}""")),
+            Ag1.Testing.Models.ModelScript.Call(("p1", "submit_plan", """{"op":"add","items":[{"text":"List the notes.","produces":["docs/index.md"],"check":"Get-Content docs/index.md","expect":"Notes"},{"text":"Sort them by date.","produces":["docs/notes.md"],"check":"Get-Content docs/notes.md","expect":"Notes","after":["S1"]},{"text":"Write the summary.","produces":["docs/summary.md"],"check":"Get-Content docs/summary.md","expect":"Summary","after":["S2"]}]}""")),
+            Ag1.Testing.Models.ModelScript.Call(("p2", "submit_plan", """{"op":"submit","title":"Tidy the notes"}""")),
             Ag1.Testing.Models.ModelScript.Say("Planned.")));
         await host.PromptAsync(session, "Write the notes and the script.");
         await host.StartGoalAsync(session, "Tidy the notes", planFirst: true);
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
-        IReadOnlyList<Element> card = await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.changes.trn_", StringComparison.Ordinal)), "the change card", Ct);
-        Assert.Equal("Changed 2 files · +5 −0", card.First(static element => element.AutomationId.StartsWith("conversation.changes.trn_", StringComparison.Ordinal)).Name);
+        (await app.ElementAsync("details.toggle", Ct)).Invoke();
+        Element panel = await app.ElementAsync("details.views", Ct);
+        ScrollToEnd(panel);
+        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "details.changes", StringComparison.Ordinal)
+            && string.Equals(element.Name, "2 files changed, 5 lines added, 0 removed", StringComparison.Ordinal)), "the session's change totals", Ct);
+        (await app.ElementAsync("details.changes.review", Ct)).Invoke();
+        await app.ElementAsync("details.changes.files", Ct);
+        ScrollToEnd(panel);
+        IReadOnlyList<Element> files = await app.UntilAsync(static visible => visible.Count(static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal)) == 2, "both files", Ct);
+        Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("docs/notes.md", StringComparison.Ordinal) && e.Name.Contains("4 lines added, 0 removed", StringComparison.Ordinal));
+        Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("src/tidy.ps1", StringComparison.Ordinal) && e.Name.Contains("1 line added, 0 removed", StringComparison.Ordinal));
         AssertDrawn(Keep(app, "desktop-graphite-changes"), ThemeTokens.Graphite, sidebar: true);
+        files.First(static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal)
+            && e.Name.Contains("docs/notes.md", StringComparison.Ordinal)).Invoke();
+        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Added: # Notes", StringComparison.Ordinal)), "the notes' diff", Ct);
+        if (Element.Find(app.Uia, app.Window, "details.pane") is not null)
+        {
+            (await app.ElementAsync("details.toggle", Ct)).Invoke();
+        }
 
         // The record is opened on purpose, from the session title's menu (C33).
         (await app.ElementAsync("session.title", Ct)).Invoke();
@@ -167,7 +192,7 @@ public sealed class ScreenshotTests
         (await app.ElementAsync("details.tab.plans", Ct)).Select();
         IReadOnlyList<Element> plans = await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("details.plan.pln_", StringComparison.Ordinal)), "the plan's row", Ct);
         plans.First(static element => element.AutomationId.StartsWith("details.plan.pln_", StringComparison.Ordinal)).Invoke();
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "3. Write the summary.", StringComparison.Ordinal)), "the plan's text", Ct);
+        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "S3: Write the summary.", StringComparison.Ordinal)), "the plan's text", Ct);
         AssertDrawn(Keep(app, "desktop-graphite-details-plan"), ThemeTokens.Graphite, sidebar: true);
 
         (await app.ElementAsync("details.tab.history", Ct)).Select();
@@ -222,23 +247,16 @@ public sealed class ScreenshotTests
         Assert.False(Element.Visible(app.Uia, app.Window).First(static element => element.AutomationId.StartsWith("workspaces.revoke.", StringComparison.Ordinal)).Enabled);
         AssertDrawn(Keep(app, "desktop-graphite-workspaces"), ThemeTokens.Graphite, sidebar: true);
 
-        // The tier disclosure is below the fold: found anywhere in the window, then scrolled into view as a person would.
-        // v11, stage D: the tiers are a topic of Folders and tools of their own.
-        (await app.ElementAsync("settings.topic.tiers", Ct)).Invoke();
-        Windows.Win32.UI.Accessibility.IUIAutomationElement tier = await app.Uia.UntilAsync(
-            () => app.Window.FindFirst(Windows.Win32.UI.Accessibility.TreeScope.TreeScope_Descendants, app.Uia.Automation.CreatePropertyCondition(Windows.Win32.UI.Accessibility.UIA_PROPERTY_ID.UIA_NamePropertyId, "T3 Web")),
-            TimeSpan.FromSeconds(30),
-            "the tier disclosure",
-            Ct);
-        ((Windows.Win32.UI.Accessibility.IUIAutomationScrollItemPattern)tier.GetCurrentPattern(Windows.Win32.UI.Accessibility.UIA_PATTERN_ID.UIA_ScrollItemPatternId)).ScrollIntoView();
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "T3 Web", StringComparison.Ordinal)), "the tier disclosure in view", Ct);
+        await SettingsScroll.RevealAsync(app, static element => string.Equals(element.Name, "T3 Web", StringComparison.Ordinal), "the tier disclosure", Ct);
         AssertDrawn(Keep(app, "desktop-graphite-workspaces-tiers"), ThemeTokens.Graphite, sidebar: true);
 
         // v11, stage D: Settings takes the sidebar's place, and the policy's mode is its Access section.
         (await app.ElementAsync("settings.section.access", Ct)).Invoke();
-        await app.UntilAsync(static visible => visible.Any(static element => element.Name.StartsWith("Ask for permission: Asks before edits", StringComparison.Ordinal)), "the policy's mode", Ct);
-        Assert.False((await app.ElementAsync("settings.mode", Ct)).Enabled);
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "settings.mode.interactive", StringComparison.Ordinal)) && visible.Any(static element => string.Equals(element.Name, "Settings", StringComparison.Ordinal) && element.ControlType == Windows.Win32.UI.Accessibility.UIA_CONTROLTYPE_ID.UIA_TextControlTypeId), "the page at its top", Ct);
+        Element locked = await app.ElementAsync("settings.mode.locked-down", Ct);
+        Assert.StartsWith("Locked down: Asks before every change and command", locked.Name, StringComparison.Ordinal);
+        Assert.False(locked.Enabled);
+        Assert.False((await app.ElementAsync("settings.mode.standard", Ct)).Enabled);
+        Assert.Equal("Access", (await app.ElementAsync("settings.title", Ct)).Name);
         AssertDrawn(Keep(app, "desktop-graphite-settings-mode"), ThemeTokens.Graphite, sidebar: true);
     }
 
@@ -254,19 +272,15 @@ public sealed class ScreenshotTests
         (await app.ElementAsync("settings.models", Ct)).Invoke();
         // v11, stage D: Models is an area of topics. Providers lists Anthropic, its models once a key is kept; Local models keeps the local
         // profile's card id; Defaults says when no model is in use.
-        Assert.StartsWith("Anthropic, no key", (await app.ElementAsync("models.provider.anthropic", Ct)).Name, StringComparison.Ordinal);
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Providers", StringComparison.Ordinal) && element.ControlType == Windows.Win32.UI.Accessibility.UIA_CONTROLTYPE_ID.UIA_TextControlTypeId), "the page at its top", Ct);
+        Assert.StartsWith("Anthropic, no key", (await SettingsScroll.RevealAsync(app, "models.provider.anthropic", Ct)).Name, StringComparison.Ordinal);
         AssertDrawn(Keep(app, "desktop-graphite-models"), ThemeTokens.Graphite, sidebar: true);
+        Assert.StartsWith("No model is chosen yet, so sessions cannot talk to one.", (await SettingsScroll.RevealAsync(app, "models.none", Ct)).Name, StringComparison.Ordinal);
         (await app.ElementAsync("settings.topic.local", Ct)).Invoke();
-        await app.ElementAsync("models.card.local", Ct);
-        (await app.ElementAsync("settings.topic.defaults", Ct)).Invoke();
-        Assert.StartsWith("No model is chosen yet, so sessions cannot talk to one.", (await app.ElementAsync("models.none", Ct)).Name, StringComparison.Ordinal);
-        (await app.ElementAsync("settings.topic.local", Ct)).Invoke();
-        await app.ElementAsync("models.card.local", Ct);
+        await app.ElementAsync("localmodels.add", Ct);
 
         // Back is at the top of the section list (v11, stage D).
         (await app.ElementAsync("settings.back", Ct)).Invoke();
-        await app.UntilAsync(static visible => !visible.Any(static element => string.Equals(element.AutomationId, "models.card.local", StringComparison.Ordinal)), "the sessions again", Ct);
+        await app.UntilAsync(static visible => !visible.Any(static element => string.Equals(element.AutomationId, "localmodels.add", StringComparison.Ordinal)), "the sessions again", Ct);
     }
 
     [Fact]
@@ -277,7 +291,7 @@ public sealed class ScreenshotTests
             await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
             (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
             (await app.ElementAsync("settings.section.appearance", Ct)).Invoke();
-            await app.ElementAsync("settings.theme.graphite", Ct);
+            await app.ElementAsync("settings.theme", Ct);
 
             AssertDrawn(Keep(app, "desktop-graphite-settings"), ThemeTokens.Graphite, sidebar: true);
         }

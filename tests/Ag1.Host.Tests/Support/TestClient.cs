@@ -168,6 +168,13 @@ internal sealed class TestClient : IAsyncDisposable
         where T : class =>
         WaitForAsync(envelope => string.Equals(envelope.Method, method, StringComparison.Ordinal) && matches(IpcBody.Decode<T>(envelope.Body)), call);
 
+    /// <summary>
+    /// A subscription has its own pump and pipe. A prompt on another connection can finish before
+    /// the subscriber receives its frames. Bound the wait on the event itself and still require it.
+    /// </summary>
+    public Task WaitForBroadcastAsync<T>(string method, Func<T, bool> matches)
+        where T : class => WaitForAsync(method, matches).WaitAsync(TimeSpan.FromSeconds(15), Ct);
+
     /// <summary>The events of one kind, decoded.</summary>
     public IReadOnlyList<T> EventsOf<T>(string method)
         where T : class =>

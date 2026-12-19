@@ -16,7 +16,6 @@ namespace Ag1.Kernel.Execution;
 /// </summary>
 internal sealed class CommandOutput
 {
-    private const int Maximum = 8 * 1024 * 1024;
     private string? _clean;
     private BlobReference _safe;
 
@@ -29,7 +28,7 @@ internal sealed class CommandOutput
         int count;
         while ((count = await input.ReadAsync(part, CancellationToken.None).ConfigureAwait(false)) > 0)
         {
-            if (buffer.Length + count > Maximum)
+            if (buffer.Length + count > ToolOutputChunk.MaxCommandBytes)
             {
                 throw new ToolException(ErrorCodes.ToolReceiptInvalid, "The command exceeded the output stream limit.");
             }

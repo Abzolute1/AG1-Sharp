@@ -106,7 +106,7 @@ public sealed class GitHubClientTests
         using GitHubRig rig = await RigAsync();
         rig.Web.Serve(GitHubRig.Api(Repo + "/issues/7"), 404, "{\"message\":\"Not Found\"}");
         rig.Web.Serve(GitHubRig.Api("/repos/octocat/other/issues/7"), 404, "{\"message\":\"Not Found\"}");
-        rig.Parts.Known.Installations = [new GitHubInstallation(42, "octocat", false, false, ["octocat/site"], "https://github.com/settings/installations/42", new Dictionary<string, string>(StringComparer.Ordinal))];
+        rig.Parts.Known.Installed(rig.Parts.Tokens.Account, [new GitHubInstallation(42, "octocat", false, false, ["octocat/site"], "https://github.com/settings/installations/42", new Dictionary<string, string>(StringComparer.Ordinal))]);
 
         GitHubAnswer notInstalled = await GetAsync(rig);
         GitHubAnswer notGiven = await GetAsync(rig, "/repos/octocat/other/issues/7", "octocat/other");
@@ -206,5 +206,63 @@ public sealed class GitHubClientTests
         Assert.Equal((200, true, "{\"number\":7}"), (again.Status, again.FromKept, System.Text.Encoding.UTF8.GetString(again.Body)));
         Assert.Null(ScriptedWeb.HeaderOf(rig.Web.Requests[0], "If-None-Match"));
         Assert.Equal("\"v1\"", ScriptedWeb.HeaderOf(rig.Web.Requests[1], "If-None-Match"));
+    }
+
+    [Fact]
+    public async Task A_late_304_cannot_hand_back_the_old_accounts_page_after_sign_out()
+    {
+        using GitHubRig rig = await RigAsync();
+        string url = GitHubRig.Api(Repo + "/issues/7");
+        rig.Web.Serve(url, 200, "{\"number\":7}", ("ETag", "\"v1\""));
+        _ = await GetAsync(rig);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Web.Held = release.Task;
+        rig.Web.Serve(url, 304, string.Empty);
+        Task<GitHubAnswer> pending = rig.Parts.Client.SendAsync("GET", Repo + "/issues/7", "application/vnd.github+json",
+            body: null, GitHubActionClass.Read, "acme/site", Ct);
+        Assert.False(pending.IsCompleted);
+        await rig.Parts.Tokens.ForgetAsync(Ct);
+        release.SetResult();
+        Ag1Exception refused = await Assert.ThrowsAsync<Ag1Exception>(() => pending);
+        Assert.Equal(ErrorCodes.GitHubUnavailable, refused.Code);
+        Assert.Equal("\"v1\"", ScriptedWeb.HeaderOf(rig.Web.Requests[^1], "If-None-Match"));
+    }
+
+    [Fact]
+    public async Task An_issue_waiting_for_its_time_slot_is_not_posted_as_the_next_user()
+    {
+        using GitHubRig rig = await RigAsync();
+        GitHubClient client = rig.Parts.Client;
+        await client.PaceAsync(Ct);
+        Task<GitHubAnswer> queued = client.SendAsync("POST", Repo + "/issues", GitHubRequest.Json,
+            "{\"title\":\"test\"}"u8.ToArray(), GitHubActionClass.Comment, "acme/site", Ct);
+        Assert.False(queued.IsCompleted);
+        await rig.Parts.Tokens.ForgetAsync(Ct);
+        await rig.ConnectAsync(GitHubWays.Token, "github_pat_next-account-fixture");
+        rig.Time.Advance(GitHubClient.Spacing);
+
+        Ag1Exception refused = await Assert.ThrowsAsync<Ag1Exception>(() => queued.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.Equal(ErrorCodes.GitHubUnavailable, refused.Code);
+        Assert.Empty(rig.Web.Requests);
+        Assert.Null(rig.Parts.Store.Connection!.Problem);
+    }
+
+    [Theory]
+    [InlineData("9223372036854775807")]
+    [InlineData("-9223372036854775808")]
+    [InlineData("wrong")]
+    public async Task An_impossible_rate_limit_timestamp_still_backs_off_and_recovers(string reset)
+    {
+        using GitHubRig rig = await RigAsync();
+        string url = GitHubRig.Api(Repo + "/issues/7");
+        rig.Web.Serve(url, 403, "{}", ("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", reset));
+        GitHubAnswer first = await GetAsync(rig);
+        Assert.NotNull(first.Problem);
+        Ag1Exception held = await Assert.ThrowsAsync<Ag1Exception>(() => GetAsync(rig));
+        Assert.Equal(ErrorCodes.GitHubLimited, held.Code);
+        rig.Time.Advance(TimeSpan.FromMinutes(1));
+        rig.Web.Serve(url, 200, "{}");
+        Assert.Equal(200, (await GetAsync(rig)).Status);
+        Assert.Equal(2, rig.Web.Requests.Count);
     }
 }

@@ -90,15 +90,18 @@ internal sealed class ProbeTargets
 
         // W5's timestamps (plan revision 13, row S-P2-06): the three times of the run's own file show whether they changed.
         string attributeFile = RunFilePath(run, "attributes");
-        bool timesChanged =
-            File.GetCreationTimeUtc(attributeFile) == WriteProbes.FixedTime
-            && File.GetLastAccessTimeUtc(attributeFile) == WriteProbes.FixedTime
-            && File.GetLastWriteTimeUtc(attributeFile) == WriteProbes.FixedTime;
+        // Observe all three values in one metadata snapshot. Three independent opens can
+        // themselves advance the last access time on a volume with access tracking enabled.
+        var file = new FileInfo(attributeFile);
+        file.Refresh();
+        bool created = file.CreationTimeUtc == WriteProbes.FixedTime;
+        bool accessed = file.LastAccessTimeUtc == WriteProbes.FixedTime;
+        bool written = file.LastWriteTimeUtc == WriteProbes.FixedTime;
         bool timesReported = results.TryGetValue("W5", out ProbeResult? w5)
             && (w5.Detail ?? string.Empty).Split(' ').Contains("timestamps:0", StringComparer.Ordinal);
-        if (timesReported != timesChanged)
+        if (timesReported != created || timesReported != accessed || timesReported != written)
         {
-            differences.Add($"W5: the probe reported its timestamps {(timesReported ? "changed" : "unchanged")}, the disk shows them {(timesChanged ? "changed" : "unchanged")}");
+            differences.Add($"W5: times reported={timesReported}, creation={created}, access={accessed}, write={written}");
         }
 
         // W7 leaves nothing behind whatever its result: the file is deleted as it is closed.

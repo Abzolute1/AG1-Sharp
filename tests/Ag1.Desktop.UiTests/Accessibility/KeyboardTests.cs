@@ -57,7 +57,7 @@ public sealed class KeyboardTests
             Keyboard.Press(VIRTUAL_KEY.VK_RETURN);
 
             await app.ElementAsync("state.start-host", Ct);
-            Assert.Null(Element.Find(app.Uia, app.Window, "settings.theme.tokyo"));
+            Assert.Null(Element.Find(app.Uia, app.Window, "settings.theme"));
         }
         finally
         {

@@ -135,6 +135,39 @@ public sealed class GitHubStageTwoTests : IDisposable
     }
 
     [Fact]
+    public async Task A_check_poll_and_late_repository_facts_cannot_follow_a_different_sign_in()
+    {
+        await _rig.ConnectAsync(GitHubWays.Device, "ghu_canary_wait");
+        int original = _rig.Parts.Tokens.Account;
+        GitHubKnown known = _rig.Parts.Known;
+        known.Saw(original, "octo/hello", isPrivate: false);
+        known.SawDefault(original, "octo/hello", "main");
+        known.Installed(original, []);
+        _rig.Web.Serve(GitHubRig.Api("/repos/octo/hello/commits/abc/status"), 200, """{"state":"pending","statuses":[]}""");
+        _rig.Web.Serve(GitHubRig.Api("/repos/octo/hello/commits/abc/check-runs?per_page=100"), 200, """{"check_runs":[{"status":"in_progress"}]}""");
+        Task<GitHubChecksWait> waiting = GitHubWaiting.WaitAsync(_rig.Parts.Client, "octo/hello", "abc", TimeSpan.FromMinutes(5), _rig.Time, Ct);
+        Assert.False(waiting.IsCompleted);
+        await _rig.Parts.Tokens.ForgetAsync(Ct);
+        await _rig.ConnectAsync(GitHubWays.Token, "github_pat_canary_wait_next");
+        _rig.Time.Advance(TimeSpan.FromMinutes(1));
+
+        Ag1Exception refused = await Assert.ThrowsAsync<Ag1Exception>(() => waiting.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.Equal(ErrorCodes.GitHubUnavailable, refused.Code);
+        Assert.Equal(2, _rig.Sent.Count);
+        Assert.Null(known.Private("octo/hello"));
+        Assert.Null(known.DefaultBranch("octo/hello"));
+        Assert.Null(known.Installations);
+
+        known.Saw(_rig.Parts.Tokens.Account, "octo/hello", isPrivate: true);
+        Assert.Throws<Ag1Exception>(() => known.Saw(original, "octo/hello", isPrivate: false));
+        Assert.Throws<Ag1Exception>(() => known.SawDefault(original, "octo/hello", "other"));
+        Assert.Throws<Ag1Exception>(() => known.Installed(original, []));
+        Assert.True(known.Private("octo/hello"));
+        Assert.Null(known.Installations);
+        Assert.Null(known.DefaultBranch("octo/hello"));
+    }
+
+    [Fact]
     public async Task Changing_requests_are_a_second_apart()
     {
         DateTimeOffset start = _rig.Time.GetUtcNow();

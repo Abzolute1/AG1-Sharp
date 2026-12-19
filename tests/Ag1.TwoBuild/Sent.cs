@@ -8,12 +8,13 @@ namespace Ag1.TwoBuild;
 internal sealed record Sent(string Digest, IReadOnlyList<byte[]> Parts)
 {
     private const string File = "sent.txt";
+    private readonly IReadOnlyList<byte[]> _messages = RequestBytes.Messages(Parts);
 
     /// <summary>The encoded messages of the request without its tail, which is rebuilt for every request.</summary>
-    public IReadOnlyList<byte[]> History => [.. Parts.Skip(2).Take(Parts.Count - 4)];
+    public IReadOnlyList<byte[]> History => [.. _messages.SkipLast(1)];
 
     /// <summary>The encoded tail the request was sent with: once it is answered, recorded where it was sent (audit 2026-12-02, V1).</summary>
-    public byte[] Tail => Parts[^2];
+    public byte[] Tail => _messages[^1];
 
     public static void Save(string directory, IReadOnlyList<ModelRequest> requests, bool append)
     {

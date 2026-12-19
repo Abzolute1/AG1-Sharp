@@ -23,6 +23,8 @@ public sealed class ApprovalScreenshotTests
     {
         await using DesktopHost host = await OwnerApp.HostAsync(Ct);
         string session = await host.CreateSessionAsync(DesktopHost.Script(ModelScript.Call(("c1", "shell", """{"command":"Get-ChildItem -Name"}""")), ModelScript.Say("Listed.")));
+        await host.SetModeAsync("locked-down");
+        await host.SelectTranscriptModelAsync(session);
         await using DesktopApp app = await OwnerApp.LaunchAsync(host, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         Type(await app.ElementAsync("composer.input", Ct), "List the files.");
@@ -30,12 +32,15 @@ public sealed class ApprovalScreenshotTests
 
         Element approve = await app.Uia.UntilAsync(() => Element.Find(app.Uia, app.Window, "approval.approve") is { Enabled: true } enabled ? enabled : null, TimeSpan.FromSeconds(30), "Approve enabled without opening Details", Ct);
         IReadOnlyList<Element> shown = await app.UntilAsync(static _ => true, "the sheet", Ct);
-        Assert.Contains(shown, static element => string.Equals(element.Name, "Command: Get-ChildItem -Name", StringComparison.Ordinal));
+        Element details = await app.ElementAsync("approval.details", Ct);
+        Assert.False(details.IsExpanded);
+        Assert.Contains("Run a command in the sandbox", details.Name, StringComparison.Ordinal);
         Assert.DoesNotContain(shown, static element => element.Name.StartsWith("Interpreter: ", StringComparison.Ordinal));
         Assert.DoesNotContain(shown, static element => string.Equals(element.AutomationId, "approval.countdown", StringComparison.Ordinal));
         Keep(app, "approval-shell");
 
-        (await app.ElementAsync("approval.details", Ct)).Expand();
+        details.Expand();
+        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Command: Get-ChildItem -Name", StringComparison.Ordinal)), "the exact command", Ct);
         await app.UntilAsync(static visible => visible.Any(static element => element.Name.StartsWith("Interpreter: ", StringComparison.Ordinal)), "the details", Ct);
         Assert.Matches("^Digest [0-9a-f]{12}$", (await app.ElementAsync("approval.digest", Ct)).Name);
         Keep(app, "approval-shell-details");
