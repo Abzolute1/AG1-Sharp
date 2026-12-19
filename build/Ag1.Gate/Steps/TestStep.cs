@@ -65,7 +65,7 @@ internal sealed class TestStep : GateStep
             "Ag1.Setup.UiTests" => 35,
             _ => 40,
         };
-        arguments = [.. arguments, "--timeout", minutes.ToString(CultureInfo.InvariantCulture) + "m", "--long-running", "120", "--no-ansi"];
+        arguments = [.. arguments, "--timeout", minutes.ToString(CultureInfo.InvariantCulture) + "m", "--long-running", "120", "--no-ansi", "--output", "Detailed"];
 
         // Fixture data belongs under the account's private temp directory. LinkedInstall
         // puts only the hard-linked executable tree on the test assembly's volume.
@@ -88,17 +88,18 @@ internal sealed class TestStep : GateStep
 
         if (run.ExitCode == 124)
         {
-            return StepVerdict.Fail("The test process exceeded its wall-clock limit. See the test log for the last completed cases.");
+            return StepVerdict.Fail("The test process exceeded its wall-clock limit." + LastCompleted(run.Output));
         }
 
         string directory = Path.Combine(context.GateDirectory, "tests", _resultsName);
         string? report = Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*.trx").FirstOrDefault() : null;
         if (report is null)
         {
-            return StepVerdict.Fail($"no TRX report was written (exit {run.ExitCode})");
+            return StepVerdict.Fail($"no TRX report was written (exit {run.ExitCode})." + LastCompleted(run.Output));
         }
 
-        TestRunSummary summary = ReadCounters(_project, report);
+        XDocument results = XDocument.Load(report);
+        TestRunSummary summary = ReadCounters(_project, results);
         context.TestRuns.Add(summary);
         string detail = string.Create(CultureInfo.InvariantCulture, $"{summary.Passed}/{summary.Total} passed, {summary.Failed} failed, {summary.Skipped} skipped");
         if (DesktopSuite && context.Desktop is { } desktop)
@@ -108,20 +109,79 @@ internal sealed class TestStep : GateStep
         }
 
         bool passed = run.ExitCode == 0 && summary.Total > 0 && summary.Failed == 0 && summary.Skipped == 0 && summary.Passed == summary.Total;
-        return passed ? StepVerdict.Pass(detail) : StepVerdict.Fail($"{detail} (exit {run.ExitCode})" + FailedCases(report));
+        return passed ? StepVerdict.Pass(detail) : StepVerdict.Fail($"{detail} (exit {run.ExitCode})" + FailedCases(results));
     }
 
-    // Emit case names as each suite finishes. The final report may not be available if the whole job is interrupted.
-    // Exclude theory arguments, captured output and machine-specific paths from the hosted progress log.
-    private static string FailedCases(string report)
+    // Jobs may end before the full report is available. Only report code identifiers and source line
+    // numbers. A theory argument, tool output, exception text or machine path does not belong here.
+    internal static string FailedCases(XDocument report)
     {
-        string[] names = [.. XDocument.Load(report).Descendants()
-            .Where(static element => element.Name.LocalName is "UnitTestResult" && element.Attribute("outcome")?.Value is "Failed" or "Timeout" or "Aborted")
-            .Select(static element => element.Attribute("testName")?.Value ?? string.Empty)
-            .Where(static name => name.StartsWith("Ag1.", StringComparison.Ordinal))
-            .Select(static name => new string([.. name.TakeWhile(static c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')]))
-            .Distinct(StringComparer.Ordinal).Take(25)];
+        string[] names = [.. report.Descendants()
+            .Where(static element => element.Name.LocalName is "UnitTestResult" && element.Attribute("outcome")?.Value is "Failed" or "Timeout" or "Aborted" or "Error")
+            .Select(static element => Failure(element))
+            .OfType<string>().Distinct(StringComparer.Ordinal).Take(25)];
         return names.Length == 0 ? string.Empty : " Cases: " + string.Join(", ", names);
+    }
+
+    private static string? Failure(XElement result)
+    {
+        if (Identifier(result.Attribute("testName")?.Value ?? string.Empty) is not { } name)
+        {
+            return null;
+        }
+
+        string? trace = result.Descendants().FirstOrDefault(static item => item.Name.LocalName is "StackTrace")?.Value;
+        if (trace is not null)
+        {
+            using var reader = new StringReader(trace);
+            while (reader.ReadLine()?.TrimStart() is { } line)
+            {
+                int marker = line.LastIndexOf(".cs:line ", StringComparison.Ordinal);
+                if (marker > 0 && line.StartsWith("at Ag1.", StringComparison.Ordinal) && Identifier(line[3..]) is { } frame &&
+                    int.TryParse(line.AsSpan(marker + 9), NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0)
+                {
+                    return string.Create(CultureInfo.InvariantCulture, $"{name} ({frame} line {number})");
+                }
+            }
+        }
+
+        return name;
+    }
+
+    // A name reported on completion is a progress marker, not necessarily the case that stalled.
+    internal string LastCompleted(string output)
+    {
+        using var reader = new StringReader(output);
+        var recent = new Queue<string>();
+        string prefix = _project + ".";
+        while (reader.ReadLine() is { } line)
+        {
+            int space = line.IndexOf(' ', StringComparison.Ordinal);
+            if (space > 0 && line[..space] is "passed" or "failed" or "skipped" &&
+                line.AsSpan(space + 1).StartsWith(prefix, StringComparison.Ordinal) && Identifier(line[(space + 1)..]) is { } name)
+            {
+                if (recent.Count == 3)
+                {
+                    recent.Dequeue();
+                }
+
+                recent.Enqueue(name);
+            }
+        }
+
+        return recent.Count == 0 ? " No completed cases were reported." : " Last completed: " + string.Join(", ", recent) + ".";
+    }
+
+    private static string? Identifier(string value)
+    {
+        int end = 0;
+        while (end < value.Length && (char.IsAsciiLetterOrDigit(value[end]) || value[end] is '.' or '_'))
+        {
+            end++;
+        }
+
+        return end is > 4 and <= 320 && value.StartsWith("Ag1.", StringComparison.Ordinal) &&
+            (end == value.Length || value[end] is ' ' or '(') ? value[..end] : null;
     }
 
     /// <summary>Reads the <c>Counters</c> element of a TRX report.</summary>
