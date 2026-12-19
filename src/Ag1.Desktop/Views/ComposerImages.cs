@@ -63,21 +63,31 @@ internal static class ComposerImages
             return [path];
         }
 
-        RandomAccessStreamReference reference = await data.GetBitmapAsync();
-        using IRandomAccessStreamWithContentType bitmap = await reference.OpenReadAsync();
-        BitmapDecoder decoder = await BitmapDecoder.CreateAsync(bitmap);
-        using SoftwareBitmap pixels = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
         using var encoded = new InMemoryRandomAccessStream();
-        BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, encoded);
-        encoder.SetSoftwareBitmap(pixels);
-        await encoder.FlushAsync();
-        encoded.Seek(0);
+        await EncodeBitmapAsync(data, encoded).ConfigureAwait(true);
         await using (FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
             await encoded.AsStreamForRead().CopyToAsync(file).ConfigureAwait(true);
         }
 
         return [path];
+    }
+
+    internal static async Task EncodeBitmapAsync(DataPackageView data, IRandomAccessStream encoded)
+    {
+        RandomAccessStreamReference reference = await data.GetBitmapAsync();
+        using IRandomAccessStreamWithContentType bitmap = await reference.OpenReadAsync();
+        BitmapDecoder decoder = await BitmapDecoder.CreateAsync(bitmap);
+        if ((long)decoder.PixelWidth * decoder.PixelHeight > 32_000_000)
+        {
+            throw new IOException("Choose a smaller image or open it as a file.");
+        }
+
+        using SoftwareBitmap pixels = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+        BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, encoded);
+        encoder.SetSoftwareBitmap(pixels);
+        await encoder.FlushAsync();
+        encoded.Seek(0);
     }
 
     /// <summary>Draws <paramref name="file"/>'s thumbnail into <paramref name="image"/>; one Windows cannot make leaves the box empty.</summary>

@@ -31,7 +31,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
             ? new Microsoft.UI.Xaml.Thickness(12, 8, 12, 8) : new Microsoft.UI.Xaml.Thickness(24, 12, 24, 12);
         Card.SizeChanged += (_, args) => LayoutActions(args.NewSize.Width);
         _attachments = new ComposerAttachments(this, AttachedFiles, AttachedProblem, AttachedStrip);
-        _images = new ImageComposer(Composer, Toolbar, ImagePanel, ImageActions);
+        _images = new ImageComposer(Composer, Toolbar, ImagePanel, ImageActions, Card);
     }
 
     // Keep send, steer, queue and stop reachable together when the task or preview pane takes the remaining room.

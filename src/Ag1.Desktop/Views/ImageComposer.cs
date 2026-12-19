@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace Ag1.Desktop.Views;
@@ -19,10 +20,48 @@ internal sealed class ImageComposer
     private string _hint = string.Empty;
     private double _inputMax;
 
-    public ImageComposer(TextBox input, Grid messages, Grid details, Grid actions)
+    public ImageComposer(TextBox input, Grid messages, Grid details, Grid actions, Border card)
     {
         (Input, _messages, _details, _actions) = (input, messages, details, actions);
         Input.TextChanged += (_, _) => Editor?.PromptChanged();
+        Input.Paste += (_, args) =>
+        {
+            if (Editor is { } editor && Clipboard.GetContent() is { } data && HasImage(data))
+            {
+                args.Handled = true;
+                Faults.Run(() => editor.ImportAsync(data));
+            }
+        };
+        card.AllowDrop = true;
+        card.DragOver += (_, args) =>
+        {
+            if (Editor is not null && HasImage(args.DataView))
+            {
+                args.Handled = true;
+                args.AcceptedOperation = Input.IsReadOnly ? DataPackageOperation.None : DataPackageOperation.Copy;
+                args.DragUIOverride.Caption = "Open an image to edit";
+            }
+        };
+        card.Drop += (_, args) =>
+        {
+            if (Editor is { } editor && HasImage(args.DataView))
+            {
+                args.Handled = true;
+                DataPackageView data = args.DataView;
+                var hold = args.GetDeferral();
+                Faults.Run(async () =>
+                {
+                    try
+                    {
+                        await editor.ImportAsync(data).ConfigureAwait(true);
+                    }
+                    finally
+                    {
+                        hold.Complete();
+                    }
+                });
+            }
+        };
         Input.RegisterPropertyChangedCallback(TextBox.PlaceholderTextProperty, (_, _) =>
         {
             if (Editor is { } editor && !string.Equals(Input.PlaceholderText, editor.Hint, StringComparison.Ordinal))
@@ -32,6 +71,9 @@ internal sealed class ImageComposer
             }
         });
     }
+
+    private static bool HasImage(DataPackageView data) => data.Contains(StandardDataFormats.StorageItems)
+        || data.Contains("PNG") || data.Contains(StandardDataFormats.Bitmap);
 
     public TextBox Input { get; }
     public ImageEditorView? Editor { get; private set; }

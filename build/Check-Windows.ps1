@@ -176,9 +176,9 @@ switch ($Group) {
                 'Evidence.StartScreenshotTests'
             )
             Interface = @(
-                'Evidence.PolishAuditTests',
                 'Settings.SettingsFocusUiTests',
-                'Evidence.SettingsBehaviourBoardTests'
+                'Evidence.SettingsScreenshotTests',
+                'Evidence.KeepServerScreenshotTests'
             )
         }
         foreach ($class in $cases[$Group]) {

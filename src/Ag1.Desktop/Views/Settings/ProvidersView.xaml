@@ -12,7 +12,7 @@
   <UserControl.Resources>
     <DataTemplate x:Key="ProviderRowTemplate" x:DataType="pages:ProviderRow">
       <StackPanel Background="{x:Bind local:SettingsBinds.OpenFill(IsOpen), Mode=OneWay}" BorderBrush="{StaticResource Ag1FaintBorderBrush}" BorderThickness="0,0,0,1" AutomationProperties.AutomationId="{x:Bind AutomationId}" AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
-        <Grid MinHeight="60" Padding="16,10,16,10" ColumnSpacing="12" SizeChanged="OnProviderSize">
+        <Grid MinHeight="60" Padding="16,12,16,12" ColumnSpacing="12" SizeChanged="OnProviderSize">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -30,7 +30,7 @@
           </Grid>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="0">
             <TextBlock Style="{StaticResource Ag1SettingsName}" Text="{x:Bind Name}" />
-            <Grid ColumnSpacing="6" Visibility="{x:Bind local:Binds.Shown(Info.Connected), Mode=OneWay}">
+            <Grid ColumnSpacing="8" Visibility="{x:Bind local:Binds.Shown(Info.Connected), Mode=OneWay}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -94,7 +94,7 @@
     <Border Style="{StaticResource Ag1SettingsList}">
       <StackPanel>
         <ItemsControl x:Name="AddList" ItemTemplate="{StaticResource ProviderRowTemplate}" IsTabStop="False" />
-        <Grid MinHeight="60" Padding="16,10,16,10" ColumnSpacing="12" SizeChanged="OnProviderSize" AutomationProperties.AutomationId="models.provider.another" AutomationProperties.Name="Another provider: Mistral, Moonshot, OpenRouter, or any address that speaks the OpenAI format">
+        <Grid MinHeight="60" Padding="16,12,16,12" ColumnSpacing="12" SizeChanged="OnProviderSize" AutomationProperties.AutomationId="models.provider.another" AutomationProperties.Name="Another provider: Mistral, Moonshot, OpenRouter, or any address that speaks the OpenAI format">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />

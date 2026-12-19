@@ -160,8 +160,12 @@ public sealed class StartUiTests
         }
         else
         {
-            (await app.ElementAsync("firstrun.images", Ct)).Invoke();
+            await app.ElementAsync("firstrun.local", Ct);
+            await app.ElementAsync("firstrun.provider", Ct);
             (await app.ElementAsync("start.box", Ct)).SetValue(description);
+            KeepImage(app, "first-run", scale);
+            (await app.ElementAsync("firstrun.images", Ct)).Invoke();
+            await app.UntilAsync(static shown => !shown.Any(static e => e.AutomationId is "firstrun.provider"), "the setup choices to move out of the way", Ct);
         }
 
         await app.ElementAsync("image.tools", Ct);
@@ -177,13 +181,14 @@ public sealed class StartUiTests
         (await app.ElementAsync("image.options", Ct)).Invoke();
         (await app.ElementAsync("image.send", Ct)).Invoke();
         await app.ElementAsync("image.expand", Ct);
+        KeepImage(app, "edit", scale);
         Assert.Equal(string.Empty, (await app.ElementAsync("composer.input", Ct)).ValueText);
         Assert.Equal(1, Volatile.Read(ref made));
         ImageRenderBody call = IpcBody.Decode<ImageRenderBody>(Assert.Single(host.Calls, static c => string.Equals(c.Method, ImageMethods.Render, StringComparison.Ordinal)).Body);
         Assert.Equal(Made, call.SessionId);
         Assert.Equal(description, call.Prompt);
         Assert.False(host.WasCalled(UiMethods.PromptSend));
-        KeepImage(app, "edit", scale);
+        Assert.Null(Element.Find(app.Uia, app.Window, "start.box"));
         (await app.ElementAsync("image.expand", Ct)).Invoke();
         await app.ElementAsync("image.canvas", Ct);
         await app.ElementAsync("image.radius", Ct);

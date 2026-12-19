@@ -7,6 +7,8 @@ namespace Ag1.Desktop.Views;
 internal sealed class ImageComposerSessions
 {
     private readonly Dictionary<string, ImageEditorView> _drafts = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _imageMode = new(StringComparer.Ordinal);
+    private ImageReader? _reader;
     private readonly ShellContext _context;
     private readonly ComposerAttachments _attachments;
     private readonly Action _sent;
@@ -20,6 +22,8 @@ internal sealed class ImageComposerSessions
         _slot.Attach = AttachAsync;
     }
 
+    internal bool Editing => _slot.Editor is not null;
+
     public void Open()
     {
         if (_context.Shell.Conversation is { } chat && _context.Shell.SelectedSession is { IsClosed: false } && string.Equals(_id, chat.SessionId, StringComparison.Ordinal))
@@ -28,8 +32,30 @@ internal sealed class ImageComposerSessions
         }
     }
 
+    private void Edit(ShownImage picture)
+    {
+        if (!ReferenceEquals(_reader, picture.Reader) || !ReferenceEquals(_reader, _context.Shell.Conversation?.ChatImages)
+            || _context.Shell.SelectedSession is not { IsClosed: false })
+        {
+            return;
+        }
+
+        Open();
+        _slot.Editor?.Edit(picture);
+    }
+
+    private void Detach()
+    {
+        if (_reader is not null)
+        {
+            _reader.Edit = null;
+            _reader = null;
+        }
+    }
+
     public void Leaving()
     {
+        Detach();
         if (_id is { } id && _slot.Editor is { } editor)
         {
             _drafts[id] = editor;
@@ -42,15 +68,26 @@ internal sealed class ImageComposerSessions
     public void Arrived()
     {
         _id = _context.Shell.Conversation?.SessionId;
+        if (_context.Shell.SelectedSession is { IsClosed: false } && _context.Shell.Conversation?.ChatImages is { } reader)
+        {
+            _reader = reader;
+            reader.Edit = Edit;
+        }
+
         if (_id is { } id && _drafts.Remove(id, out ImageEditorView? previous) && _context.Shell.SelectedSession is { IsClosed: false })
         {
             _slot.Show(previous);
         }
+        else if (_id is { } reopened && _imageMode.Remove(reopened))
+        {
+            Open();
+        }
 
-        // Completed images are in the transcript. Retain a small number of inactive previews for fast switches.
+        // Retire only inactive previews. A returning image prompt must never go to the text model.
         foreach (string key in _drafts.Where(static p => !p.Value.Keep).Take(Math.Max(0, _drafts.Count - 3)).Select(static p => p.Key).ToList())
         {
             _drafts.Remove(key);
+            _imageMode.Add(key);
         }
     }
 
@@ -74,6 +111,8 @@ internal sealed class ImageComposerSessions
 
     public void Shutdown()
     {
+        Detach();
+        _imageMode.Clear();
         _slot.Editor?.Cancel();
         foreach (ImageEditorView editor in _drafts.Values)
         {

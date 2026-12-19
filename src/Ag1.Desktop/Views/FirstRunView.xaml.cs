@@ -5,49 +5,34 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Ag1.Desktop.Views;
 
-/// <summary>
-/// The first screen with no model at all (<see cref="FirstRun"/>): its two choices lead into Settings at the page that sets each up. Once
-/// the Host has a model, the window decides again and goes straight into a new chat.
-/// </summary>
+/// <summary>Setup actions inside the new chat. Choosing an image needs no language model.</summary>
 internal sealed partial class FirstRunView : UserControl
 {
-    private bool _choosing;
-    private bool _watchingModels;
     private ShellContext? _context;
+    private System.Collections.Specialized.INotifyCollectionChanged? _watch;
 
     public FirstRunView()
     {
         InitializeComponent();
         Visibility = Visibility.Collapsed;
+        SizeChanged += (_, args) =>
+        {
+            bool narrow = args.NewSize.Width < 384;
+            Choices.Orientation = narrow ? Orientation.Vertical : Orientation.Horizontal;
+            foreach (Button button in Choices.Children.OfType<Button>())
+            {
+                button.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+            }
+        };
     }
 
-    /// <summary>Wires the choices to their Settings pages.</summary>
     internal void Attach(ShellContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         _context = context;
-        context.Nav.PropertyChanged += (_, _) => Settle();
-        context.Shell.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName is nameof(ShellViewModel.SelectedSession))
-            {
-                Settle();
-            }
-        };
-        if (context.Start is { } presenter)
-        {
-            presenter.Start.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName is nameof(ChatStart.IsShown))
-                {
-                    Settle();
-                }
-            };
-        }
-
         ProviderChoice.Click += (_, _) => context.Nav.Show(FirstRun.PageOf("providers", "models"));
         ImageChoice.Click += (_, _) => context.Start?.Images();
-        LocalChoice.Click += (_, _) => context.Nav.Show(FirstRun.PageOf("local-models", "localmodels", "local", "models"));
+        LocalChoice.Click += (_, _) => context.Nav.Show(FirstRun.PageOf("models.local", "models"));
     }
 
     internal async Task RefreshAsync()
@@ -59,44 +44,24 @@ internal sealed partial class FirstRunView : UserControl
 
         ShellViewModel shell = context.Shell;
         HostSetupBody? setup = await shell.SetupAsync(CancellationToken.None).ConfigureAwait(true);
-        _choosing = FirstRun.Of(setup, shell.Sessions.Count) == FirstRunStep.Choices;
         context.Start?.Use(setup, shell.Sessions.Count);
-        Settle();
-        if (_choosing && !_watchingModels && shell.ModelsPage is { } models)
+        if (shell.ModelsPage?.Profiles is { } profiles && !ReferenceEquals(_watch, profiles))
         {
-            _watchingModels = true;
-            models.Profiles.CollectionChanged += (_, _) =>
+            if (_watch is not null)
             {
-                if (_choosing)
-                {
-                    Faults.Run(RefreshAsync);
-                }
-            };
-        }
-    }
-
-    private void Settle()
-    {
-        if (_choosing && _context is { Nav.Page.Length: 0, Shell.SelectedSession: null } context && context.Start?.Start.IsShown != true)
-        {
-            if (Visibility != Visibility.Visible)
-            {
-                Show();
+                _watch.CollectionChanged -= Updated;
             }
-        }
-        else
-        {
-            Hide();
+
+            _watch = profiles;
+            _watch.CollectionChanged += Updated;
         }
     }
 
-    /// <summary>Shows the screen, with the keyboard on its first choice.</summary>
-    internal void Show()
+    private void Updated(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
     {
-        Visibility = Visibility.Visible;
-        ProviderChoice.Focus(FocusState.Programmatic);
+        if (_context?.Start?.NeedsModel == true)
+        {
+            Faults.Run(RefreshAsync);
+        }
     }
-
-    /// <summary>Hides the screen.</summary>
-    internal void Hide() => Visibility = Visibility.Collapsed;
 }
