@@ -14,6 +14,21 @@ public sealed class DisplayPreferencesTests : IDisposable
     public void Dispose() => TestManifest.DeleteFolder(_folder);
 
     [Fact]
+    public void The_local_image_port_round_trips_and_only_a_loopback_port_number_is_accepted()
+    {
+        string file = DisplayPreferences.FileIn(_folder);
+        DisplayPreferences preferences = DisplayPreferences.Load(file);
+        Assert.Equal(7860, preferences.ImagePort);
+        preferences.ImagePort = 54123;
+        Assert.Equal(54123, DisplayPreferences.Load(file).ImagePort);
+        foreach (string value in new[] { "1023", "65536", "http://other.example", "54123/anything" })
+        {
+            File.WriteAllText(file, "images.port=" + value);
+            Assert.Equal(7860, DisplayPreferences.Load(file).ImagePort);
+        }
+    }
+
+    [Fact]
     public void Chat_greetings_are_optional_and_remembered()
     {
         string file = DisplayPreferences.FileIn(_folder);

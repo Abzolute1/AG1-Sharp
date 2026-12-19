@@ -43,6 +43,12 @@ public sealed class SettingsScreenshotTests
         {
             (await SettingsScroll.PageAsync(app, entry, Ct)).Invoke();
             await SettingsScroll.RevealAsync(app, shown, Ct);
+            if (name is "settings-folders")
+            {
+                // The grant button belongs to the header and appears before the actual folder list.
+                await app.UntilAsync(static shown => shown.Any(static e => e.AutomationId is "workspaces.list" or "workspaces.empty"), "the folders to load", Ct);
+            }
+
             OwnerApp.Keep(app, name);
         }
 

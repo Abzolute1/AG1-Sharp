@@ -98,15 +98,28 @@ public sealed class KeepServerScreenshotTests
     /// <summary>A stand-in server that waits on its input, written down in <paramref name="desktop"/> as a kept server of an earlier run.</summary>
     private static async Task<Process> KeptAsync(string desktop)
     {
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile -NonInteractive -Command \"[Console]::In.ReadLine()\"")
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile -NonInteractive -Command \"[Console]::WriteLine('ready'); [Console]::In.ReadLine()\"")
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
+            RedirectStandardOutput = true,
         };
         Process server = Process.Start(start) ?? throw new InvalidOperationException("The stand-in server did not start.");
-        string record = string.Create(CultureInfo.InvariantCulture, $"{server.Id}\t{server.StartTime.ToFileTimeUtc()}\t{server.MainModule!.FileName}\n");
-        await File.WriteAllTextAsync(Path.Combine(desktop, "local-server.owned"), record, Ct);
-        return server;
+        try
+        {
+            // Wait for the stand-in's own ready signal. Process.Start can precede MainModule on ARM.
+            string? state = await server.StandardOutput.ReadLineAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(20), Ct);
+            Assert.Equal("ready", state);
+            string record = string.Create(CultureInfo.InvariantCulture, $"{server.Id}\t{server.StartTime.ToFileTimeUtc()}\t{start.FileName}\n");
+            await File.WriteAllTextAsync(Path.Combine(desktop, "local-server.owned"), record, Ct);
+            return server;
+        }
+        catch
+        {
+            server.StandardInput.Close();
+            server.Dispose();
+            throw;
+        }
     }
 }

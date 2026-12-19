@@ -96,7 +96,7 @@ internal sealed class MemoriesView : HostTopicView<MemoriesViewModel>
 
     private static Grid AddBox(MemoriesViewModel model)
     {
-        var box = new TextBox { Style = SettingsParts.Style("Ag1SettingsTextBox"), PlaceholderText = "For example: answer briefly, in British English", MaxLength = MemoryMethods.MostText, MinWidth = 0, IsEnabled = model.CanChange };
+        var box = new TextBox { Style = SettingsParts.Style("Ag1SettingsTextBox"), PlaceholderText = "Reply briefly in British English", VerticalAlignment = VerticalAlignment.Center, MaxLength = MemoryMethods.MostText, MinWidth = 0, IsEnabled = model.CanChange };
         AutomationProperties.SetAutomationId(box, "memories.add.text");
         AutomationProperties.SetName(box, "Something the model should always know about you");
         var add = new Button { Style = SettingsParts.Style("Ag1SettingsButton"), Content = "Add", IsEnabled = model.CanChange, VerticalAlignment = VerticalAlignment.Center };
@@ -105,6 +105,7 @@ internal sealed class MemoriesView : HostTopicView<MemoriesViewModel>
         add.Click += (_, _) => Faults.Run(() => model.AddAsync(box.Text, CancellationToken.None));
         Enter(box, () => model.AddAsync(box.Text, CancellationToken.None), null);
         Grid line = Line(box, add);
+        line.MinHeight = 0;
         line.Padding = new Thickness(0, 0, 0, 12);
         return line;
     }
@@ -113,7 +114,7 @@ internal sealed class MemoriesView : HostTopicView<MemoriesViewModel>
     {
         if (string.Equals(model.Editing, row.Id, StringComparison.Ordinal) && !folder)
         {
-            var box = new TextBox { Style = SettingsParts.Style("Ag1SettingsTextBox"), Text = row.Text, MaxLength = MemoryMethods.MostText, MinWidth = 0, AcceptsReturn = false };
+            var box = new TextBox { Style = SettingsParts.Style("Ag1SettingsTextBox"), Text = row.Text, VerticalAlignment = VerticalAlignment.Center, MaxLength = MemoryMethods.MostText, MinWidth = 0, AcceptsReturn = false };
             AutomationProperties.SetAutomationId(box, row.AutomationId + ".text");
             AutomationProperties.SetName(box, "The entry's new words");
             box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);

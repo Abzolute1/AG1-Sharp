@@ -76,6 +76,8 @@ internal sealed class ModelMenu
     /// <summary>The menu opened: the composer starts the local model server when it is in use and does not answer (plan revision 139).</summary>
     public Action? MenuOpened { get; set; }
 
+    public Action? CreateImage { get; set; }
+
     /// <summary>The model the selected session talks to was read again or chosen (images of 2026-12-04: whether it sees).</summary>
     public Action? Changed { get; set; }
 
@@ -248,6 +250,13 @@ internal sealed class ModelMenu
             MenuRow key = MenuRow.Action("Set the API key…", "composer.model.key");
             key.Run = () => _sheet.Close(() => _showPage("models"));
             page.Children.Add(key);
+        }
+
+        if (CreateImage is { } create && _shell.SelectedSession is not { IsClosed: true })
+        {
+            MenuRow images = MenuRow.Action("Create image", "composer.model.images");
+            images.Run = () => _sheet.Close(create);
+            page.Children.Add(images);
         }
 
         MenuRow manage = MenuRow.Action("Manage models…", "composer.model.manage");

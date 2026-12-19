@@ -111,11 +111,30 @@ internal sealed record WindowCapture(int Width, int Height, uint[] Pixels)
         long began = TimeProvider.System.GetTimestamp();
         WindowCapture last = Of(handle);
         long since = TimeProvider.System.GetTimestamp();
+        int changes = 0, left = 0, top = 0, right = 0, bottom = 0;
         while (TimeProvider.System.GetElapsedTime(began) < TimeSpan.FromSeconds(10))
         {
             WindowCapture next = Of(handle);
             if (next.Width != last.Width || next.Height != last.Height || !next.Pixels.AsSpan().SequenceEqual(last.Pixels))
             {
+                changes++;
+                if (last.Width == next.Width && last.Height == next.Height && TimeProvider.System.GetElapsedTime(began) > TimeSpan.FromSeconds(9))
+                {
+                    left = next.Width;
+                    top = next.Height;
+                    right = bottom = 0;
+                    for (int index = 0; index < next.Pixels.Length; index++)
+                    {
+                        if (next.Pixels[index] != last.Pixels[index])
+                        {
+                            left = Math.Min(left, index % next.Width);
+                            right = Math.Max(right, index % next.Width);
+                            top = Math.Min(top, index / next.Width);
+                            bottom = Math.Max(bottom, index / next.Width);
+                        }
+                    }
+                }
+
                 last = next;
                 since = TimeProvider.System.GetTimestamp();
             }
@@ -125,7 +144,7 @@ internal sealed record WindowCapture(int Width, int Height, uint[] Pixels)
             }
         }
 
-        throw new TimeoutException("The window kept changing for 10 s.");
+        throw new TimeoutException(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The window kept changing for 10 s. {changes} changes in {last.Width} × {last.Height}, last at ({left}, {top}) to ({right}, {bottom})."));
     }
 
     /// <summary>The share of the pixels that are exactly <paramref name="rgb"/>, a <c>#rrggbb</c> value.</summary>

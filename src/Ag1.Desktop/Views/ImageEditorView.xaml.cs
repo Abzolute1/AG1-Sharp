@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Conversation;
+using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.Presentation.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -9,20 +9,26 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Ag1.Desktop.Views;
 
-/// <summary>One private editing session. Only the owner can submit a picture, save a copy or put one in a draft.</summary>
+/// <summary>Inline controls for one draft. The same instance moves from the start into the newly opened chat.</summary>
 internal sealed partial class ImageEditorView : UserControl
 {
     private readonly ImageVersions _versions = new();
     private readonly ImageBrushSurface _brush;
-    private readonly ContentDialog _dialog = new();
-    private ImageEditorClient? _client;
-    private Func<ImageCanvasBody, CancellationToken, Task<bool>>? _attach;
+    private readonly ShellViewModel? _shell;
+    private readonly DisplayPreferences? _preferences;
+    private ImageComposer? _slot;
     private CancellationTokenSource? _operation;
-    private bool _confirmClose;
     private object? _confirmOldest;
-    private bool _leaving;
+    private bool _confirmClose;
+    private bool _busyDrawing;
+    private string? _restore;
     private bool Cloud => Service.SelectedIndex == 1;
+    private bool Selected => _versions.Selection is { Count: > 0 };
     private bool Busy => _operation is not null;
+    private string Prompt => _slot?.Input.Text ?? string.Empty;
+    internal ImageBar Bar { get; } = new();
+    internal bool Keep => Busy || _versions.Unsaved || Selected;
+    internal string Hint => _versions.Current is null ? "Describe an image" : Selected ? "Describe the change to the selection" : "Describe what to change";
 
     public ImageEditorView()
     {
@@ -30,116 +36,121 @@ internal sealed partial class ImageEditorView : UserControl
         _brush = new ImageBrushSurface(Surface, Tint, [BrushOutline, BrushRing], () => (int)Radius.Value, () => Eraser.IsChecked == true, Changed);
         Viewport.SizeChanged += (_, _) => Fit();
         Radius.ValueChanged += (_, _) => _brush.UpdateBrush();
-        OpenButton.Click += (_, _) => Faults.Run(OpenFileAsync);
+        SizeChanged += (_, _) => Layout();
+        Loaded += (_, _) => Layout();
+        Bar.OpenButton.Click += (_, _) => Open();
+        Bar.LeaveButton.Click += (_, _) => Leave();
+        Bar.SendButton.Click += (_, _) => Send();
+        Bar.StopButton.Click += (_, _) => Cancel();
+        Bar.OptionsButton.Click += (_, _) => OptionsShown(Settings.Visibility != Visibility.Visible);
+        Expand.Click += (_, _) => PaintShown(Painting.Visibility != Visibility.Visible);
+        SaveButton.Click += (_, _) => Faults.Run(SaveAsync);
         AttachButton.Click += (_, _) => Faults.Run(AttachAsync);
         BackButton.Click += (_, _) => Move(-1);
         NextButton.Click += (_, _) => Move(1);
         NewButton.Click += (_, _) =>
         {
             _versions.StartNew();
-            Prompt.Text = string.Empty;
             Present();
-            Prompt.Focus(FocusState.Programmatic);
+            FocusInput();
         };
         UndoMask.Click += (_, _) => Paint(undo: true);
         ClearMask.Click += (_, _) => Paint(undo: false);
         Service.SelectionChanged += (_, _) => Provider();
         Model.TextChanged += (_, _) => Changed();
         Port.TextChanged += (_, _) => Changed();
-        Prompt.TextChanged += (_, _) => Changed();
         Sizes.SelectionChanged += (_, _) => Changed();
         Consent.Checked += (_, _) => Buttons();
         Consent.Unchecked += (_, _) => Buttons();
-        _dialog.PrimaryButtonClick += (_, args) => { args.Cancel = true; Faults.Run(RenderAsync); };
-        _dialog.SecondaryButtonClick += (_, args) => { args.Cancel = true; Faults.Run(SaveAsync); };
-        _dialog.Closing += Closing;
     }
 
-    public static async Task OpenAsync(FrameworkElement view, ShellViewModel? shell, ComposerAttachments? attachments = null)
+    internal ImageEditorView(ShellViewModel shell, DisplayPreferences preferences) : this()
     {
-        if (view.XamlRoot is not { } root || shell is null)
+        _shell = shell;
+        _preferences = preferences;
+        Port.Text = preferences.ImagePort.ToString(CultureInfo.InvariantCulture);
+        Provider();
+        Present();
+    }
+
+    internal void Connect(ImageComposer slot)
+    {
+        _slot = slot;
+        Consent.IsChecked = false;
+        RestoreDraft();
+        Buttons();
+        Layout();
+    }
+
+    internal void Disconnect()
+    {
+        _slot = null;
+        Consent.IsChecked = false;
+    }
+
+    private void FocusInput() => _slot?.Input.Focus(FocusState.Programmatic);
+
+    private void Layout()
+    {
+        if (_slot is null || ActualWidth < 1)
         {
             return;
         }
 
-        var editor = new ImageEditorView { _client = shell.OpenImageEditor() };
-        if (attachments is not null && view is ComposerView composer && shell.Conversation is { } origin)
+        double height = (XamlRoot?.Content as FrameworkElement)?.ActualHeight ?? 720;
+        Scroller.MaxHeight = Math.Clamp(height * 0.45, 96, 400);
+        Viewport.Height = Math.Clamp(Scroller.MaxHeight - 158, 140, 248);
+        _slot.Input.MaxHeight = Math.Clamp(height * 0.20, 60, 180);
+        bool narrow = ActualWidth < 598;
+        Options.ColumnSpacing = narrow ? 0 : 8;
+        Place(Service, 0, narrow);
+        Place(Cloud ? Model : Port, 1, narrow);
+        Place(Sizes, 2, narrow);
+        bool small = ActualWidth < 396;
+        Grid.SetRow(Radius, small ? 1 : 0);
+        Grid.SetColumn(Radius, small ? 0 : 1);
+        Grid.SetColumnSpan(Radius, small ? 5 : 1);
+        Fit();
+    }
+
+    private static void Place(FrameworkElement control, int position, bool narrow)
+    {
+        Grid.SetColumn(control, narrow ? 0 : position);
+        Grid.SetColumnSpan(control, narrow ? 3 : 1);
+        Grid.SetRow(control, narrow ? position : 0);
+    }
+
+    private void OptionsShown(bool show)
+    {
+        Settings.Visibility = Visible(show);
+        if (show)
         {
-            editor._attach = async (image, token) =>
-            {
-                if (!ReferenceEquals(origin, composer.Context?.Shell.Conversation))
-                {
-                    return false;
-                }
-
-                string path = await ComposerImages.StageAsync(image.Png, TimeProvider.System, token).ConfigureAwait(true);
-                if (!ReferenceEquals(origin, composer.Context?.Shell.Conversation))
-                {
-                    return false;
-                }
-
-                await attachments.AttachPathsAsync([path]).ConfigureAwait(true);
-                return origin.Attachments.Items.Any(item => string.Equals(item.FullPath, path, StringComparison.OrdinalIgnoreCase));
-            };
+            Painting.Visibility = Visibility.Collapsed;
+            Scroller.ChangeView(null, 0, null, disableAnimation: true);
         }
 
-        editor.AttachButton.Visibility = Visible(editor._attach is not null);
-        RoutedEventHandler onUnload = (_, _) => editor.Leave();
-        view.Unloaded += onUnload;
-        try
+        Buttons();
+        Layout();
+        if (!show)
         {
-            await editor.ShowAsync(root).ConfigureAwait(true);
-        }
-        finally
-        {
-            view.Unloaded -= onUnload;
+            FocusInput();
         }
     }
 
-    private async Task ShowAsync(XamlRoot root)
+    private void PaintShown(bool show)
     {
-        _dialog.XamlRoot = root;
-        _dialog.Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style;
-        _dialog.PrimaryButtonStyle = Application.Current.Resources["Ag1PrimaryButton"] as Style;
-        _dialog.Content = this;
-        _dialog.Title = "Images";
-        _dialog.PrimaryButtonText = "Generate image";
-        _dialog.SecondaryButtonText = "Save as…";
-        _dialog.CloseButtonText = "Close";
-        _dialog.Resources["ContentDialogMaxWidth"] = 916d;
-        _dialog.Opened += (_, _) => Prompt.Focus(FocusState.Programmatic);
-        Windows.Foundation.TypedEventHandler<XamlRoot, XamlRootChangedEventArgs> adjust = (current, _) => Layout(current);
-        root.Changed += adjust;
-        try
+        Settings.Visibility = Visibility.Collapsed;
+        Painting.Visibility = Visible(show);
+        Buttons();
+        if (show)
         {
-            Layout(root);
-            Provider();
-            Present();
-            if (_client is null)
-            {
-                Feedback.Text = "Connect to AG1 and open Images again.";
-            }
-
-            _ = await _dialog.ShowAsync();
+            Fit();
+            Surface.Focus(FocusState.Programmatic);
         }
-        finally
+        else
         {
-            root.Changed -= adjust;
-            _dialog.Content = null;
-            Leave();
+            FocusInput();
         }
-    }
-
-    private void Layout(XamlRoot root)
-    {
-        Width = Math.Clamp(root.Size.Width - 112, 268, 852);
-        Scroller.MaxHeight = Math.Clamp(root.Size.Height - 236, 160, 590);
-        bool narrow = Width < 734;
-        OptionsColumn.Width = new GridLength(narrow ? 0 : 300);
-        Body.ColumnSpacing = narrow ? 0 : 20;
-        Grid.SetColumn(Settings, narrow ? 0 : 1);
-        Grid.SetRow(Settings, narrow ? 1 : 0);
-        Viewport.Height = Math.Clamp(root.Size.Height - 394, 168, narrow ? 238 : 344);
     }
 
     private void Fit()
@@ -162,8 +173,9 @@ internal sealed partial class ImageEditorView : UserControl
             : new[] { "Square · 512 × 512", "Landscape · 768 × 512", "Portrait · 512 × 768", "Square · 1024 × 1024" };
         Sizes.SelectedIndex = Shape();
         Notice.Text = Cloud
-            ? "Uses your saved OpenAI key. API charges apply outside AG1’s cost totals. Spending limits block this option."
-            : "Uses the checkpoint loaded in WebUI on this PC. Choose a trusted server with its API enabled.";
+            ? "Uses your saved OpenAI key. API charges are separate from your subscription. AG1 blocks requests when a spend limit is set."
+            : "Uses the model loaded on this PC. Check that the port matches your trusted WebUI or sd-server.";
+        Layout();
         Changed();
     }
 
@@ -204,23 +216,31 @@ internal sealed partial class ImageEditorView : UserControl
     private void Present()
     {
         ImageCanvasBody? image = _versions.Current;
-        Photo.Source = image is null ? null : Transcript.Pictures.Bitmap(image.PreviewWidth, image.PreviewHeight, image.Pixels.ToArray());
-        Empty.Visibility = Visible(image is null);
-        Surface.Visibility = PaintTools.Visibility = Visible(image is not null);
+        Thumb.Source = Photo.Source = image is null ? null : Transcript.Pictures.Bitmap(image.PreviewWidth, image.PreviewHeight, image.Pixels.ToArray());
+        Expand.Visibility = Visible(image is not null);
+        FileActions.Visibility = Visible(image is not null);
+        Painting.Visibility = Visibility.Collapsed;
+        Preview.Visibility = Visible(_versions.Count > 0);
         _brush.Use(_versions.Selection);
         Eraser.IsChecked = false;
-        Prompt.PlaceholderText = image is null ? "Describe the image you want to make" : "Describe what should change";
-        if (image is not null)
+        if (image is not null && (image.Width != SizeOfRequest().Width || image.Height != SizeOfRequest().Height))
         {
             Sizes.SelectedIndex = Shape();
         }
 
-        ConsentText.Text = image is null ? "Send this prompt to OpenAI once." : "Send the prompt, full image and any selection to OpenAI once.";
+        ConsentText.Text = image is null ? "Send this prompt to OpenAI once. API charges apply." : "Send this prompt, image and selection to OpenAI once. API charges apply.";
         AutomationProperties.SetName(Consent, ConsentText.Text);
         VersionNumber.Text = image is null ? "New" : string.Create(CultureInfo.InvariantCulture, $"{_versions.Index + 1} / {_versions.Count}");
         Versions.Visibility = Visible(_versions.Count > 1 || _versions.CanGoBack);
-        Fit();
         Changed();
+    }
+
+    internal void PromptChanged()
+    {
+        if (!Busy)
+        {
+            Changed();
+        }
     }
 
     private void Changed()
@@ -231,6 +251,7 @@ internal sealed partial class ImageEditorView : UserControl
         if (!Busy)
         {
             Feedback.Text = string.Empty;
+            Status.Visibility = Visibility.Collapsed;
         }
 
         Buttons();
@@ -238,169 +259,48 @@ internal sealed partial class ImageEditorView : UserControl
 
     private void Buttons()
     {
-        bool ready = !Busy && _client is not null;
         bool image = _versions.Current is not null;
-        bool selected = _versions.Selection is { Count: > 0 };
+        bool options = Settings.Visibility == Visibility.Visible;
+        bool painting = Painting.Visibility == Visibility.Visible;
+        if (_slot is { } slot)
+        {
+            slot.Input.PlaceholderText = Hint;
+            slot.Input.IsReadOnly = Busy;
+            AttachButton.Visibility = Visible(slot.Attach is not null);
+        }
+
+        Consent.Visibility = Visible(Cloud && !_busyDrawing);
+        Preview.Visibility = Visible(!_busyDrawing && _versions.Count > 0);
         Scroller.IsEnabled = !Busy;
-        OpenButton.IsEnabled = ready;
-        NewButton.IsEnabled = image || Prompt.Text.Length > 0;
-        AttachButton.IsEnabled = image && _attach is not null;
+        Bar.OpenButton.IsEnabled = Bar.OptionsButton.IsEnabled = Bar.LeaveButton.IsEnabled = !Busy;
         BackButton.IsEnabled = _versions.CanGoBack;
         NextButton.IsEnabled = _versions.CanGoForward;
-        ClearMask.IsEnabled = selected;
+        ClearMask.IsEnabled = Selected;
         UndoMask.IsEnabled = _versions.Selection?.CanUndo == true;
-        _dialog.PrimaryButtonText = !image ? "Generate image" : selected ? "Edit selection" : "Edit whole image";
-        _dialog.IsPrimaryButtonEnabled = ready && !string.IsNullOrWhiteSpace(Prompt.Text) && Sizes.SelectedIndex >= 0
+        string send = !image ? "Generate image" : Selected ? "Edit selection" : "Edit whole image";
+        AutomationProperties.SetName(Bar.SendButton, send);
+        ToolTipService.SetToolTip(Bar.SendButton, send + " (Enter)");
+        Bar.SendButton.IsEnabled = !Busy && Prompt.Trim().Length is > 0 and <= ImageStudio.MaxPrompt && Sizes.SelectedIndex >= 0
             && (Cloud ? Consent.IsChecked == true && !string.IsNullOrWhiteSpace(Model.Text) : ValidPort(out _));
-        _dialog.IsSecondaryButtonEnabled = image && !Busy;
-        _dialog.CloseButtonText = Busy ? "Stop waiting" : "Close";
+        Bar.SendButton.Visibility = Visible(!Busy);
+        Bar.StopButton.Visibility = Visible(Busy);
+        Bar.StopButton.IsEnabled = _operation?.IsCancellationRequested != true;
+        string shape = Sizes.SelectedIndex switch { 1 => "Landscape", 2 => "Portrait", 3 => "1024 × 1024", _ => "Square" };
+        string model = Cloud ? "OpenAI" : string.Equals(Port.Text, "7860", StringComparison.Ordinal) ? "Local" : "Local " + Port.Text;
+        Bar.Description.Text = options ? "Done" : model + " · " + shape;
+        ToolTipService.SetToolTip(Bar.OptionsButton, options ? "Close image settings" : (Cloud ? Model.Text : "Local WebUI · " + Port.Text) + " · " + Sizes.SelectedItem);
         Progress.Visibility = Visible(Busy);
-        Progress.IsIndeterminate = Busy;
+        Progress.IsActive = Busy;
+        EditLabel.Text = painting ? "Done selecting" : Selected ? "Edit selection" : "Select area";
+        AutomationProperties.SetName(Expand, EditLabel.Text);
         ImageInfo.Text = _versions.Current is { } frame
-            ? string.Create(CultureInfo.InvariantCulture, $"{frame.Width} × {frame.Height}{(frame.Resized ? " · Resized locally" : string.Empty)}. ")
-              + (selected ? "Only the painted area will change." : "Paint to edit a region or leave the image unmarked to edit it all.")
-            : "Images you open stay on this PC until you send them. PNG, JPEG, WebP or BMP up to 8 MB.";
+            ? string.Create(CultureInfo.InvariantCulture, $"{frame.Width} × {frame.Height}{(frame.Resized ? " · Resized locally" : string.Empty)}") : string.Empty;
+        PaintHint.Text = Selected ? "Only the painted area will change." : "Paint the area to change, or leave it empty to edit the whole image.";
+        Visibility = Visible(!_busyDrawing && (options || Cloud || _versions.Count > 0) || Status.Visibility == Visibility.Visible);
     }
 
     private bool ValidPort(out int port) =>
         int.TryParse(Port.Text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is >= 1024 and <= 65535;
 
     private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
-
-    private bool Room(object action)
-    {
-        _confirmClose = false;
-        if (!_versions.WouldDiscard || ReferenceEquals(_confirmOldest, action))
-        {
-            _confirmOldest = null;
-            return true;
-        }
-
-        _confirmOldest = action;
-        Feedback.Text = "The oldest image is unsaved. Repeat this action to replace it, or go back and save it first.";
-        return false;
-    }
-
-    private Task OpenFileAsync() => _client is not { } client || !Room(OpenButton) ? Task.CompletedTask :
-        WorkAsync("Opening on this PC…", async token =>
-        {
-            ImageCanvasBody? next = await EditorFiles.OpenAsync(XamlRoot, client, token).ConfigureAwait(true);
-            token.ThrowIfCancellationRequested();
-            if (next is not null)
-            {
-                _versions.Add(next, generated: false);
-                Present();
-            }
-
-            return string.Empty;
-        });
-
-    private Task RenderAsync()
-    {
-        if (_client is not { } client || !_dialog.IsPrimaryButtonEnabled || !Room(_dialog))
-        {
-            return Task.CompletedTask;
-        }
-
-        _ = ValidPort(out int port);
-        ImageRenderBody request = _versions.Request(Cloud, Prompt.Text, SizeOfRequest(), port, Model.Text, Consent.IsChecked == true);
-        Consent.IsChecked = false;
-        return WorkAsync(Cloud ? "Waiting for OpenAI…" : "Waiting for local WebUI…", async token =>
-        {
-            ImageCanvasBody next = await client.RenderAsync(request, token).ConfigureAwait(true);
-            token.ThrowIfCancellationRequested();
-            _versions.Add(next, generated: true);
-            Present();
-            return _attach is null ? "Image ready. Save a copy or describe your next edit." : "Image ready. Save it, attach it to your draft or describe your next edit.";
-        });
-    }
-
-    private Task SaveAsync() => _versions.Current is not { } image ? Task.CompletedTask :
-        WorkAsync("Choose where to save…", async token =>
-        {
-            if (!await EditorFiles.SaveAsync(XamlRoot, image, token).ConfigureAwait(true))
-            {
-                return string.Empty;
-            }
-
-            _versions.Save();
-            return "Saved as a PNG.";
-        });
-
-    private Task AttachAsync() => _versions.Current is not { } image || _attach is not { } attach ? Task.CompletedTask :
-        WorkAsync("Adding a copy to the draft…", async token =>
-        {
-            bool added = await attach(image, token).ConfigureAwait(true);
-            return added ? "Attached to the draft. Close Images to review it before sending." : "Check that the chat is still open and has room for another image.";
-        });
-
-    private async Task WorkAsync(string progress, Func<CancellationToken, Task<string>> action)
-    {
-        if (Busy || _leaving)
-        {
-            return;
-        }
-
-        using var stop = new CancellationTokenSource();
-        _operation = stop;
-        _confirmOldest = null;
-        _confirmClose = false;
-        Buttons();
-        Feedback.Text = progress;
-        try
-        {
-            Feedback.Text = await action(stop.Token).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            Feedback.Text = "Stopped waiting. A request already sent may still finish at the provider.";
-        }
-        catch (HostCallException refused)
-        {
-            Feedback.Text = ImageEditorClient.Explain(refused);
-        }
-        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or COMException or ArgumentException)
-        {
-            Feedback.Text = error is IOException ? error.Message : "The operation could not finish. Check the file or connection and try again.";
-        }
-        finally
-        {
-            _operation = null;
-            if (!_leaving)
-            {
-                Buttons();
-            }
-        }
-    }
-
-    private void Closing(ContentDialog sender, ContentDialogClosingEventArgs args)
-    {
-        if (_leaving)
-        {
-            return;
-        }
-
-        if (_operation is { } pending)
-        {
-            args.Cancel = true;
-            pending.Cancel();
-        }
-        else if (_versions.Unsaved && !_confirmClose)
-        {
-            args.Cancel = true;
-            _confirmOldest = null;
-            _confirmClose = true;
-            Feedback.Text = "Some generated images are unsaved. Save them first, or close again to discard them.";
-        }
-    }
-
-    private void Leave()
-    {
-        _leaving = true;
-        _operation?.Cancel();
-        if (_dialog.Content is not null)
-        {
-            _dialog.Hide();
-        }
-    }
 }

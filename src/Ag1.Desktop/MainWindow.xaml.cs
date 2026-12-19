@@ -80,6 +80,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
             if (string.Equals(args.PropertyName, nameof(ShellViewModel.Conversation), StringComparison.Ordinal))
             {
                 _follow.Resume();
+                ShowFirstRun();
             }
         };
         Composer.Attach(Context, _follow.Resume);
@@ -153,7 +154,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
     /// <summary>The choices show while they are wanted and no page is open over them.</summary>
     private void ShowFirstRun()
     {
-        if (_choosing && Nav.Page.Length == 0)
+        if (_choosing && Shell.SelectedSession is null && Nav.Page.Length == 0)
         {
             FirstRunScreen.Show();
         }
@@ -175,6 +176,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
     public void Dispose()
     {
         _placement.Keep();
+        StartScreen.Images.Editor?.Cancel();
         Composer.Dispose();
         _theme.Dispose();
         Nav.PropertyChanged -= OnNavigated;

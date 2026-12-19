@@ -60,9 +60,11 @@
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
+          <Grid x:Name="ImagePanel" Grid.Row="0" />
           <TextBox
-              Grid.Row="0"
+              Grid.Row="1"
               x:Name="Box"
               AcceptsReturn="True"
               TextWrapping="Wrap"
@@ -92,7 +94,8 @@
               <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
             </TextBox.Resources>
           </TextBox>
-          <Grid Grid.Row="1" x:Name="Toolbar" Padding="8,0,8,8" ColumnSpacing="4">
+          <Grid x:Name="ImageActions" Grid.Row="2" />
+          <Grid Grid.Row="2" x:Name="Toolbar" Padding="8,0,8,8" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />

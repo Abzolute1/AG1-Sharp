@@ -17,7 +17,8 @@ internal sealed class FoldersView : UserControl, ISettingsTopicView
     private readonly StackPanel _page = new();
     private readonly TextBlock _readOnly = new() { Style = SettingsParts.Style("Ag1SettingsHelp"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock _note = new() { Style = SettingsParts.Style("Ag1TextInterface"), Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap };
-    private readonly StackPanel _progress = new() { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 12, 0, 0) };
+    private readonly ProgressRing _activity = new() { Width = 16, Height = 16, IsActive = false, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _progress = new() { Visibility = Visibility.Collapsed, Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _progressWords = new() { Style = SettingsParts.Style("Ag1SettingsLine"), VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _list = new();
     private readonly Button _grant = new() { Style = SettingsParts.Style("Ag1SettingsPrimary"), Content = "Grant a folder…" };
@@ -31,7 +32,7 @@ internal sealed class FoldersView : UserControl, ISettingsTopicView
         _page.Children.Add(SettingsParts.Lead(FoldersViewModel.Lead));
         _page.Children.Add(_readOnly);
         _page.Children.Add(_note);
-        _progress.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true, VerticalAlignment = VerticalAlignment.Center });
+        _progress.Children.Add(_activity);
         _progress.Children.Add(_progressWords);
         _page.Children.Add(_progress);
         _page.Children.Add(SettingsParts.Heading("Your folders", first: true));
@@ -118,8 +119,12 @@ internal sealed class FoldersView : UserControl, ISettingsTopicView
 
     private void ShowWords()
     {
+        _activity.IsActive = _model?.IsGranting == true;
+        _progress.Visibility = _activity.IsActive ? Visibility.Visible : Visibility.Collapsed;
         if (_model is not { } model)
         {
+            _grant.IsEnabled = false;
+            _readOnly.Visibility = _note.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -128,7 +133,6 @@ internal sealed class FoldersView : UserControl, ISettingsTopicView
         _note.Text = model.Note;
         _note.Visibility = model.HasNote && !model.IsGranting ? Visibility.Visible : Visibility.Collapsed;
         _progressWords.Text = model.Progress.Length > 0 ? model.Progress : "Waiting for you to confirm…";
-        _progress.Visibility = model.IsGranting ? Visibility.Visible : Visibility.Collapsed;
         _grant.IsEnabled = model.CanChange && !model.IsGranting;
         foreach (Button revoke in Revokes())
         {
@@ -178,7 +182,7 @@ internal sealed class FoldersView : UserControl, ISettingsTopicView
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock { Text = row.Name, Style = SettingsParts.Style("Ag1SettingsName") });
+        words.Children.Add(new TextBlock { Text = row.Name, Style = SettingsParts.Style("Ag1SettingsName"), TextWrapping = TextWrapping.Wrap });
         words.Children.Add(new TextBlock { Text = row.RootPath, Style = SettingsParts.Style("Ag1TextCodeSmall"), Foreground = SettingsParts.Brush("Ag1SubtleForegroundBrush"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
         line.Children.Add(words);
         var revoke = new Button { Style = SettingsParts.Style("Ag1SettingsButton"), Content = "Revoke…", IsEnabled = row.CanRevoke && !model.IsGranting, VerticalAlignment = VerticalAlignment.Center };

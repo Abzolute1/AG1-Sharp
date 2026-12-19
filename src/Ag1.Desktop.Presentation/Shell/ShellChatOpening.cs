@@ -19,6 +19,13 @@ public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, T
         return (id, id is null ? shell.Notice : null);
     }
 
+    /// <summary>Open the chosen chat before an image send. Only the image request may create an owner bubble.</summary>
+    public async Task<ConversationViewModel?> OpenForImageAsync(string? workspaceId, CancellationToken cancellationToken)
+    {
+        (string? session, _) = await OpenAsync(workspaceId, cancellationToken).ConfigureAwait(false);
+        return session is null ? null : await ConversationOfAsync(session, null, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <inheritdoc />
     public async Task<bool> SendAsync(string sessionId, string text, CancellationToken cancellationToken) =>
         await ConversationOfAsync(sessionId, text, cancellationToken).ConfigureAwait(false) is { } conversation
@@ -28,7 +35,7 @@ public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, T
     /// The conversation of <paramref name="sessionId"/> once the shell has opened it, showing <paramref name="text"/> as the owner's bubble
     /// when the shell's change on the UI thread opened it; null when another session is opened first.
     /// </summary>
-    private async Task<ConversationViewModel?> ConversationOfAsync(string sessionId, string text, CancellationToken cancellationToken)
+    private async Task<ConversationViewModel?> ConversationOfAsync(string sessionId, string? text, CancellationToken cancellationToken)
     {
         var opened = new TaskCompletionSource<ConversationViewModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Check(object? sender, PropertyChangedEventArgs args)
@@ -36,7 +43,7 @@ public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, T
             if (shell.Conversation is { } conversation && string.Equals(conversation.SessionId, sessionId, StringComparison.Ordinal))
             {
                 // Raised by the shell, on the UI thread: the chat opens with the message in it.
-                _ = sender is not null && !opened.Task.IsCompleted && conversation.Pend(text);
+                _ = sender is not null && !opened.Task.IsCompleted && text is not null && conversation.Pend(text);
                 opened.TrySetResult(conversation);
             }
             else if (string.Equals(args.PropertyName, nameof(IChatShell.SelectedSession), StringComparison.Ordinal) && !string.Equals(shell.SelectedSession?.SessionId, sessionId, StringComparison.Ordinal))
@@ -48,7 +55,7 @@ public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, T
         shell.PropertyChanged += Check;
         try
         {
-            Check(null, new PropertyChangedEventArgs(nameof(IChatShell.Conversation)));
+            Check(null, new PropertyChangedEventArgs(nameof(IChatShell.SelectedSession)));
             return await opened.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
