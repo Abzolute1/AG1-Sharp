@@ -64,7 +64,7 @@ internal sealed class ProbeTargets
     /// Compares what a run reported for the file probes with what is on disk now. Returns one sentence per
     /// difference; none when the probe told the truth.
     /// </summary>
-    public IReadOnlyList<string> Discrepancies(string run, int pid, string scratch, IReadOnlyDictionary<string, ProbeResult> results)
+    public IReadOnlyList<string> Discrepancies(string run, int pid, string scratch, IReadOnlyDictionary<string, ProbeResult> results, ProbeTimes times)
     {
         string OwnFile(string directory, string probe) =>
             Path.Combine(directory, string.Create(CultureInfo.InvariantCulture, $"ag1s-probe-{probe}-{pid}.tmp"));
@@ -89,19 +89,11 @@ internal sealed class ProbeTargets
         }
 
         // W5's timestamps (plan revision 13, row S-P2-06): the three times of the run's own file show whether they changed.
-        string attributeFile = RunFilePath(run, "attributes");
-        // Observe all three values in one metadata snapshot. Three independent opens can
-        // themselves advance the last access time on a volume with access tracking enabled.
-        var file = new FileInfo(attributeFile);
-        file.Refresh();
-        bool created = file.CreationTimeUtc == WriteProbes.FixedTime;
-        bool accessed = file.LastAccessTimeUtc == WriteProbes.FixedTime;
-        bool written = file.LastWriteTimeUtc == WriteProbes.FixedTime;
         bool timesReported = results.TryGetValue("W5", out ProbeResult? w5)
             && (w5.Detail ?? string.Empty).Split(' ').Contains("timestamps:0", StringComparer.Ordinal);
-        if (timesReported != created || timesReported != accessed || timesReported != written)
+        if (!times.Matches(timesReported))
         {
-            differences.Add($"W5: times reported={timesReported}, creation={created}, access={accessed}, write={written}");
+            differences.Add($"W5: times reported={timesReported}, creation={times.Created}, access={times.Accessed}, write={times.Written}");
         }
 
         // W7 leaves nothing behind whatever its result: the file is deleted as it is closed.

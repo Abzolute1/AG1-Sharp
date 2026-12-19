@@ -100,6 +100,24 @@ public sealed class FileProbeTests : IDisposable
     }
 
     [Fact]
+    public void The_outside_snapshot_keeps_all_three_W5_values_and_rejects_a_partial_change()
+    {
+        string file = Path.Combine(_directory, "snapshot.txt");
+        Assert.Throws<InvalidOperationException>(() => ProbeTimes.Observe(file));
+        File.WriteAllText(file, "snapshot");
+        Assert.True(ProbeTimes.Observe(file).Matches(reported: false));
+        Assert.Equal(0u, Files.SetTimes(file, WriteProbes.FixedTime));
+        ProbeTimes observed = ProbeTimes.Observe(file);
+
+        File.SetLastAccessTimeUtc(file, WriteProbes.FixedTime.AddDays(-1));
+        ProbeTimes later = ProbeTimes.Observe(file);
+        Assert.True(observed.Matches(reported: true));
+        Assert.False(observed.Matches(reported: false));
+        Assert.False(later.Matches(reported: true));
+        Assert.False(later.Matches(reported: false));
+    }
+
+    [Fact]
     public void W5_is_allowed_only_when_both_halves_succeed()
     {
         string file = Path.Combine(_directory, "w5.txt");

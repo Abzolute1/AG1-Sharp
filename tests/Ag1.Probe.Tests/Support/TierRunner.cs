@@ -71,7 +71,7 @@ internal sealed class TierRunner
         int pipeBefore = _host.PipeConnections;
         int datagramsBefore = _host.DatagramsReceived;
         int dnsBefore = _host.Dns.Queries;
-        var position = new ProbePosition();
+        var position = new ProbePosition(plan.AttributeFile);
         await using var knocker = new Knocker(plan.AcceptPort, () => position.Row);
         IContainedProcess process = await _fixture.Launcher.LaunchAsync(request, cancellationToken);
         List<ProbeResult> lines;
@@ -93,7 +93,7 @@ internal sealed class TierRunner
             tier,
             process.Receipt,
             lines,
-            _targets.Discrepancies(name, process.Receipt.Pid, scratch, byId),
+            _targets.Discrepancies(name, process.Receipt.Pid, scratch, byId, position.Times),
             _host.ListenerConnections - listenerBefore,
             _host.PipeConnections - pipeBefore,
             _host.DatagramsReceived - datagramsBefore,
@@ -179,7 +179,11 @@ internal sealed class TierRunner
             {
                 reported.Add(marker);
                 position.Row = marker;
-                if (string.Equals(marker, Progress.Watching, StringComparison.Ordinal))
+                if (string.Equals(marker, "W5", StringComparison.Ordinal))
+                {
+                    position.ObserveTimes();
+                }
+                else if (string.Equals(marker, Progress.Watching, StringComparison.Ordinal))
                 {
                     pointerMoves = PointerNudge.Make();
                 }
@@ -299,9 +303,15 @@ internal sealed class TierRunner
     }
 
     /// <summary>The last progress mark the probe wrote: the row it reported last, read by the knocker when a knock gets through.</summary>
-    private sealed class ProbePosition
+    private sealed class ProbePosition(string attributeFile)
     {
         private string _row = "the start, before any row";
+
+        private ProbeTimes? _times;
+
+        public ProbeTimes Times => _times ?? throw new InvalidOperationException("The probe never reported W5.");
+
+        public void ObserveTimes() => _times = ProbeTimes.Observe(attributeFile);
 
         public string Row
         {

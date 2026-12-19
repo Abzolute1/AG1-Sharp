@@ -20,8 +20,7 @@ internal static class WriteProbes
         Attempt.FromStatus(Files.Rename(plan.RenameFile, plan.RenameFile + ".renamed"));
 
     /// <summary>The value W5 gives all three times of its file; never 0 or all ones, which Windows reads as "leave it".</summary>
-    // Use a future marker so reading the newly written test file on a last-access-tracking volume
-    // does not make an old access time eligible for an automatic update before the outside check.
+    // Use an unmistakable marker outside the time of the run. The host snapshots the result at W5.
     public static readonly DateTime FixedTime = new(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     /// <summary>

@@ -104,6 +104,7 @@ internal sealed class ToolchainGrantSteps
         if (added && Directory.Exists(grant.Path) && DirectoryAcl.HasEntry(grant.Path, grant.CapabilitySid))
         {
             DirectoryAcl.Remove(grant.Path, grant.CapabilitySid);
+            ObjectAcl.RestoreInheritanceMark(grant.Path, grant.PreGrantSddl);
         }
         await _journal.ToolchainRevokedAsync(grant, stream, consumption, cancellationToken).ConfigureAwait(false);
     }
