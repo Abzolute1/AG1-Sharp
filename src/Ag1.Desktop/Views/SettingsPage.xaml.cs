@@ -10,10 +10,10 @@ using Microsoft.UI.Xaml.Input;
 namespace Ag1.Desktop.Views;
 
 /// <summary>
-/// Settings' frame (the v13 boards, Cursor's layout): the full-height list at the left with Back and "Search settings", the shown page's
+/// Settings has a grouped list at the left with Back and "Search settings", the shown page's
 /// title with its actions, and the page's own view, made the first time it is shown (<see cref="SettingsViews"/>). Another view opens it at
 /// a named page through the window's navigation (<c>models.local</c>, <c>access</c>, an older name such as <c>models.backends</c>, which
-/// brings its group into view); Escape and Back return to the session. The content column is 664 px (980 for a wide page), centred, its
+/// brings its group into view); Escape and Back return to the session. The content column is 768 px (980 for a wide page), centred, its
 /// width set from the viewport here, never from what the page holds.
 /// </summary>
 internal sealed partial class SettingsPage : UserControl
@@ -22,7 +22,7 @@ internal sealed partial class SettingsPage : UserControl
     public const double Gutter = 32;
 
     /// <summary>The list's width with its words, as the XAML sets it.</summary>
-    private const double ListWide = 252;
+    private const double ListWide = 260;
 
     /// <summary>The list's width as icons alone: a 40 px row inside its 8 px padding either side.</summary>
     private const double ListNarrow = 56;
@@ -40,6 +40,9 @@ internal sealed partial class SettingsPage : UserControl
     private double _viewport;
     private TextBox? _search;
     private bool _narrow;
+    private bool _searchOpen;
+
+    private bool IconsOnly => _narrow && !_searchOpen;
 
     public SettingsPage()
     {
@@ -70,6 +73,14 @@ internal sealed partial class SettingsPage : UserControl
 #endif
         SearchHost.Content = SettingsControls.Search("Search settings", Search, "settings.search", out TextBox box);
         _search = box;
+        FindButton.Content = SettingsNav.Icon(SettingsNav.SearchIcon, 16);
+        FindButton.Click += (_, _) => Find();
+        CloseRail.PointerPressed += (_, args) =>
+        {
+            args.Handled = true;
+            CollapseSearch();
+        };
+        SettingsLayout.Respond(HeadingRow, PageTitle, TitleActions, 200);
 
         var escape = new KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape };
         escape.Invoked += (_, args) =>
@@ -81,6 +92,13 @@ internal sealed partial class SettingsPage : UserControl
                 return;
             }
 
+            if (_searchOpen)
+            {
+                CollapseSearch();
+                FindButton.Focus(FocusState.Keyboard);
+                return;
+            }
+
             Back();
         };
         KeyboardAccelerators.Add(escape);
@@ -88,13 +106,13 @@ internal sealed partial class SettingsPage : UserControl
         find.Invoked += (_, args) =>
         {
             args.Handled = true;
-            _search?.Focus(FocusState.Keyboard);
+            Find();
         };
         KeyboardAccelerators.Add(find);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
 
         // The boards' 1 px between the list's rows: the one measure under the 4 px scale, by design, so it is set here.
-        PageList.Spacing = 1;
+        PageList.Spacing = 0;
         SectionScroll.SizeChanged += (_, args) => Lay(args.NewSize.Width);
         Root.SizeChanged += (_, args) => Narrow(args.NewSize.Width < ListWide + (2 * Gutter) + ReadableColumn);
         context.Shell.PropertyChanged += OnShellChanged;
@@ -218,7 +236,7 @@ internal sealed partial class SettingsPage : UserControl
             ? (AutomationProperties.GetAutomationId(had), had.FocusState)
             : null;
         Fill();
-        SettingsNav.Narrow(SettingsSearch.Rows(PageList), _narrow);
+        UpdateRail();
         if (focused is { } was && SettingsSearch.Rows(PageList).FirstOrDefault(button => string.Equals(AutomationProperties.GetAutomationId(button), was.Id, StringComparison.Ordinal)) is { } successor)
         {
             _ = successor.Focus(was.State);
@@ -229,11 +247,43 @@ internal sealed partial class SettingsPage : UserControl
     {
         if (_query.Trim().Length > 0)
         {
-            SettingsNav.Found(PageList, _query, _shown, chosen => Context?.Nav.Show(chosen), (page, setting) => Faults.Run(() => ShowSettingAsync(page, setting)));
+            SettingsNav.Found(PageList, _query, _shown, Pick, (page, setting) => Faults.Run(() => ShowSettingAsync(page, setting)));
         }
         else
         {
-            SettingsNav.Fill(PageList, _shown, Count, chosen => Context?.Nav.Show(chosen));
+            SettingsNav.Fill(PageList, _shown, Count, Pick);
+        }
+    }
+
+    private void Find()
+    {
+        if (_narrow)
+        {
+            _searchOpen = true;
+            UpdateRail();
+        }
+
+        _ = _search?.Focus(FocusState.Keyboard);
+        _search?.SelectAll();
+    }
+
+    private void Pick(string page)
+    {
+        CollapseSearch();
+        Context?.Nav.Show(page);
+    }
+
+    private void CollapseSearch()
+    {
+        if (_searchOpen)
+        {
+            _searchOpen = false;
+            if (_search is { Text.Length: > 0 } field)
+            {
+                field.Text = string.Empty;
+            }
+
+            UpdateRail();
         }
     }
 
@@ -246,6 +296,7 @@ internal sealed partial class SettingsPage : UserControl
     /// <summary>Shows <paramref name="page"/> and brings the row of <paramref name="setting"/> into view.</summary>
     private Task ShowSettingAsync(string page, string setting)
     {
+        CollapseSearch();
         if (string.Equals(Context?.Nav.Page, page, StringComparison.Ordinal))
         {
             Reveal(setting);
@@ -296,7 +347,8 @@ internal sealed partial class SettingsPage : UserControl
 
         _viewport = width;
         bool wide = SettingsSection.Of(_shown) is { Wide: true };
-        ContentColumn.Width = Math.Max(0, Math.Min(wide ? SettingsSection.WideColumnWidth : SettingsSection.ColumnWidth, width - (2 * Gutter)));
+        double gutter = width < 500 ? 16 : Gutter;
+        ContentColumn.Width = Math.Max(0, Math.Min(wide ? SettingsSection.WideColumnWidth : SettingsSection.ColumnWidth, width - (2 * gutter)));
     }
 
     /// <summary>The list as icons alone, or with its words again; the search is put away while it is narrow.</summary>
@@ -308,15 +360,26 @@ internal sealed partial class SettingsPage : UserControl
         }
 
         _narrow = narrow;
-        if (narrow && _search is { Text.Length: > 0 } search)
+        _searchOpen = narrow && _search is { Text.Length: > 0 };
+        NavColumn.Width = new GridLength(narrow ? ListNarrow : ListWide);
+        UpdateRail();
+        ListWidthChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdateRail()
+    {
+        bool compact = IconsOnly;
+        Rail.Width = compact ? ListNarrow : ListWide;
+        CloseRail.Visibility = _searchOpen ? Visibility.Visible : Visibility.Collapsed;
+        SectionScroll.IsHitTestVisible = !_searchOpen;
+        SearchHost.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        FindButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        foreach (TextBlock category in PageList.Children.OfType<TextBlock>())
         {
-            search.Text = string.Empty;
+            category.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        NavColumn.Width = new GridLength(narrow ? ListNarrow : ListWide);
-        SearchHost.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
-        SettingsNav.Narrow(BackHost.Content is Button back ? [back, .. SettingsSearch.Rows(PageList)] : SettingsSearch.Rows(PageList), narrow);
-        ListWidthChanged?.Invoke(this, EventArgs.Empty);
+        SettingsNav.Narrow(BackHost.Content is Button back ? [back, .. SettingsSearch.Rows(PageList)] : SettingsSearch.Rows(PageList), compact);
     }
 
     /// <summary>
@@ -392,12 +455,13 @@ internal sealed partial class SettingsPage : UserControl
             && SettingsSearch.Rows(PageList).FirstOrDefault(row => string.Equals(AutomationProperties.GetAutomationId(row), section.AutomationId, StringComparison.Ordinal)) is { } local)
         {
             SettingsNav.SetCount(local, section, Count(section.Page));
-            SettingsNav.Narrow([local], _narrow);
+            SettingsNav.Narrow([local], IconsOnly);
         }
     }
 
     private void Back()
     {
+        CollapseSearch();
         _current?.Left();
         Context?.Nav.Show(string.Empty);
     }

@@ -42,27 +42,25 @@ public sealed record ThemeSurfaces(
     string SwitchOn)
 {
     /// <summary>
-    /// Graphite's ladder, the neutral greys of the owner's Cursor screenshot (2026-12-03): a hovered row #1c1c1c, a button #262626 and a
-    /// step lighter under the pointer, hairlines #262626, edges #2c2c2c, Settings' panels #1c1c1c and the switch's blue. No top light:
-    /// Cursor's controls are flat.
+    /// Graphite separates rows with a fine rule and gives fields their own stronger outline.
     /// </summary>
     public static ThemeSurfaces Graphite { get; } = new(
-        RowHover: "#1c1c1c",
-        RowPressed: "#202020",
+        RowHover: "#272727",
+        RowPressed: "#303030",
         Control: "#262626",
-        ControlHover: "#2e2e2e",
-        ControlDisabled: "#1a1a1a",
-        FaintBorder: "#262626",
-        ControlBorder: "#2c2c2c",
-        ControlBorderHover: "#3a3a3a",
-        FieldBorderHover: "#5c5c5c",
+        ControlHover: "#333333",
+        ControlDisabled: "#202020",
+        FaintBorder: "#2b2b2b",
+        ControlBorder: "#383838",
+        ControlBorderHover: "#505050",
+        FieldBorderHover: "#626262",
         Focus: "#a6a6a6",
         Highlight: "#00ffffff",
         QuietHover: "#0fffffff",
         QuietPressed: "#0affffff",
         PrimaryPressed: "#d6d6d6",
-        Panel: "#1c1c1c",
-        SwitchOn: "#2f7de1");
+        Panel: "#212121",
+        SwitchOn: "#1484ef");
 
     /// <summary>The ladder of <paramref name="theme"/>.</summary>
     public static ThemeSurfaces Of(ThemeTokens theme)

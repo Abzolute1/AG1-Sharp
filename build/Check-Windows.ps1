@@ -163,17 +163,23 @@ switch ($Group) {
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
-            Native = @(
-                'Calm.CalmUiTests'
+            Gallery = @(
+                'Evidence.PolishAuditTests'
+            )
+            Interface = @(
+                'Evidence.SettingsConnectionsBoardTests',
+                'Evidence.SettingsBackendsUsageBoardTests',
+                'Evidence.SettingsBehaviourBoardTests',
+                'Evidence.SettingsBoardTests',
+                'Evidence.SettingsScreenshotTests',
+                'Settings.SettingsFocusUiTests'
             )
             Sessions = @(
-                'Conversation.TranscriptScrollTests'
-            )
-            Gallery = @(
-                'Evidence.TranscriptScreenshotTests',
-                'Evidence.ShellScreenshotTests',
-                'Evidence.ChromeScreenshotTests',
-                'Evidence.AnswerPictureScreenshotTests'
+                'Accessibility.AutomationTreeTests',
+                'Theme.ThemeChoiceUiTests',
+                'Evidence.KeepServerScreenshotTests',
+                'Evidence.MemoriesScreenshotTests',
+                'Evidence.SkillsReviewTests'
             )
         }
         foreach ($class in $cases[$Group]) {

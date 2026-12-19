@@ -20,17 +20,14 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Native
-            label: Windows 11 motion and streaming
-            os: windows-11-arm
-          - phase: Sessions
-            label: Windows 11 reader movement
-            os: windows-11-arm
-          - phase: Sessions
-            label: Native x64 reader movement
-            os: windows-2025
           - phase: Gallery
-            label: Windows 11 transcript and shell
+            label: Settings at different scales
+            os: windows-11-arm
+          - phase: Interface
+            label: Settings forms and focus
+            os: windows-11-arm
+          - phase: Sessions
+            label: Control names and local servers
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62
@@ -46,3 +43,17 @@ jobs:
       - name: Check under the disposable test account
         shell: pwsh
         run: ./build/Invoke-HostedGate.ps1 -Phase ${{ matrix.phase }}
+      - name: Collect the synthetic Settings windows
+        if: always() && matrix.phase == 'Gallery'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-samples
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            artifacts/ui-polish/settings-*/shot-dark-default-100.png
+            artifacts/ui-polish/settings-*/shot-light-default-100.png
+            artifacts/ui-polish/settings-*/shot-dark-default-125.png
+            artifacts/ui-polish/settings-*/shot-dark-min-150.png
+            artifacts/ui-polish/settings-*/shot-dark-default-middle-125.png
+            artifacts/ui-polish/settings-*/shot-dark-default-end-125.png

@@ -28,6 +28,8 @@ public sealed class PolishAuditTests
         ("settings.topic.usage", "Usage and cost", "settings-usage"),
         ("settings.section.access", "Access", "settings-access"),
         ("settings.topic.agents", "Agents", "settings-agents"),
+        ("settings.topic.memories", "Memories", "settings-memories"),
+        ("settings.topic.skills", "Skills", "settings-skills"),
         ("settings.topic.memory", "Working memory", "settings-memory"),
         ("settings.topic.mcp", "MCP servers", "settings-mcp"),
         ("settings.topic.github", "GitHub", "settings-github"),

@@ -74,10 +74,10 @@ internal static class SettingsParts
     public static Grid Setting(string name, TextBlock? line, FrameworkElement? control)
     {
         double pad = Theming.LiveAppearance.Sizes.RowPadding;
-        var row = new Grid { ColumnSpacing = 16, Padding = new Thickness(16, pad, 16, pad), MinHeight = 20 + (2 * pad), Tag = SettingMark + name };
+        var row = new Grid { ColumnSpacing = 16, Padding = new Thickness(0, pad + 2, 0, pad + 2), MinHeight = 20 + (2 * pad), Tag = SettingMark + name };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = 552 };
         words.Children.Add(new TextBlock { Text = name, Style = Style("Ag1SettingsName"), TextWrapping = TextWrapping.Wrap });
         if (line is not null)
         {
@@ -90,9 +90,9 @@ internal static class SettingsParts
         if (control is not null)
         {
             control.VerticalAlignment = VerticalAlignment.Center;
-            EndOnEdge(control);
             Grid.SetColumn(control, 1);
             row.Children.Add(control);
+            SettingsLayout.Respond(row, words, control);
         }
 
         return row;
@@ -102,16 +102,16 @@ internal static class SettingsParts
     public static Grid Row(string words, UIElement? end, string? name = null)
     {
         double pad = Theming.LiveAppearance.Sizes.RowPadding;
-        var row = new Grid { MinHeight = 20 + (2 * pad), Padding = new Thickness(16, pad, 16, pad), ColumnSpacing = 16, Tag = SettingMark + words };
+        var row = new Grid { MinHeight = 20 + (2 * pad), Padding = new Thickness(0, pad + 2, 0, pad + 2), ColumnSpacing = 16, Tag = SettingMark + words };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new TextBlock { Text = words, Style = Style("Ag1TextInterface"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
         if (end is FrameworkElement placed)
         {
-            EndOnEdge(placed);
             Grid.SetColumn(placed, 1);
             placed.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(placed);
+            SettingsLayout.Respond(row, (FrameworkElement)row.Children[0], placed, 180);
         }
 
         if (name is not null)
@@ -125,7 +125,7 @@ internal static class SettingsParts
     /// <summary>A key-value row of a panel: the key in the secondary colour in a 160 px column, the value, ids in mono, selectable.</summary>
     public static Grid Fact(string key, string value, string automationId, bool code = false)
     {
-        var row = new Grid { MinHeight = 40, ColumnSpacing = 16, Padding = new Thickness(16, 8, 16, 8), Tag = SettingMark + key };
+        var row = new Grid { MinHeight = 40, ColumnSpacing = 16, Padding = new Thickness(0, 10, 0, 10), Tag = SettingMark + key };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.Children.Add(new TextBlock { Text = key, Style = Style("Ag1TextInterface"), Foreground = Brush("Ag1MutedForegroundBrush"), VerticalAlignment = VerticalAlignment.Center });
@@ -145,7 +145,7 @@ internal static class SettingsParts
     }
 
     /// <summary>A quiet line of help or a note at the foot of a group, 8 px under its panel and 8 px in.</summary>
-    public static TextBlock Foot(string words) => new() { Text = words, Style = Style("Ag1SettingsHelp"), Margin = new Thickness(8, 8, 8, 0), TextWrapping = TextWrapping.Wrap };
+    public static TextBlock Foot(string words) => new() { Text = words, Style = Style("Ag1SettingsHelp"), Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
 
     /// <summary>Key caps: each key of <paramref name="keys"/> in its own small raised cap.</summary>
     public static StackPanel Keys(string keys)
@@ -227,15 +227,6 @@ internal static class SettingsParts
 
     /// <summary>A quiet button's inset (Tokens.xaml): a quiet button at a row's edge is drawn out by it, so its words meet the edge.</summary>
     public static double QuietInset => ((Thickness)Application.Current.Resources["Ag1SettingsQuietPadding"]).Left;
-
-    /// <summary>Draws a quiet button at a row's end out by its inset, so its words end on the line the other rows' controls end on.</summary>
-    private static void EndOnEdge(FrameworkElement control)
-    {
-        if (control is Button { Style: { } style } && ReferenceEquals(style, Style("Ag1SettingsQuiet")))
-        {
-            control.Margin = new Thickness(control.Margin.Left, control.Margin.Top, -QuietInset, control.Margin.Bottom);
-        }
-    }
 
     /// <summary>A style of the theme.</summary>
     public static Style Style(string key) => (Style)Application.Current.Resources[key];

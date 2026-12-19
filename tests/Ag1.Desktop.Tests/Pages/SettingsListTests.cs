@@ -4,18 +4,23 @@ using Ag1.Desktop.Presentation.Shell;
 namespace Ag1.Desktop.Tests.Pages;
 
 /// <summary>
-/// Settings in Cursor's layout (the v13 boards, 2026-12-03): one flat list of pages with icons, the older names and the first-run choices
-/// leading to the page that holds what they named, and "Search settings" finding pages and single settings by their words.
+/// Settings keeps stable page IDs, predictable keyboard order and links to individual settings.
 /// </summary>
 public sealed class SettingsListTests
 {
     [Fact]
-    public void The_list_is_the_boards_fourteen_pages_skills_and_memories_each_with_an_icon_and_its_own_automation_id()
+    public void The_nav_groups_related_pages_with_stable_icons_and_unique_automation_ids()
     {
         Assert.Equal(
-            ["settings", "appearance", "models", "models.local", "models.usage", "access", "models.agents", "models.memories", "models.memory", "models.skills", "connections", "connections.github", "connections.web", "workspaces", "keyboard", "about"],
+            ["settings", "appearance", "keyboard", "models", "models.local", "models.agents", "models.usage", "models.memories", "models.memory", "models.skills", "connections", "connections.github", "connections.web", "access", "workspaces", "about"],
             SettingsSection.Areas.Select(static page => page.Page),
             StringComparer.Ordinal);
+        Assert.Equal(["App", "Models and agents", "Personalization", "Integrations", "System"], SettingsSection.Areas.Select(static page => page.Category).Distinct(StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.All(SettingsSection.Areas.GroupBy(static page => page.Category, StringComparer.Ordinal), static group =>
+        {
+            int first = SettingsSection.Areas.ToList().IndexOf(group.First());
+            Assert.Equal(group, SettingsSection.Areas.Skip(first).Take(group.Count()));
+        });
         Assert.All(SettingsSection.Areas, static page => Assert.False(string.IsNullOrWhiteSpace(page.Icon), page.Label));
         Assert.Equal(SettingsSection.Areas.Count, SettingsSection.Areas.Select(static page => page.AutomationId).Distinct(StringComparer.Ordinal).Count());
 
@@ -29,7 +34,7 @@ public sealed class SettingsListTests
     public void Only_the_pages_that_need_the_width_take_the_wide_column()
     {
         Assert.Equal(["models.usage"], SettingsSection.Areas.Where(static page => page.Wide).Select(static page => page.Page), StringComparer.Ordinal);
-        Assert.Equal((664d, 980d), (SettingsSection.ColumnWidth, SettingsSection.WideColumnWidth));
+        Assert.Equal((768d, 980d), (SettingsSection.ColumnWidth, SettingsSection.WideColumnWidth));
     }
 
     [Theory]
