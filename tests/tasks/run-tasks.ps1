@@ -41,6 +41,7 @@ Set-StrictMode -Version 2
 # Native programs write to stderr; that is not a failure of this script.
 $ErrorActionPreference = 'Continue'
 $here = $PSScriptRoot
+. (Join-Path $here 'ReadEvidence.ps1')
 $repo = (Resolve-Path (Join-Path $here '..\..')).Path
 if (-not $Artifacts) { $Artifacts = Join-Path $repo 'artifacts' }
 $tasks = @(Get-ChildItem $here -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'task.json') } | Where-Object { -not $Only -or $Only -contains $_.Name })
@@ -73,6 +74,7 @@ function Invoke-Check([string]$task, [string]$workspace, [string]$final) {
 $scratch = Join-Path $Artifacts ('tasks\scratch\' + [Guid]::NewGuid().ToString('N'))
 
 if ($SelfTest) {
+    try { & (Join-Path $here 'Test-ReadEvidence.ps1') } catch { throw "Read evidence self-test failed. $_" }
     $bad = 0
     foreach ($t in $tasks) {
         foreach ($case in 'start', 'reference') {
@@ -176,8 +178,23 @@ for ($run = 1; $run -le $Runs; $run++) {
         } else {
             Invoke-Check $t.FullName $ws $final
         }
-        if (-not $check.Passed) { $failures++ }
+        $answerPassed = $check.Passed
         $events = @(if (Test-Path (Join-Path $out 'journal.jsonl')) { Get-Content (Join-Path $out 'journal.jsonl') | ForEach-Object { $_ | ConvertFrom-Json } })
+        $evidence = $null
+        if ($t.Name -in 'long-recall', 'many-reads') {
+            try {
+                $digest = if ($answerPassed -and $t.Name -eq 'long-recall') {
+                    (Get-FileHash -LiteralPath (Join-Path $ws 'report.txt') -Algorithm SHA256 -ErrorAction Stop).Hash
+                } else { $null }
+                $evidence = Get-ReadEvidenceProblem $t.FullName $events $digest
+            } catch {
+                $evidence = "Cannot verify read evidence. $($_.Exception.Message)"
+            }
+            if ($evidence -and $answerPassed) {
+                $check = [pscustomobject]@{ Passed = $false; Why = $evidence }
+            }
+        }
+        if (-not $check.Passed) { $failures++ }
         $usages = @(Get-ChildItem (Join-Path $out 'responses') -Filter *.sse -ErrorAction SilentlyContinue | ForEach-Object { Read-Usage $_.FullName })
         $calls = [ordered]@{}; $events | Where-Object { $_.type -eq 'op.proposed' } | Group-Object { $_.payload.kind } | Sort-Object Name | ForEach-Object { $calls[$_.Name] = $_.Count }
         $refused = [ordered]@{}; $events | Where-Object { $_.type -eq 'op.failed' } | Group-Object { $_.payload.errorCode } | Sort-Object Name | ForEach-Object { $refused[$_.Name] = $_.Count }
@@ -187,6 +204,8 @@ for ($run = 1; $run -le $Runs; $run++) {
             approval = $policy
             exitCode = $trialExit
             passed = $check.Passed
+            answerPassed = $answerPassed
+            readEvidenceProblem = $evidence
             why = $(if ($check.Passed) { $null } else { $check.Why })
             ended = $(if ($turn) { $turn.Matches[0].Groups[1].Value } else { 'no end' })
             requests = $usages.Count
@@ -212,6 +231,12 @@ for ($run = 1; $run -le $Runs; $run++) {
     [IO.File]::WriteAllText((Join-Path $runDir 'results.json'), ($doc | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
     $lines = @("# $Name run $run", '', "commit $($meta.commit), model file $($meta.modelFile)", '', '| task | passed | ended | requests | tool calls | failed | tokens in/out | largest | short of output reserve | exceeded window | wall s |', '|---|---|---|---|---|---|---|---|---|---|---|')
     foreach ($r in $results) { $lines += '| {0} | {1} | {2} | {3} | {4} | {5} | {6}/{7} | {8} | {9} | {10} | {11} |' -f $r.task, $r.passed, $r.ended, $r.requests, (($r.toolCalls.Values | Measure-Object -Sum).Sum), (($r.failedByCode.Values | Measure-Object -Sum).Sum), $r.tokensIn, $r.tokensOut, $r.largestRequest, $r.insufficientOutputRoom, $r.exceededWindow, $r.wallSeconds }
+    foreach ($result in $results) {
+        if ($result.readEvidenceProblem) {
+            $lines += ''
+            $lines += "**$($result.task)** $($result.readEvidenceProblem)"
+        }
+    }
     [IO.File]::WriteAllText((Join-Path $runDir 'summary.md'), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 }
 if ($failures) { "$failures trials failed"; exit 1 }
