@@ -40,7 +40,7 @@ internal sealed class SessionRequests
     }
 
     /// <summary>The methods this class answers.</summary>
-    public static bool Handles(string method) => method is UiMethods.SessionList or UiMethods.PromptSend or UiMethods.GoalStart or UiMethods.TurnStop
+    public static bool Handles(string method) => method is UiMethods.SessionList or UiMethods.PromptSend or UiMethods.GoalStart or UiMethods.TurnStop or UiMethods.TurnSteer
         or SessionMethods.Rename or SessionMethods.Pin or SessionMethods.Archive or SessionMethods.Delete or RetentionMethods.Plan;
 
     /// <summary>A session's agents settings for <c>session.list</c> (parallel subagents of 2026-12-03); none for a Host without them.</summary>
@@ -97,6 +97,10 @@ internal sealed class SessionRequests
                     goal.NoPlanOffer == true)
                 { Invoked = invoked };
                 return IpcBody.Encode(await TurnAsync(from, goal.SessionId, (actor, stop) => actor.StartGoalAsync(spec, from.IsOwner, stop), cancellationToken).ConfigureAwait(false));
+            case UiMethods.TurnSteer:
+                TurnSteerBody update = IpcBody.Decode<TurnSteerBody>(request.Body);
+                RequireNotDeleted(update.SessionId);
+                return IpcBody.Encode(new TurnSteerResultBody(await _sessions.SteerAsync(update.SessionId, update.TurnId, update.Text, cancellationToken).ConfigureAwait(false)));
             case UiMethods.TurnStop:
                 return IpcBody.Encode(new TurnStopResultBody(_sessions.StopTurn(IpcBody.Decode<SessionRefBody>(request.Body).SessionId)));
             case RetentionMethods.Plan:

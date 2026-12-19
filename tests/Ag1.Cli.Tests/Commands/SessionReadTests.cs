@@ -13,6 +13,23 @@ public sealed class SessionReadTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void An_update_follows_its_calls_and_precedes_the_next_answer_in_both_views()
+    {
+        var call = new ConversationCallBody("check", "ls", "Listed files", "{}", "done", null);
+        var first = new ConversationAnswerBody(1, "Checking.", false, string.Empty, false, ["ls"], default, 100, 8, 50, [call]) { Steering = "Status please.\x1b[2J" };
+        var second = new ConversationAnswerBody(2, "All done.", false, string.Empty, false, [], default, 130, 5, 100);
+        var turn = new ConversationTurnBody(new TurnId(7), 31, "Check this.", false, [first, second]);
+        string printed = SessionCommands.Transcript(turn);
+        Assert.Contains("--- user update after request 1\nStatus please.", printed, StringComparison.Ordinal);
+        Assert.DoesNotContain('\x1b', printed);
+        Assert.True(printed.IndexOf("--- call ls", StringComparison.Ordinal) < printed.IndexOf("--- user update", StringComparison.Ordinal));
+        Assert.True(printed.IndexOf("--- user update", StringComparison.Ordinal) < printed.IndexOf("--- assistant, request 2", StringComparison.Ordinal));
+        Json.JsonDocuments.Turn read = Json.JsonMapping.Turn(turn, null);
+        Assert.Equal(first.Steering, read.Answers[0].Steering);
+        Assert.Null(read.Answers[1].Steering);
+    }
+
+    [Fact]
     public void A_turn_prints_its_prompt_each_answers_reasoning_and_words_and_each_call_cleaned_for_the_terminal()
     {
         var call = new ConversationCallBody("call_1", "write", "Wrote Weapon.js", """{"path":"Weapon.js"}""", "completed", "42 lines");

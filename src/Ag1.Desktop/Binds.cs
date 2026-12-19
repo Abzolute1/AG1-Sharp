@@ -52,7 +52,7 @@ internal static class Binds
     internal static string ComposerHint(SessionItem? selected, int turns, bool running, bool offered = false) => selected switch
     {
         { IsClosed: true } => "This session is closed.",
-        _ when running => "Reply, or queue a follow-up with Ctrl+Enter",
+        _ when running => "Send an update, or Ctrl+Enter to queue",
 
         // A decision card shows its buttons above (2026-12-10): they are shortcuts, and a reply of the owner's own answers it as well.
         _ when offered => "Or write your own reply",
@@ -60,17 +60,17 @@ internal static class Binds
         _ => "Reply…",
     };
 
-    /// <summary>Send shows while no turn runs, and while one runs once there is something to queue; Stop shows otherwise.</summary>
+    /// <summary>During a turn, show Send when there is text to offer.</summary>
     internal static Visibility SendShown(bool running, string text) => !running || !string.IsNullOrWhiteSpace(text) ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The automation id of a session's rename field.</summary>
     internal static string RenameId(string sessionId) => "sidebar.rename." + sessionId;
 
-    /// <summary>What the send button says: it queues while a turn runs.</summary>
-    internal static string SendTip(bool running) => running ? "Queue it for when the turn ends (Enter)" : "Send (Enter)";
+    /// <summary>What Enter does with plain text while the model is working.</summary>
+    internal static string SendTip(bool running) => running ? "Send after this step (Enter). Files, plans and goals wait for a new turn." : "Send (Enter)";
 
-    /// <summary>Stop shows while a turn runs and the input is empty.</summary>
-    internal static Visibility StopShown(bool running, string text) => running && string.IsNullOrWhiteSpace(text) ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Queue is the explicit alternative to steering a running turn.</summary>
+    internal static Visibility QueueShown(bool running, string text) => running && !string.IsNullOrWhiteSpace(text) ? Visibility.Visible : Visibility.Collapsed;
 
     internal static string GoalName(string? objective, string? state) => $"Goal, {state}. {objective}. Show details and actions";
 

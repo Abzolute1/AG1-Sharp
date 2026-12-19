@@ -27,7 +27,7 @@ internal static class ConversationItems
                 answer.ElapsedMs,
                 answer.Calls is null ? null : [.. answer.Calls.Select(call => new ToolCallItem(turnId, call.Id, call.Name, call.Summary, call.Arguments, call.Outcome, call.Detail, SourcesOf(call.Sources), call.Level) { Images = call.Images })],
                 answer.Timing is { } timing ? new ServerTiming(timing.PromptTokens, timing.PromptMicros, timing.Generated, timing.GeneratedMicros) : null,
-                answer.Images))],
+                answer.Images) { Steering = answer.Steering })],
             turn.Outcome,
             turn.EndedSeq,
             turn.ElapsedMs,

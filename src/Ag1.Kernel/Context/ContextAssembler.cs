@@ -104,16 +104,21 @@ internal sealed class ContextAssembler
 
     private long NextSeq => _branch.Count + 1;
 
-    /// <summary>
-    /// Appends the user's message of a new turn, each file attached to it in the envelope of a <c>read</c> result (2026-12-03), and each
-    /// image the Host stored for it as an image of the message, by reference (images of 2026-12-04).
-    /// </summary>
+    /// <summary>Append a prompt, keeping attached files inside their tool envelopes and images by reference.</summary>
     public void AddPrompt(string prompt)
     {
         (string text, IReadOnlyList<AttachedImage> images) = AttachedImageBlocks.Split(prompt);
-        var message = new UserMessage(AttachedFiles.Enveloped(Skills.SkillPrompt.Framed(text, _options.Skills is not null), _boundary, _catalog), images.Count == 0 ? null : [.. images.Select(static image => image.Image)]);
+        string words = AttachedFiles.Enveloped(Skills.SkillPrompt.Framed(text, _options.Skills is not null), _boundary, _catalog);
+        AddUser(new UserMessage(words, images.Count == 0 ? null : [.. images.Select(static image => image.Image)]), update: false);
+    }
+
+    /// <summary>Mid-turn updates are owner text. They never expand into attachments or other directives.</summary>
+    public void AddUpdate(string text) => AddUser(new UserMessage(text), update: true);
+
+    private void AddUser(UserMessage message, bool update)
+    {
         Projected written = _store.Add(NextSeq, Rung.Verbatim, Projected.Written(message));
-        _branch.Add(new UserItem(NextSeq, (UserMessage)written.Message!));
+        _branch.Add(new UserItem(NextSeq, (UserMessage)written.Message!) { IsUpdate = update });
     }
 
     /// <summary>
@@ -207,7 +212,7 @@ internal sealed class ContextAssembler
 
             _branch.Add(one.Message switch
             {
-                UserMessage user => new UserItem(one.Seq, user),
+                UserMessage user => new UserItem(one.Seq, user) { IsUpdate = _record.Context.IsUpdate(one.Seq) },
                 TailMessage tail => new TailItem(one.Seq, tail),
                 AssistantMessage answer => _linker.Link(new AssistantItem(one.Seq, answer) { OutputTokens = _record.Context.OutputTokens(one.Seq) }, turn: null, pending),
                 ToolResultMessage result => Recorded(one.Seq, result, one.Artifacts.FirstOrDefault(static artifact => artifact is { Record.Kind: ArtifactKind.Result })),

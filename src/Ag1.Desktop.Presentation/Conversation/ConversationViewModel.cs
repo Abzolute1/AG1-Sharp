@@ -38,6 +38,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         _ui = ui;
         _sessionId = Ag1.Domain.Ids.SessionId.Parse(sessionId);
         SessionId = sessionId;
+        Update = new TurnUpdate(connection, _sessionId, () => Reread(all: false));
         Speed = new DecodeSpeed(time ?? TimeProvider.System);
         Transcript = new TranscriptViewModel(time ?? TimeProvider.System) { Results = new CallResults(connection, ui, _sessionId) { Sites = SiteMarks.Over(connection, ui) } };
         _batch = new StreamBatch(ui, Transcript.Text, Transcript.Thinking);
@@ -78,6 +79,9 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
 
     /// <summary>The follow-ups queued while a turn runs, sent in order as each turn ends.</summary>
     public FollowUps Queue { get; } = new();
+
+    /// <summary>An update offered before the running turn's next model request.</summary>
+    public TurnUpdate Update { get; }
 
     /// <summary>The files attached to the message being written, sent with it.</summary>
     public Attachments Attachments { get; init; } = new();

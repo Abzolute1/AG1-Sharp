@@ -64,6 +64,8 @@ namespace Ag1.Contracts.Json;
 [JsonSerializable(typeof(SessionDeleteResultBody))]
 [JsonSerializable(typeof(SessionChangedBody))]
 [JsonSerializable(typeof(TurnStopResultBody))]
+[JsonSerializable(typeof(TurnSteerBody))]
+[JsonSerializable(typeof(TurnSteerResultBody))]
 [JsonSerializable(typeof(SiteIconBody))]
 [JsonSerializable(typeof(ImageReadBody))]
 [JsonSerializable(typeof(ImageReadResultBody))]

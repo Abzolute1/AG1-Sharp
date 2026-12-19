@@ -138,15 +138,22 @@ public sealed record RecordedMessage(long MessageSeq, Sha256Digest Digest, long 
 /// <param name="Messages">The messages, in the order of their positions.</param>
 public sealed record ContextRecorded(TurnId TurnId, IReadOnlyList<RecordedMessage> Messages) : EventPayload
 {
+    /// <summary>The request whose answer and complete tool batch precede this single owner message, if it arrived mid-turn.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? SteeredAfter { get; init; }
+
+    /// <summary>Maximum length of one mid-turn text update, in UTF-16 code units.</summary>
+    public const int MaxSteeringChars = 8_192;
+
     /// <summary>The most messages one event carries; more go into several events of the same batch.</summary>
     public const int MaxEntries = 2_000;
 
     /// <summary>Value equality, including the messages one by one.</summary>
     public bool Equals(ContextRecorded? other) =>
-        other is not null && TurnId == other.TurnId && Messages.SequenceEqual(other.Messages);
+        other is not null && TurnId == other.TurnId && SteeredAfter == other.SteeredAfter && Messages.SequenceEqual(other.Messages);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(TurnId, Messages.Count);
+    public override int GetHashCode() => HashCode.Combine(TurnId, Messages.Count, SteeredAfter);
 }
 
 /// <summary>

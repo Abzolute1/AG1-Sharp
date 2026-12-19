@@ -145,6 +145,16 @@ ag1s run --prompt "List the projects and their tests."
 `--workspace C:\code\my-app` names another folder than the one you are in. `ag1s --help` lists everything by task. What is asked
 first depends on the access level, below.
 
+### While the model is working
+
+Press **Enter** to send a short text update during a run. For example, ask for a progress report or correct a file
+name. The current model response and its tool calls finish first. You’ll see **After this step** above the message
+box while the update waits. The chat shows it where it entered the conversation, even when you reopen the chat.
+
+Choose **Queue** or press **Ctrl+Enter** to send a separate message when the turn ends. Attachments, slash commands,
+plans, goals and messages longer than 8,192 characters also wait for a separate turn. If a turn ends before it can
+take your update, AG1 returns the text to your draft. Press **Esc** or choose **Stop** to stop the running turn.
+
 ### Drafts and folders
 
 Switching sessions keeps the unsent text and attachments with their original chat while the window stays open.
@@ -417,7 +427,7 @@ written as `\u` escapes. Times are UTC and durations milliseconds (`...Ms`).
   `abandoned`), `words`, and `stallReason` (`noProgress`, `repetition`, `budgetExhausted`, `usageUnresolved`, `paused`).
 - `session read`: `session` (as in the list), `turns`, and `earlierBefore` when earlier turns exist. A turn has `turnId`, `seq`,
   `startedUtc`, `outcome`, `durationMs`, `goalTurn`, `prompt`, `promptCut`, `answers` and, when the turn ended with a decision card,`n  `offer`: `question`, `explanation`, `replies`, `state` (`open`, `chosen`, `replied`) and `chosenReply` (from 1); an answer has `request`, `text`,
-  `textCut`, `reasoning`, `reasoningCut`, `stop`, `inputTokens`, `outputTokens`, `durationMs` and `calls`; a call has `callId`,
+  `textCut`, `reasoning`, `reasoningCut`, `stop`, `inputTokens`, `outputTokens`, `durationMs` and `calls`. An optional `steering` field holds the owner’s update after those calls. A call has `callId`,
   `tool`, `summary`, `arguments` (JSON text), `outcome`, `detail`, `level`, `errorCode`, `fullRights`, `durationMs` and, with
   `--results`, `result`: `length`, then either `text` (all of it) or `head`, `tail` and `cutCharacters`.
 - `session read --result`: `sessionId`, `turnId`, `request`, `callId`, `tool`, `outcome`, `detail`, `length`, `text`, and

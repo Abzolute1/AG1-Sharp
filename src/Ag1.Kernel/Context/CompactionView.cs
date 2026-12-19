@@ -45,6 +45,14 @@ internal sealed class CompactionView
             kept += TokensOf(_branch[from]);
         }
 
+        // Keep the latest steering message verbatim along with the original prompt.
+        // An earlier turn's updates can be summarised normally.
+        int latest = _branch.FindLastIndex(static item => item is UserItem);
+        if (latest >= 0 && _branch[latest] is UserItem { IsUpdate: true })
+        {
+            from = Math.Min(from, latest);
+        }
+
         // Never a result apart from its call, nor an answer apart from the tail it was written after (V1).
         while (from > 0 && from < _branch.Count && (_branch[from] is ResultItem || (_branch[from] is AssistantItem && _branch[from - 1] is TailItem)))
         {
@@ -93,7 +101,7 @@ internal sealed class CompactionView
     /// message of the turn it runs in, when the cut covers it. What the user asked for now is never summarised.
     /// </summary>
     public long? PinnedFor(long cut) =>
-        _branch.LastOrDefault(static item => item is UserItem) is { } current && current.Seq <= cut ? current.Seq : null;
+        _branch.LastOrDefault(static item => item is UserItem { IsUpdate: false }) is { } current && current.Seq <= cut ? current.Seq : null;
 
     /// <summary>The estimated tokens the messages up to <paramref name="cut"/> hold now and a summary of them takes away, an earlier summary included.</summary>
     public long TokensUpTo(long cut)

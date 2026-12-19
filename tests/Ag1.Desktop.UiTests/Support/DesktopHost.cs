@@ -307,6 +307,7 @@ internal sealed class DesktopHost : IAsyncDisposable
         // WebView2 can release its last profile file just after BrowserProcessExited.
         // Retry only transient file races in this Host's own registered test directory.
         // A persistent lock must fail the test and leave the manifest intact.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         for (int attempt = 0; ; attempt++)
         {
             try
@@ -314,10 +315,33 @@ internal sealed class DesktopHost : IAsyncDisposable
                 TestManifest.DeleteFolder(_container);
                 return;
             }
-            catch (IOException error) when (attempt < 6 && (error.HResult & 0xFFFF) is 2 or 3 or 32 or 33 or 145 && Directory.Exists(_container))
+            catch (IOException error) when (attempt < 12 && !deadline.IsCancellationRequested
+                && (error.HResult & 0xFFFF) is 2 or 3 or 32 or 33 or 145 && Directory.Exists(_container))
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(50 << attempt), TimeProvider.System, CancellationToken.None);
+                // A file that disappeared between listing and deletion is already gone.
+                if ((error.HResult & 0xFFFF) is 32 or 33 or 145)
+                {
+                    await ProfileChangedAsync(deadline.Token);
+                }
             }
+        }
+    }
+
+    private async Task ProfileChangedAsync(CancellationToken deadline)
+    {
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var watch = new FileSystemWatcher(_container) { IncludeSubdirectories = true };
+        watch.Changed += (_, _) => changed.TrySetResult();
+        watch.Deleted += (_, _) => changed.TrySetResult();
+        watch.Renamed += (_, _) => changed.TrySetResult();
+        watch.EnableRaisingEvents = true;
+        try
+        {
+            await changed.Task.WaitAsync(deadline);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            // Closing the last handle alone may produce no file notification. Try once more.
         }
     }
 }

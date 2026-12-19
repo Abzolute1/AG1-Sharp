@@ -168,7 +168,12 @@ public sealed record ConversationAnswerBody(
     long ElapsedMs,
     IReadOnlyList<ConversationCallBody>? Calls = null,
     ConversationTimingBody? Timing = null,
-    IReadOnlyList<ConversationImageBody>? Images = null);
+    IReadOnlyList<ConversationImageBody>? Images = null)
+{
+    /// <summary>The owner's update after this answer and all its calls, when one arrived before the next request.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Steering { get; init; }
+}
 
 /// <summary>
 /// A picture shown in the transcript (images out of 2026-12-05, rows D-P8-110 and D-P8-111): kept in the blob store, read with

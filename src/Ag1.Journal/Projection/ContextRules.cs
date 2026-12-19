@@ -140,7 +140,13 @@ internal static class ContextRules
     /// <summary>Messages join the conversation: their positions continue it without a gap.</summary>
     public static SessionRow Append(ContextRecorded recorded, SessionRow session, in EventContext context, JournalTables tables)
     {
-        TurnRules.LoadOpenTurn(recorded.TurnId, session, tables);
+        TurnRow turn = TurnRules.LoadOpenTurn(recorded.TurnId, session, tables);
+        if (recorded.SteeredAfter is { } after &&
+            (after <= 0 || recorded.Messages.Count != 1 || turn.Requests != after || turn.PendingRequest is not null))
+        {
+            throw Reject.Precondition("A mid-turn owner update is one message after the latest answered request, before the next is compiled.");
+        }
+
         if (recorded.Messages.Count is 0 or > ContextRecorded.MaxEntries)
         {
             throw Reject.InvalidPayload($"A context.recorded event carries 1 to {ContextRecorded.MaxEntries} messages.");

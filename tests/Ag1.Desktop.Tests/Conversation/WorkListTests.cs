@@ -30,6 +30,17 @@ public sealed class WorkListTests
     public void Each_call_is_one_plain_sentence(string tool, string summary, string arguments, bool running, string said) =>
         Assert.Equal(said, WorkWords.Sentence(tool, summary, arguments, running));
 
+    [Theory]
+    [InlineData("dotnet test -c Release", "Running the tests")]
+    [InlineData("dotnet test; echo next", "Running a command")]
+    [InlineData("git status\nother", "Running a command")]
+    [InlineData("tool --private-argument value", "Running a command")]
+    public void A_running_command_uses_the_same_short_action_as_the_folded_step(string command, string expected)
+    {
+        var call = new ToolCallItem("turn", "call", "shell", command, "{}", "running", null);
+        Assert.Equal(expected, LivePhrases.Running(call));
+    }
+
     [Fact]
     public void A_single_completed_command_explains_its_purpose_without_promoting_the_command_line()
     {

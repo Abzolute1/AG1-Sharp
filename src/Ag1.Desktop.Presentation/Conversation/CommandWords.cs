@@ -44,15 +44,16 @@ internal static class CommandWords
     ];
 
     /// <summary>A short label for a folded command. Unknown, compound and multiline commands stay generic.</summary>
-    internal static string? Activity(string command)
+    internal static string? Activity(string command, bool running = false)
     {
         if (command.AsSpan().ContainsAny("\r\n;&|".AsSpan()))
         {
             return null;
         }
 
-        string[] words = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return Known.FirstOrDefault(item => StartsWith(words, item.Words)).Done;
+        string[] words = command.Split(' ', 4, StringSplitOptions.RemoveEmptyEntries);
+        var match = Known.FirstOrDefault(item => StartsWith(words, item.Words));
+        return running ? match.Running : match.Done;
     }
 
     private static bool StartsWith(string[] words, string[] known) =>

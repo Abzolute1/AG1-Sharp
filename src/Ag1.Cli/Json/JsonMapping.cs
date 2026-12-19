@@ -66,7 +66,8 @@ internal static class JsonMapping
                     call.ErrorCode,
                     call.FullRights == true,
                     call.ElapsedMs,
-                    results?.GetValueOrDefault(SessionRead.ResultKey(answer.Request, call.Id))))]))],
+                    results?.GetValueOrDefault(SessionRead.ResultKey(answer.Request, call.Id))))],
+                answer.Steering))],
             turn.Offer is { } offer ? new JsonDocuments.Offer(offer.Question, offer.Explanation, offer.Choices, offer.State, string.Equals(offer.State, OfferStates.Chosen, StringComparison.Ordinal) ? offer.Chosen + 1 : null) : null);
     }
 

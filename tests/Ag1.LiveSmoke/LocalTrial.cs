@@ -17,7 +17,7 @@ namespace Ag1.LiveSmoke;
 /// turn. Nothing here reaches a paid provider. The whole journal is written to <c>journal.jsonl</c> for scripts to summarise.
 /// <code>
 /// Ag1.LiveSmoke --local --data &lt;folder&gt; --workspace &lt;folder&gt; --prompts &lt;file&gt; --out &lt;folder&gt;
-///               [--approve all|edits|none|hold] [--stop-after &lt;seconds&gt;] [--max-minutes &lt;n&gt;] [--access standard|full-access|locked-down]
+///               [--steer &lt;text&gt;] [--approve all|edits|none|hold] [--stop-after &lt;seconds&gt;] [--max-minutes &lt;n&gt;] [--access standard|full-access|locked-down]
 /// </code>
 /// Prompts are separated by a line of three hyphens. <c>--stop-after</c> stops the first turn after that many seconds. Of the questions
 /// the Host asks, <c>all</c> approves every one; <c>edits</c> approves <c>edit</c> and <c>write</c> and denies the other operations;
@@ -26,7 +26,7 @@ namespace Ag1.LiveSmoke;
 /// </summary>
 internal static class LocalTrial
 {
-    private static readonly string[] Valued = ["--data", "--workspace", "--prompts", "--out", "--approve", "--stop-after", "--max-minutes", "--access", "--fault", "--session", "--kill-after", "--max-output", "--context-window", "--base-url", "--model", "--goal-criteria"];
+    private static readonly string[] Valued = ["--data", "--workspace", "--prompts", "--out", "--approve", "--stop-after", "--max-minutes", "--access", "--fault", "--session", "--kill-after", "--max-output", "--context-window", "--base-url", "--model", "--goal-criteria", "--steer"];
 
     /// <summary>Runs the trial the arguments after <c>--local</c> describe; 0 when every turn ended, 1 otherwise, 64 for a wrong command line.</summary>
     public static async Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
@@ -84,6 +84,7 @@ internal static class LocalTrial
             ContextWindow = window,
             BaseUrl = values.GetValueOrDefault("--base-url"),
             Model = values.GetValueOrDefault("--model"),
+            Steering = values.GetValueOrDefault("--steer"),
             GoalCriteria = values.TryGetValue("--goal-criteria", out string? criteria) ? [.. criteria.Split('|').Select(static one => one.Trim()).Where(static one => one.Length > 0)] : null,
         };
         return await trial.RunAsync(limit.Token).ConfigureAwait(false);
@@ -107,6 +108,9 @@ internal static class LocalTrial
 
         /// <summary>The model's name as the request sends it; null for the built-in profile's.</summary>
         public string? Model { get; init; }
+
+        /// <summary>Optional test message to offer at the first activity of the first turn.</summary>
+        public string? Steering { get; init; }
 
         /// <summary>
         /// The acceptance criteria of a goal, separated by <c>|</c> on the command line: with them the first prompt is a goal's objective,
@@ -183,9 +187,23 @@ internal static class LocalTrial
 
             try
             {
-                TurnResultBody result = GoalCriteria is { } goal && index == 0
-                    ? await client.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, new GoalStartBody(session, Prompts[index], goal), cancellationToken).ConfigureAwait(false)
-                    : await client.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(session, Prompts[index]), cancellationToken).ConfigureAwait(false);
+                Task<TurnResultBody> pending = GoalCriteria is { } goal && index == 0
+                    ? client.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, new GoalStartBody(session, Prompts[index], goal), cancellationToken)
+                    : client.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(session, Prompts[index]), cancellationToken);
+                bool delivered = true;
+                if (index == 0 && Steering is not null)
+                {
+                    delivered = false;
+                    if (await Task.WhenAny(pending, client.FirstActivity).ConfigureAwait(false) == client.FirstActivity)
+                    {
+                        (SessionId active, TurnId turn) = await client.FirstActivity.ConfigureAwait(false);
+                        delivered = active == session && (await client.CallAsync<TurnSteerBody, TurnSteerResultBody>(UiMethods.TurnSteer, new TurnSteerBody(session, turn, Steering), cancellationToken).ConfigureAwait(false)).Recorded;
+                    }
+
+                    report.AppendLine(delivered ? "update recorded" : "update not recorded");
+                }
+
+                TurnResultBody result = await pending.ConfigureAwait(false);
                 if (GoalCriteria is not null && index == 0)
                 {
                     GoalStateBody? state = (await client.CallAsync<GoalReadBody, GoalStatusBody>(UiMethods.GoalRead, new GoalReadBody(session), CancellationToken.None).ConfigureAwait(false)).Goal;
@@ -198,7 +216,7 @@ internal static class LocalTrial
 
                 // The whole final text of the last turn, for the task set's checkers (design spec 10.8).
                 await File.WriteAllTextAsync(Path.Combine(Output, "final.txt"), result.FinalText, CancellationToken.None).ConfigureAwait(false);
-                return result.ErrorCode is null;
+                return delivered && result.ErrorCode is null;
             }
             catch (Exception failed) when (failed is HostCallException or OperationCanceledException or IOException)
             {

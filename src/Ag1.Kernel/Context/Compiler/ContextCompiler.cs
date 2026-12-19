@@ -85,7 +85,7 @@ internal static class ContextCompiler
                 lastTail?.NextTail = slot;
                 lastTail = slot;
             }
-            else if (item is UserItem)
+            else if (item is UserItem { IsUpdate: false })
             {
                 lastTail = null;
             }
@@ -215,7 +215,7 @@ internal static class ContextCompiler
     /// </summary>
     private static int Protect(Slot[] slots, bool pressure, CompileOptions options, Dictionary<string, Pair> callers)
     {
-        int lastUser = Array.FindLastIndex(slots, static slot => slot.Item is UserItem);
+        int lastUser = Array.FindLastIndex(slots, static slot => slot.Item is UserItem { IsUpdate: false });
         // Find only the last protected answers. Below pressure these are the answers before
         // the last prompt, and under pressure the answers at the end of the entire branch.
         int from = Math.Max(lastUser, 0);
@@ -232,7 +232,7 @@ internal static class ContextCompiler
         from = pressure ? from : Math.Min(from, Math.Max(lastUser, 0));
         foreach (Slot slot in slots)
         {
-            slot.Protected = slot.Index >= from || slot.Index == lastUser;
+            slot.Protected = slot.Index >= from || (slot.Index >= lastUser && slot.Item is UserItem);
         }
 
         // A lease the window already protects costs nothing; one that does not fit what is left of the budget

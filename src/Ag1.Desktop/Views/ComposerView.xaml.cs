@@ -53,6 +53,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         CancelLoadButton.Click += (_, _) => _launch.CancelWait();
         OpenLogButton.Click += (_, _) => Faults.Run(OpenLogAsync);
         SendButton.Click += (_, _) => Send();
+        QueueButton.Click += (_, _) => Send(queue: true);
         AttachButton.Click += (_, _) => Faults.Run(_attachments.AttachAsync);
         context.Shell.PropertyChanged += OnShellChanged;
         FollowDraft();
@@ -186,7 +187,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     }
 
     /// <summary>Sends what the composer holds as a turn of the selected session, and empties the composer.</summary>
-    private void Send()
+    private void Send(bool queue = false)
     {
         // A long paste is the message's words too (row D-P8-120): it may go with no words typed.
         if (Context?.Shell.Conversation is not { } conversation || _controls is not { } controls
@@ -236,7 +237,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         Composer.Text = string.Empty;
         IReadOnlyList<string>? files = conversation.Attachments.Take();
         _sent?.Invoke();
-        Faults.Run(() => SendWhenReadyAsync(conversation, (prompt, typed, pasted), plan, files, goal, picked));
+        Faults.Run(() => SendWhenReadyAsync(conversation, (prompt, typed, pasted), plan, files, goal, picked, queue));
         controls.Sent();
     }
 
@@ -246,9 +247,9 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     /// Host did not take, keeps the message: its words and attachments return to its own draft ahead of newer text,
     /// and the line above the card, or the chat's, says why.
     /// </summary>
-    internal async Task SendWhenReadyAsync(ConversationViewModel conversation, (string Prompt, string Typed, IReadOnlyList<AttachedFile> Pasted) message, bool plan, IReadOnlyList<string>? files, Presentation.Goals.GoalRequest? goal, AttachedFile? picked = null)
+    internal async Task SendWhenReadyAsync(ConversationViewModel conversation, (string Prompt, string Typed, IReadOnlyList<AttachedFile> Pasted) message, bool plan, IReadOnlyList<string>? files, Presentation.Goals.GoalRequest? goal, AttachedFile? picked = null, bool queue = false)
     {
-        if (!await ComposerSend.SendAsync(conversation, message.Prompt, EnsureLocalModelAsync, plan, files, goal).ConfigureAwait(true))
+        if (!await ComposerSend.SendAsync(conversation, message.Prompt, EnsureLocalModelAsync, plan, files, goal, queue).ConfigureAwait(true))
         {
             ReturnDraft(conversation.SessionId, message.Typed);
             conversation.Attachments.Restore(message.Pasted, picked);
@@ -311,7 +312,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     }
 
     /// <summary>
-    /// Enter sends, or queues while a turn runs, and so does Ctrl+Enter; Shift+Enter is a new line, which the text box adds itself.
+    /// Enter sends or steers. Ctrl+Enter queues a separate turn. Shift+Enter inserts a new line.
     /// Esc stops a running turn when nothing else is open. Ctrl+Shift+V pastes words into the input however long they are (row D-P8-120).
     /// </summary>
     private void OnComposerKey(object _, KeyRoutedEventArgs args)
@@ -320,7 +321,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         if (args.Key == VirtualKey.Enter && !shift)
         {
             args.Handled = true;
-            Send();
+            Send(queue: InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down));
         }
         else if (args.Key == VirtualKey.V && shift && InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down))
         {

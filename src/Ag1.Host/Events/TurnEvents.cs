@@ -15,6 +15,8 @@ internal sealed class TurnEvents(TurnId turnId, long seq, Sha256Digest prompt)
 
     public Dictionary<int, DateTimeOffset> Requested { get; } = [];
 
+    public Dictionary<int, Sha256Digest> Updates { get; } = [];
+
     public List<(TurnModelResponded Responded, DateTimeOffset At)> Responses { get; } = [];
 
     public (TurnOutcome Outcome, long Seq, DateTimeOffset? At)? Ended { get; set; }

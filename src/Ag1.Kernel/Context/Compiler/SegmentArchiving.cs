@@ -29,10 +29,10 @@ internal static class SegmentArchiving
         long removed = 0;
         long charged = 0;
         (long planned, long plannedTotal) = (pass.Counted, pass.Total);
-        int lastUser = Array.FindLastIndex(slots, static slot => slot.Item is UserItem);
+        int lastUser = Array.FindLastIndex(slots, static slot => slot.Item is UserItem { IsUpdate: false });
         for (int start = 0; start < lastUser && pass.AboveLowWater(planned, plannedTotal);)
         {
-            int end = Array.FindIndex(slots, start + 1, static slot => slot.Item is UserItem);
+            int end = Array.FindIndex(slots, start + 1, static slot => slot.Item is UserItem { IsUpdate: false });
             Plan(slots.AsSpan(start, end - start));
             start = end;
         }

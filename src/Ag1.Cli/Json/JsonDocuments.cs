@@ -110,7 +110,8 @@ internal static class JsonDocuments
     /// <param name="OutputTokens">The answer's output tokens.</param>
     /// <param name="DurationMs">The request's time.</param>
     /// <param name="Calls">Its tool calls.</param>
-    internal sealed record Answer(int Request, string Text, bool TextCut, string Reasoning, bool ReasoningCut, string Stop, int InputTokens, int OutputTokens, long DurationMs, IReadOnlyList<Call> Calls);
+    /// <param name="Steering">An owner's update after this answer and all its calls, absent when none.</param>
+    internal sealed record Answer(int Request, string Text, bool TextCut, string Reasoning, bool ReasoningCut, string Stop, int InputTokens, int OutputTokens, long DurationMs, IReadOnlyList<Call> Calls, string? Steering = null);
 
     /// <summary>One tool call.</summary>
     /// <param name="CallId">The model's id of the call.</param>

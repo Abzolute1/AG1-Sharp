@@ -51,6 +51,28 @@ public sealed class ContextRecordingTests : OpenJournalTest
     }
 
     [Fact]
+    public async Task An_owner_update_is_one_recorded_message_only_at_the_boundary_after_an_answer()
+    {
+        TurnId turn = TurnId.New(Journal.Ids);
+        await Session.AppendAsync(new TurnStarted(turn, Text, 6, Text, Session.Policy), Recorded(turn, from: 1, count: 1));
+        await RejectedAsync(ErrorCodes.PreconditionViolated, Recorded(turn, 2, 1) with { SteeredAfter = 0 });
+        await RejectedAsync(ErrorCodes.PreconditionViolated, Recorded(turn, 2, 1) with { SteeredAfter = 1 });
+        await Session.AppendAsync(Compiled(turn, 1), new TurnModelRequested(turn, 1, Request));
+        await RejectedAsync(ErrorCodes.PreconditionViolated, Recorded(turn, 2, 1) with { SteeredAfter = 1 });
+        await Session.AppendAsync(Responded(turn, 1), Recorded(turn, 2, 1));
+        await RejectedAsync(ErrorCodes.PreconditionViolated, Recorded(turn, 3, 2) with { SteeredAfter = 1 });
+        await RejectedAsync(ErrorCodes.PreconditionViolated, Recorded(turn, 3, 1) with { SteeredAfter = 2 });
+        await Session.AppendAsync(Recorded(turn, 3, 1) with { SteeredAfter = 1 });
+        await Session.AppendAsync(Compiled(turn, 2), new TurnModelRequested(turn, 2, Request));
+        await RejectedAsync(ErrorCodes.PreconditionViolated, Recorded(turn, 4, 1) with { SteeredAfter = 1 });
+        await Session.AppendAsync(Responded(turn, 2), Recorded(turn, 4, 1));
+        await Session.AppendAsync(new TurnEnded(turn, TurnOutcome.EndTurn));
+        await ReopenAsync();
+        Assert.Equal(4, (await SessionRowAsync()).ContextMessages);
+        JournalAssert.Valid(Journal);
+    }
+
+    [Fact]
     public async Task Once_a_conversation_is_recorded_a_turn_start_and_an_answer_are_accepted_only_with_their_recording()
     {
         TurnId first = TurnId.New(Journal.Ids);

@@ -8,13 +8,16 @@ namespace Ag1.Desktop.Presentation.Conversation;
 /// </summary>
 public sealed partial class PromptBlock : TranscriptBlock
 {
-    internal PromptBlock(string turnId)
-        : base(turnId, "prompt")
+    internal PromptBlock(string turnId, string key = "prompt")
+        : base(turnId, key)
     {
     }
 
     /// <inheritdoc />
-    public override bool StartsTurn => true;
+    public override bool StartsTurn => string.Equals(Key, "prompt", StringComparison.Ordinal);
+
+    /// <summary>A plain update cannot present embedded text as a pasted file, skill or attachment.</summary>
+    internal void ShowUpdate(string text) => Text = text;
 
     /// <summary>The message.</summary>
     [ObservableProperty]
@@ -40,10 +43,10 @@ public sealed partial class PromptBlock : TranscriptBlock
     public static string CutNote => "The background service sent this message cut short: it is longer than one read carries.";
 
     /// <summary>The automation id of the message's text.</summary>
-    public string AutomationId => $"conversation.prompt.{TurnId}";
+    public string AutomationId => StartsTurn ? $"conversation.prompt.{TurnId}" : $"conversation.update.{TurnId}.{Key}";
 
     /// <summary>The automation id of its copy button.</summary>
-    public string CopyId => $"conversation.prompt-copy.{TurnId}";
+    public string CopyId => StartsTurn ? $"conversation.prompt-copy.{TurnId}" : $"conversation.update-copy.{TurnId}.{Key}";
 
     /// <summary>
     /// The owner's long pastes the message carries (row D-P8-120), each folded behind a quiet row that opens it; none when none was, or

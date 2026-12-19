@@ -92,3 +92,13 @@ public sealed record SessionChangedBody(SessionId SessionId, bool? Deleted = nul
 /// <summary>The answer to <c>turn.stop</c>.</summary>
 /// <param name="Stopped">Whether a turn ran and was told to stop; it ends as cancelled.</param>
 public sealed record TurnStopResultBody(bool Stopped);
+
+/// <summary>Plain owner text for one running turn. Never starts or cancels a turn and carries no attachment or approval.</summary>
+/// <param name="SessionId">The chat that is on screen.</param>
+/// <param name="TurnId">Its running turn at the time of sending.</param>
+/// <param name="Text">What to say before the next request.</param>
+public sealed record TurnSteerBody(SessionId SessionId, TurnId TurnId, string Text);
+
+/// <summary>Whether the Host durably recorded the update. A turn ending beforehand leaves it unsent.</summary>
+/// <param name="Recorded">True once in the journal, even if a later request fails.</param>
+public sealed record TurnSteerResultBody(bool Recorded);

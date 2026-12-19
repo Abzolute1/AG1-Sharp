@@ -26,8 +26,9 @@ internal static class LivePhrases
             ToolKinds.Read => "Reading " + Named("path", "a file"),
             ToolKinds.Write => "Writing " + Named("path", "a file"),
             ToolKinds.Edit => "Editing " + Named("path", "a file"),
-            ToolKinds.Run => CommandWords.Of(Shorten(FirstLine(Aimed("command"))), running: true),
-            ToolKinds.Job => Aimed("command") is { Length: > 0 } job ? "Starting " + Shorten(FirstLine(job)) + " in the background" : "Starting a background job",
+            ToolKinds.Run => WorkWords.Described(WorkWords.Argument(call.Arguments, "description"))
+                ?? CommandWords.Activity(Aimed("command"), running: true) ?? "Running a command",
+            ToolKinds.Job => WorkWords.Described(WorkWords.Argument(call.Arguments, "description")) ?? "Starting a background job",
             ToolKinds.Search => call.Tool is "find" ? "Looking for " + Quoted("glob", "files") : "Searching for " + Quoted("pattern", "text"),
             ToolKinds.List => Aimed("path") is { Length: > 0 } folder && !string.Equals(folder, ".", StringComparison.Ordinal) ? "Listing " + Shorten(folder) : "Listing the folder",
             ToolKinds.Web => Aimed("query") is { Length: > 0 } query ? "Searching the web for " + Shorten(query.ReplaceLineEndings(" ")) : "Searching the web",
@@ -136,8 +137,6 @@ internal static class LivePhrases
         int head = (longest - 1) / 2;
         return text[..head] + "…" + text[^(longest - 1 - head)..];
     }
-
-    private static string FirstLine(string text) => text.ReplaceLineEndings("\n").Split('\n')[0].Trim();
 
     private static string Host(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out Uri? page)

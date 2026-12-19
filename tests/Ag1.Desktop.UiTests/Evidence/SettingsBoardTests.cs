@@ -146,11 +146,15 @@ public sealed class SettingsBoardTests
         Assert.True(places.All(place => place.List == places[0].List && place.Title == places[0].Title), "The frame moved between areas: " + seen);
         await File.WriteAllTextAsync(Path.Combine(Captures, "frame-x.txt"), seen + Environment.NewLine, Ct);
 
-        int wide = (await app.ElementAsync("settings.navigation", Ct)).Native.CurrentBoundingRectangle.right;
+        // Windows can omit the scroll peer when every page fits. Compare the same
+        // named navigation button before and after the resize, regardless of DPI.
+        Windows.Win32.Foundation.RECT wide = (await SettingsScroll.PageAsync(app, "settings.models", Ct)).Native.CurrentBoundingRectangle;
         Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 720, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
         await NarrowAsync(app);
-        Assert.True((await app.ElementAsync("settings.navigation", Ct)).Native.CurrentBoundingRectangle.right < wide);
-        (await SettingsScroll.PageAsync(app, "settings.models", Ct)).Invoke();
+        Element models = await SettingsScroll.PageAsync(app, "settings.models", Ct);
+        Windows.Win32.Foundation.RECT narrow = models.Native.CurrentBoundingRectangle;
+        Assert.InRange(narrow.right - narrow.left, 1, wide.right - wide.left - 1);
+        models.Invoke();
         await app.ElementAsync("models.search", Ct);
         Keep(app, "navigation-narrow");
         Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));

@@ -73,6 +73,12 @@ internal sealed class ConversationEvents(SessionId sessionId, StreamBatch batch,
                 {
                     reread(true);
                 }
+                else if (string.Equals(stored.Type, EventTypes.ContextRecorded, StringComparison.Ordinal)
+                    && stored.Payload.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && stored.Payload.TryGetProperty("steeredAfter", out _))
+                {
+                    reread(false);
+                }
 
                 break;
             case UiMethods.Resync:

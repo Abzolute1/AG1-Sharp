@@ -30,6 +30,7 @@ public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
     private ContextAssembler _assembler;
     private List<FileChangeCall> _changes = [];
     private CancellationTokenSource? _turn;
+    private TurnSteering? _steering;
     private PolicyWatch? _watch;
 
     private SessionActor(KernelPorts ports, KernelOptions options, IApprovalPresenter presenter, ISessionObserver? observer, SessionRecord record)
@@ -283,6 +284,7 @@ public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
             }
 
             var runner = new TurnRunner(_journal, _ports, _options, _presenter, _assembler, _results, _observer, watch, _jobStops) { ContinuesGoal = continuesGoal, Pick = pick, Started = started };
+            Volatile.Write(ref _steering, runner.Steering);
             TurnResult result = await runner.RunAsync(prompt, turn.Token, beforeModel).ConfigureAwait(false);
             if (result.Outcome == TurnOutcome.Failed)
             {
@@ -294,6 +296,7 @@ public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
         }
         finally
         {
+            Interlocked.Exchange(ref _steering, null)?.Close();
             Volatile.Write(ref _turn, null);
             Volatile.Write(ref _watch, null);
         }
@@ -306,6 +309,10 @@ public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
     /// </summary>
     public Task<int> PolicyChangedAsync(Ag1.Domain.Policy.PolicyDocument current) =>
         Volatile.Read(ref _watch)?.SignalAsync(current) ?? Task.FromResult(0);
+
+    /// <summary>Offers an update to this exact turn without waiting behind it in the mailbox. True only after recording.</summary>
+    public Task<bool> SteerAsync(TurnId turn, string text, CancellationToken cancellationToken) =>
+        Volatile.Read(ref _steering)?.SendAsync(turn, text, cancellationToken) ?? Task.FromResult(false);
 
     /// <summary>Cancels the turn that is running, if one is. It ends as cancelled and the session stays usable.</summary>
     public void CancelTurn()

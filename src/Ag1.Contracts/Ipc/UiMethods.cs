@@ -30,6 +30,9 @@ public static class UiMethods
     /// <summary>Stops the turn a session runs now (P7); answered with <c>TurnStopResultBody</c>. Open to <c>automation</c>, as <c>prompt.send</c> is.</summary>
     public const string TurnStop = "turn.stop";
 
+    /// <summary>Asks to add the owner's text to this specific turn once its current model and tool work has settled.</summary>
+    public const string TurnSteer = "turn.steer";
+
     /// <summary>Answers an approval. Owner only.</summary>
     public const string ApprovalAnswer = "approval.answer";
 
@@ -267,7 +270,7 @@ public static class UiMethods
     public const string Resync = "resync";
 
     /// <summary>The methods only an owner connection may send.</summary>
-    public static IReadOnlyList<string> OwnerOnly { get; } = [AgentMethods.Set, ApprovalAnswer, WorkspaceGrant, WorkspaceRevoke, PolicySet, HostStop, HostUninstall, GoalReview, GoalResume, GoalContinue, GoalPause, GoalSay, BudgetResolve, OpUndo, SecretSet, SecretDelete, McpRegister, McpTools, McpToolApprove, McpAdd, McpRemove, McpTest, McpStderr, ModelSet, ModelAdd, ModelRemove, ModelShow, ContextMethods.ModeSet, ProviderList, ProviderSetKey, ProviderRemoveKey, ProviderCheck, ToolchainGrant, ToolchainRevoke, UsageLimitSet, SessionMethods.Delete, SessionMethods.Events, SessionMethods.Attend, SiteIconMethods.Read, WebMethods.SettingsSet, ImageMethods.Read];
+    public static IReadOnlyList<string> OwnerOnly { get; } = [AgentMethods.Set, ApprovalAnswer, WorkspaceGrant, WorkspaceRevoke, PolicySet, HostStop, HostUninstall, GoalReview, GoalResume, GoalContinue, GoalPause, GoalSay, TurnSteer, BudgetResolve, OpUndo, SecretSet, SecretDelete, McpRegister, McpTools, McpToolApprove, McpAdd, McpRemove, McpTest, McpStderr, ModelSet, ModelAdd, ModelRemove, ModelShow, ContextMethods.ModeSet, ProviderList, ProviderSetKey, ProviderRemoveKey, ProviderCheck, ToolchainGrant, ToolchainRevoke, UsageLimitSet, SessionMethods.Delete, SessionMethods.Events, SessionMethods.Attend, SiteIconMethods.Read, WebMethods.SettingsSet, ImageMethods.Read];
 
     /// <summary>The methods of later phases, answered as unavailable.</summary>
     public static IReadOnlyList<string> NotYetAvailable { get; } = [];

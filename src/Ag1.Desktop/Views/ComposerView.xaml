@@ -25,6 +25,13 @@
             TextWrapping="Wrap"
             AutomationProperties.AutomationId="conversation.notice"
             AutomationProperties.LiveSetting="Polite" />
+        <TextBlock
+            Style="{StaticResource Ag1TextCaption}"
+            Text="{x:Bind Context.Shell.Conversation.Update.Status, Mode=OneWay, FallbackValue=''}"
+            Visibility="{x:Bind local:Binds.HasWords(Context.Shell.Conversation.Update.Status), Mode=OneWay, FallbackValue=Collapsed}"
+            TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2"
+            AutomationProperties.AutomationId="composer.update"
+            AutomationProperties.LiveSetting="Polite" />
         <!-- The model on this PC (2026-12-03): what is happening while it loads, or why it did not start with its log one click away. -->
         <Grid x:Name="LocalNote" Visibility="Collapsed" ColumnSpacing="8">
           <Grid.ColumnDefinitions>
@@ -225,36 +232,44 @@
               </Grid>
             </Button>
             <TextBlock Grid.Column="4" Style="{StaticResource Ag1TextMeta}" Margin="4,0,8,0" VerticalAlignment="Center" Text="{x:Bind Context.Shell.TaskPane.Context.Percent, Mode=OneWay, FallbackValue=''}" ToolTipService.ToolTip="{x:Bind Context.Shell.TaskPane.Context.AccessibleName, Mode=OneWay, FallbackValue=''}" AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Context.AccessibleName, Mode=OneWay, FallbackValue=''}" AutomationProperties.AutomationId="composer.context" />
-            <Button
-                x:Name="SendButton"
-                Grid.Column="5"
-                Width="28"
-                Height="28"
-                MinHeight="0"
-                Padding="0"
-                CornerRadius="6"
-                Style="{StaticResource Ag1PrimaryButton}"
-                ToolTipService.ToolTip="{x:Bind local:Binds.SendTip(Context.Shell.Conversation.IsRunning), Mode=OneWay, FallbackValue='Send (Enter)'}"
-                Visibility="{x:Bind local:Binds.SendShown(Context.Shell.Conversation.IsRunning, Composer.Text), Mode=OneWay, FallbackValue=Visible}"
-                AutomationProperties.AutomationId="composer.send"
-                AutomationProperties.Name="Send the message">
-              <Path Width="14" Height="14" Stroke="{StaticResource Ag1OnPrimaryBrush}" StrokeThickness="1.4" Data="M7,11.5 V2.5 M3,6.5 L7,2.5 L11,6.5" />
-            </Button>
-            <Button
-                x:Name="StopButton"
-                Grid.Column="5"
-                Width="28"
-                Height="28"
-                MinHeight="0"
-                Padding="0"
-                CornerRadius="6"
-                Style="{StaticResource Ag1PrimaryButton}"
-                ToolTipService.ToolTip="Stop the turn (Esc)"
-                Visibility="{x:Bind local:Binds.StopShown(Context.Shell.Conversation.IsRunning, Composer.Text), Mode=OneWay, FallbackValue=Collapsed}"
-                AutomationProperties.AutomationId="composer.stop"
-                AutomationProperties.Name="Stop the turn">
-              <Rectangle Width="10" Height="10" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource Ag1OnPrimaryBrush}" />
-            </Button>
+            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
+              <Button
+                  x:Name="QueueButton"
+                  Style="{StaticResource Ag1ChipButton}"
+                  Content="Queue" Padding="8,0"
+                  ToolTipService.ToolTip="Send as a separate turn when this one finishes (Ctrl+Enter)"
+                  Visibility="{x:Bind local:Binds.QueueShown(Context.Shell.Conversation.IsRunning, Composer.Text), Mode=OneWay, FallbackValue=Collapsed}"
+                  AutomationProperties.AutomationId="composer.queue.add"
+                  AutomationProperties.Name="Queue for after this turn" />
+              <Button
+                  x:Name="SendButton"
+                  Width="28"
+                  Height="28"
+                  MinHeight="0"
+                  Padding="0"
+                  CornerRadius="6"
+                  Style="{StaticResource Ag1PrimaryButton}"
+                  ToolTipService.ToolTip="{x:Bind local:Binds.SendTip(Context.Shell.Conversation.IsRunning), Mode=OneWay, FallbackValue='Send (Enter)'}"
+                  Visibility="{x:Bind local:Binds.SendShown(Context.Shell.Conversation.IsRunning, Composer.Text), Mode=OneWay, FallbackValue=Visible}"
+                  AutomationProperties.AutomationId="composer.send"
+                  AutomationProperties.Name="Send the message">
+                <Path Width="14" Height="14" Stroke="{StaticResource Ag1OnPrimaryBrush}" StrokeThickness="1.4" Data="M7,11.5 V2.5 M3,6.5 L7,2.5 L11,6.5" />
+              </Button>
+              <Button
+                  x:Name="StopButton"
+                  Width="28"
+                  Height="28"
+                  MinHeight="0"
+                  Padding="0"
+                  CornerRadius="6"
+                  Style="{StaticResource Ag1PrimaryButton}"
+                  ToolTipService.ToolTip="Stop the turn (Esc)"
+                  Visibility="{x:Bind local:Binds.Shown(Context.Shell.Conversation.IsRunning), Mode=OneWay, FallbackValue=Collapsed}"
+                  AutomationProperties.AutomationId="composer.stop"
+                  AutomationProperties.Name="Stop the turn">
+                <Rectangle Width="10" Height="10" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource Ag1OnPrimaryBrush}" />
+              </Button>
+            </StackPanel>
           </Grid>
         </Grid>
       </Border>

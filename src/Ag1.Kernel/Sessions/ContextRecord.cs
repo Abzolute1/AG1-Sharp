@@ -17,8 +17,12 @@ internal sealed class ContextRecord
     private readonly Dictionary<long, Rung> _ledger = [];
     private readonly Dictionary<long, Sha256Digest?> _forms = [];
     private readonly Dictionary<long, int> _outputs = [];
+    private readonly HashSet<long> _updates = [];
     private int? _responded;
     private bool _keptOverRekey;
+
+    /// <summary>A user message at this position belongs to an existing turn rather than opening another.</summary>
+    public bool IsUpdate(long seq) => _updates.Contains(seq);
 
     /// <summary>
     /// The output tokens the provider counted for the response the answer at <paramref name="messageSeq"/> was worded from, when it reported
@@ -84,7 +88,7 @@ internal sealed class ContextRecord
         _responded = payload switch
         {
             TurnModelResponded responded => responded.OutputTokens > 0 ? responded.OutputTokens : null,
-            TurnModelRequested or TurnStarted => null,
+            TurnModelRequested or TurnStarted or ContextRecorded { SteeredAfter: not null } => null,
             _ => _responded,
         };
     }
@@ -103,6 +107,10 @@ internal sealed class ContextRecord
                 break;
             case ContextRecorded recorded:
                 _messages.AddRange(recorded.Messages);
+                if (recorded.SteeredAfter is not null)
+                {
+                    _updates.Add(recorded.Messages[0].MessageSeq);
+                }
 
                 // The answer of a response is the last message recorded in the batch that records the response.
                 if (_responded is { } output && recorded.Messages.Count > 0)

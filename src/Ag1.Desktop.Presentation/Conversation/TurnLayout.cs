@@ -125,6 +125,14 @@ internal sealed class TurnLayout
             }
 
             _answer = null;
+            if (answer.Steering is { Length: > 0 } update)
+            {
+                string key = "update" + answer.Request.ToString(CultureInfo.InvariantCulture);
+                PromptBlock message = _turn.Block(key, () => new PromptBlock(_id, key));
+                message.ShowUpdate(update);
+                _wanted.Add(message);
+                _group = null;
+            }
         }
     }
 

@@ -118,7 +118,7 @@ internal static class PassResult
     {
         HashSet<string>? stubbed = null;
         int fetched = 0;
-        for (int index = Math.Max(0, Array.FindLastIndex(slots, static slot => slot.Item is UserItem)); index < slots.Length; index++)
+        for (int index = Math.Max(0, Array.FindLastIndex(slots, static slot => slot.Item is UserItem { IsUpdate: false })); index < slots.Length; index++)
         {
             if (slots[index].Item is not AssistantItem answer)
             {

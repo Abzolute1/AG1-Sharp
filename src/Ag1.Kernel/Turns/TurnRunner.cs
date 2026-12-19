@@ -24,7 +24,7 @@ internal sealed class TurnRunner
 {
     /// <summary>The longest prompt, in UTF-16 units; a goal's statement is the prompt of its first turn (row D-P8-119).</summary>
     internal const int MaxPromptChars = 400_000;
-    private const int EventsPerBatch = 200;
+    private readonly TurnHistory _history;
 
     /// <summary>How many turn ends in a row with the same stall triple stall a goal (contract 12).</summary>
     private const int NoProgressTurns = 3;
@@ -55,6 +55,7 @@ internal sealed class TurnRunner
     public TurnRunner(SessionJournal journal, KernelPorts ports, KernelOptions options, IApprovalPresenter presenter, ContextAssembler assembler, ToolResultResolver results, ISessionObserver? observer, PolicyWatch? watch = null, OwnerJobStops? stops = null)
     {
         _journal = journal;
+        _history = new TurnHistory(journal, ports, assembler);
         _ports = ports;
         _options = options;
         _presenter = presenter;
@@ -76,6 +77,9 @@ internal sealed class TurnRunner
 
     /// <summary>Told the turn's id once its start is journaled, before the model is asked (2026-12-11: an owner's message to a goal is then given).</summary>
     public Action<TurnId>? Started { get; init; }
+
+    /// <summary>Owner text that waits for this turn's next request boundary.</summary>
+    public TurnSteering Steering { get; } = new();
 
     /// <summary>
     /// Runs one turn. <paramref name="beforeModel"/>, when given, runs once the turn is admitted and before the model is
@@ -101,7 +105,7 @@ internal sealed class TurnRunner
             await _notes.StartAsync(Record, _ports.Blobs, cancellationToken).ConfigureAwait(false);
 
             // An Ultra turn's structure is the Kernel's: its gate sees every call (parallel subagents of 2026-12-03).
-            _answers = new AnswerRun(Record, _options, _assembler, _results, _observer, turn => RecordAsync(turn)) { Ultra = _options.UltraInForce ? new Ultra.UltraTurn(scope, _observer, _options.AgentsInForce) : null };
+            _answers = new AnswerRun(Record, _options, _assembler, _results, _observer, turn => _history.RecordAsync(turn)) { Ultra = _options.UltraInForce ? new Ultra.UltraTurn(scope, _observer, _options.AgentsInForce) : null };
             outcome = await LoopAsync(scope, new ToolCallRunner(scope, executor) { Gate = _answers.Ultra }, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -184,7 +188,7 @@ internal sealed class TurnRunner
         {
             EventPayload[] expired = [.. Record.Shelf.ExpiredAt(_ports.Time.GetUtcNow()).Select(static lease => new LeaseReleased(lease.ArtifactId, LeaseRelease.Expired))];
             int? goalTurn = ContinuesGoal && Record.ActiveGoal is { } goal ? goal.Turns + 1 : null;
-            await RecordAsync(turn, [.. expired, new TurnStarted(turn, stored.Digest, stored.Size, _assembler.ToolSurface, Record.PolicyRevision, goalTurn), .. Record.Offers.Answers(turn, prompt, Pick, ContinuesGoal), .. Skills.SkillTurn.Events(prompt, _options.Skills, ContinuesGoal, Record.Context.Skills.Names)]).ConfigureAwait(false);
+            await _history.RecordAsync(turn, [.. expired, new TurnStarted(turn, stored.Digest, stored.Size, _assembler.ToolSurface, Record.PolicyRevision, goalTurn), .. Record.Offers.Answers(turn, prompt, Pick, ContinuesGoal), .. Skills.SkillTurn.Events(prompt, _options.Skills, ContinuesGoal, Record.Context.Skills.Names)]).ConfigureAwait(false);
         }
         catch
         {
@@ -192,33 +196,9 @@ internal sealed class TurnRunner
             throw;
         }
 
+        Steering.Open(turn);
         Started?.Invoke(turn);
         return new ExecutionScope(_journal, _ports, _options, _presenter, policy, environment, turn, _watch) { Hidden = _assembler.Hidden };
-    }
-
-    /// <summary>
-    /// Stores and journals every message that was just produced, together with the fact it was produced from
-    /// (design spec §7.12.5, CV-8): the bytes go to the blob store first, then one batch names the fact and
-    /// the messages together. When a session records a long conversation for the first time, there can be more
-    /// artifacts than that batch holds; those go ahead in batches of their own.
-    /// </summary>
-    private async Task RecordAsync(TurnId turn, params EventPayload[] facts)
-    {
-        PendingRecords pending = _assembler.TakeUnrecorded(turn);
-        await Task.WhenAll(pending.Blobs.Select(content => ReceiptStore.StoreAsync(_ports.Blobs, content))).ConfigureAwait(false);
-        pending.MarkStored();
-        EventPayload[] artifacts = [.. pending.Artifacts];
-        int ahead = Math.Max(0, facts.Length + artifacts.Length + pending.Recorded.Count - EventsPerBatch);
-        foreach (EventPayload[] chunk in artifacts.Take(ahead).Chunk(EventsPerBatch))
-        {
-            await _journal.AppendAsync(chunk).ConfigureAwait(false);
-        }
-
-        EventPayload[] batch = [.. facts, .. artifacts.Skip(ahead), .. pending.Recorded];
-        if (batch.Length > 0)
-        {
-            await _journal.AppendAsync(batch).ConfigureAwait(false);
-        }
     }
 
     private async Task<TurnOutcome> LoopAsync(ExecutionScope scope, ToolCallRunner calls, CancellationToken cancellationToken)
@@ -269,9 +249,19 @@ internal sealed class TurnRunner
                 return TurnOutcome.Cancelled;
             }
 
-            if (AnswerCalls.After(response, cutOffs) is { } ended)
+            TurnOutcome? ended = AnswerCalls.After(response, cutOffs);
+            // A pending update may keep a normal final answer open. It cannot override a refusal,
+            // an exhausted request limit, an approval or a goal waiting for its owner's decision.
+            if (ended is null or TurnOutcome.EndTurn && response.Stop != StopReason.PauseTurn && cut is null
+                && number < RequestCap.For(_options, Record) && number < int.MaxValue - 1 && !_executor!.BlockedOnApproval
+                && await Steering.RecordAsync(_history, scope.TurnId, number, Record.ActiveGoal, _ports.Time, cancellationToken).ConfigureAwait(false))
             {
-                return ended;
+                continue;
+            }
+
+            if (ended is { } outcome)
+            {
+                return outcome;
             }
         }
 
@@ -326,7 +316,7 @@ internal sealed class TurnRunner
             // The answer with the pair of what was estimated and what the provider counted (V13), and the digest of the body that left (V15).
             var responded = new TurnModelResponded(scope.TurnId, number, stored.Digest, stored.Size, response.InputTokens, response.OutputTokens, response.Stop, response.CachedInputRecorded, compiled.Compiled.Stats.EstimatedTokens, response.RequestBody);
             EventPayload[] facts = UsageMeter.Facts(responded, response, _options, started, _ports.Time);
-            await RecordAsync(scope.TurnId, facts).ConfigureAwait(false);
+            await _history.RecordAsync(scope.TurnId, facts).ConfigureAwait(false);
             UsageMeter.Tell(_observer, Record.SessionId, facts);
         }
         catch

@@ -64,6 +64,13 @@ internal static class HistoryBuilder
                         changes.Add(new FileChangeCall(turn.Id, call.Id, index + 1, prepared));
                     }
                 }
+
+                // An update is already in the loaded history. Count it after the whole batch,
+                // even if the Host stopped before it sent the next request.
+                if (record.Context.IsUpdate(position + 1L))
+                {
+                    position++;
+                }
             }
         }
 

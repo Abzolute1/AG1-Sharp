@@ -226,6 +226,12 @@ internal sealed class SessionDirectory : IAsyncDisposable
     /// <summary>The turns the Host runs for its clients, which outlive the connection that sent them (P7).</summary>
     public SessionTurns Turns { get; } = new();
 
+    /// <summary>Only the named turn already running in an open session can receive the update.</summary>
+    public Task<bool> SteerAsync(SessionId sessionId, TurnId turn, string text, CancellationToken cancellationToken) =>
+        Turns.IsRunning(sessionId) && Loaded().FirstOrDefault(entry => entry.Actor.SessionId == sessionId) is { } loaded
+            ? loaded.Actor.SteerAsync(turn, text, cancellationToken)
+            : Task.FromResult(false);
+
     /// <summary>
     /// Stops the turn of <paramref name="sessionId"/> that runs now, if one does (P7): it ends as cancelled and the session stays
     /// usable. False when the session runs no turn the Host was sent.

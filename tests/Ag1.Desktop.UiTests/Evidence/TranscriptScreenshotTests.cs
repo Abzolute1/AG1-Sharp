@@ -178,7 +178,9 @@ public sealed class TranscriptScreenshotTests
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "conversation.empty", StringComparison.Ordinal)), "the empty session", Ct);
 
         Task running = host.PromptAsync(session, "Run the tests and check the notes.");
-        await UntilAsync(app, static visible => visible.Any(static element => element.Name.StartsWith("Running Start-Sleep", StringComparison.Ordinal)), "the running line");
+        // The live caption describes an unrecognised command without exposing the argument list.
+        await UntilAsync(app, static visible => visible.Any(static element => element.Name.StartsWith("Running a command", StringComparison.Ordinal)
+            && !element.Name.Contains("Start-Sleep", StringComparison.Ordinal)), "the running line");
 
         // The ring turns and the time counts, so the window never stands still: it is taken as it is.
         Keep(app, "desktop-graphite-transcript-running", settled: false);

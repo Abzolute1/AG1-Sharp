@@ -232,6 +232,11 @@ internal static class SessionRead
                     Part(text, result[..line], result[(line + 1)..], always: true);
                 }
             }
+
+            if (answer.Steering is { } update)
+            {
+                Part(text, culture, $"user update after request {answer.Request}", update);
+            }
         }
 
         if (turn.Offer is { } offer)

@@ -43,6 +43,61 @@ public sealed class ConversationUiTests
     }
 
     [Fact]
+    public async Task A_message_while_a_tool_runs_steers_the_next_round_and_Queue_still_waits_for_a_separate_turn()
+    {
+        const string words = "Can you give me a quick status update?";
+        await using DesktopHost host = await OwnerApp.HostAsync(Ct);
+        string session = await host.CreateSessionAsync(DesktopHost.Script(
+            ModelScript.Call(("c1", "shell", """{"command":"Set-Content -LiteralPath ready.txt -Value ready; while (-not (Test-Path go.txt)) { Start-Sleep -Milliseconds 100 }"}""")),
+            ModelScript.Say("The checks just finished.")));
+        await host.SetModeAsync("autonomous");
+        await host.SelectTranscriptModelAsync(session);
+        await using DesktopApp app = await OwnerApp.LaunchAsync(host, Ct);
+        (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
+        Element composer = await app.ElementAsync("composer.input", Ct);
+        Type(composer, "Start the checks.");
+        (await app.ElementAsync("composer.send", Ct)).Invoke();
+        string root = host.WorkspaceOf(session);
+        try
+        {
+            _ = await app.Uia.UntilAsync(() => File.Exists(Path.Combine(root, "ready.txt")) ? root : null, TimeSpan.FromSeconds(30), "the running tool", Ct);
+            Type(composer, "A separate turn.");
+            (await app.ElementAsync("composer.queue.add", Ct)).Invoke();
+            (await app.ElementAsync("composer.queue.remove", Ct)).Invoke();
+            Type(composer, words);
+            await app.ElementAsync("composer.stop", Ct);
+            (await app.ElementAsync("composer.send", Ct)).Invoke();
+            Assert.Contains(words, (await app.ElementAsync("composer.update", Ct)).Name, StringComparison.Ordinal);
+            Assert.Empty(Value(composer));
+            await app.ElementAsync("composer.stop", Ct);
+            Assert.Null(Element.Find(app.Uia, app.Window, "composer.queue.remove"));
+            CaptureUpdate(app, "steering-waiting", busy: true);
+        }
+        finally
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "go.txt"), "go", Ct);
+        }
+
+        IReadOnlyList<Element> visible = await app.UntilAsync(static items =>
+            items.Any(static e => string.Equals(e.Name, "The checks just finished.", StringComparison.Ordinal)) &&
+            items.Any(static e => e.AutomationId.StartsWith("conversation.update.", StringComparison.Ordinal) && string.Equals(e.Name, words, StringComparison.Ordinal)) &&
+            items.All(static e => e.AutomationId is not ("composer.stop" or "composer.update")), "the answer after the owner update", Ct);
+        Assert.Single(visible, static e => e.AutomationId.StartsWith("conversation.prompt.", StringComparison.Ordinal) && string.Equals(e.Name, "Start the checks.", StringComparison.Ordinal));
+        CaptureUpdate(app, "steering-received");
+    }
+
+    private static void CaptureUpdate(DesktopApp app, string name, bool busy = false)
+    {
+        // The active turn intentionally animates.
+        WindowCapture capture = busy
+            ? WindowCapture.Of(app.Window.CurrentNativeWindowHandle)
+            : WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
+        string directory = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "polish");
+        Directory.CreateDirectory(directory);
+        capture.Save(Path.Combine(directory, name + ".png"));
+    }
+
+    [Fact]
     public async Task Stop_is_offered_while_the_turn_runs_and_stops_it_through_the_Host()
     {
         await using DesktopHost host = await DesktopHost.StartAsync(Ct);

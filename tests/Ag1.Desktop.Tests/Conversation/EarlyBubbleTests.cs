@@ -141,7 +141,7 @@ public sealed class EarlyBubbleTests
     }
 
     [Fact]
-    public async Task A_follow_up_behind_a_running_turn_waits_in_the_queue_with_no_bubble()
+    public async Task An_explicitly_queued_follow_up_behind_a_running_turn_waits_in_the_queue_with_no_bubble()
     {
         await using ScriptedConnection host = await ScriptedConnection.OpenAsync(static script => script
             .Answer(UiMethods.ConversationRead, new ConversationBody([Recorded(First, 10, "Sort the notes.", open: true)], More: false)));
@@ -149,7 +149,7 @@ public sealed class EarlyBubbleTests
         await using var conversation = new ConversationViewModel(host.Connection, ui, TypedId.Format(Session));
         await conversation.LoadAsync(Ct);
 
-        Assert.True(await ComposerSend.SendAsync(conversation, "Then run the tests.", static () => Task.FromResult(true), plan: false, files: null, goal: null));
+        Assert.True(await ComposerSend.SendAsync(conversation, "Then run the tests.", static () => Task.FromResult(true), plan: false, files: null, goal: null, queue: true));
 
         Assert.Equal(["Then run the tests."], ui.Read(() => conversation.Queue.Items.Select(static item => item.Text).ToList()));
         Assert.Equal(["Sort the notes."], ui.Read(() => conversation.Transcript.Blocks.OfType<PromptBlock>().Select(static block => block.Text).ToList()));

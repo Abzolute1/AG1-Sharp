@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using Ag1.Contracts.Ipc;
 using Ag1.Domain.Authority;
+using Ag1.Domain.Ids;
 using Ag1.Domain.Ports;
 
 namespace Ag1.LiveSmoke;
@@ -20,6 +21,10 @@ internal sealed class GateClient : IAsyncDisposable
     private readonly List<string> _asked = [];
     private readonly List<Task> _answers = [];
     private readonly Dictionary<string, int> _activity = new(StringComparer.Ordinal);
+    private readonly TaskCompletionSource<(SessionId Session, TurnId Turn)> _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>The identity of the first active turn, without recording the model's streaming text.</summary>
+    public Task<(SessionId Session, TurnId Turn)> FirstActivity => _first.Task;
     private NamedPipeClientStream? _pipe;
     private RpcClient? _rpc;
     private IReadOnlyList<string> _allowed = [];
@@ -138,6 +143,7 @@ internal sealed class GateClient : IAsyncDisposable
         if (string.Equals(envelope.Method, UiMethods.TurnActivity, StringComparison.Ordinal))
         {
             TurnActivityBody activity = IpcBody.Decode<TurnActivityBody>(envelope.Body);
+            _first.TrySetResult((activity.SessionId, activity.TurnId));
             lock (_gate)
             {
                 _activity[activity.State] = _activity.GetValueOrDefault(activity.State) + 1;

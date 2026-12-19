@@ -167,7 +167,8 @@ internal sealed class ConversationReader
         var answers = turn.Answers.ToList();
         for (int index = 0; index < answers.Count && SizeOf(turn with { Answers = answers }) > ConversationLimits.MaxBodyBytes; index++)
         {
-            answers[index] = answers[index] with { Text = string.Empty, TextTruncated = true, Thinking = string.Empty, ThinkingTruncated = answers[index].Thinking.Length > 0 };
+            answers[index] = answers[index] with { Text = string.Empty, TextTruncated = true, Thinking = string.Empty, ThinkingTruncated = answers[index].Thinking.Length > 0,
+                Steering = answers[index].Steering is null ? null : "[Update omitted to fit this page]" };
         }
 
         return turn with { Answers = answers };
@@ -222,6 +223,9 @@ internal sealed class ConversationReader
             case TurnModelResponded responded when byId.TryGetValue(responded.TurnId, out TurnEvents? turn):
                 turn.Responses.Add((responded, stored.OccurredUtc));
                 break;
+            case ContextRecorded { SteeredAfter: { } after, Messages: [var update] } recorded when byId.TryGetValue(recorded.TurnId, out TurnEvents? turn):
+                turn.Updates[after] = update.Digest;
+                break;
             case TurnEnded ended when byId.TryGetValue(ended.TurnId, out TurnEvents? turn):
                 turn.Ended = (ended.Outcome, stored.Seq.Value, stored.OccurredUtc);
                 turn.UnderGoal = goal.Open;
@@ -260,7 +264,12 @@ internal sealed class ConversationReader
                 elapsed,
                 await WithSourcesAsync(await links.CallsAsync(sessionId, turn.TurnId, responded.Request, turn.Ended is not null, events, catalog, _blobs, cancellationToken).ConfigureAwait(false), links, changes, cancellationToken).ConfigureAwait(false),
                 events.OfType<Timing>().LastOrDefault() is { } timing ? new ConversationTimingBody(timing.PromptTokens, timing.PromptMicros, timing.Generated, timing.GeneratedMicros) : null,
-                Images.PictureBodies.Of(events)));
+                Images.PictureBodies.Of(events))
+            {
+                Steering = turn.Updates.TryGetValue(responded.Request, out Sha256Digest update)
+                    && ModelCodec.DecodeMessage(await ReadBlobAsync(update, cancellationToken).ConfigureAwait(false)) is UserMessage message
+                    ? message.Text : null,
+            });
         }
 
         long? turnElapsed = turn.Ended is { At: { } ended } ? Math.Max(0, (long)(ended - turn.StartedUtc).TotalMilliseconds) : null;

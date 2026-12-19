@@ -20,6 +20,9 @@ namespace Ag1.Desktop.Presentation.Conversation;
 /// <param name="Images">The pictures the Host kept for it (images out of 2026-12-05, D-P8-110); null when it shows none.</param>
 public sealed record AnswerItem(string TurnId, int Request, string Text, bool TextTruncated, string Thinking, bool ThinkingTruncated, IReadOnlyList<string> Tools, int OutputTokens, long ElapsedMs, IReadOnlyList<ToolCallItem>? Calls = null, ServerTiming? Timing = null, IReadOnlyList<Ag1.Contracts.Ipc.ConversationImageBody>? Images = null)
 {
+    /// <summary>Owner text recorded after this response and its calls, before the following request.</summary>
+    public string? Steering { get; init; }
+
     /// <summary>The calls to show: the Host's, or for a Host before C17 the tools by name.</summary>
     public IReadOnlyList<ToolCallItem> CallItems => Calls ?? [.. Tools.Select((tool, index) => new ToolCallItem(TurnId, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Request}-{index}"), tool, string.Empty, string.Empty, string.Empty, null))];
 
