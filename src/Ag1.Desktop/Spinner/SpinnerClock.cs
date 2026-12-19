@@ -147,7 +147,10 @@ internal static class SpinnerClock
         _ = _light.RegisterPropertyChangedCallback(SolidColorBrush.ColorProperty, (_, _) => Refresh());
         _ = _dark.RegisterPropertyChangedCallback(SolidColorBrush.ColorProperty, (_, _) => Refresh());
 
-        // "Reduce motion" and the interface size come with the appearance.
+        // A stopped clock has no next frame on which to notice Windows enabled motion again.
+        Motion.Changed += static (_, _) => Refresh();
+
+        // The interface size comes with the appearance.
         Theming.LiveAppearance.Changed += (_, _) =>
         {
             foreach (TesseractSpinner spinner in Spinners)

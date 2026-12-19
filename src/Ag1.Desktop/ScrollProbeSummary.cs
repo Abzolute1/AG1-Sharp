@@ -42,15 +42,21 @@ internal sealed class ScrollProbeSummary
 
     private double WorstStepError { get; set; }
 
+    /// <summary>Keep the first mismatch next to the totals so a bad frame can be found in the trace.</summary>
+    public string? FirstMismatch { get; set; }
+
     /// <summary>A step of <paramref name="step"/> pixels, of which <paramref name="room"/> were left before the end, moved what the reader saw <paramref name="moved"/>.</summary>
-    public void Step(double step, double room, double moved)
+    public bool Step(double step, double room, double moved)
     {
         double error = moved > step + 1 ? moved - step : moved < room - 1 ? room - moved : 0;
         if (error > 0)
         {
             StepErrors++;
             WorstStepError = Math.Max(WorstStepError, error);
+            return false;
         }
+
+        return true;
     }
 
     /// <summary>A held frame: how far the view stood from the end, and whether it followed.</summary>
@@ -103,6 +109,6 @@ internal sealed class ScrollProbeSummary
 
     public override string ToString() => string.Create(
         CultureInfo.InvariantCulture,
-        $"reached={Reached} drift={Drift:F1} endGap={EndGap:F1} following={Following} frames={Frames} stepErrors={StepErrors} worstStepError={WorstStepError:F1} decreases={Decreases} worstDecrease={WorstDecrease:F1} backMoves={BackMoves} worstBackMove={WorstBackMove:F1} shifted={Shifted} worstShift={WorstShift:F1} slowFrames={Slow} worstFrameMs={WorstFrame:F1}");
+        $"reached={Reached} drift={Drift:F1} endGap={EndGap:F1} following={Following} frames={Frames} stepErrors={StepErrors} worstStepError={WorstStepError:F1} decreases={Decreases} worstDecrease={WorstDecrease:F1} backMoves={BackMoves} worstBackMove={WorstBackMove:F1} shifted={Shifted} worstShift={WorstShift:F1} slowFrames={Slow} worstFrameMs={WorstFrame:F1}{FirstMismatch}");
 }
 #endif

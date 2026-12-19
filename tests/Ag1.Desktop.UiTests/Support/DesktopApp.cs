@@ -91,7 +91,7 @@ internal sealed class DesktopApp : IAsyncDisposable
         // checks, including keyboard navigation, theme changes and startup, use the Release binary.
         bool probes = environment?.Keys.Any(static key => key is "AG1S_DESKTOP_SCROLL_PROBE" or "AG1S_DESKTOP_PASTE_PROBE"
             or "AG1S_DESKTOP_FOCUS_PROBE" or "AG1S_DESKTOP_BOARD_PROBE" or "AG1S_DESKTOP_SAMPLES"
-            or "AG1S_DESKTOP_START_HOUR" or "AG1S_DESKTOP_FIRSTCHANCE") == true;
+            or "AG1S_DESKTOP_START_HOUR" or "AG1S_DESKTOP_FIRSTCHANCE" or "AG1S_DESKTOP_MOTION") == true;
         string built = Executable(probes);
         (string? linked, string executable) = DesktopHost.Serves(dataDirectory) ? LinkedInstall.Create(built) : (null, built);
         var uia = new Uia();

@@ -101,7 +101,7 @@ internal sealed class App : Application, IXamlMetadataProvider
                 Hosting.LocalModelServer.Plans = cancellationToken => Ag1.Desktop.Presentation.Pages.LocalLaunchPlans.FromHostAsync(settings.Calls, preferences, cancellationToken);
             }
         };
-        MotionCount.Attach(window);
+
         if (UnseenWindow.Requested(dataVariable, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
         {
             UnseenWindow.Show(window);

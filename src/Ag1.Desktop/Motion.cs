@@ -11,15 +11,17 @@ namespace Ag1.Desktop;
 /// decelerate, exits shorter than entries, and every animation run on the composition thread so that it never waits for
 /// layout. When Windows' "Animation effects" setting is off, nothing moves: each change lands at once. Keyboard actions are
 /// never animated; the caller decides that. It is the only place the app starts an animation (C43), and it counts them: a test
-/// that sets <see cref="SwitchVariable"/> stands it in for the Windows setting, and reads the count. The one moving thing drawn frame by
+/// can stand in for the Windows setting and read the count in a debug build. The one moving thing drawn frame by
 /// frame, the tesseract spinner, asks <see cref="Enabled"/> here before it moves and is counted here when its clock starts.
 /// </summary>
 internal static class Motion
 {
+#if DEBUG
     /// <summary>
     /// The test-only switch, <c>off</c> or <c>on</c>, standing in for Windows' setting (C43): a test must not change the owner's own.
     /// </summary>
     public const string SwitchVariable = "AG1S_DESKTOP_MOTION";
+#endif
 
     /// <summary>Feedback such as a hover or a press (v11: about 80 ms).</summary>
     public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(83);
@@ -60,28 +62,53 @@ internal static class Motion
     public static readonly TimeSpan SheetOut = TimeSpan.FromMilliseconds(100);
 
     private static readonly UISettings Settings = new();
+#if DEBUG
     private static readonly string? Switch = Environment.GetEnvironmentVariable(SwitchVariable);
     private static int _started;
 
     /// <summary>An animation was started (C43), on the UI thread.</summary>
     public static event EventHandler? Started;
 
-    /// <summary>Whether the owner asked for less motion in Settings → Appearance (2026-12-03); Windows' own setting is followed either way.</summary>
-    public static bool Reduced { get; set; }
-
-    /// <summary>Whether Windows' "Animation effects" setting and the owner's "Reduce motion" let things move, or the test's switch says so.</summary>
-    public static bool Enabled => Switch switch
-    {
-        "off" => false,
-        "on" => true,
-        _ => !Reduced && Settings.AnimationsEnabled,
-    };
-
     /// <summary>Whether a test set the switch, and so reads the count.</summary>
     public static bool Counted => Switch is "off" or "on";
 
     /// <summary>How many animations this process has started.</summary>
     public static int Count => Volatile.Read(ref _started);
+#endif
+
+    /// <summary>Whether the owner asked for less motion in Settings → Appearance.</summary>
+    public static bool Reduced
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                NotifyChanged();
+            }
+        }
+    }
+
+    /// <summary>Notifies long-running animations on the UI thread when either preference changes.</summary>
+    public static event EventHandler? Changed;
+
+    /// <summary>Re-evaluate the current preference, including Windows' animation setting.</summary>
+    public static void NotifyChanged() => Changed?.Invoke(null, EventArgs.Empty);
+
+    /// <summary>Both Windows and the app must allow animations. Only the debug build substitutes a Windows preference in tests.</summary>
+    public static bool Enabled => !Reduced && SystemMotion;
+
+#if DEBUG
+    private static bool SystemMotion => Switch switch
+    {
+        "off" => false,
+        "on" => true,
+        _ => Settings.AnimationsEnabled,
+    };
+#else
+    private static bool SystemMotion => Settings.AnimationsEnabled;
+#endif
 
     /// <summary>Fades <paramref name="element"/> in over the normal duration; at once when motion is off.</summary>
     public static void FadeIn(UIElement element)
@@ -317,9 +344,12 @@ internal static class Motion
     }
 
     /// <summary>Counts an animation that was started (C43).</summary>
+    [System.Diagnostics.Conditional("DEBUG")]
     internal static void Began()
     {
+#if DEBUG
         _ = Interlocked.Increment(ref _started);
         Started?.Invoke(null, EventArgs.Empty);
+#endif
     }
 }

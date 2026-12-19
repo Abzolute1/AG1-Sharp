@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ag1.Contracts.Model;
+using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Domain.Providers;
 using Ag1.Host;
@@ -88,15 +89,21 @@ public sealed class CalmUiTests
     }
 
     [Theory]
-    [InlineData("off")]
-    [InlineData("on")]
-    public async Task With_motion_off_no_animation_starts_and_with_it_on_they_do(string motion)
+    [InlineData("off", false)]
+    [InlineData("on", false)]
+    [InlineData("on", true)]
+    public async Task With_motion_off_no_animation_starts_and_with_it_on_they_do(string motion, bool reduced)
     {
         await using DesktopHost host = await DesktopHost.StartAsync(Ct);
         string session = await host.CreateSessionAsync(Transcript());
         for (int turn = 1; turn <= Earlier; turn++)
         {
             await host.PromptAsync(session, "Question " + turn.ToString(CultureInfo.InvariantCulture) + ".");
+        }
+
+        if (reduced)
+        {
+            await File.WriteAllTextAsync(DisplayPreferences.FileIn(host.Options.DataDirectory), "motion.reduced=True\n", Ct);
         }
 
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_MOTION"] = motion }, Ct);
@@ -109,13 +116,13 @@ public sealed class CalmUiTests
         await app.ElementAsync("conversation.jump", Ct);
 
         string count = (await app.ElementAsync("diagnostics.motion", Ct)).Name;
-        if (string.Equals(motion, "off", StringComparison.Ordinal))
+        if (reduced || string.Equals(motion, "off", StringComparison.Ordinal))
         {
             Assert.Equal("0 animations started", count);
         }
         else
         {
-            Assert.NotEqual("0 animations started", count, StringComparer.Ordinal);
+            Assert.Matches("^[1-9][0-9]* animations started$", count);
         }
     }
 

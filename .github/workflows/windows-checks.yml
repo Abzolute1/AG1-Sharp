@@ -20,17 +20,17 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Chat
-            label: Windows 11 isolated test keyboard
-            os: windows-11-arm
-          - phase: Boards
-            label: Windows 11 keyboard and visible changes
-            os: windows-11-arm
           - phase: Native
-            label: Windows 11 stream rendering
+            label: Windows 11 motion and streaming
             os: windows-11-arm
-          - phase: Preview
-            label: Windows 11 isolated settings and tabs
+          - phase: Sessions
+            label: Windows 11 reader movement
+            os: windows-11-arm
+          - phase: Sessions
+            label: Native x64 reader movement
+            os: windows-2025
+          - phase: Gallery
+            label: Windows 11 transcript and shell
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62

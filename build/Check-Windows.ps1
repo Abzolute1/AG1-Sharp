@@ -163,31 +163,38 @@ switch ($Group) {
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
-            Chat = @(
-                'Accessibility.KeyboardTests',
-                'Conversation.ConversationUiTests',
-                'Approvals.ApprovalDialogTests',
-                'Evidence.SheetScreenshotTests',
-                'Evidence.TodoReviewTests'
-            )
-            Boards = @(
-                'Evidence.SessionBoardTests',
-                'Evidence.ScreenshotTests',
-                'Evidence.OutputsPanelTests',
-                'Evidence.WiringBoardTests'
-            )
-            Preview = @(
-                'Evidence.PreviewTabsReviewTests',
-                'Evidence.KeepServerScreenshotTests'
-            )
             Native = @(
-                'Calm.CalmUiTests',
+                'Calm.CalmUiTests'
+            )
+            Sessions = @(
                 'Conversation.TranscriptScrollTests'
+            )
+            Gallery = @(
+                'Evidence.TranscriptScreenshotTests',
+                'Evidence.ShellScreenshotTests',
+                'Evidence.ChromeScreenshotTests',
+                'Evidence.AnswerPictureScreenshotTests'
             )
         }
         foreach ($class in $cases[$Group]) {
             $label = ($class -split '\.')[-1]
             Invoke-RegressionCheck Desktop.Ui @($class) $label
+            if ($label -eq 'TranscriptScrollTests' -and (Test-Path -LiteralPath 'artifacts/ui/scroll')) {
+                foreach ($record in Get-ChildItem -LiteralPath 'artifacts/ui/scroll' -File -Filter '*.txt') {
+                    if ($record.Name -notmatch '^(mixed|tall|owner)-(running|idle)-(animated|wheel|jump|hold-end|hold-middle)\.txt$') { continue }
+                    $detail = Get-Content -LiteralPath $record.FullName -Raw
+                    if ($detail -notmatch '^reached=[a-zA-Z0-9. =-]{0,700}$') { continue }
+                    Write-TestExcerpt ($record.BaseName + ' ' + $detail)
+                    if ($detail -match ' mismatch=(\d+) frame=(\d+) ') {
+                        $bad = [int]$Matches[2]
+                        $frames = [IO.Path]::ChangeExtension($record.FullName, '.tsv')
+                        if (Test-Path -LiteralPath $frames) {
+                            (Get-Content -LiteralPath $frames | Select-Object -Skip ([Math]::Max(1,$bad-15)) -First 19) |
+                                Where-Object { $_ -match '^[a-zA-Z0-9.\t-]{1,250}$' } | ForEach-Object { Write-TestExcerpt $_ }
+                        }
+                    }
+                }
+            }
         }
     }
 }

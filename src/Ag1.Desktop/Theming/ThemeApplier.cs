@@ -35,6 +35,7 @@ internal sealed class ThemeApplier : IDisposable
         // Windows raises this one when a contrast theme is turned on or off as well as when its colours change; the
         // contrast event itself cannot be subscribed to outside an app container (0x80070490).
         _settings.ColorValuesChanged += OnSystemChanged;
+        _settings.AnimationsEnabledChanged += OnMotionChanged;
         Apply();
     }
 
@@ -57,7 +58,11 @@ internal sealed class ThemeApplier : IDisposable
     public void Dispose()
     {
         _settings.ColorValuesChanged -= OnSystemChanged;
+        _settings.AnimationsEnabledChanged -= OnMotionChanged;
     }
+
+    private void OnMotionChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args) =>
+        _queue.TryEnqueue(Motion.NotifyChanged);
 
     private void OnSystemChanged(object sender, object args) => _queue.TryEnqueue(Apply);
 

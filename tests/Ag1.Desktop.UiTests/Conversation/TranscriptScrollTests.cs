@@ -64,7 +64,11 @@ public sealed class TranscriptScrollTests
         Assert.All(found, static line => Assert.Contains("reached=True", line, StringComparison.Ordinal));
         Assert.All(found, static line => Assert.Contains(" decreases=0 ", line, StringComparison.Ordinal));
         Assert.All(found, static line => Assert.Contains(" backMoves=0 ", line, StringComparison.Ordinal));
-        Assert.All(found, static line => Assert.Contains(" stepErrors=0 ", line, StringComparison.Ordinal));
+        foreach (string line in found)
+        {
+            Assert.True(line.Contains(" stepErrors=0 ", StringComparison.Ordinal), line);
+        }
+
         if (running)
         {
             string middle = await RecordAsync(host, scene, turns, running, prefix + "hold-middle", "hold 0.4 500");
