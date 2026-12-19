@@ -92,17 +92,17 @@ internal sealed class ShellSpec : ToolSpec
         text.Append(data switch
         {
             { TimedOut: true } => "the command ran into its time limit and was stopped",
-            { OutputLimit: true } => "the command produced more output than one call may and was stopped",
+            { OutputLimit: true } => "the command exceeded its output limit",
             { ExitCode: { } code } => string.Create(CultureInfo.InvariantCulture, $"exit code: {code}"),
             _ => "the command was stopped",
         }).Append('\n');
-        // What matters about long output is how it ended, so it is the end that is kept within the budget. Output kept whole is
+        // What matters about long output is how it ended, so it is the end that is kept within the budget. Saved output is
         // shown by the Kernel, from the artifact that holds it (2026-12-11). What is shown is cleaned of what a terminal would not show.
         string tail = data.Kept == true ? string.Empty : TextFile.Suffix(data.Tail, Entry.ResultBudgetBytes - HeaderReserveBytes);
         text.Append(CultureInfo.InvariantCulture, $"output: {data.OutputBytes} bytes, sha256 {data.OutputSha256}");
         text.Append(data.Kept switch
         {
-            true => "; " + KeptOutputWords.Ending,
+            true => "; " + KeptOutputWords.Description(data.OutputLimit),
             false => "; " + KeptOutputWords.Lost,
             null => TextFile.ByteCount(tail) < data.OutputBytes ? "; only the end is shown" : string.Empty,
         }).Append('\n');

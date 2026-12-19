@@ -25,7 +25,7 @@ namespace Ag1.Kernel.Execution;
 /// </para>
 /// <para>
 /// Lifetime and room: the bytes are those the tool host already sent and the Kernel already stored for every command (CO-5); keeping
-/// them readable adds nothing on disk. One command is stopped at <c>ToolLimits.ShellOutputLimitBytes</c> (64 MiB); the stored bytes live
+/// them readable adds nothing on disk. Command output is bounded by <see cref="ToolOutputChunk.MaxCommandBytes"/>. The stored bytes live
 /// as long as the session's journal. What the model may read back is the newest <see cref="SessionBytes"/> of kept output of the
 /// session: an older one is dropped from <c>artifact</c>'s reach, and reading it says so in plain words.
 /// </para>
@@ -55,12 +55,12 @@ internal static class KeptOutput
 
     /// <summary>
     /// How much of the end of a job's output a call shows unless it asks for more (<c>JobTool</c>): an output kept with the exit that is
-    /// longer is shown kept (2026-12-11). The tool host keeps a job's whole output up to 64 MiB; a longer one, its last 64 KiB.
+    /// longer is shown kept (2026-12-11). The tool host keeps a job's whole output up to 8 MiB; a longer one, its last 64 KiB.
     /// </summary>
     public const long JobTailBytes = 8 * 1024;
 
     /// <summary>
-    /// The most bytes of kept output one session can read back: 256 MiB, four commands stopped at the output limit or some 850 test
+    /// The most bytes of kept output one session can read back: 256 MiB, 32 commands at the current output limit or some 850 test
     /// runs of 300 KB. A search of every artifact reads them all, so it is this that bounds how long one search can take.
     /// </summary>
     public const long SessionBytes = 256L * 1024 * 1024;
@@ -152,20 +152,21 @@ internal static class KeptOutput
     };
 
     /// <summary>What follows the result's own lines: the kept output as a large result is shown, from the artifact's stored bytes.</summary>
-    public static async Task<string> FormAsync(IBlobStore blobs, ArtifactRecorded kept, CancellationToken cancellationToken)
+    public static async Task<string> FormAsync(IBlobStore blobs, ArtifactRecorded kept, ToolReceipt receipt, CancellationToken cancellationToken)
     {
-        // Read as a stream, never whole: a kept output may be 64 MiB (2026-12-11, the Host's backpressure test).
+        // Read as a stream, never whole: an older kept output may be 64 MiB (2026-12-11, the Host's backpressure test).
         Stream content = await blobs.OpenReadAsync(kept.Sha256, cancellationToken).ConfigureAwait(false);
         await using (content.ConfigureAwait(false))
         {
-            var source = new StubSource(kept.ArtifactId.ToString(), kept.Tool, Text: null, kept.Bytes, Convert.ToHexStringLower(kept.Sha256.ToArray()));
+            bool truncated = receipt.Data.ValueKind == JsonValueKind.Object && receipt.Data.TryGetProperty("outputLimit", out JsonElement limit) && limit.ValueKind == JsonValueKind.True;
+            var source = new StubSource(kept.ArtifactId.ToString(), kept.Tool, Text: null, kept.Bytes, Convert.ToHexStringLower(kept.Sha256.ToArray()), OutputTruncated: truncated);
             return await ShapedStream.ForAsync(source, content, cancellationToken).ConfigureAwait(false);
         }
     }
 
     /// <summary>
     /// Whether a result's text already shows a kept output in the shape a large result takes, and is not shaped again when it arrives:
-    /// its first <c>output:</c> line, which comes before anything the command printed, ends with <see cref="KeptOutputWords.Ending"/>.
+    /// its first <c>output:</c> line, which comes before anything the command printed, identifies the saved output or prefix.
     /// </summary>
     public static bool Shows(string text)
     {
@@ -178,7 +179,8 @@ internal static class KeptOutput
         start += start == 0 && text[0] == 'o' ? 0 : 1;
 
         int end = text.IndexOf('\n', start);
-        return (end < 0 ? text.AsSpan(start) : text.AsSpan(start, end - start)).EndsWith(KeptOutputWords.Ending, StringComparison.Ordinal);
+        ReadOnlySpan<char> line = end < 0 ? text.AsSpan(start) : text.AsSpan(start, end - start);
+        return line.EndsWith(KeptOutputWords.Ending, StringComparison.Ordinal) || line.EndsWith(KeptOutputWords.Truncated, StringComparison.Ordinal);
     }
 
     /// <summary>

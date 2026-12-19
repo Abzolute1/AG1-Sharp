@@ -45,8 +45,8 @@ internal static class ShapedText
     internal static bool Command(string tool) => tool is "shell" or "job" or "check";
 
     /// <summary>
-    /// The shaped form of a text of <paramref name="count"/> lines that is not held whole (2026-12-11: a command's kept output, up to
-    /// 64 MiB): <paramref name="line"/> gives each line the form shows, at least its first <see cref="ShapedStream.KeptUnits"/> units,
+    /// The shaped form of a text of <paramref name="count"/> lines that is not held whole (2026-12-11: a command's saved output, including
+    /// older logs up to 64 MiB): <paramref name="line"/> gives each line the form shows, at least its first <see cref="ShapedStream.KeptUnits"/> units,
     /// and <paramref name="map"/> the map of the lines between two. With <paramref name="text"/> for a text of fewer than three lines,
     /// its start and its end. Worded exactly as <see cref="For(StubSource)"/> words the whole text.
     /// </summary>
@@ -56,7 +56,7 @@ internal static class ShapedText
     /// <summary>The lines above the parts: what the form is and where its whole is.</summary>
     private static StringBuilder Top(StubSource source, int count)
     {
-        var form = new StringBuilder(Header).Append('\n');
+        var form = new StringBuilder(source.OutputTruncated ? "[partial output from the start of the command log]" : Header).Append('\n');
         form.Append("artifact: ").Append(source.ArtifactId).Append('\n');
         form.Append("tool: ").Append(source.Tool).Append('\n');
         form.Append(CultureInfo.InvariantCulture, $"size: {source.Bytes} bytes in {count} lines\n");

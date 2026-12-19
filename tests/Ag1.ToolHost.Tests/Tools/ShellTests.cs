@@ -247,7 +247,7 @@ public sealed class ShellTests : IDisposable
         Assert.Equal((ToolStatus.OutputLimit, (int?)null, ErrorCodes.ToolOutputLimit.Value), (run.Status, run.ExitCode, run.ErrorCode));
         Assert.Equal((false, true), (data.TimedOut, data.OutputLimit));
         Assert.True(data.OutputBytes > ToolLimits.ShellOutputLimitBytes, $"{data.OutputBytes} bytes were read");
-        Assert.InRange(sent.Bytes, ToolLimits.ShellOutputLimitBytes - ToolOutputChunk.MaxBytes, ToolLimits.ShellOutputLimitBytes);
+        Assert.Equal(ToolLimits.ShellOutputLimitBytes, sent.Bytes);
         Assert.Equal(ToolLimits.ShellTailBytes, Encoding.UTF8.GetByteCount(data.Tail));
         Assert.True(Encoding.UTF8.GetByteCount(run.Text) <= 24 * 1024);
         Assert.Contains("only the end is shown", run.Text, StringComparison.Ordinal);

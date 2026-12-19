@@ -3,6 +3,7 @@ using System.Text;
 using Ag1.Contracts.Events;
 using Ag1.Contracts.Model;
 using Ag1.Contracts.Tools;
+using Ag1.Domain.Errors;
 using Ag1.Domain.Ids;
 using Ag1.Domain.Policy;
 using Ag1.Domain.Ports;
@@ -48,7 +49,7 @@ public sealed class KeptOutputTests
     }
 
     /// <summary>A shell call that writes <paramref name="output"/> and exits with <paramref name="exitCode"/>, as ShellRun reports it.</summary>
-    internal static void Writes(KernelBench bench, byte[] output, int exitCode = 3, string tool = "shell", string? end = null) => bench.Tools.On(tool, async call =>
+    internal static void Writes(KernelBench bench, byte[] output, int exitCode = 3, string tool = "shell", string? end = null, bool truncated = false) => bench.Tools.On(tool, async call =>
     {
         for (int seq = 0; seq * ToolOutputChunk.MaxBytes < output.Length; seq++)
         {
@@ -57,9 +58,17 @@ public sealed class KeptOutputTests
         }
 
         Sha256Digest digest = Sha256Digest.Compute(output);
-        string tail = end ?? Encoding.UTF8.GetString(output.AsSpan(Math.Max(0, output.Length - (64 * 1024))));
-        var data = new ShellData("powershell", exitCode, TimedOut: false, OutputLimit: false, output.Length, Hex(digest), tail);
+        byte[] written = truncated ? [.. output, .. "beyond the cutoff\n"u8] : output;
+        string tail = end ?? Encoding.UTF8.GetString(written.AsSpan(Math.Max(0, written.Length - (64 * 1024))));
+        var data = new ShellData("powershell", truncated ? null : exitCode, TimedOut: false, OutputLimit: truncated, written.Length, Hex(Sha256Digest.Compute(written)), tail);
         var summary = new StreamSummary(ToolStreams.Output, output.Length, digest);
+        if (truncated)
+        {
+            var error = new ToolFailure(ErrorCodes.ToolOutputLimit.Value, ErrorCodes.ToolOutputLimit.Class, "The command exceeded its output limit.");
+            var receipt = new ToolReceipt(tool, Domain.StateMachines.EffectCertainty.Committed, error, null, [summary], ToolJson.WriteData(data));
+            return ScriptedToolHost.Result(ToolStatus.OutputLimit, receipt);
+        }
+
         return ScriptedToolHost.Succeeded(call, ToolJson.WriteData(data).GetRawText(), Domain.StateMachines.EffectCertainty.Committed, streams: [summary]);
     });
 
@@ -142,6 +151,48 @@ public sealed class KeptOutputTests
         Assert.DoesNotContain("261| ", lines, StringComparison.Ordinal);
         Assert.Contains(Needle, Inner(model.Requests[3].ToolResults()[^1].Content), StringComparison.Ordinal);
         Assert.Single(bench.Tools.Calls);
+        Assert.True(bench.Journal.Verify().IsValid);
+    }
+
+    [Theory]
+    [InlineData("shell")]
+    [InlineData("check")]
+    public async Task A_saved_prefix_is_readable_but_never_described_as_the_whole_output(string tool)
+    {
+        byte[] log = TestLog();
+        bool check = string.Equals(tool, "check", StringComparison.Ordinal);
+        var model = new ReactiveModel(
+            _ => Call(tool, check ? """{"kind":"test"}""" : Shell),
+            requests => Call("artifact", "{\"op\":\"read\",\"id\":\"" + Kept(requests[^1].ToolResults()[^1].Content) + "\",\"lines\":\"1-2\"}"),
+            _ => ModelScript.Say("Only the start was saved."));
+        await using KernelBench bench = await BenchAsync(model, log);
+        if (check)
+        {
+            bench.ShowEveryTool();
+            Configure(bench, model, "dotnet.exe");
+            bench.Tools.Files["App.sln"] = string.Empty;
+        }
+
+        Writes(bench, log, tool: tool, truncated: true);
+        SessionActor session = await bench.StartSessionAsync();
+        await session.PromptAsync("Run it.", Ct);
+
+        ToolResultMessage result = model.Requests[1].ToolResults()[^1];
+        string told = Inner(result.Content);
+        Assert.True(result.IsError);
+        Assert.DoesNotContain(KeptOutputWords.Ending, told, StringComparison.Ordinal);
+        Assert.DoesNotContain(ShapedText.Header, told, StringComparison.Ordinal);
+        Assert.Contains("only the start was saved", told, StringComparison.Ordinal);
+        Assert.Contains($"size: {log.Length} bytes in {Lines} lines", told, StringComparison.Ordinal);
+        Assert.True(KeptOutput.Shows(told));
+        Assert.Contains("1| FAILED first_test", model.Requests[2].ToolResults()[^1].Content, StringComparison.Ordinal);
+        if (check)
+        {
+            VerificationRecorded verification = Assert.Single((await bench.EventsAsync(session.SessionId)).OfType<VerificationRecorded>());
+            Assert.Equal(VerificationStatus.Inconclusive, verification.Status);
+            Assert.Null(verification.Results);
+        }
+
         Assert.True(bench.Journal.Verify().IsValid);
     }
 

@@ -16,7 +16,7 @@ namespace Ag1.Kernel.Verification;
 /// <param name="Arguments">The argument vector after the program.</param>
 /// <param name="WorkingDirectory">The working directory relative to the workspace root; null for the root.</param>
 /// <param name="TimeoutMs">The verifier's time limit, 300,000 ms; a strength check's 900,000 ms.</param>
-/// <param name="OutputLimitBytes">The most output kept, <c>shell</c>'s 64 MiB.</param>
+/// <param name="OutputLimitBytes">The command output limit enforced by the tool host.</param>
 /// <param name="ProtectedGlobs">The profile's protected globs.</param>
 /// <param name="Pinned">The program as the Host pinned it inside a granted toolchain.</param>
 internal sealed record VerifierDefinition(
@@ -37,7 +37,7 @@ internal sealed record VerifierDefinition(
     public const int StrengthTimeoutMs = 900_000;
 
     /// <summary><c>shell</c>'s output limit, which a verifier keeps too.</summary>
-    public const long OutputLimit = 64L * 1024 * 1024;
+    public const long OutputLimit = ToolOutputChunk.MaxCommandBytes;
 
     /// <summary>
     /// The id a goal pins this definition by and a receipt names it by: <c>&lt;profile&gt;.&lt;kind&gt;</c> (plan revision 43,

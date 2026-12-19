@@ -18,6 +18,6 @@ public enum ToolStatus
     /// <summary>The tool ran longer than it was allowed and was stopped.</summary>
     TimedOut,
 
-    /// <summary>The tool produced more output than one call may and was stopped.</summary>
+    /// <summary>The tool exceeded the output limit, including bytes buffered at exit.</summary>
     OutputLimit,
 }

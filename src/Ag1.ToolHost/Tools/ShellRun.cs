@@ -90,6 +90,14 @@ internal sealed class ShellRun : IDisposable
 
         await exit.ConfigureAwait(false);
         await DrainAsync(pump).ConfigureAwait(false);
+
+        // Exit can win while the last bytes are still in the pipe. Only a fully drained
+        // command within budget may succeed. Preserve a prior timeout or cancellation.
+        if (status == ToolStatus.Succeeded && _bytes > _limitBytes)
+        {
+            status = ToolStatus.OutputLimit;
+        }
+
         return Outcome(status);
     }
 
@@ -141,15 +149,18 @@ internal sealed class ShellRun : IDisposable
                 await _head.WriteAsync(buffer.AsMemory(0, (int)Math.Min(read, _headBytes - _head.Length)), CancellationToken.None).ConfigureAwait(false);
             }
 
+            // Keep exactly the allowed prefix even when a read straddles the limit.
+            // Continue draining for the byte count and digest after requesting termination.
+            int send = (int)Math.Clamp(_limitBytes - _bytes, 0, read);
             _bytes += read;
-            if (_bytes > _limitBytes)
+            if (send < read && !_overLimit.IsCancellationRequested)
             {
-                // Read on, so the command is not left blocked on a full pipe, but forward nothing more.
                 await _overLimit.CancelAsync().ConfigureAwait(false);
             }
-            else
+
+            if (send > 0)
             {
-                await _context.Output.WriteAsync(ToolStreams.Output, buffer.AsMemory(0, read), CancellationToken.None).ConfigureAwait(false);
+                await _context.Output.WriteAsync(ToolStreams.Output, buffer.AsMemory(0, send), CancellationToken.None).ConfigureAwait(false);
             }
         }
     }
@@ -217,7 +228,7 @@ internal sealed class ShellRun : IDisposable
             ToolStatus.TimedOut => Failure(
                 ErrorCodes.ToolTimedOut,
                 $"The command ran longer than {_context.TimeoutMs} ms and was stopped{StillRunning(_running)}. A timeout does not identify its cause or show that a different access level would help."),
-            ToolStatus.OutputLimit => Failure(ErrorCodes.ToolOutputLimit, $"The command wrote more than {ToolLimits.ShellOutputLimitBytes} bytes and was stopped."),
+            ToolStatus.OutputLimit => Failure(ErrorCodes.ToolOutputLimit, $"The command exceeded its output limit of {_limitBytes} bytes."),
             ToolStatus.Cancelled => Failure(ErrorCodes.ToolCancelled, "The command was cancelled and stopped."),
             _ => null,
         };

@@ -16,7 +16,7 @@ using static Ag1.Kernel.Tests.Support.CheckBench;
 namespace Ag1.Kernel.Tests.Executor;
 
 /// <summary>
-/// A background job's output, kept as a command's is (2026-12-11). The tool host keeps a job's whole output up to 64 MiB and sends it
+/// A background job's output, kept as a command's is (2026-12-11). The tool host keeps a job's whole output up to 8 MiB and sends it
 /// with the first call that sees the exit; the Kernel keeps it beside <c>job.exited</c>, and that call's result shows it by its start,
 /// its failure lines and its end, to be read and searched in parts. While the job runs, a call shows its end (<c>tail</c>, up to 64 KiB);
 /// the whole is readable once it has exited. A longer output keeps its last 64 KiB, and is shown by its end, as before.

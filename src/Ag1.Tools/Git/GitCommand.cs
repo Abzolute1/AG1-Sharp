@@ -22,7 +22,7 @@ public static partial class GitCommand
     public const string Program = "git.exe";
 
     /// <summary>The most output a call keeps: 8 MiB (contract 17).</summary>
-    public const long OutputLimitBytes = 8L * 1024 * 1024;
+    public const long OutputLimitBytes = ToolOutputChunk.MaxCommandBytes;
 
     /// <summary>The variables git is given (E3): no system or user configuration, no prompt for credentials.</summary>
     public static readonly IReadOnlyDictionary<string, string> Variables = new Dictionary<string, string>(StringComparer.Ordinal)

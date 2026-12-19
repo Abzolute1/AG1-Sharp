@@ -50,7 +50,7 @@ internal sealed class RepoSpec : ToolSpec
         text.Append(data switch
         {
             { TimedOut: true } => "git ran into its time limit and was stopped",
-            { OutputLimit: true } => "git wrote more than 8 MiB and was stopped",
+            { OutputLimit: true } => "git exceeded its 8 MiB output limit",
             { ExitCode: { } code } => string.Create(CultureInfo.InvariantCulture, $"git {data.Action}: exit code {code}"),
             _ => "git was stopped",
         }).Append('\n');

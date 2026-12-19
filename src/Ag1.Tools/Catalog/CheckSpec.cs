@@ -64,6 +64,10 @@ internal sealed class CheckSpec : ToolSpec
         : arguments.TryGetProperty("kind", out JsonElement kind) && kind.ValueKind == JsonValueKind.String && kind.ValueEquals(Domain.Tools.VerifierKinds.Strength) ? StrengthTimeoutMs
         : DefaultTimeoutMs;
 
+    /// <summary>Include the output line for a saved prefix, so it cannot be mistaken for a complete log.</summary>
+    public override string RenderFailureDetail(ToolReceipt receipt) =>
+        ToolJson.ReadData<ShellData>(receipt.Data) is { OutputLimit: true, Kept: true } ? Render(receipt) : string.Empty;
+
     /// <summary>How the run ended: the exit code, whether it was stopped, and the end of its output.</summary>
     public override string Render(ToolReceipt receipt)
     {
@@ -80,9 +84,9 @@ internal sealed class CheckSpec : ToolSpec
 
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"exit code: {(data.ExitCode is { } exit ? exit.ToString(CultureInfo.InvariantCulture) : "none")}");
-        text.Append(data.TimedOut ? "; stopped at its time limit" : data.OutputLimit ? "; stopped at the output limit" : string.Empty).Append('\n');
-        // Output kept whole is shown by the Kernel, from the artifact that holds it (2026-12-11).
-        text.Append(CultureInfo.InvariantCulture, $"output: {data.OutputBytes} bytes, sha256 {data.OutputSha256}; {(data.Kept == true ? Domain.Tools.KeptOutputWords.Ending + "\n" : "the end of it:\n")}");
+        text.Append(data.TimedOut ? "; stopped at its time limit" : data.OutputLimit ? "; exceeded the output limit" : string.Empty).Append('\n');
+        // Saved output is shown by the Kernel, from the artifact that holds it (2026-12-11).
+        text.Append(CultureInfo.InvariantCulture, $"output: {data.OutputBytes} bytes, sha256 {data.OutputSha256}; {(data.Kept == true ? Domain.Tools.KeptOutputWords.Description(data.OutputLimit) + "\n" : "the end of it:\n")}");
         string tail = data.Kept == true ? string.Empty : Domain.Tools.OutputText.Terminal(data.Tail);
         text.Append(tail);
 

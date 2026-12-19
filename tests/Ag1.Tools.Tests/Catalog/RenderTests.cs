@@ -103,7 +103,7 @@ public sealed class RenderTests
         Assert.Equal(
             $"the command ran into its time limit and was stopped\noutput: 900000 bytes, sha256 {hex}; only the end is shown\nhello\n",
             Catalog.Render(Receipt("shell", done with { ExitCode = null, TimedOut = true, OutputBytes = 900_000 }), Result));
-        Assert.StartsWith("the command produced more output than one call may and was stopped\n", Catalog.Render(Receipt("shell", done with { ExitCode = null, OutputLimit = true }), Result), StringComparison.Ordinal);
+        Assert.StartsWith("the command exceeded its output limit\n", Catalog.Render(Receipt("shell", done with { ExitCode = null, OutputLimit = true }), Result), StringComparison.Ordinal);
         Assert.StartsWith("the command was stopped\n", Catalog.Render(Receipt("shell", done with { ExitCode = null }), Result), StringComparison.Ordinal);
 
         string longTail = string.Concat(Enumerable.Range(0, 4_000).Select(static n => $"line {n:D5}\n"));

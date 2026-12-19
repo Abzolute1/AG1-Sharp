@@ -4,7 +4,7 @@ namespace Ag1.Tools.Data;
 
 /// <summary>How a command ended. <c>OutputSha256</c> and <c>OutputBytes</c> cover everything the command wrote; <c>Tail</c> is the end of it.</summary>
 /// <param name="Shell">The interpreter, or what ran in its place (a verifier's name, <c>git</c>).</param>
-/// <param name="ExitCode">The exit code; null when the command was stopped.</param>
+/// <param name="ExitCode">The exit code if the command finished within the limits.</param>
 /// <param name="TimedOut">Whether it ran into its time limit.</param>
 /// <param name="OutputLimit">Whether it wrote more than one call may.</param>
 /// <param name="OutputBytes">How many bytes it wrote.</param>

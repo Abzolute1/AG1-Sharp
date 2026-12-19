@@ -13,4 +13,5 @@ namespace Ag1.Kernel.Context.Compiler;
 /// <param name="FileReference">For a file read: <c>file:&lt;path&gt;@sha256:&lt;hex&gt;</c> of the file that was read; otherwise null.</param>
 /// <param name="LineRange">For a file read: the lines that were read, as <c>first-last</c>; otherwise null.</param>
 /// <param name="Page">For a page read back from an artifact: which bytes of <paramref name="ArtifactId"/> it showed; otherwise null.</param>
-internal sealed record StubSource(string ArtifactId, string Tool, string? Text, long Bytes, string Sha256, string? FileReference = null, string? LineRange = null, PageRange? Page = null);
+/// <param name="OutputTruncated">Whether the artifact contains only the beginning of a command's output.</param>
+internal sealed record StubSource(string ArtifactId, string Tool, string? Text, long Bytes, string Sha256, string? FileReference = null, string? LineRange = null, PageRange? Page = null, bool OutputTruncated = false);

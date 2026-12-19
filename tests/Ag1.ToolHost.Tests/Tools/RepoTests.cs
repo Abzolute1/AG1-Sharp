@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Ag1.Contracts.Tools;
 using Ag1.Domain.Containment;
 using Ag1.Domain.Errors;
 using Ag1.Domain.StateMachines;
@@ -59,9 +60,12 @@ public sealed class RepoTests : IDisposable
         ToolRun run = await _bench.RunAsync("repo", """{"action":"diff"}""", ContainmentTier.ReadOnly);
 
         RepoData data = run.Data<RepoData>();
+        Assert.Equal((ToolStatus.OutputLimit, (int?)null, ErrorCodes.ToolOutputLimit.Value), (run.Status, run.ExitCode, run.ErrorCode));
         Assert.True(data.OutputLimit);
+        Assert.True(data.OutputBytes > ToolOutputChunk.MaxCommandBytes);
+        Assert.Equal(ToolOutputChunk.MaxCommandBytes, run.Receipt.FindStream(ToolStreams.Output)!.Bytes);
         Assert.StartsWith("diff --git", data.Head, StringComparison.Ordinal);
-        Assert.Contains("git wrote more than 8 MiB and was stopped", run.Text, StringComparison.Ordinal);
+        Assert.Contains("git exceeded its 8 MiB output limit", run.Text, StringComparison.Ordinal);
     }
 
     [Fact]

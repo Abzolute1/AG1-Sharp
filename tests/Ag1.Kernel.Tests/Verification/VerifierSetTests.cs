@@ -29,6 +29,7 @@ public sealed class VerifierSetTests
             all.Definitions.Select(static definition => definition.Id + " " + definition.Kind),
             StringComparer.Ordinal);
         Assert.Empty(all.Unavailable);
+        Assert.All(all.Definitions, static definition => Assert.Equal(ToolOutputChunk.MaxCommandBytes, definition.OutputLimitBytes));
         Assert.Equal(["build", "--nologo", "-v", "q", "-m:1", "-p:Ag1RunTestApplications=true"], Single(all, "dotnet", "test").Arguments);
         Assert.Equal(["-m", "pytest", "-q"], Single(all, "python", "test").Arguments);
         Assert.Equal(["test", "./..."], Single(all, "go", "test").Arguments);
@@ -118,7 +119,7 @@ public sealed class VerifierSetTests
         VerifierDefinition test = Single(set, "go", "test");
         InterpreterIdentity pinned = Pin("go.exe");
 
-        string json = "{\"arguments\":[\"test\",\"./...\"],\"kind\":\"test\",\"outputLimitBytes\":67108864,\"profile\":\"go\",\"program\":\"go.exe\","
+        string json = "{\"arguments\":[\"test\",\"./...\"],\"kind\":\"test\",\"outputLimitBytes\":8388608,\"profile\":\"go\",\"program\":\"go.exe\","
             + "\"protectedGlobs\":[\"**/*_test.go\",\"**/testdata/**\",\"go.work\"],\"resolvedPath\":\"C:/toolchains/go.exe\",\"sha256\":\"" + Convert.ToHexStringLower(pinned.Sha256.ToArray()) + "\",\"timeoutMs\":300000}";
         Assert.Equal(Sha256Digest.Compute(Encoding.UTF8.GetBytes(json)), test.Digest);
         Assert.Equal(pinned, test.Pinned);
@@ -136,6 +137,7 @@ public sealed class VerifierSetTests
         Assert.NotEqual(set.ConfigDigest(), repinned.ConfigDigest());
         Assert.NotEqual(test.Digest, (test with { Arguments = ["test", "./a"] }).Digest);
         Assert.NotEqual(test.Digest, (test with { WorkingDirectory = "src" }).Digest);
+        Assert.NotEqual(test.Digest, (test with { OutputLimitBytes = 64L * 1024 * 1024 }).Digest);
     }
 
     [Fact]
@@ -148,7 +150,7 @@ public sealed class VerifierSetTests
         ResultsFormat format = test.Profile!.Results!;
         InterpreterIdentity pinned = Pin("dotnet.exe");
 
-        string json = "{\"arguments\":[\"build\",\"--nologo\",\"-v\",\"q\",\"-m:1\",\"-p:Ag1RunTestApplications=true\"],\"kind\":\"test\",\"outputLimitBytes\":67108864,\"profile\":\"dotnet\",\"program\":\"dotnet.exe\","
+        string json = "{\"arguments\":[\"build\",\"--nologo\",\"-v\",\"q\",\"-m:1\",\"-p:Ag1RunTestApplications=true\"],\"kind\":\"test\",\"outputLimitBytes\":8388608,\"profile\":\"dotnet\",\"program\":\"dotnet.exe\","
             + "\"protectedGlobs\":[\"**/*Test*/**\",\"**/*Tests.csproj\",\"**/*.runsettings\",\"**/*.sln\",\"**/*.slnx\",\"**/*.slnf\",\"**/Directory.Build.props\",\"**/Directory.Build.targets\",\"**/Directory.Build.rsp\",\"**/testconfig.json\",\"**/xunit.runner.json\",\"global.json\"],\"resolvedPath\":\"C:/toolchains/dotnet.exe\","
             + "\"results\":{\"failed\":" + JsonText(format.Failed) + ",\"failedTest\":" + JsonText(format.FailedTest)
             + ",\"skipped\":" + JsonText(format.Skipped) + ",\"total\":" + JsonText(format.Total) + "},"

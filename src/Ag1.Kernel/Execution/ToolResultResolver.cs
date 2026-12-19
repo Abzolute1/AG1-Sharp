@@ -172,7 +172,7 @@ internal sealed class ToolResultResolver
     }
 
     /// <summary>
-    /// The receipt in words. A command's output too long for its result is shown from the artifact that keeps it whole: its start,
+    /// The receipt in words. A command's output too long for its result is shown from its saved bytes: their start,
     /// the lines that speak of failures, its end and the call that reads any part (2026-12-11).
     /// </summary>
     private async Task<string> RenderAsync(ToolCatalogEntry entry, OperationRecord operation, ToolReceipt receipt, Sha256Digest digest, CancellationToken cancellationToken)
@@ -186,7 +186,7 @@ internal sealed class ToolResultResolver
         bool lost = kept is null && await KeptOutput.LostAsync(_blobs, entry, receipt, cancellationToken).ConfigureAwait(false);
         string rendered = _catalog.Render(KeptOutput.Shown(receipt, kept, lost), digest);
         return kept is null ? rendered
-            : rendered + (rendered.EndsWith('\n') ? string.Empty : "\n") + await KeptOutput.FormAsync(_blobs, kept, cancellationToken).ConfigureAwait(false);
+            : rendered + (rendered.EndsWith('\n') ? string.Empty : "\n") + await KeptOutput.FormAsync(_blobs, kept, receipt, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<ToolResult> DescribeAsync(ToolCatalogEntry entry, OperationRecord operation, CancellationToken cancellationToken)
