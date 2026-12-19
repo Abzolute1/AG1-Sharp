@@ -6,4 +6,12 @@
     <Ag1TestRuntime Condition="'$(Ag1TestRuntime)' == ''">win-x64</Ag1TestRuntime>
     <Ag1TestSubfolder Condition="'$(Ag1TestRuntime)' == 'win-arm64'">arm64\</Ag1TestSubfolder>
   </PropertyGroup>
+
+  <!-- An SDK, runtime or dependency update must not leave a test running an older native helper. -->
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.proj'">
+    <Ag1NativeBuildInput Include="$(MSBuildThisFileFullPath);$(MSBuildProjectFullPath)" />
+    <Ag1NativeBuildInput Include="$(MSBuildThisFileDirectory)..\global.json;$(MSBuildThisFileDirectory)..\Directory.*.props;$(MSBuildThisFileDirectory)..\Directory.*.targets" />
+    <Ag1NativeBuildInput Include="$(MSBuildThisFileDirectory)..\src\*\*.csproj;$(MSBuildThisFileDirectory)..\src\*\packages.lock.json" />
+    <Ag1NativeBuildInput Include="$(MSBuildThisFileDirectory)Directory.Build.*;$(MSBuildThisFileDirectory)Ag1.EgressProbeHost\packages.lock.json;$(MSBuildThisFileDirectory)Ag1.McpFixtureServer\packages.lock.json" />
+  </ItemGroup>
 </Project>

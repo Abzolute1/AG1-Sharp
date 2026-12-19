@@ -17,7 +17,7 @@
                         Exclude="$(Ag1Root)tests\Ag1.McpFixtureServer\bin\**;$(Ag1Root)tests\Ag1.McpFixtureServer\obj\**" />
   </ItemGroup>
 
-  <Target Name="PublishMcpFixture" Inputs="@(Ag1McpFixtureInput)" Outputs="$(Ag1McpFixturePublishDirectory)ag1s-mcpfixture.exe">
+  <Target Name="PublishMcpFixture" Inputs="@(Ag1NativeBuildInput);@(Ag1McpFixtureInput)" Outputs="$(Ag1McpFixturePublishDirectory)ag1s-mcpfixture.exe">
     <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1McpFixtureProject)&quot; -c $(Configuration) -r $(Ag1TestRuntime) -o &quot;$(Ag1McpFixturePublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
   </Target>
 </Project>

@@ -25,20 +25,14 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Online bootstrap for the package cache and the pinned test driver. Everything after it runs offline.
-      - name: Bootstrap restore
-        run: |
-          dotnet restore Ag1.slnx --locked-mode
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet restore tests/Ag1.AnalyzerCanary/Ag1.AnalyzerCanary.csproj --locked-mode
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet tool restore
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./build/Get-ReleaseTestDriver.ps1
+      - name: Fetch and verify the pinned test driver
+        shell: pwsh
+        run: ./build/Get-ReleaseTestDriver.ps1
 
       # P8.4 contract 3: P5's release-only G5 runs each target for 300 s under the libFuzzer driver; a crash fails it.
       - name: Run P5 with its release-only steps
-        run: dotnet run --project build/Ag1.Gate -c Release -- run P5 --release
+        shell: pwsh
+        run: ./build/Invoke-HostedGate.ps1 -Release -Phase P5
 
       - name: Keep the findings
         if: failure()
@@ -48,3 +42,4 @@ jobs:
           path: |
             artifacts/gates/P5/gate-report.md
             artifacts/gates/P5/logs/*-fuzz-*.log
+            artifacts/gates/P5/fuzz/findings/

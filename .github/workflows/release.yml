@@ -32,16 +32,9 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Online bootstrap for the package cache and the pinned test driver. Everything after it runs offline.
-      - name: Bootstrap restore
-        run: |
-          dotnet restore Ag1.slnx --locked-mode
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet restore tests/Ag1.AnalyzerCanary/Ag1.AnalyzerCanary.csproj --locked-mode
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet tool restore
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./build/Get-ReleaseTestDriver.ps1
+      - name: Fetch and verify the pinned test driver
+        shell: pwsh
+        run: ./build/Get-ReleaseTestDriver.ps1
 
       # The release gate: every step, the release-only ones too (the timed fuzzing and G13's package).
       - name: Run the P8 gate with its release-only steps

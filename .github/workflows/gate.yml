@@ -33,8 +33,9 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The only online step: fills the package cache. Everything after it runs offline.
+      # Manual P8 restores inside the standard user process.
       - name: Bootstrap restore
+        if: github.event_name != 'workflow_dispatch'
         run: |
           dotnet restore Ag1.slnx --locked-mode
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -46,7 +47,12 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         shell: pwsh
         run: |
-          foreach ($project in 'Analyzers', 'Domain', 'Contracts', 'Kernel', 'Providers') {
+          # The reference scanner checks the compiled clients as well as the kernel.
+          foreach ($target in 'Cli', 'Host', 'ToolHost') {
+            dotnet build "src/Ag1.$target" -c Release --no-restore -warnaserror
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($project in 'Analyzers', 'Domain', 'Contracts', 'Kernel', 'Providers', 'Tools', 'Setup', 'Setup.Bundle') {
             dotnet test --project "tests/Ag1.$project.Tests" -c Release --no-restore --report-trx --results-directory "artifacts/test-results/$project"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

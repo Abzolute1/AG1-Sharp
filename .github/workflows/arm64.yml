@@ -30,23 +30,6 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The only online step: fills the package cache. Everything after it runs offline.
-      - name: Bootstrap restore
-        run: |
-          dotnet restore Ag1.slnx --locked-mode
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet tool restore
-
-      - name: Publish the native executables
-        run: |
-          foreach ($name in 'Cli', 'Host', 'ToolHost', 'Probe', 'JournalTool') {
-            dotnet publish "src/Ag1.$name/Ag1.$name.csproj" -c Release -r win-arm64 -warnaserror --no-restore
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-
-      - name: Probe matrix
-        run: |
-          $project = 'tests/Ag1.Probe.Tests/Ag1.Probe.Tests.csproj'
-          $native = dotnet msbuild $project -nologo -getProperty:Ag1TestRuntime
-          if ($LASTEXITCODE -or $native -ne 'win-arm64') { throw 'Native ARM64 test helpers are required.' }
-          dotnet test --project $project -c Release --no-restore -- --filter-namespace Ag1.Probe.Tests.Probe
+      - name: Publish the native executables and run the ARM64 probe matrix
+        shell: pwsh
+        run: ./build/Invoke-HostedGate.ps1 -Phase Arm64

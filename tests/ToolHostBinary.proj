@@ -24,7 +24,7 @@
                       Exclude="$(Ag1Root)src\Ag1.Domain\bin\**;$(Ag1Root)src\Ag1.Domain\obj\**" />
   </ItemGroup>
 
-  <Target Name="PublishToolHost" Inputs="@(Ag1ToolHostInput)" Outputs="$(Ag1ToolHostPublishDirectory)ag1s-toolhost.exe">
+  <Target Name="PublishToolHost" Inputs="@(Ag1NativeBuildInput);@(Ag1ToolHostInput)" Outputs="$(Ag1ToolHostPublishDirectory)ag1s-toolhost.exe">
     <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1ToolHostProject)&quot; -c $(Configuration) -r $(Ag1TestRuntime) -o &quot;$(Ag1ToolHostPublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
   </Target>
 </Project>
