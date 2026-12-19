@@ -13,6 +13,7 @@ internal sealed class ChatStartPictures(ChatStart start, TextBox input, ImageCom
 
     internal void Wire(Border card, Button attach, Button remove)
     {
+        images.Attach = ReturnAsync;
         attach.Click += (_, _) =>
         {
             if (images.Editor is { } editor)
@@ -71,6 +72,25 @@ internal sealed class ChatStartPictures(ChatStart start, TextBox input, ImageCom
                 });
             }
         };
+    }
+
+    private async Task<bool> ReturnAsync(Contracts.Ipc.ImageCanvasBody image, CancellationToken token)
+    {
+        if (start.Picture is not null || !start.IsShown || start.IsSending || images.Editor is not { } owner)
+        {
+            return false;
+        }
+
+        string path = await ComposerImages.StageAsync(image.Png, TimeProvider.System, token).ConfigureAwait(true);
+        token.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(owner, images.Editor) || start.Picture is not null || !start.IsShown || start.IsSending)
+        {
+            return false;
+        }
+
+        start.Picture = path;
+        start.SetFolderNotice(null);
+        return true;
     }
 
     internal async Task ChoosePictureAsync(DataPackageView? data)

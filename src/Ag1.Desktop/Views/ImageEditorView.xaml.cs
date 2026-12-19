@@ -87,6 +87,17 @@ internal sealed partial class ImageEditorView : UserControl
 
     internal void Leave() => _actions.Leave();
 
+    internal Task BackToChatAsync()
+    {
+        if (!_saved && _versions.Current is not null && CanSwitch)
+        {
+            return _actions.AttachAsync();
+        }
+
+        Leave();
+        return Task.CompletedTask;
+    }
+
     internal void Edit(ShownImage picture) => Faults.Run(() => _actions.EditAsync(picture));
 
     internal Task ImportAsync(Windows.ApplicationModel.DataTransfer.DataPackageView data) => _actions.ImportAsync(data);
@@ -123,7 +134,7 @@ internal sealed partial class ImageEditorView : UserControl
         {
             PaintShown(false);
         }
-        else
+        else if (_versions.Unsaved)
         {
             _actions.Leave();
         }
@@ -275,7 +286,7 @@ internal sealed partial class ImageEditorView : UserControl
         {
             slot.Input.PlaceholderText = Hint;
             slot.Input.IsReadOnly = Busy;
-            FileActions.AttachButton.Visibility = Visible(slot.Attach is not null);
+            FileActions.AttachButton.Visibility = Visible(slot.Attach is not null && !_versions.Unsaved);
         }
 
         bool expanded = painting || _versions.Unsaved;

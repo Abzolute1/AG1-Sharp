@@ -177,12 +177,24 @@ public sealed class StudioServiceTests : IDisposable
             Assert.DoesNotContain("name=\"model\"", sent, StringComparison.Ordinal);
             Assert.DoesNotContain("name=\"mask\"", sent, StringComparison.Ordinal);
             Assert.DoesNotContain("init_images", sent, StringComparison.Ordinal);
+            Assert.Contains("all other features\n\nChange only what was requested.", sent, StringComparison.Ordinal);
             return Reply(200, "{\"data\":[{\"b64_json\":\"" + Convert.ToBase64String(output) + "\"}]}");
         });
         var request = Local with { Source = jpeg, Prompt = "Make me have a flanell outfit, preserve my face and all other features" };
         ImageCanvasBody result = await Service(local).RenderAsync(request, Ct);
         Assert.Equal((384, 512), (result.Width, result.Height));
         Assert.Equal(2, local.Count);
+    }
+
+    [Fact]
+    public void The_reference_reminder_never_truncates_or_repeats_the_user_message()
+    {
+        const string request = "No, make their arm robotic";
+        string scoped = LocalImageFeatures.EditPrompt(request);
+        Assert.StartsWith(request + "\n\nChange only what was requested.", scoped, StringComparison.Ordinal);
+        Assert.Equal(scoped, LocalImageFeatures.EditPrompt(scoped));
+        string full = new('x', ImageStudio.MaxPrompt);
+        Assert.Equal(full, LocalImageFeatures.EditPrompt(full));
     }
 
     [Fact]

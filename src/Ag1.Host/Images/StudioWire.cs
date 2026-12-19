@@ -170,7 +170,7 @@ internal static class StudioWire
             Field("model", request.Model!);
         }
 
-        Field("prompt", request.Prompt);
+        Field("prompt", request.Service is ImageStudio.Local ? LocalImageFeatures.EditPrompt(request.Prompt) : request.Prompt);
         Field("size", size);
         Field("n", "1");
         Field("output_format", "png");

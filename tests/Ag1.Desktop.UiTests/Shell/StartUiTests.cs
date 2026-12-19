@@ -297,6 +297,15 @@ public sealed class StartUiTests
         Assert.Null(Element.Find(app.Uia, app.Window, "image.attach"));
         Assert.Null(Element.Find(app.Uia, app.Window, "image.radius"));
         KeepImage(app, "photo-local", 100);
+
+        // A model choice must never consume the photo or send it, even when switching back.
+        (await app.ElementAsync("start.model", Ct)).Invoke();
+        (await app.ElementAsync("composer.model.sonnet", Ct)).Invoke();
+        await app.ElementAsync("start.attachment.remove", Ct);
+        await app.UntilAsync(static shown => shown.All(static e => e.AutomationId is not "image.remove"), "back to chat with the same picture", Ct);
+        await ImageEditorUiTests.LocalAsync(app, "start.model");
+        await app.ElementAsync("image.remove", Ct);
+        await app.UntilAsync(static shown => shown.Any(static e => e.AutomationId is "start.send" && e.Enabled), "sending after a model change", Ct);
     }
 
     private static async Task CheckStartButtonsAsync(DesktopApp app)

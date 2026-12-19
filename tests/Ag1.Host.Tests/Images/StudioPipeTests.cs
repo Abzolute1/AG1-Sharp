@@ -98,6 +98,7 @@ public sealed class StudioPipeTests : IAsyncDisposable
             Assert.Equal(t.Seq, t.EndedSeq);
             ConversationAnswerBody answer = Assert.Single(t.Answers);
             Assert.Equal(0, answer.InputTokens + answer.OutputTokens);
+            Assert.Empty(answer.Text);
             Assert.Single(answer.Images!);
         });
         ConversationImageBody image = Assert.Single(Assert.Single(page.Turns[1].Answers).Images!);

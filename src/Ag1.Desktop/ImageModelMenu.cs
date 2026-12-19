@@ -41,7 +41,13 @@ internal sealed class ImageModelMenu(ShellViewModel shell, MenuSheet sheet, View
         {
             MenuRow back = MenuRow.Action("Back to chat", "composer.model.chat");
             back.IsEnabled = image.CanSwitch;
-            back.Run = () => sheet.Close(image.Leave);
+            back.Run = () => sheet.Close(() =>
+            {
+                if (string.Equals(target, sessionKey(), StringComparison.Ordinal) && ReferenceEquals(image, images.Editor))
+                {
+                    Faults.Run(image.BackToChatAsync);
+                }
+            });
             page.Children.Add(back);
         }
     }

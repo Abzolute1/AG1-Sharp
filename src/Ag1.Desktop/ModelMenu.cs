@@ -349,7 +349,7 @@ internal sealed class ModelMenu
         if (CanApply(key) && effort is null && _images?.Editor is { } current
             && string.Equals(profile, _choices.InUse, StringComparison.Ordinal))
         {
-            current.Leave();
+            await current.BackToChatAsync().ConfigureAwait(true);
             Changed?.Invoke();
             return;
         }
@@ -374,9 +374,13 @@ internal sealed class ModelMenu
             if (CurrentRead(key, version))
             {
                 _choices = choices;
-                if (effort is null && string.Equals(profile, choices.InUse, StringComparison.Ordinal))
+                if (effort is null && string.Equals(profile, choices.InUse, StringComparison.Ordinal) && _images?.Editor is { } image)
                 {
-                    _images?.Editor?.Leave();
+                    await image.BackToChatAsync().ConfigureAwait(true);
+                    if (!CurrentRead(key, version))
+                    {
+                        return;
+                    }
                 }
 
                 Show();

@@ -74,6 +74,30 @@ public sealed class AnswerPictureTests
         Assert.False(PictureShelf.Arriving.Final);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_picture_is_a_complete_answer_even_without_a_caption(bool failed)
+    {
+        ConversationImageBody image = failed
+            ? new("model-image:1", Problem: AnswerPictureWords.NotImage)
+            : new("model-image:1", Made, 512, 512, "image/png");
+        ConversationTurnBody turn = new(First, 10, "Create an image of a cow with cloud wings", false,
+            [new ConversationAnswerBody(1, string.Empty, false, string.Empty, false, [], StopReason.EndTurn, 10, 0, 100, Images: [image])],
+            TurnOutcome.EndTurn, 12, 2_000);
+        await using ScriptedConnection host = await ScriptedConnection.OpenAsync(script => script.Answer(UiMethods.ConversationRead, new ConversationBody([turn], More: false)));
+        var ui = new InlineUi();
+        await using var conversation = new ConversationViewModel(host.Connection, ui, TypedId.Format(Session));
+        await conversation.LoadAsync(Ct);
+
+        AnswerBlock answer = ui.Read(() => conversation.Transcript.Blocks.OfType<AnswerBlock>().Single());
+        AnswerPicture visible = Assert.Single(answer.Pictures.ModelImages);
+        Assert.Equal(image.Digest, visible.Image?.Digest);
+        Assert.Equal(image.Problem, visible.Problem);
+        Assert.False(answer.HasActions);
+        Assert.Empty(answer.CopyText);
+    }
+
     [Fact]
     public async Task A_recorded_answer_shows_the_pictures_the_Host_kept_its_models_own_after_its_text_and_an_MCP_calls_with_its_call()
     {

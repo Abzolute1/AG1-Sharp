@@ -53,6 +53,12 @@ internal sealed class ImageComposerSessions
             return;
         }
 
+        if (_context.Shell.Conversation?.Attachments is { HasFiles: true } files)
+        {
+            files.Refuse("You already have an attachment. Remove it before choosing a different picture to edit.");
+            return;
+        }
+
         Open(_slot.Editor?.Cloud ?? (_context.Preferences.Images.Cloud && !_context.Preferences.Images.LocalChat));
         _slot.Editor?.Edit(picture);
     }
@@ -180,7 +186,8 @@ internal sealed class ImageComposerSessions
         }
 
         string path = await ComposerImages.StageAsync(image.Png, TimeProvider.System, token).ConfigureAwait(true);
-        if (!ReferenceEquals(origin, _context.Shell.Conversation))
+        token.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(origin, _context.Shell.Conversation) || origin.Attachments.HasFiles)
         {
             return false;
         }

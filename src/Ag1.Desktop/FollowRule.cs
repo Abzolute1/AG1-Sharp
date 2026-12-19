@@ -20,6 +20,8 @@ internal sealed class FollowRule
     private readonly ReaderInput _reader;
     private readonly Following _state = new();
     private double _extent;
+    private double _viewport;
+    private bool _layoutPending;
     private int _moment;
 
     public FollowRule(ScrollViewer scroll, FrameworkElement column, ButtonBase jump)
@@ -62,9 +64,11 @@ internal sealed class FollowRule
             }
 
             _extent = _scroll.ExtentHeight;
+            _viewport = _scroll.ViewportHeight;
             _moment = _reader.Count;
         };
         column.SizeChanged += (_, _) => Arrived();
+        scroll.SizeChanged += (_, _) => Arrived();
         jump.Click += (_, _) => Resume();
         Anchor();
     }
@@ -79,8 +83,9 @@ internal sealed class FollowRule
     public void Resume()
     {
         _ = _state.Resume();
+        _moment = _reader.Count;
         Apply();
-        ToEnd();
+        Arrived();
     }
 
     /// <summary>Puts a reader who was reading back at <paramref name="offset"/>, after a reconnection read the conversation again.</summary>
@@ -97,19 +102,34 @@ internal sealed class FollowRule
     /// <summary>Something new arrived: the view moves only for a reader who is following.</summary>
     public void Arrived()
     {
-        if (_state.IsFollowing)
-        {
-            ToEnd();
-        }
-        else
+        if (!_state.IsFollowing)
         {
             Show();
+            return;
         }
+
+        if (!_layoutPending)
+        {
+            // A virtualized answer can be measured twice when a picture or an inline
+            // progress indicator arrives. Use the settled viewport for the final offset.
+            _layoutPending = _scroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (_state.IsFollowing && !Hand())
+                {
+                    ToEnd();
+                }
+
+                _layoutPending = false;
+            });
+        }
+
+        ToEnd();
     }
 
     private bool Hand() => _reader.Since(_moment) || _reader.Pressed;
 
-    private bool ContentChanged() => Math.Abs(_scroll.ExtentHeight - _extent) > 0.5;
+    private bool ContentChanged() => _layoutPending || Math.Abs(_scroll.ExtentHeight - _extent) > 0.5
+        || Math.Abs(_scroll.ViewportHeight - _viewport) > 0.5;
 
     private void Apply()
     {

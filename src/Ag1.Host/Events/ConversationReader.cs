@@ -188,7 +188,7 @@ internal sealed class ConversationReader
         if (turn.Image is { } image)
         {
             var picture = new ConversationImageBody(AnswerPictures.ModelImage + "1", image.Image, image.Width, image.Height, "image/png");
-            answers.Add(new ConversationAnswerBody(1, image.Edited ? "Image edited" : "Image created", false, string.Empty, false, [], StopReason.EndTurn, 0, 0, 0, Images: [picture]));
+            answers.Add(new ConversationAnswerBody(1, string.Empty, false, string.Empty, false, [], StopReason.EndTurn, 0, 0, 0, Images: [picture]));
         }
 
         foreach ((TurnModelResponded responded, DateTimeOffset at) in turn.Responses)

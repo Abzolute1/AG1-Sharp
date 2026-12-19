@@ -39,6 +39,9 @@ public sealed record AnswerItem(string TurnId, int Request, string Text, bool Te
     /// <summary>Whether there is text to show, or a note that it was cut.</summary>
     public bool HasText => Text.Length > 0;
 
+    /// <summary>An image result can be the entire answer. Markdown and tool pictures stay with their own content.</summary>
+    internal bool HasBody => HasText || Images?.Any(static image => image.Target.StartsWith(Contracts.Model.AnswerPictures.ModelImage, StringComparison.Ordinal)) == true;
+
     /// <summary>Whether there is reasoning to offer.</summary>
     public bool HasThinking => Thinking.Length > 0 || ThinkingTruncated;
 

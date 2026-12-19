@@ -23,7 +23,7 @@ internal sealed class TurnPlaces
         var places = new TurnPlaces();
         foreach (AnswerItem answer in record?.Answers ?? [])
         {
-            if (answer.HasText)
+            if (answer.HasBody)
             {
                 places._texts.Add(places.Calls);
             }

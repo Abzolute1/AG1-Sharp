@@ -111,7 +111,7 @@ internal sealed class TurnLayout
                 Thought().Show(answer.Thinking, answer.Request, arriving: false);
             }
 
-            if (answer.HasText)
+            if (answer.HasBody)
             {
                 AnswerBlock text = Text(answer.Request);
                 text.Show(answer.Text, answer.TextTruncated);
@@ -256,7 +256,7 @@ internal sealed class TurnLayout
             block.Name(!_open && request > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"conversation.answer.{_id}.{request}")
                 : index == _texts.Count - 1 ? "conversation.live" : string.Create(CultureInfo.InvariantCulture, $"conversation.live.{index + 1}"));
-            block.Act(!_open && _record is not null && index == _texts.Count - 1, _record?.CopyText ?? string.Empty, _record?.Rate ?? string.Empty);
+            block.Act(!_open && _record is { HasCopy: true } && index == _texts.Count - 1, _record?.CopyText ?? string.Empty, _record?.Rate ?? string.Empty);
         }
 
 

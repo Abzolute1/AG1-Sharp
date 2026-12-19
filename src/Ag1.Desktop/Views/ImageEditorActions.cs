@@ -162,22 +162,31 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
             return "Saved as a PNG.";
         });
 
-    internal Task AttachAsync() => versions.Current is not { } image || view.Slot?.Attach is not { } attach ? Task.CompletedTask :
-        WorkAsync("Adding a copy to the draft…", async token =>
+    internal async Task AttachAsync()
+    {
+        if (versions.Current is not { } image || view.Slot is not { Attach: { } attach } original)
         {
-            if (!await attach(image, token).ConfigureAwait(true))
+            return;
+        }
+
+        bool attached = false;
+        await WorkAsync("Adding a copy to the draft…", async token =>
+        {
+            attached = await attach(image, token).ConfigureAwait(true);
+            if (!attached)
             {
                 return "Check that the chat is still open and has room for another image.";
             }
 
-            if (versions.Unsaved)
-            {
-                return "Attached. Save a copy before changing the model.";
-            }
+            return versions.Unsaved ? "Attached. Save a copy before changing the model." : string.Empty;
+        }).ConfigureAwait(true);
 
+        // The operation must finish first. Leave ignores all switches while the draft is busy.
+        if (attached && !versions.Unsaved && ReferenceEquals(original, view.Slot))
+        {
             Leave();
-            return string.Empty;
-        });
+        }
+    }
 
     private async Task WorkAsync(string progress, Func<CancellationToken, Task<string>> action)
     {

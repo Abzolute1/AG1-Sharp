@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Ag1.Contracts.Ipc;
 using Ag1.Domain.Errors;
 using Ag1.Domain.Ports;
 using Ag1.Domain.Providers;
@@ -9,6 +10,15 @@ namespace Ag1.Host.Images;
 internal static class LocalImageFeatures
 {
     internal const string Path = "/sdcpp/v1/capabilities";
+
+    // Keep the original words and leave the transcript alone. With no selection, a reference
+    // model needs an explicit reminder that the rest of the picture should remain intact.
+    internal static string EditPrompt(string prompt)
+    {
+        const string preserve = "Change only what was requested. Preserve all other details of the original picture, including the subject’s identity, unaffected clothing, pose, framing, lighting and background.";
+        return prompt.Length + preserve.Length + 2 > ImageStudio.MaxPrompt || prompt.EndsWith(preserve, StringComparison.Ordinal)
+            ? prompt : prompt + "\n\n" + preserve;
+    }
 
     public static async Task<bool> ReferencesAsync(IEgressClient client, string origin, TimeProvider time, CancellationToken cancellationToken)
     {

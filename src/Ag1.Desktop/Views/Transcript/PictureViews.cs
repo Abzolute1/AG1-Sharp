@@ -44,6 +44,7 @@ internal static class PictureViews
             return thumbnail;
         }
 
+        FitResult(thumbnail);
         var panel = new StackPanel { Spacing = 6 };
         panel.Children.Add(thumbnail);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -60,6 +61,41 @@ internal static class PictureViews
         actions.Children.Add(save);
         panel.Children.Add(actions);
         return panel;
+    }
+
+    // Keep a generated result, its actions and the end of the turn in view. The source
+    // dimensions and the full-size reader are independent of the transcript preview.
+    private static void FitResult(FrameworkElement picture)
+    {
+        ScrollViewer? viewport = null;
+        picture.Loaded += (_, _) =>
+        {
+            for (DependencyObject? parent = picture; parent is not null; parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent))
+            {
+                if (parent is ScrollViewer scroll)
+                {
+                    Detach();
+                    viewport = scroll;
+                    viewport.SizeChanged += Resized;
+                    Measure(scroll.ActualHeight);
+                    break;
+                }
+            }
+        };
+        picture.Unloaded += (_, _) => Detach();
+
+        void Resized(object _, SizeChangedEventArgs args) => Measure(args.NewSize.Height);
+
+        void Measure(double height) => picture.MaxHeight = Math.Clamp(height - 176, 128, AnswerPicture.MaxHeight);
+
+        void Detach()
+        {
+            if (viewport is not null)
+            {
+                viewport.SizeChanged -= Resized;
+                viewport = null;
+            }
+        }
     }
 
     /// <summary>A kept PNG or JPEG: the pasted images' thumbnail, at its own size within the box, scaled down with the column.</summary>
