@@ -136,8 +136,12 @@ internal sealed class DesktopHost : IAsyncDisposable
         [new Ag1.Contracts.Model.ThinkingDelta(thinking), new Ag1.Contracts.Model.TextDelta(text), new Ag1.Contracts.Model.Usage(Input: 120, Output: 30), new Ag1.Contracts.Model.Stop(Ag1.Contracts.Model.StopReason.EndTurn)];
 
     /// <summary>Grants a new directory named <paramref name="name"/> as a workspace, through an owner client.</summary>
-    public async Task GrantAsync(string name) =>
+    public async Task<WorkspaceInfoBody> GrantAsync(string name) =>
         await (await OwnerAsync()).GrantAsync(Directory.CreateDirectory(Path.Combine(_container, name)).FullName);
+
+    /// <summary>Read sessions from the Host independently of the names displayed by the desktop.</summary>
+    public async Task<SessionListBody> SessionsAsync() =>
+        await (await OwnerAsync()).CallAsync<EmptyBody, SessionListBody>(UiMethods.SessionList, new EmptyBody());
 
     /// <summary>Closes <paramref name="sessionId"/>, through an owner client.</summary>
     public async Task CloseSessionAsync(string sessionId) =>

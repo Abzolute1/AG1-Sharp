@@ -18,6 +18,7 @@ UIA_CONTROLTYPE_ID
 TreeScope
 SendInput
 SetForegroundWindow
+GetForegroundWindow
 PrintWindow
 GetWindowRect
 GetDC

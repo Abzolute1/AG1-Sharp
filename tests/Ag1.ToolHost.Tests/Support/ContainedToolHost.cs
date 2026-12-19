@@ -38,8 +38,32 @@ internal sealed class ContainedToolHost : IAsyncDisposable
     {
         ContainedToolHost toolHost = await LaunchAsync(fixture, grant, tier, ToolHostConfig.For(grant, tier, contained: true, interpreters), role);
         toolHost.Host.Interpreters = interpreters;
-        await toolHost.Host.HandshakeAsync();
-        return toolHost;
+        try
+        {
+            await toolHost.Host.HandshakeAsync();
+            return toolHost;
+        }
+        catch (InvalidOperationException failure)
+        {
+            try
+            {
+                ContainedExit ended = await toolHost.Completion.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+                using var reader = new StreamReader(toolHost._process.StandardError, leaveOpen: true);
+                string message = await reader.ReadToEndAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                string[] clues = ["access", "denied", "permission", "granted", "workspace", "failed", "program", "path", "Windows", "open", "Console", "Error", "config", "file", "System.", "Exception", "AppContainer", "directory", "workspace handle"];
+                string indicators = string.Join(' ', clues.Where(item => message.Contains(item, StringComparison.OrdinalIgnoreCase)));
+                throw new InvalidOperationException($"Test helper startup exit=0x{ended.ExitCode:X8}, timeout={ended.TimedOut}, stderr length={message.Length}, indicators={indicators}", failure);
+            }
+            finally
+            {
+                await toolHost.DisposeAsync();
+            }
+        }
+        catch
+        {
+            await toolHost.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>Launches the tool host with a configuration of the test's own making, without a handshake.</summary>

@@ -27,15 +27,15 @@ public sealed class KeyboardTests
             start.Native.SetFocus();
             await FocusedAsync(app, "state.start-host");
 
-            Keyboard.Press(VIRTUAL_KEY.VK_TAB);
+            Keyboard.Press(app, VIRTUAL_KEY.VK_TAB);
             await FocusedAsync(app, "state.retry");
 
-            Keyboard.Press(VIRTUAL_KEY.VK_F6);
+            Keyboard.Press(app, VIRTUAL_KEY.VK_F6);
             await FocusedAsync(app, "sidebar.search");
-            Keyboard.Press(VIRTUAL_KEY.VK_TAB);
+            Keyboard.Press(app, VIRTUAL_KEY.VK_TAB);
             await FocusedAsync(app, "sidebar.workspaces");
 
-            Keyboard.Press(VIRTUAL_KEY.VK_F6, shift: true);
+            Keyboard.Press(app, VIRTUAL_KEY.VK_F6, shift: true);
             await FocusedAsync(app, "state.start-host");
         }
         finally
@@ -55,11 +55,11 @@ public sealed class KeyboardTests
             (await app.ElementAsync("sidebar.settings", Ct)).Native.SetFocus();
             await FocusedAsync(app, "sidebar.settings");
 
-            Keyboard.Press(VIRTUAL_KEY.VK_RETURN);
+            Keyboard.Press(app, VIRTUAL_KEY.VK_RETURN);
             Element back = await app.ElementAsync("settings.back", Ct);
             back.Native.SetFocus();
             await FocusedAsync(app, "settings.back");
-            Keyboard.Press(VIRTUAL_KEY.VK_RETURN);
+            Keyboard.Press(app, VIRTUAL_KEY.VK_RETURN);
 
             await app.ElementAsync("state.start-host", Ct);
             Assert.Null(Element.Find(app.Uia, app.Window, "settings.theme"));

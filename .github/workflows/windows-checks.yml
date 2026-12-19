@@ -20,27 +20,24 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Native
-            label: Preview and console
-            os: windows-latest
           - phase: Chat
-            label: Turns, images and approvals
-            os: windows-latest
-          - phase: Boards
-            label: Visible commands and connections
-            os: windows-latest
-          - phase: Gallery
-            label: Settings, files and layout
-            os: windows-latest
-          - phase: Interface
-            label: Plans, mockups and transcript
-            os: windows-latest
-          - phase: Sessions
-            label: Navigation, ownership and journals
-            os: windows-latest
-          - phase: Preview
-            label: Windows 11 script repairs
+            label: Current Windows 11 keyboard and messages
             os: windows-11-arm
+          - phase: Boards
+            label: Windows 11 panels and connections
+            os: windows-11-arm
+          - phase: Commands
+            label: Native Windows helper diagnostics
+            os: windows-2025
+          - phase: Chat
+            label: Second Windows 11 layout and input
+            os: windows-11-vs2026-arm
+          - phase: Commands
+            label: Previous Server helper comparison
+            os: windows-2022
+          - phase: Preview
+            label: Native keyboard isolation
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62
     steps:

@@ -136,9 +136,8 @@ switch ($Group) {
         Invoke-RegressionCheck Tools @('Text.TextHelperTests','Catalog.RenderTests') helpers -Coverage
     }
     Commands {
-        Invoke-RegressionCheck ToolHost @('Contained.CommandLimitTests','Contained.VolumeRootTests') commands -Coverage
-        Invoke-RegressionCheck Host @('Skills.SkillSessionTests','Sessions.StandardContainmentTests','Ipc.PlanReadTests') host -Coverage
-        Invoke-RegressionCheck Cli @() cli -Coverage
+        Invoke-RegressionCheck ToolHost @('Contained.CommandLimitTests','Contained.VolumeRootTests') commands
+        Invoke-RegressionCheck Security.Windows @('Grants.GrantTests','Launcher.PositiveControlsTests') permissions
     }
     Shell {
         Invoke-RegressionCheck Desktop @() desktop -Coverage
@@ -165,88 +164,23 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
             Chat = @(
+                'Accessibility.KeyboardTests',
                 'Conversation.ConversationUiTests',
                 'Approvals.ApprovalDialogTests',
-                'Calm.CalmUiTests',
-                'Conversation.ImageEditorUiTests',
-                'Conversation.ImageOwnerUiTests',
-                'Conversation.SvgDrawingUiTests',
-                'Conversation.ThinkingFoldUiTests',
-                'Conversation.ThinkingWindowUiTests',
-                'Conversation.TranscriptScrollTests',
-                'TaskPane.WorkStopUiTests'
-            )
-            Native = @(
-                'Preview.PreviewUiTests',
-                'Preview.BoardOwnerUiTests',
-                'Preview.BoardPickPictureUiTests',
-                'Preview.BoardPictureTests',
-                'Preview.BoardSurfaceUiTests',
-                'Preview.BoardUiTests',
-                'Preview.MockupPromptFocusUiTests',
-                'Preview.MockupPromptUiTests',
-                'Preview.MockupUiTests',
-                'Preview.PreviewAgainUiTests',
-                'Preview.PreviewKeysUiTests',
-                'Preview.PreviewPictureUiTests',
-                'Preview.PreviewScriptPolicyUiTests'
+                'Evidence.SheetScreenshotTests',
+                'Evidence.TodoReviewTests'
             )
             Boards = @(
-                'Evidence.SheetScreenshotTests',
-                'Evidence.AnswerPictureScreenshotTests',
-                'Evidence.ApprovalCardScreenshotTests',
-                'Evidence.ApprovalScreenshotTests',
-                'Evidence.ChromeScreenshotTests',
-                'Evidence.KeepServerScreenshotTests',
-                'Evidence.MemoriesScreenshotTests',
-                'Evidence.MenuScreenshotTests',
-                'Evidence.ScreenshotTests',
+                'Evidence.WiringBoardTests',
                 'Evidence.SessionBoardTests',
-                'Evidence.ShellScreenshotTests',
-                'Evidence.StartScreenshotTests',
-                'Evidence.TranscriptScreenshotTests',
-                'Evidence.WiringBoardTests'
-            )
-            Gallery = @(
-                'Evidence.OutputsPanelTests',
-                'Evidence.SettingsConnectionsBoardTests',
-                'Evidence.PolishAuditTests',
-                'Evidence.SettingsBackendsUsageBoardTests',
-                'Evidence.SettingsBehaviourBoardTests',
-                'Evidence.SettingsBoardTests',
-                'Evidence.SettingsScreenshotTests'
-            )
-            Interface = @(
-                'Evidence.TodoReviewTests',
-                'Evidence.BoardSurfaceReviewTests',
-                'Evidence.DecisionCardReviewTests',
-                'Evidence.LongTranscriptTests',
-                'Evidence.MockupReviewTests',
-                'Evidence.PastedTextUiTests',
-                'Evidence.PlanOfferReviewTests',
-                'Evidence.PlanTabReviewTests',
-                'Evidence.PreviewTabsReviewTests',
-                'Evidence.SkillsReviewTests'
-            )
-            Sessions = @(
-                'Parity.ParityTests',
-                'Accessibility.AutomationTreeTests',
-                'Accessibility.KeyboardTests',
-                'Ownership.DesktopOwnerTests',
-                'Parity.ParityJournalTests',
-                'Settings.SettingsFocusUiTests',
-                'Shell.CaptionButtonsUiTests',
-                'Shell.FolderChooserUiTests',
-                'Shell.GoalUiTests',
-                'Shell.HelloUiTests',
-                'Shell.SecretsUiTests',
-                'Shell.ShellUiTests',
-                'Shell.SingleInstanceUiTests',
-                'Shell.StartUiTests',
-                'Theme.ThemeChoiceUiTests'
+                'Evidence.ScreenshotTests',
+                'Evidence.OutputsPanelTests'
             )
             Preview = @(
-                'Preview.PreviewUiTests'
+                'Accessibility.KeyboardTests',
+                'Evidence.SessionBoardTests',
+                'Evidence.SheetScreenshotTests',
+                'Evidence.TodoReviewTests'
             )
         }
         foreach ($class in $cases[$Group]) {

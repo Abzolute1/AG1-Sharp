@@ -43,7 +43,7 @@ public sealed class ApprovalDialogTests
         await FocusedAsync(app, "approval.deny");
 
         // Enter on Deny denies nothing: every Enter is swallowed.
-        Keyboard.Press(VIRTUAL_KEY.VK_RETURN);
+        Keyboard.Press(app, VIRTUAL_KEY.VK_RETURN);
         Assert.NotNull(await app.ElementAsync("approval.deny", Ct));
 
         // Before any scrolling, the long field is not yet read whole, and Approve stays disabled. (A jump past part of a field is
@@ -62,12 +62,12 @@ public sealed class ApprovalDialogTests
         Assert.Matches("^Digest [0-9a-f]{12}$", (await app.ElementAsync("approval.digest", Ct)).Name);
         approve.Native.SetFocus();
         await FocusedAsync(app, "approval.approve");
-        Keyboard.Press(VIRTUAL_KEY.VK_RETURN);
+        Keyboard.Press(app, VIRTUAL_KEY.VK_RETURN);
         Assert.NotNull(await app.ElementAsync("approval.approve", Ct));
         Assert.False(File.Exists(Path.Combine(setup.Workspace, "long.txt")));
 
         // Escape closes the dialog, which denies.
-        Keyboard.Press(VIRTUAL_KEY.VK_ESCAPE);
+        Keyboard.Press(app, VIRTUAL_KEY.VK_ESCAPE);
         await app.Uia.UntilAsync(() => Element.Find(app.Uia, app.Window, "approval.deny") is null ? app.Window : null, TimeSpan.FromSeconds(30), "the dialog closed", Ct);
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Not written.", StringComparison.Ordinal)), "the turn's end", Ct);
         Assert.False(File.Exists(Path.Combine(setup.Workspace, "long.txt")));

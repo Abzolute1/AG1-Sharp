@@ -74,7 +74,7 @@ public sealed class SessionBoardTests
             await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("composer.access.", StringComparison.Ordinal)), "the access menu", Ct);
         });
         Keep(app, "access-menu");
-        Ag1.Desktop.UiTests.Support.Keyboard.Press(Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_ESCAPE);
+        Ag1.Desktop.UiTests.Support.Keyboard.Press(app, Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_ESCAPE);
 
         await host.SendAsync(UiMethods.ApprovalRequested, BoardScene.Question(scene.Tidy, TimeProvider.System.GetUtcNow()));
         await Shown(app, host, async () => await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "approval.deny", StringComparison.Ordinal)), "the approval sheet", Ct));
@@ -97,7 +97,7 @@ public sealed class SessionBoardTests
             Element input = await app.ElementAsync("composer.input", Ct);
             input.SetValue("Then add a line to the changelog.");
             input.Focus();
-            Ag1.Desktop.UiTests.Support.Keyboard.Press(Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_RETURN, control: true);
+            Ag1.Desktop.UiTests.Support.Keyboard.Press(app, Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_RETURN, control: true);
             await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Then add a line to the changelog.", StringComparison.Ordinal) && element.AutomationId is "composer.queue.text"), "the queued follow-up", Ct);
         });
         Keep(app, "queued");
