@@ -1,0 +1,78 @@
+# Run a small group of existing regression tests in the release account.
+[CmdletBinding()]
+param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface')][string]$Group)
+$ErrorActionPreference = 'Stop'
+if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
+$env:AG1S_OFFLINE = '1'
+$env:AG1S_GATE_RUN = '1'
+$env:GIT_TERMINAL_PROMPT = '0'
+$env:GCM_INTERACTIVE = 'Never'
+$env:HTTPS_PROXY = $env:HTTP_PROXY = $env:ALL_PROXY = 'http://127.0.0.1:9'
+$env:NO_PROXY = 'localhost,127.0.0.1,::1'
+$env:RestoreSources = (Resolve-Path build/offline-feed).Path
+$env:RestoreLockedMode = 'true'
+$failed = [Collections.Generic.List[string]]::new()
+function Write-TestExcerpt([string]$Text) {
+    $Text = $Text.Replace($env:USERNAME,'TEST_USER').Replace($env:USERPROFILE,'TEST_HOME')
+    $Text = $Text -replace '(?i)(bearer |token|password|authorization|api.key|secret=).*','<omitted>'
+    $Text = $Text -replace '##\[|::',' '
+    '   ' + $Text.Substring(0,[Math]::Min($Text.Length,270))
+}
+function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Label,[switch]$Coverage) {
+    $path = "tests/Ag1.$Project.Tests"
+    if ($Project -eq 'Desktop.Ui') { $path = 'tests/Ag1.Desktop.UiTests' }
+    "Starting $Label"
+    $out = Join-Path (Get-Location).Path "artifacts/check-$Label"
+    $options = @('test','--project',$path,'-c','Release','--report-trx','--results-directory',$out,'--no-ansi','--timeout','5m','--long-running','80')
+    if ($Coverage) { $options += @('--coverage','--coverage-output-format','cobertura') }
+    if ($Classes) {
+        $options += '--'
+        foreach ($class in $Classes) { $options += @('--filter-class', ((Split-Path -Leaf $path) + '.' + $class)) }
+    }
+    $report = @(dotnet @options 2>&1)
+    $code = $LASTEXITCODE
+    $trx = Get-ChildItem -LiteralPath $out -File -Filter '*.trx' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($trx) {
+        $result = ([xml](Get-Content -LiteralPath $trx.FullName -Raw)).TestRun.Results.UnitTestResult
+        $problems = @($result | Where-Object outcome -ne 'Passed')
+        "$Label $(@($result).Count) results, $($problems.Count) not passed, code $code"
+        foreach ($item in $problems | Select-Object -First 12) {
+            Write-TestExcerpt $item.testName
+            foreach ($line in $item.Output.ErrorInfo.Message -split '\r?\n' | Select-Object -First 8) { Write-TestExcerpt $line }
+            foreach ($line in $item.Output.ErrorInfo.StackTrace -split '\r?\n' | Select-Object -First 4) { Write-TestExcerpt $line }
+        }
+        if ($code -eq 0 -and $result -and $problems.Count -eq 0) { return }
+    }
+    $failed.Add($Label)
+    foreach ($line in $report | Where-Object { "$_" -match 'error [A-Z]|^failed |long.running|timeout|^  (failed|total|skipped|duration):|^.*Exception:' } | Select-Object -Last 22) { Write-TestExcerpt "$line" }
+}
+"Interactive $([Environment]::UserInteractive), session $([Diagnostics.Process]::GetCurrentProcess().SessionId), cores $([Environment]::ProcessorCount), Windows $([Environment]::OSVersion.Version)"
+$folder = [IO.Directory]::CreateTempSubdirectory('ag1-check-')
+try {
+    $acl = Get-Acl -LiteralPath $folder.FullName
+    "Test folder inheritance $($acl.AreAccessRulesProtected) user owner $($acl.Owner.EndsWith('\'+$env:USERNAME))"
+    foreach ($rule in $acl.Access) {
+        $kind = if ($rule.IdentityReference.Value.EndsWith('\'+$env:USERNAME)) { 'owner' } elseif ($rule.IdentityReference.Value.StartsWith('BUILTIN\') -or $rule.IdentityReference.Value.StartsWith('NT AUTHORITY\')) { $rule.IdentityReference.Value } else { 'other' }
+        "  $kind $($rule.FileSystemRights) inherited=$($rule.IsInherited) flags=$($rule.InheritanceFlags)"
+    }
+} finally { $folder.Delete() }
+switch ($Group) {
+    Permissions {
+        Invoke-RegressionCheck Security.Windows @('Grants.InheritanceTests','Grants.GrantTests','Launcher.PositiveControlsTests','Launcher.OutsideReadsTests','Launcher.InboundTests') permission -Coverage
+        Invoke-RegressionCheck Probe @('Probe.ControlTests') controls
+    }
+    Commands {
+        Invoke-RegressionCheck ToolHost @('Contained.CommandLimitTests','Contained.VolumeRootTests') commands -Coverage
+        Invoke-RegressionCheck Host @('Skills.SkillSessionTests','Sessions.StandardContainmentTests','Ipc.PlanReadTests') host -Coverage
+        Invoke-RegressionCheck Cli @() cli -Coverage
+    }
+    Interface {
+        foreach ($config in 'Release','Debug') {
+            dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
+            if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
+        }
+        Invoke-RegressionCheck Desktop.Ui @('Settings.SettingsFocusUiTests') interface
+    }
+}
+if ($failed.Count) { throw "Check the results of $($failed -join ', ')." }
+$global:LASTEXITCODE = 0

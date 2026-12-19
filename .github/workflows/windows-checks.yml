@@ -1,0 +1,35 @@
+# Targeted regression checks on a disposable GitHub Windows host.
+name: Windows checks
+
+on:
+  push:
+    branches: ['validation/windows-standard']
+
+concurrency:
+  group: windows-standard-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Standard account / ${{ matrix.phase }}
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [Permissions, Commands, Interface]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Use the repository SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Check under the disposable test account
+        shell: pwsh
+        run: ./build/Invoke-HostedGate.ps1 -Phase ${{ matrix.phase }}
