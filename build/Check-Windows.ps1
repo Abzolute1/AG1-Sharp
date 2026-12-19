@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface', 'Payload', 'Performance', 'Platform', 'Installer')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Permissions','Commands','Interface', 'Payload', 'Performance', 'Platform', 'Installer', 'Shell', 'Chat', 'Native', 'Boards', 'Gallery')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -24,7 +24,7 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
     if ($Project -eq 'Setup.Ui') { $path = 'tests/Ag1.Setup.UiTests' }
     "Starting $Label"
     $out = Join-Path (Get-Location).Path "artifacts/check-$Label"
-    $options = @('test','--project',$path,'-c','Release','--report-trx','--results-directory',$out,'--no-ansi','--timeout','15m','--long-running','80')
+    $options = @('test','--project',$path,'-c','Release','--report-trx','--results-directory',$out,'--no-ansi','--timeout','32m','--long-running','80')
     if ($Coverage) { $options += @('--coverage','--coverage-output-format','cobertura') }
     if ($Classes) {
         $options += '--'
@@ -40,7 +40,7 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
         foreach ($item in $result | Sort-Object duration -Descending | Select-Object -First 3) {
             Write-TestExcerpt ("duration " + $item.duration + " " + ($item.testName -split '\(')[0])
         }
-        foreach ($item in $problems | Select-Object -First 12) {
+        foreach ($item in $problems | Select-Object -First 48) {
             Write-TestExcerpt $item.testName
             foreach ($line in $item.Output.ErrorInfo.Message -split '\r?\n' | Select-Object -First 8) { Write-TestExcerpt $line }
             foreach ($line in $item.Output.ErrorInfo.StackTrace -split '\r?\n' | Select-Object -First 4) { Write-TestExcerpt $line }
@@ -102,6 +102,98 @@ switch ($Group) {
         Invoke-RegressionCheck ToolHost @('Contained.CommandLimitTests','Contained.VolumeRootTests') commands -Coverage
         Invoke-RegressionCheck Host @('Skills.SkillSessionTests','Sessions.StandardContainmentTests','Ipc.PlanReadTests') host -Coverage
         Invoke-RegressionCheck Cli @() cli -Coverage
+    }
+    { $_ -in 'Shell', 'Chat', 'Native', 'Boards', 'Gallery' } {
+        # Windows 11 on a disposable VM. This child account has its own desktop data.
+        $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
+        $env:AG1S_TEST_VM_KEYBOARD = '1'
+        $env:TEMP = $env:TMP = [IO.Directory]::CreateDirectory((Join-Path (Get-Location).Path 'artifacts/test-temp')).FullName
+        foreach ($config in 'Release','Debug') {
+            dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
+            if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
+        }
+        $cases = @{
+            Shell = @(
+                'Accessibility.AutomationTreeTests',
+                'Accessibility.KeyboardTests',
+                'Settings.SettingsFocusUiTests',
+                'Shell.CaptionButtonsUiTests',
+                'Shell.FolderChooserUiTests',
+                'Shell.GoalUiTests',
+                'Shell.HelloUiTests',
+                'Shell.SecretsUiTests',
+                'Shell.ShellUiTests',
+                'Shell.SingleInstanceUiTests',
+                'Shell.StartUiTests',
+                'Theme.ThemeChoiceUiTests'
+            )
+            Chat = @(
+                'Approvals.ApprovalDialogTests',
+                'Calm.CalmUiTests',
+                'Conversation.ConversationUiTests',
+                'Conversation.ImageEditorUiTests',
+                'Conversation.ImageOwnerUiTests',
+                'Conversation.SvgDrawingUiTests',
+                'Conversation.ThinkingFoldUiTests',
+                'Conversation.ThinkingWindowUiTests',
+                'Conversation.TranscriptScrollTests',
+                'TaskPane.WorkStopUiTests'
+            )
+            Native = @(
+                'Ownership.DesktopOwnerTests',
+                'Parity.ParityJournalTests',
+                'Parity.ParityTests',
+                'Preview.BoardOwnerUiTests',
+                'Preview.BoardPickPictureUiTests',
+                'Preview.BoardPictureTests',
+                'Preview.BoardSurfaceUiTests',
+                'Preview.BoardUiTests',
+                'Preview.MockupPromptFocusUiTests',
+                'Preview.MockupPromptUiTests',
+                'Preview.MockupUiTests',
+                'Preview.PreviewAgainUiTests',
+                'Preview.PreviewKeysUiTests',
+                'Preview.PreviewPictureUiTests',
+                'Preview.PreviewScriptPolicyUiTests',
+                'Preview.PreviewUiTests'
+            )
+            Boards = @(
+                'Evidence.ScreenshotTests',
+                'Evidence.SessionBoardTests',
+                'Evidence.SettingsBackendsUsageBoardTests',
+                'Evidence.SettingsBehaviourBoardTests',
+                'Evidence.SettingsBoardTests',
+                'Evidence.SettingsConnectionsBoardTests',
+                'Evidence.SettingsScreenshotTests',
+                'Evidence.WiringBoardTests'
+            )
+            Gallery = @(
+                'Evidence.AnswerPictureScreenshotTests',
+                'Evidence.ApprovalCardScreenshotTests',
+                'Evidence.ApprovalScreenshotTests',
+                'Evidence.BoardSurfaceReviewTests',
+                'Evidence.ChromeScreenshotTests',
+                'Evidence.DecisionCardReviewTests',
+                'Evidence.KeepServerScreenshotTests',
+                'Evidence.LongTranscriptTests',
+                'Evidence.MemoriesScreenshotTests',
+                'Evidence.MenuScreenshotTests',
+                'Evidence.MockupReviewTests',
+                'Evidence.OutputsPanelTests',
+                'Evidence.PastedTextUiTests',
+                'Evidence.PlanOfferReviewTests',
+                'Evidence.PlanTabReviewTests',
+                'Evidence.PolishAuditTests',
+                'Evidence.PreviewTabsReviewTests',
+                'Evidence.SheetScreenshotTests',
+                'Evidence.ShellScreenshotTests',
+                'Evidence.SkillsReviewTests',
+                'Evidence.StartScreenshotTests',
+                'Evidence.TodoReviewTests',
+                'Evidence.TranscriptScreenshotTests'
+            )
+        }
+        Invoke-RegressionCheck Desktop.Ui $cases[$Group] $Group
     }
     Interface {
         # This file only runs as the temporary test user of a dedicated GitHub-hosted VM.
