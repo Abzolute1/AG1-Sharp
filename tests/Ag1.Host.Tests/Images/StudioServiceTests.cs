@@ -133,7 +133,7 @@ public sealed class StudioServiceTests : IDisposable
         var local = new Stub(async (_, token) =>
         {
             entered.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, _time, token);
+            await new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously).Task.WaitAsync(token);
             throw new InvalidOperationException();
         });
         StudioService service = Service(local);
