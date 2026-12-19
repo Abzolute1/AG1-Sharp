@@ -25,6 +25,8 @@ internal sealed class ReductionPass
     private int _firstChangedSlot = int.MaxValue;
     private int _firstBoundSlot = int.MaxValue;
     private int? _live;
+    // A long restore may price thousands of stubs. Reuse one buffer in this pass alone.
+    private char[]? _measurement;
 
     public ReductionPass(Slot[] slots, CompileOptions options)
     {
@@ -352,7 +354,7 @@ internal sealed class ReductionPass
             return false;
         }
 
-        if (ContextCompiler.TryMeasure(slot.Item, rung, _options, out int cost, out string? text))
+        if (ContextCompiler.TryMeasure(slot.Item, rung, _options, ref _measurement, out int cost, out string? text))
         {
             if (!force && cost >= slot.Tokens)
             {
