@@ -9,7 +9,7 @@
   <views:ScaleRoot x:Name="Scaler">
     <Grid x:Name="Root" Background="{ThemeResource SetupBackgroundBrush}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="300" />
+        <ColumnDefinition x:Name="ArtColumn" Width="300" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
@@ -24,14 +24,14 @@
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Orientation="Horizontal" Spacing="8" Margin="48,0,0,0" VerticalAlignment="Center">
+        <StackPanel x:Name="Brand" Orientation="Horizontal" Spacing="8" Margin="48,0,0,0" VerticalAlignment="Center">
           <views:Mark Width="20" Height="20" VerticalAlignment="Center" />
           <TextBlock Style="{StaticResource SetupName}" Text="AG1 Sharp" VerticalAlignment="Center" />
           <TextBlock Style="{StaticResource SetupMeta}" Text="Setup" VerticalAlignment="Center" LineHeight="20" />
         </StackPanel>
 
         <ScrollViewer x:Name="Body" Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto" IsTabStop="False" AutomationProperties.AutomationId="setup.body">
-          <StackPanel Padding="48,32,48,16">
+          <StackPanel x:Name="PageContent" Padding="48,32,48,16">
             <TextBlock x:Name="Heading" Style="{StaticResource SetupTitle}" AutomationProperties.AutomationId="setup.heading" AutomationProperties.HeadingLevel="Level1" />
             <TextBlock x:Name="Lead" Style="{StaticResource SetupLead}" Margin="0,8,0,0" AutomationProperties.AutomationId="setup.lead" />
             <views:PathText x:Name="LeadPath" TextId="setup.leadpath" />
@@ -100,13 +100,17 @@
           </StackPanel>
         </ScrollViewer>
 
-        <Grid Grid.Row="2" Padding="48,16,48,32" ColumnSpacing="24">
+        <Grid x:Name="Footer" Grid.Row="2" Padding="48,16,48,32" ColumnSpacing="24">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
           <TextBlock x:Name="NoteText" Style="{StaticResource SetupMeta}" VerticalAlignment="Center" AutomationProperties.AutomationId="setup.note" AutomationProperties.LiveSetting="Polite" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
             <Button x:Name="CloseButton" Style="{StaticResource SetupQuietButton}" Content="Close" AutomationProperties.AutomationId="setup.close" />
             <Button x:Name="CancelButton" Style="{StaticResource SetupSecondaryButton}" Content="Cancel" AutomationProperties.AutomationId="setup.cancel" />
             <Button x:Name="GuideButton" Style="{StaticResource SetupSecondaryButton}" Content="Open the guide" AutomationProperties.AutomationId="setup.guide" />

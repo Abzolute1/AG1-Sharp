@@ -64,6 +64,7 @@ internal sealed partial class SetupWindow : Window
             Root.LayoutUpdated += (_, _) => LayoutReport.Keep(Root, Body, report, Dragging, ref last);
         }
 
+        Root.SizeChanged += (_, args) => Fit(args.NewSize);
         Chrome(factor);
         BuildSteps();
         Fill();
@@ -213,6 +214,7 @@ internal sealed partial class SetupWindow : Window
     {
         SetupFacts facts = _model.Facts;
         SetupPage page = _model.Page;
+        StartPage(page);
         Heading.Text = _model.Heading;
         Lead.Text = LeadOf(page);
         WelcomePanel.Visibility = Shown(page == SetupPage.Welcome);

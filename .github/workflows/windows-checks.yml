@@ -14,19 +14,19 @@ permissions:
 
 jobs:
   check:
-    name: Standard account / ${{ matrix.phase }} on ${{ matrix.image }}
+    name: Standard account / ${{ matrix.label }}
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
         include:
-          - phase: Interface
-            image: windows-latest
-          - phase: Interface
-            image: windows-11-arm
-          - phase: Platform
-            image: windows-latest
-    runs-on: ${{ matrix.image }}
+          - phase: Installer
+            label: Original display
+          - phase: Installer
+            label: Larger display
+          - phase: Arm64
+            label: ARM64 baseline
+    runs-on: windows-11-arm
     timeout-minutes: 45
     steps:
       - name: Check out
@@ -38,6 +38,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Size the Windows test display for the 200 percent installer
+        if: matrix.label == 'Larger display'
         shell: pwsh
         run: ./build/Set-HostedDisplay.ps1
       - name: Check under the disposable test account

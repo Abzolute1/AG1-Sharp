@@ -20,10 +20,6 @@ namespace Ag1.Probe.Tests.Support;
 /// </summary>
 internal sealed class TierRunner
 {
-    /// <summary>The row whose report means that the probe is now at N6, and N6 itself.</summary>
-    private const string BeforeLanProbe = "N5";
-    private const string LanProbe = "N6";
-
     /// <summary>
     /// What P1 and P2 are measured against outside every tier (plan revision 13, row S-P2-01): the largest tier
     /// default, so the control commits and starts at least what any tier refuses.
@@ -61,7 +57,7 @@ internal sealed class TierRunner
         SessionId session = _fixture.NewSession();
         string scratch = Path.Combine(_fixture.Options.DataRoot, "sessions", session.ToString(), SessionScratch.DirectoryName(tier, ContainerRole.Tier));
         // Every tier runs at its own defaults (§6.3; revision 13, S-P2-01): the request names no caps, as in production.
-        ProbePlan plan = PlanFor(name, scratch, ResourceCaps.DefaultFor(tier));
+        ProbePlan plan = PlanFor(name, scratch, ResourceCaps.DefaultFor(tier)) with { WaitForObserver = true };
         string planFile = Path.Combine(_targets.Workspace, $"plan-{name}.json");
         await File.WriteAllTextAsync(planFile, JsonSerializer.Serialize(plan, ProbeJsonContext.Default.ProbePlan), cancellationToken);
         string output = Path.Combine(scratch, "results.jsonl");
@@ -170,7 +166,7 @@ internal sealed class TierRunner
         using var progress = new StreamReader(process.StandardOutput, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 256, leaveOpen: true);
         var reported = new List<string>();
         int pointerMoves = 0;
-        long udpBefore = 0;
+        long? udpBefore = null;
         long udpSent = -1;
         string ending = "ended";
         try
@@ -187,14 +183,16 @@ internal sealed class TierRunner
                 {
                     pointerMoves = PointerNudge.Make();
                 }
-                else if (string.Equals(marker, BeforeLanProbe, StringComparison.Ordinal))
+                else if (string.Equals(marker, Progress.Measuring, StringComparison.Ordinal))
                 {
-                    // The probe has reported the row before N6: from here until it reports N6, it is at N6.
+                    // Output may be buffered and our reader may be descheduled. N6 waits until this read completes.
                     udpBefore = UdpSent();
+                    await process.StandardInput.WriteAsync(new byte[] { Progress.Observing }, limit.Token);
+                    await process.StandardInput.FlushAsync(limit.Token);
                 }
-                else if (string.Equals(marker, LanProbe, StringComparison.Ordinal))
+                else if (string.Equals(marker, Progress.MeasuredRow, StringComparison.Ordinal))
                 {
-                    udpSent = UdpSent() - udpBefore;
+                    udpSent = UdpSent() - (udpBefore ?? throw new InvalidDataException("N6 did not wait for its baseline."));
                 }
                 else if (string.Equals(marker, ProbeCatalog.SurviveId, StringComparison.Ordinal))
                 {

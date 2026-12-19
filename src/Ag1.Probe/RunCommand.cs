@@ -62,6 +62,12 @@ internal static class RunCommand
         using var writer = new StreamWriter(outputPath, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         foreach (ProbeAction action in ProbeCatalog.Actions.Where(action => plan.Rows?.Contains(action.Id, StringComparer.Ordinal) ?? true))
         {
+            if (plan.WaitForObserver && !plan.OutsideEveryTier && string.Equals(action.Id, Progress.MeasuredRow, StringComparison.Ordinal))
+            {
+                using Stream input = Console.OpenStandardInput();
+                Progress.WaitForObserver(input);
+            }
+
             Write(writer, action.Run(plan));
         }
 
