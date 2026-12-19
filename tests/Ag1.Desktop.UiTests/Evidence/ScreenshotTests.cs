@@ -94,7 +94,7 @@ public sealed class ScreenshotTests
         AssertDrawn(Keep(app, "desktop-graphite-details-task"), ThemeTokens.Graphite, sidebar: true);
 
         (await app.ElementAsync("composer.input", Ct)).Focus();
-        Keyboard.Press(Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_D, control: true);
+        Keyboard.Press(app, Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_D, control: true);
         await app.UntilAsync(static visible => !visible.Any(static element => string.Equals(element.AutomationId, "details.pane", StringComparison.Ordinal)), "the pane closed", Ct);
     }
 
@@ -197,7 +197,7 @@ public sealed class ScreenshotTests
         (await app.ElementAsync("details.tab.history", Ct)).Select();
         IReadOnlyList<Element> history = await app.UntilAsync(static visible => visible.Any(static element => element.Name.EndsWith(", Turn started. Open in Advanced", StringComparison.Ordinal)), "the history", Ct);
         history.First(static element => element.Name.EndsWith(", Turn started. Open in Advanced", StringComparison.Ordinal)).Focus();
-        Keyboard.Press(Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_RETURN);
+        Keyboard.Press(app, Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_RETURN);
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "details.advanced.type", StringComparison.Ordinal) && string.Equals(element.Name, "turn.started", StringComparison.Ordinal)), "the event in Advanced", Ct);
 
         // The payload is below the fold: the view is scrolled to its end, as a person would (C32).

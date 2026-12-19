@@ -100,12 +100,12 @@ public sealed class DecisionCardReviewTests
 
         // The same in a narrow window: the replies go onto lines of their own, each whole, within the column.
         HWND window = app.Window.CurrentNativeWindowHandle;
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 900, 820, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 900, 820, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         await app.UntilAsync(visible => app.Window.CurrentBoundingRectangle.right - app.Window.CurrentBoundingRectangle.left <= 910 && visible.Any(static element => string.Equals(element.Name, "Reply: No", StringComparison.Ordinal)), "the narrow window", Ct);
         Still(app);
         Measure(run, "narrow window");
         Keep(app, $"03b-long-labels-narrow-window-{run.Tone}");
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1800, 1125, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1800, 1125, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         await app.UntilAsync(_ => app.Window.CurrentBoundingRectangle.right - app.Window.CurrentBoundingRectangle.left > 1700, "the wide window", Ct);
         Still(app);
     }

@@ -127,18 +127,18 @@ public sealed class WiringBoardTests
         Keep(app, "7-usage-names-from-the-host");
 
         (await app.ElementAsync("settings.topic.mcp", Ct)).Invoke();
-        (await app.ElementAsync("mcp.server.notes", Ct)).Invoke();
-        await app.ElementAsync("mcp.server.notes.approve.append_note", Ct);
-        (await app.ElementAsync("mcp.add", Ct)).Invoke();
-        (await app.ElementAsync("mcp.add.kind.address", Ct)).Select();
-        (await app.ElementAsync("mcp.add.name", Ct)).SetValue("docs");
-        (await app.ElementAsync("mcp.add.address", Ct)).SetValue("https://mcp.example.com/mcp");
-        (await app.ElementAsync("mcp.add.test", Ct)).Invoke();
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "mcp.add.test.result", StringComparison.Ordinal) && element.Name.StartsWith("Worked.", StringComparison.Ordinal)), "the test before saving", Ct);
+        (await SettingsScroll.RevealAsync(app, "mcp.server.notes", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "mcp.server.notes.approve.append_note", Ct);
+        (await SettingsScroll.RevealAsync(app, "mcp.add", Ct)).Invoke();
+        (await SettingsScroll.RevealAsync(app, "mcp.add.kind.address", Ct)).Select();
+        (await SettingsScroll.RevealAsync(app, "mcp.add.name", Ct)).SetValue("docs");
+        (await SettingsScroll.RevealAsync(app, "mcp.add.address", Ct)).SetValue("https://mcp.example.com/mcp");
+        (await SettingsScroll.RevealAsync(app, "mcp.add.test", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, static element => element.AutomationId is "mcp.add.test.result"
+            && element.Name.StartsWith("Worked.", StringComparison.Ordinal), "the test before saving", Ct);
         Keep(app, "8-mcp-test-before-saving");
-        (await app.ElementAsync("mcp.add.cancel", Ct)).Invoke();
-        await ScrollAsync(app, 40);
-        await app.ElementAsync("mcp.server.notes.approve.append_note", Ct);
+        (await SettingsScroll.RevealAsync(app, "mcp.add.cancel", Ct)).Invoke();
+        await SettingsScroll.RevealAsync(app, "mcp.server.notes.approve.append_note", Ct, whole: true);
         Keep(app, "8-mcp-approve-in-the-app");
 
         // Local models, where the backends live since b5547f3a.

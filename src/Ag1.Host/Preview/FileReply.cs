@@ -76,12 +76,16 @@ internal sealed class FileReply
         ArgumentNullException.ThrowIfNull(stream);
         try
         {
-            byte[] body = Body ?? (File is null ? Encoding.UTF8.GetBytes(Reason + "\n") : []);
+            byte[] body = Body ?? (File is null && Code != 204 ? Encoding.UTF8.GetBytes(Reason + "\n") : []);
             long length = File?.Length ?? body.Length;
             var head = new StringBuilder();
             head.Append(CultureInfo.InvariantCulture, $"HTTP/1.1 {Code} {Reason}\r\n");
-            head.Append("Content-Type: ").Append(Type ?? "text/plain; charset=utf-8").Append("\r\n");
-            head.Append(CultureInfo.InvariantCulture, $"Content-Length: {length}\r\n");
+            if (Code != 204)
+            {
+                head.Append("Content-Type: ").Append(Type ?? "text/plain; charset=utf-8").Append("\r\n");
+                head.Append(CultureInfo.InvariantCulture, $"Content-Length: {length}\r\n");
+            }
+
             head.Append("Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n");
             head.Append("Content-Security-Policy: ").Append(Policy ?? policy).Append("\r\n");
             if (Location is not null)
@@ -91,7 +95,7 @@ internal sealed class FileReply
 
             head.Append("Connection: close\r\n\r\n");
             await stream.WriteAsync(Encoding.ASCII.GetBytes(head.ToString()), cancellationToken).ConfigureAwait(false);
-            if (HeadOnly)
+            if (HeadOnly || Code == 204)
             {
                 return;
             }

@@ -29,7 +29,7 @@ public sealed class SheetScreenshotTests
         string session = await host.CreateSessionInAsync("parser", DesktopHost.Script(ModelScript.Call(("c1", "shell", Command)), ModelScript.Say("Not run.")));
         await host.SetModeAsync("locked-down");
         await host.SelectTranscriptModelAsync(session);
-        await using DesktopApp app = await OwnerApp.LaunchAsync(host, Ct);
+        await using DesktopApp app = await OwnerApp.LaunchAsync(host, Ct, keyboard: true);
         await OwnerApp.OpenAsync(app, session, Ct);
         await OwnerApp.SendAsync(app, "Run the parser's error code tests.", Ct);
 

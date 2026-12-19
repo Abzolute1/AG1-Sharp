@@ -180,7 +180,7 @@ public sealed class MockupReviewTests
     private static async Task SideBySideAsync(DesktopApp app, BoardHand hand, string tone)
     {
         // The header's Fit fits the selected frame, and all of them once a click on the empty board has selected none.
-        await hand.ClickAsync(8, 700);
+        await hand.ClickBackgroundAsync();
         await hand.UntilAsync("!document.querySelector('.label.selected')", "no frame selected");
         (await app.ElementAsync("preview.board.fit", Ct)).Invoke();
         await hand.RestAsync();
@@ -218,7 +218,7 @@ public sealed class MockupReviewTests
         await hand.UntilAsync($"{Menu}.hidden && document.activeElement === {More} && {More}.getAttribute('aria-expanded') === 'false'", "the menu closed by Escape, focus on More");
         await ClickAsync(hand, "logo.html", ".act.more");
         await hand.UntilAsync($"!{Menu}.hidden", "the More menu open again");
-        await hand.ClickAsync(8, 700);
+        await hand.ClickBackgroundAsync();
         await hand.UntilAsync($"{Menu}.hidden", "the menu closed by a click elsewhere");
     }
 

@@ -100,7 +100,7 @@ public sealed class BoardSurfaceReviewTests
     {
         if (fitFirst)
         {
-            await hand.ClickAsync(8, 700);
+            await hand.ClickBackgroundAsync();
             await hand.UntilAsync("!document.querySelector('.label.selected')", "no frame selected");
             (await app.ElementAsync("preview.board.fit", Ct)).Invoke();
             await hand.RestAsync();

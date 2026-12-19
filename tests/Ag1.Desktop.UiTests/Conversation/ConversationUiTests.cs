@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Ag1.Contracts.Ipc;
+using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Testing.Models;
 using Windows.Win32.UI.Accessibility;
@@ -30,10 +31,10 @@ public sealed class ConversationUiTests
         Type(composer, "Hello?");
         composer.Native.SetFocus();
         await FocusedAsync(app, "composer.input");
-        Keyboard.Press(VIRTUAL_KEY.VK_RETURN, shift: true);
+        Keyboard.Press(app, VIRTUAL_KEY.VK_RETURN, shift: true);
         await app.Uia.UntilAsync(() => Value(composer).Contains('\r', StringComparison.Ordinal) || Value(composer).Contains('\n', StringComparison.Ordinal) ? composer : null, TimeSpan.FromSeconds(30), "a new line in the composer", Ct);
         Type(composer, "Hello?");
-        Keyboard.Press(VIRTUAL_KEY.VK_RETURN);
+        Keyboard.Press(app, VIRTUAL_KEY.VK_RETURN);
 
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Hello from the model.", StringComparison.Ordinal)), "the model's answer", Ct);
         IReadOnlyList<Element> shown = Element.Visible(app.Uia, app.Window);
@@ -150,16 +151,20 @@ public sealed class ConversationUiTests
         // A Host with no model a session could use: New session makes the session at once, as before the start (2026-12-12); with a
         // model it leads to the start instead, and the first send makes the chat (StartUiTests).
         await using DesktopHost host = await DesktopHost.StartAsync(Ct);
-        await host.GrantAsync("fresh-folder");
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
+        WorkspaceInfoBody granted = await host.GrantAsync("fresh-folder");
+        // Granting a folder and selecting it for new sessions are distinct actions.
+        DisplayPreferences.Load(DisplayPreferences.FileIn(host.Options.DataDirectory)).NewSessionFolder = Ag1.Domain.Ids.TypedId.Format(granted.WorkspaceId);
+        await using DesktopApp app = await Keyboard.LaunchAsync(host.Options.DataDirectory, Ct);
 
         // The button is offered once the Host is connected; until then it is disabled, as a person sees it.
         Element start = await app.Uia.UntilAsync(() => Element.Find(app.Uia, app.Window, "sidebar.new-session") is { Enabled: true } found ? found : null, TimeSpan.FromSeconds(30), "New session enabled", Ct);
         start.Invoke();
 
-        // The header and the sidebar row both name the session by its workspace's directory.
-        IReadOnlyList<Element> shown = await app.UntilAsync(static visible => visible.Count(static element => string.Equals(element.Name, "fresh-folder", StringComparison.Ordinal)) >= 2, "the new session named by its workspace", Ct);
-        Assert.Contains(shown, static element => element.AutomationId.StartsWith("sidebar.session.ses_", StringComparison.Ordinal));
+        // The title is a placeholder until the first message. The sidebar announces the folder.
+        await app.UntilAsync(static visible =>
+            visible.Any(static item => item.AutomationId is "session.title" && item.Name is "New session: the session's menu") &&
+            visible.Any(static item => item.AutomationId.StartsWith("sidebar.session.ses_", StringComparison.Ordinal)
+                && item.Name.StartsWith("New session, in fresh-folder,", StringComparison.Ordinal)), "a new session in the chosen folder", Ct);
         await app.Uia.UntilAsync(() => app.Uia.Automation.GetFocusedElement() is { } focused && string.Equals(Element.Of(focused).AutomationId, "composer.input", StringComparison.Ordinal) ? focused : null, TimeSpan.FromSeconds(30), "the composer focused", Ct);
 
         // The id is in the session record (v11, D5).
@@ -167,6 +172,9 @@ public sealed class ConversationUiTests
         (await app.ElementAsync("session.record", Ct)).Invoke();
         Element id = await app.ElementAsync("session.id", Ct);
         Assert.StartsWith("ses_", id.Name, StringComparison.Ordinal);
+        SessionInfoBody created = Assert.Single((await host.SessionsAsync()).Sessions);
+        Assert.Equal(granted.WorkspaceId, created.WorkspaceId);
+        Assert.Equal(Ag1.Domain.Ids.TypedId.Format(created.SessionId), id.Name);
     }
 
     [Fact]

@@ -90,10 +90,10 @@ public sealed class SettingsBoardTests
 
         // A narrow window keeps the navigation icons and drops the search field.
         HWND window = app.Window.CurrentNativeWindowHandle;
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 720, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 720, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         await NarrowAsync(app);
         Keep(app, "local-models-narrow");
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
 
         foreach ((string entry, string shown, string name) in new[]
         {
@@ -114,7 +114,7 @@ public sealed class SettingsBoardTests
         await using DesktopHost host = await OwnerApp.HostAsync(Ct);
         await using DesktopApp app = await LaunchAsync(host);
         HWND window = app.Window.CurrentNativeWindowHandle;
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
 
         // The current flat navigation shares one reading column. Usage has a wider table.
@@ -149,7 +149,7 @@ public sealed class SettingsBoardTests
         // Windows can omit the scroll peer when every page fits. Compare the same
         // named navigation button before and after the resize, regardless of DPI.
         Windows.Win32.Foundation.RECT wide = (await SettingsScroll.PageAsync(app, "settings.models", Ct)).Native.CurrentBoundingRectangle;
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 720, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 720, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         await NarrowAsync(app);
         Element models = await SettingsScroll.PageAsync(app, "settings.models", Ct);
         Windows.Win32.Foundation.RECT narrow = models.Native.CurrentBoundingRectangle;
@@ -157,7 +157,7 @@ public sealed class SettingsBoardTests
         models.Invoke();
         await app.ElementAsync("models.search", Ct);
         Keep(app, "navigation-narrow");
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1440, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         await app.ElementAsync("settings.search", Ct);
     }
 

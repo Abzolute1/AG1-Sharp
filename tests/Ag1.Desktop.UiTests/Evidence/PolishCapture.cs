@@ -41,6 +41,8 @@ internal static class PolishCapture
         DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: true, environment, Ct);
         try
         {
+            // Start at the review's default size so the sidebar fits even at 150% scale.
+            Resize(app, Sizes[1]);
             await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "shell.host-status", StringComparison.Ordinal) && element.Name.EndsWith(", owner", StringComparison.Ordinal)), "the owner role", Ct);
             return app;
         }
@@ -288,7 +290,9 @@ internal static class PolishCapture
         try
         {
             double dpi = UiNative.GetDpiForWindow(window) is var value and > 0 ? value / 96.0 : 1.0;
-            Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, (int)Math.Round(size.Width * dpi), (int)Math.Round(size.Height * dpi), SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE));
+            // Simulated large screens extend past the edge of a small test monitor.
+            Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, (int)Math.Round(size.Width * dpi), (int)Math.Round(size.Height * dpi),
+                SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         }
         finally
         {

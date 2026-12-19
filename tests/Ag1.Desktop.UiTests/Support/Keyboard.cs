@@ -23,9 +23,19 @@ internal static class Keyboard
         return app;
     }
 
+    /// <summary>Never deliver real input to another program, even if a notification took the foreground.</summary>
+    private static void CheckRecipient(DesktopApp app)
+    {
+        if (app.HasExited || UiNative.GetForegroundWindow() != app.Window.CurrentNativeWindowHandle ||
+            app.Uia.Automation.GetFocusedElement() is not { } focused || focused.CurrentProcessId != app.Window.CurrentProcessId)
+        {
+            throw new InvalidOperationException("The test window lost keyboard focus. No keys were sent.");
+        }
+    }
+
     /// <summary>Presses and releases <paramref name="key"/>, with Shift or Control held when asked.</summary>
     /// <exception cref="InvalidOperationException">Windows did not take all the key events.</exception>
-    public static unsafe void Press(VIRTUAL_KEY key, bool shift = false, bool control = false)
+    public static unsafe void Press(DesktopApp app, VIRTUAL_KEY key, bool shift = false, bool control = false)
     {
         var events = new List<INPUT>();
         VIRTUAL_KEY[] held = [.. (shift ? [VIRTUAL_KEY.VK_SHIFT] : Array.Empty<VIRTUAL_KEY>()), .. (control ? [VIRTUAL_KEY.VK_CONTROL] : Array.Empty<VIRTUAL_KEY>())];
@@ -35,6 +45,7 @@ internal static class Keyboard
         events.AddRange(held.Reverse().Select(static modifier => Key(modifier, up: true)));
 
         INPUT[] sent = [.. events];
+        CheckRecipient(app);
         uint taken = UiNative.SendInput(sent, sizeof(INPUT));
         if (taken != sent.Length)
         {

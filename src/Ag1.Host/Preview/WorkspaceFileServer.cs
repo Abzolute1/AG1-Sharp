@@ -241,7 +241,7 @@ internal sealed class WorkspaceFileServer : IAsyncDisposable
             return FileReply.Status(405, "Method Not Allowed");
         }
 
-        (string? host, string? key, bool twice) = Headers(lines);
+        (string? host, string? key, bool twice, bool optionalIcon) = Headers(lines);
         if (twice || !string.Equals(host, $"127.0.0.1:{Port.ToString(CultureInfo.InvariantCulture)}", StringComparison.OrdinalIgnoreCase)
             || key is null || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(key), Encoding.ASCII.GetBytes(Key)))
         {
@@ -257,7 +257,11 @@ internal sealed class WorkspaceFileServer : IAsyncDisposable
             return headOnly ? own.AsHead() : own;
         }
 
-        return FilePaths.Resolve(request[1]) is { } path ? Open(path, headOnly) : FileReply.Status(404, "Not Found");
+        FileReply reply = FilePaths.Resolve(request[1]) is { } path ? Open(path, headOnly) : FileReply.Status(404, "Not Found");
+        // Always serve a real favicon. Only the browser's unsolicited fallback is optional.
+        return optionalIcon && !headOnly && request[1] is "/favicon.ico" && reply.Code == 404
+            ? FileReply.Status(204, "No Content")
+            : reply;
     }
 
     /// <summary>
@@ -324,11 +328,12 @@ internal sealed class WorkspaceFileServer : IAsyncDisposable
         }
     }
 
-    private static (string? Host, string? Key, bool Twice) Headers(string[] lines)
+    private static (string? Host, string? Key, bool Twice, bool OptionalIcon) Headers(string[] lines)
     {
         string? host = null;
         string? key = null;
         bool twice = false;
+        bool optionalIcon = false;
         foreach (string line in lines.Skip(1))
         {
             int colon = line.IndexOf(':', StringComparison.Ordinal);
@@ -349,9 +354,13 @@ internal sealed class WorkspaceFileServer : IAsyncDisposable
                 twice |= key is not null;
                 key = value;
             }
+            else if (string.Equals(name, PreviewMethods.DefaultIconHeader, StringComparison.OrdinalIgnoreCase))
+            {
+                optionalIcon = value is "1";
+            }
         }
 
-        return (host, key, twice);
+        return (host, key, twice, optionalIcon);
     }
 
     /// <summary>The request's head, up to the empty line; null when it is longer than 16 KiB or the connection ends first.</summary>

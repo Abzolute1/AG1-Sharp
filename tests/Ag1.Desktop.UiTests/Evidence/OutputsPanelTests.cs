@@ -41,16 +41,24 @@ public sealed class OutputsPanelTests
             (await app.ElementAsync("details.toggle", Ct)).Invoke();
         }
 
+        PolishCapture.Resize(app, ("outputs", 1280, 1040));
+        await RevealMoreAsync(app, "Show more");
         await app.UntilAsync(static visible => visible.Count(static element => string.Equals(element.AutomationId, "details.outputs.row", StringComparison.Ordinal)) == 6, "six output rows", Ct);
         Keep(app, "outputs-panel");
         string rows = string.Join(" | ", Element.Visible(app.Uia, app.Window).Where(static element => string.Equals(element.AutomationId, "details.outputs.row", StringComparison.Ordinal)).Select(static element => element.Name));
         Assert.Equal("Drawing Logo | File logo.svg | File data.json | File styles.css | File README.md | File app.ts", rows);
 
         (await app.ElementAsync("details.outputs.more", Ct)).Invoke();
+        await RevealMoreAsync(app, "Show less");
         await app.UntilAsync(static visible => visible.Count(static element => string.Equals(element.AutomationId, "details.outputs.row", StringComparison.Ordinal)) == 8, "all eight output rows", Ct);
         Keep(app, "outputs-panel-more");
         Assert.Contains(Element.Visible(app.Uia, app.Window), static element => string.Equals(element.Name, "File index.html, in docs", StringComparison.Ordinal));
     }
+
+    private static Task<Element> RevealMoreAsync(DesktopApp app, string label) =>
+        SettingsScroll.WithinAsync(app, "details.views",
+            item => item.AutomationId is "details.outputs.more" && string.Equals(item.Name, label, StringComparison.Ordinal),
+            label, Ct, whole: true);
 
     [Theory]
     [InlineData(1600)]

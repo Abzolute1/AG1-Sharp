@@ -185,6 +185,31 @@ public sealed class FileServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Only_the_browsers_implicit_lookup_of_a_missing_root_icon_gets_no_content()
+    {
+        const string icon = "/favicon.ico";
+        const string marker = "\r\n" + Contracts.Ipc.PreviewMethods.DefaultIconHeader + ": 1";
+        string request = Head("GET", icon) + marker;
+        string missing = await SendAsync(request + "\r\n\r\n");
+        Assert.StartsWith("HTTP/1.1 204 No Content\r\n", missing, StringComparison.Ordinal);
+        Assert.DoesNotContain("Content-Length:", missing, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith("\r\n\r\n", missing, StringComparison.Ordinal);
+        Assert.Equal(404, Server.Answer(Head("GET", icon)).Code);
+        Assert.Equal(404, Server.Answer(Head("GET", "/img/favicon.ico") + marker).Code);
+        Assert.Equal(404, Server.Answer(Head("GET", icon + "?v=3") + marker).Code);
+        Assert.Equal(404, Server.Answer(Head("HEAD", icon) + marker).Code);
+        Assert.Equal(404, Server.Answer(Head("GET", "/missing.png") + marker).Code);
+        Assert.Equal(403, Server.Answer(Head("GET", icon, key: "wrong") + marker).Code);
+        Assert.Equal(403, Server.Answer(Head("GET", icon, host: "other") + marker).Code);
+
+        _workspace.Write("favicon.ico", "icon-data");
+        string present = await SendAsync(request + "\r\n\r\n");
+        Assert.StartsWith("HTTP/1.1 200 OK\r\n", present, StringComparison.Ordinal);
+        Assert.Contains("Content-Type: image/x-icon\r\n", present, StringComparison.Ordinal);
+        Assert.EndsWith("icon-data", present, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_file_changed_on_disk_is_served_as_it_is_now()
     {
         string before = await SendAsync(Head("GET", "/app.js") + "\r\n\r\n");
