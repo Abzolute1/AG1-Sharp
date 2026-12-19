@@ -30,7 +30,7 @@ public sealed class MigrationTests
         await using JournalReader reader = journal.OpenReader();
         JournalStatistics statistics = await reader.GetStatisticsAsync(Ct);
 
-        Assert.Equal(19, EventRegistry.JournalSchemaVersion);
+        Assert.Equal(20, EventRegistry.JournalSchemaVersion);
         Assert.Equal(0, statistics.Artifacts);
         Assert.Equal(0, statistics.LedgerEntries);
         Assert.Equal(0, statistics.EgressRequests);

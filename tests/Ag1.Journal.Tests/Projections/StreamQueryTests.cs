@@ -18,6 +18,29 @@ public sealed class StreamQueryTests : OpenJournalTest
     private static readonly Sha256Digest Prompt = Sha256Digest.Compute("Fix the parser"u8);
     private static readonly Sha256Digest Surface = Sha256Digest.Compute("tool surface"u8);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_first_prompt_remains_the_title_when_images_and_messages_mix(bool imageFirst)
+    {
+        var image = new SessionImageCreated(TurnId.New(Journal.Ids), Prompt, Surface, 512, 512, Edited: true);
+        var text = new TurnStarted(TurnId.New(Journal.Ids), Surface, 12, Surface, Session.Policy);
+        var done = new TurnEnded(text.TurnId, TurnOutcome.EndTurn);
+        if (imageFirst)
+        {
+            await Session.AppendAsync(image, text, done);
+        }
+        else
+        {
+            await Session.AppendAsync(text, done, image);
+        }
+
+        SessionListRow row = Assert.Single(await Writer.Reader.ListSessionSummariesAsync(Ct));
+        Assert.Equal(imageFirst ? image : null, row.OpeningImage);
+        Assert.Equal(text, row.FirstTurn);
+        Assert.False(row.TurnOpen);
+    }
+
     [Fact]
     public async Task One_query_lists_each_sessions_last_time_open_turn_goal_and_title_events_as_the_per_session_reads_do()
     {

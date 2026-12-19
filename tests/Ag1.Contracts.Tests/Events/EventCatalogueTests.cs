@@ -93,15 +93,15 @@ public sealed class EventCatalogueTests
     ];
 
     [Fact]
-    public void The_registry_holds_exactly_the_catalogue_of_journal_schema_six()
+    public void The_registry_holds_exactly_the_current_catalogue()
     {
         Assert.Equal(
-            JournalTypes.Concat(SessionTypes).Concat(WorkspaceTypes).Concat(TurnTypes).Concat(PolicyTypes).Concat(CognitionTypes).Concat(EgressTypes).Concat(PolicyEgressTypes).Concat(SchemaSixTypes).Concat(RetryTypes).Concat(CalibrationTypes).Concat(VaultTypes).Concat(HelloTypes).Concat(McpTypes).Concat(McpSessionTypes).Concat(UsageTypes).Concat(AccessTypes).Concat(PauseTypes).Concat(OfferTypes).Concat(SkillSamples.Types),
+            JournalTypes.Concat(SessionTypes).Concat(WorkspaceTypes).Concat(TurnTypes).Concat(PolicyTypes).Concat(CognitionTypes).Concat(EgressTypes).Concat(PolicyEgressTypes).Concat(SchemaSixTypes).Concat(RetryTypes).Concat(CalibrationTypes).Concat(VaultTypes).Concat(HelloTypes).Concat(McpTypes).Concat(McpSessionTypes).Concat(UsageTypes).Concat(AccessTypes).Concat(PauseTypes).Concat(OfferTypes).Concat(SkillSamples.Types).Append("session.image_created"),
             EventRegistry.All.Select(static d => d.Type),
             StringComparer.Ordinal);
-        Assert.Equal(129 + SkillSamples.Types.Count, EventRegistry.All.Count);
+        Assert.Equal(130 + SkillSamples.Types.Count, EventRegistry.All.Count);
         Assert.All(EventRegistry.All, static d => Assert.Equal(1, d.SchemaVersion));
-        Assert.Equal(19, EventRegistry.JournalSchemaVersion);
+        Assert.Equal(20, EventRegistry.JournalSchemaVersion);
         Assert.All(EventRegistry.All, d => Assert.Equal(ExpectedStream(d.Type), d.Stream));
         Assert.All(EventRegistry.All, d => Assert.Equal(ExpectedStreams(d.Type), d.Streams));
         Assert.Equal(EventRegistry.All.Count, EventRegistry.All.Select(static d => d.PayloadType).Distinct().Count());

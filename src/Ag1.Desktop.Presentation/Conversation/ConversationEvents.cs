@@ -69,7 +69,7 @@ internal sealed class ConversationEvents(SessionId sessionId, StreamBatch batch,
                 batch.Then(() => transcript.Results?.Sites?.Contact(site.Host, site.State));
                 break;
             case UiMethods.JournalEvent when IpcBody.Decode<JournalEventBody>(envelope.Body) is { } stored && string.Equals(stored.Stream, _stream, StringComparison.Ordinal):
-                if (string.Equals(stored.Type, EventTypes.TurnStarted, StringComparison.Ordinal) || string.Equals(stored.Type, EventTypes.TurnEnded, StringComparison.Ordinal))
+                if (stored.Type is EventTypes.TurnStarted or EventTypes.TurnEnded or EventTypes.SessionImageCreated)
                 {
                     reread(true);
                 }

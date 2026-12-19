@@ -170,5 +170,7 @@ internal static class SamplePayloads
             "{\"entry\":{\"host\":\"example.com\",\"port\":443,\"scheme\":\"https\"},\"revision\":\"" + Digest2 + "\"}"),
         .. SchemaSixSamples.All,
         .. SkillSamples.All,
+        (EventTypes.SessionImageCreated, new SessionImageCreated(Turn, D1, D2, 512, 768, Edited: true),
+            "{\"edited\":true,\"height\":768,\"image\":\"" + Digest2 + "\",\"prompt\":\"" + Digest1 + "\",\"turnId\":\"" + Trn + "\",\"width\":512}"),
     ];
 }

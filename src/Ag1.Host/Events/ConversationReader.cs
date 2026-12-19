@@ -218,6 +218,14 @@ internal sealed class ConversationReader
             case GoalCompleted or GoalAbandoned:
                 goal.Open = false;
                 break;
+            case SessionImageCreated image when stored.Seq.Value < beforeSeq:
+                turns.Add(new TurnEvents(image.TurnId, stored.Seq.Value, image.Prompt)
+                {
+                    Image = image,
+                    StartedUtc = stored.OccurredUtc,
+                    Ended = (TurnOutcome.EndTurn, stored.Seq.Value, stored.OccurredUtc),
+                });
+                break;
             case TurnStarted started when stored.Seq.Value < beforeSeq:
                 var opened = new TurnEvents(started.TurnId, stored.Seq.Value, started.Prompt) { StartedUtc = stored.OccurredUtc, GoalTurn = started.GoalTurn };
                 turns.Add(opened);
@@ -251,6 +259,12 @@ internal sealed class ConversationReader
         (string prompt, bool promptCut) = Cap(Encoding.UTF8.GetString(await ReadBlobAsync(turn.Prompt, cancellationToken).ConfigureAwait(false)));
         var answers = new List<ConversationAnswerBody>(turn.Responses.Count);
         var changes = new TurnChanges();
+        if (turn.Image is { } image)
+        {
+            var picture = new ConversationImageBody(AnswerPictures.ModelImage + "1", image.Image, image.Width, image.Height, "image/png");
+            answers.Add(new ConversationAnswerBody(1, image.Edited ? "Image edited" : "Image created", false, string.Empty, false, [], StopReason.EndTurn, 0, 0, 0, Images: [picture]));
+        }
+
         foreach ((TurnModelResponded responded, DateTimeOffset at) in turn.Responses)
         {
             IReadOnlyList<ModelEvent> events = ModelCodec.DecodeEvents(await ReadBlobAsync(responded.Response, cancellationToken).ConfigureAwait(false));

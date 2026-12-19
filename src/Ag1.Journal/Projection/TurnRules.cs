@@ -16,19 +16,38 @@ namespace Ag1.Journal.Projection;
 /// </summary>
 internal static class TurnRules
 {
-    public static void Start(TurnStarted started, SessionRow session, in EventContext context, JournalTables tables)
+    private static void RequireIdle(TurnId id, SessionRow session, JournalTables tables)
     {
         SessionRules.RequireActive(session, "A turn cannot start while");
-        if (tables.Turns.Find(started.TurnId) is not null)
+        if (tables.Turns.Find(id) is not null)
         {
-            throw Reject.AlreadyExists($"Turn {started.TurnId}");
+            throw Reject.AlreadyExists($"Turn {id}");
         }
 
         if (tables.Turns.FindOpen(session.SessionId) is { } open)
         {
             throw Reject.Precondition($"Session {session.SessionId} already has the open turn {open.TurnId}.");
         }
+    }
 
+    /// <summary>An image is one complete entry. It does not open a text-model request or count towards a goal.</summary>
+    public static void Image(SessionImageCreated image, SessionRow session, in EventContext context, JournalTables tables)
+    {
+        RequireIdle(image.TurnId, session, tables);
+        if (image.Width is < 1 or > Contracts.Ipc.ImageStudio.MaxSide || image.Height is < 1 or > Contracts.Ipc.ImageStudio.MaxSide
+            || (long)image.Width * image.Height > Contracts.Ipc.ImageStudio.MaxPixels)
+        {
+            throw Reject.InvalidPayload("The image dimensions are outside the canvas limits.");
+        }
+
+        tables.Turns.Insert(new TurnRow(
+            image.TurnId, session.SessionId, TurnState.Ended, TurnOutcome.EndTurn,
+            Requests: 0, PendingRequest: null, PendingDigest: null, PendingSent: false, context.Seq, context.Seq));
+    }
+
+    public static void Start(TurnStarted started, SessionRow session, in EventContext context, JournalTables tables)
+    {
+        RequireIdle(started.TurnId, session, tables);
         LeaseRules.RequireNoneExpired(session, context, tables);
         CompactionRules.RequireNoneReserved(session, tables);
 

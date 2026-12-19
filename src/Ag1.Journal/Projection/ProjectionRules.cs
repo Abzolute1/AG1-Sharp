@@ -102,6 +102,9 @@ internal static class ProjectionRules
         outcome = ApplyOutcome.Applied;
         switch (payload)
         {
+            case SessionImageCreated image:
+                TurnRules.Image(image, session, context, tables);
+                return session;
             case SessionSuspended:
                 return SessionRules.Transition(session, SessionTrigger.Suspend);
             case SessionResumed:

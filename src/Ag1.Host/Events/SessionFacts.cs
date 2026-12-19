@@ -23,7 +23,7 @@ internal sealed class SessionFacts(JournalReader reader, IBlobStore blobs)
     /// <summary>The longest title, in characters.</summary>
     public const int MaxTitle = 80;
 
-    private static readonly string[] TitleTypes = [EventTypes.GoalStarted, EventTypes.TurnStarted];
+    private static readonly string[] TitleTypes = [EventTypes.GoalStarted, EventTypes.TurnStarted, EventTypes.SessionImageCreated];
 
     private static readonly string[] OfferTypes = [EventTypes.OfferMade, EventTypes.OfferAnswered];
 
@@ -51,7 +51,7 @@ internal sealed class SessionFacts(JournalReader reader, IBlobStore blobs)
         }
 
         GoalStarted? goal = null;
-        TurnStarted? turn = null;
+        Sha256Digest? prompt = null;
         IReadOnlyList<JournalEvent> first = await reader.ReadStreamOfTypesAsync(StreamId.ForSession(sessionId), TitleTypes, StreamVersion.Empty, SessionListRow.TitleWindow, cancellationToken).ConfigureAwait(false);
         foreach (JournalEvent stored in first.Where(static stored => stored.StreamSeq <= SessionListRow.TitleWindow))
         {
@@ -61,12 +61,15 @@ internal sealed class SessionFacts(JournalReader reader, IBlobStore blobs)
                     goal ??= started;
                     break;
                 case TurnStarted started:
-                    turn ??= started;
+                    prompt ??= started.Prompt;
+                    break;
+                case SessionImageCreated image:
+                    prompt ??= image.Prompt;
                     break;
             }
         }
 
-        return (await TitleAsync(sessionId, goal, turn, cancellationToken).ConfigureAwait(false), last);
+        return (await TitleAsync(sessionId, goal, prompt, cancellationToken).ConfigureAwait(false), last);
     }
 
     /// <summary>Every session as <c>session.list</c> shows it; <paramref name="asking"/> says whether one has a question open.</summary>
@@ -98,7 +101,7 @@ internal sealed class SessionFacts(JournalReader reader, IBlobStore blobs)
             SessionSettingsBody? settings = view.Agents?.Invoke(row.SessionId);
             bool busy = row.TurnOpen || view.Busy(row.SessionId);
             string run = asking ? SessionRunStates.NeedsApproval : Pipes.RequestRouter.RunState(row.TurnOpen, row.TurnOpen ? null : row.GoalPhase, row.GoalPaused, row.GoalAtLimit);
-            string? title = label.Title ?? await TitleAsync(row.SessionId, row.FirstGoal, row.FirstTurn, cancellationToken).ConfigureAwait(false);
+            string? title = label.Title ?? await TitleAsync(row.SessionId, row.FirstGoal, row.OpeningImage?.Prompt ?? row.FirstTurn?.Prompt, cancellationToken).ConfigureAwait(false);
             (bool repository, string? branch) = view.Folders?.GetValueOrDefault(row.WorkspaceId) is { } folder
                 ? heads.TryGetValue(row.WorkspaceId, out (bool, string?) known) ? known : heads[row.WorkspaceId] = Sessions.GitHead.Read(folder)
                 : (false, null);
@@ -189,14 +192,14 @@ internal sealed class SessionFacts(JournalReader reader, IBlobStore blobs)
     }
 
     /// <summary>The kept title, else the first goal's objective, else the first prompt's first line, which is then kept.</summary>
-    private async Task<string?> TitleAsync(SessionId sessionId, GoalStarted? goal, TurnStarted? turn, CancellationToken cancellationToken)
+    private async Task<string?> TitleAsync(SessionId sessionId, GoalStarted? goal, Sha256Digest? prompt, CancellationToken cancellationToken)
     {
         if (_titles.TryGetValue(sessionId, out string? known))
         {
             return known;
         }
 
-        string? found = goal is not null ? TitleOf(goal.Objective) : turn is not null ? await PromptTitleAsync(turn.Prompt, cancellationToken).ConfigureAwait(false) : null;
+        string? found = goal is not null ? TitleOf(goal.Objective) : prompt is { } digest ? await PromptTitleAsync(digest, cancellationToken).ConfigureAwait(false) : null;
         return found is null ? null : _titles.GetOrAdd(sessionId, found);
     }
 

@@ -16,7 +16,7 @@ namespace Ag1.Kernel.Sessions;
 /// session's state. Everything that changes the session goes through the mailbox and so happens in order; the
 /// one thing that does not wait its turn is cancelling the turn that is running.
 /// </summary>
-public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
+public sealed partial class SessionActor : IAsyncDisposable, ISessionGoalHost
 {
     private readonly SessionMailbox _mailbox;
     private readonly KernelPorts _ports;

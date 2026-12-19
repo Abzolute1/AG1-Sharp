@@ -188,7 +188,7 @@ internal sealed class RequestRouter
             UiMethods.UsageLimitSet => IpcBody.Encode(await Usage().SetLimitsAsync(IpcBody.Decode<UsageLimitSetBody>(request.Body), cancellationToken).ConfigureAwait(false)),
             UiMethods.EventsSubscribe => await SubscribeAsync(from, request).ConfigureAwait(false),
             UiMethods.HostStatus => IpcBody.Encode(await StatusAsync(from, IpcBody.Decode<HostStatusRequestBody>(request.Body), cancellationToken).ConfigureAwait(false)),
-            ImageMethods.Read or ImageMethods.Prepare or ImageMethods.Render => await ImageRequests.HandleAsync(method, request.Body, _images, Studio, cancellationToken).ConfigureAwait(false),
+            ImageMethods.Read or ImageMethods.Prepare or ImageMethods.Render => await ImageRequests.HandleAsync(method, request.Body, _images, Studio, _sessionRequests, cancellationToken).ConfigureAwait(false),
             SiteIconMethods.Read or WebMethods.SettingsGet or WebMethods.SettingsSet => await WebAsync(method, request, cancellationToken).ConfigureAwait(false),
             UiMethods.HostLogs => IpcBody.Encode(new HostLogsBody(LogDirectory ?? throw new Ag1Exception(ErrorCodes.MethodUnavailable, "This Host keeps no log."))),
             UiMethods.HostStop => Stop(),

@@ -171,6 +171,7 @@ public static class EventRegistry
         // Journal schema 16: what a session was given of the owner's skills (2026-12-10); no table changes.
         Describe(EventTypes.SkillLoaded, StreamKind.Session, JournalJsonContext.Default.SkillLoaded),
         Describe(EventTypes.SkillSuggested, StreamKind.Session, JournalJsonContext.Default.SkillSuggested),
+        Describe(EventTypes.SessionImageCreated, StreamKind.Session, JournalJsonContext.Default.SessionImageCreated),
     ];
 
     private static readonly FrozenDictionary<string, EventDescriptor> ByType =
@@ -190,8 +191,9 @@ public static class EventRegistry
     /// 2026-12-12, <c>SchemaVersionEighteen</c>) adds no event and no table: <c>memory.written</c> may be the owner's own write, on the policy
     /// stream with no operation, and may remove entries.
     /// Version 19 admits the optional source on <c>turn.model_usage</c> for summaries, interrupted attempts and decision suggestions.
+    /// Version 20 records image replies in the session stream without adding them to the text model history.
     /// </summary>
-    public const int JournalSchemaVersion = 19;
+    public const int JournalSchemaVersion = 20;
 
     /// <summary>Every registered event, in catalogue order.</summary>
     public static IReadOnlyList<EventDescriptor> All => Descriptors;
