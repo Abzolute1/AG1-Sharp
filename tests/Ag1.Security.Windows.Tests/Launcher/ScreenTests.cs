@@ -106,7 +106,7 @@ public sealed class ScreenTests
         }
         while (time.GetElapsedTime(start) < TimeSpan.FromSeconds(10));
 
-        Assert.Equal(expected, control);
+        Assert.Fail($"Expected {expected}, got {control}, {painted.TestState()}");
     }
 
     /// <summary>The probe run as the user, outside every container: the control.</summary>

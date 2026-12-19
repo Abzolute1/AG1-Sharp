@@ -21,11 +21,11 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: TurnChecks
-            label: First turn, documentation and isolated installation
+          - phase: Platform
+            label: Explicitly present the Win11 screen control
             os: windows-11-arm
-          - phase: Native
-            label: Scripted desktop screens and first send
+          - phase: Platform
+            label: Explicitly present the native x64 screen control
             os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100

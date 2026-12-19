@@ -15,6 +15,8 @@ internal sealed partial class PaintedWindow : IDisposable
     private const uint Topmost = 0x0000_0008;
     private const uint ToolWindow = 0x0000_0080;
     private const uint NoActivate = 0x0800_0000;
+    private const uint ShowWithoutActivation = 0x0040 | 0x0010; // SWP_SHOWWINDOW | SWP_NOACTIVATE
+    private const uint PaintNow = 0x0001 | 0x0004 | 0x0100; // RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW
     private const uint CloseMessage = 0x0010;
     private const uint QuitMessage = 0x0012;
 
@@ -43,6 +45,7 @@ internal sealed partial class PaintedWindow : IDisposable
         using var made = new ManualResetEventSlim();
         nint handle = 0;
         uint threadId = 0;
+        bool presented = false;
         string name = string.Create(CultureInfo.InvariantCulture, $"ag1s-painted-{Environment.ProcessId}-{Interlocked.Increment(ref _classes)}");
         var thread = new Thread(() =>
         {
@@ -60,6 +63,10 @@ internal sealed partial class PaintedWindow : IDisposable
             }
 
             handle = CreateWindowExW(Topmost | ToolWindow | NoActivate, name, "AG1 Sharp screen check", Popup | Visible, x, y, side, side, 0, 0, 0, 0);
+            // A runner may start its children hidden. Explicitly show the test target at the coordinates
+            // we give the probe, without activating it or moving any other window, then paint its background.
+            presented = handle != 0 && SetWindowPos(handle, -1, x, y, side, side, ShowWithoutActivation)
+                && RedrawWindow(handle, 0, 0, PaintNow);
             threadId = GetCurrentThreadId();
             made.Set();
             while (GetMessageW(out Message message, 0, 0, 0) > 0)
@@ -72,7 +79,13 @@ internal sealed partial class PaintedWindow : IDisposable
         { IsBackground = true, Name = "painted window" };
         thread.Start();
         Assert.True(made.Wait(TimeSpan.FromSeconds(10)), "The painted window's thread did not start.");
-        Assert.True(handle != 0, "The painted window could not be made.");
+        if (!presented)
+        {
+            PostMessageW(handle, CloseMessage, 0, 0);
+            PostThreadMessageW(threadId, QuitMessage, 0, 0);
+            thread.Join(TimeSpan.FromSeconds(10));
+            Assert.Fail("The test window could not be created, shown and painted.");
+        }
         return new PaintedWindow(thread, threadId, handle)
         {
             Colour = string.Create(CultureInfo.InvariantCulture, $"{red:x2}{green:x2}{blue:x2}"),
@@ -80,12 +93,61 @@ internal sealed partial class PaintedWindow : IDisposable
         };
     }
 
+    public string TestState()
+    {
+        int cloaked = 0;
+        int result = DwmGetWindowAttribute(_handle, 14, out cloaked, sizeof(int));
+        GetWindowRect(_handle, out Rect bounds);
+        bool under = WindowFromPoint(new Point(Centre.X, Centre.Y)) == _handle;
+        return string.Create(CultureInfo.InvariantCulture, $"visible={IsWindowVisible(_handle)} covered={!under} rect={bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom} cloak={cloaked}/{result}");
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct Point(int X, int Y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial nint WindowFromPoint(Point point);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(nint window);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(nint window, out Rect rect);
+
+    [LibraryImport("dwmapi.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int DwmGetWindowAttribute(nint window, uint attribute, out int value, int bytes);
+
     public void Dispose()
     {
         PostMessageW(_handle, CloseMessage, 0, 0);
         PostThreadMessageW(_threadId, QuitMessage, 0, 0);
         _thread.Join(TimeSpan.FromSeconds(10));
     }
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool RedrawWindow(nint window, nint rectangle, nint region, uint flags);
 
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
