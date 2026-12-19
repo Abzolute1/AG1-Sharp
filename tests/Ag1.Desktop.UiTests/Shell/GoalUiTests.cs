@@ -40,7 +40,11 @@ public sealed class GoalUiTests
         (await app.ElementAsync("composer.goal.budget.long", Ct)).Invoke();
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "composer.goal.budget.long", StringComparison.Ordinal) && element.Name.EndsWith(", chosen", StringComparison.Ordinal)), "the Long budget chosen", Ct);
         (await app.ElementAsync("composer.goal.use", Ct)).Invoke();
-        await OwnerApp.SendAsync(app, "Tidy the notes", Ct);
+        await app.UntilAsync(static visible => Shows(visible, "composer.access", static label => string.Equals(label, "Access: Goal", StringComparison.Ordinal)), "the next message armed as a goal", Ct);
+        Element input = await app.ElementAsync("composer.input", Ct);
+        input.SetValue("Tidy the notes");
+        Assert.Equal("Tidy the notes", input.ValueText);
+        (await app.ElementAsync("composer.send", Ct)).Invoke();
 
         Element summary;
         try
@@ -55,7 +59,10 @@ public sealed class GoalUiTests
                 .Where(static id => id.StartsWith("composer.", StringComparison.Ordinal) || id.StartsWith("details.", StringComparison.Ordinal) || id.StartsWith("approval.", StringComparison.Ordinal))
                 .Distinct(StringComparer.Ordinal)
                 .Take(12)];
-            throw new TimeoutException($"Goal started={state.Goal is not null}, controls={string.Join(' ', ids)}.", exception);
+            string notice = Element.Find(app.Uia, app.Window, "conversation.notice")?.Name ?? "none";
+            bool restored = string.Equals(input.ValueText, "Tidy the notes", StringComparison.Ordinal);
+            string access = (await app.ElementAsync("composer.access", Ct)).Name;
+            throw new TimeoutException($"Goal started={state.Goal is not null}, draft={restored}, access={access}, notice={notice}, controls={string.Join(' ', ids)}.", exception);
         }
         Assert.Contains("Tidy the notes", summary.Name, StringComparison.Ordinal);
         Assert.Null(Element.Find(app.Uia, app.Window, "details.pane"));

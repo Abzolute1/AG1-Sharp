@@ -84,8 +84,15 @@ switch ($Group) {
         }
     }
     Platform {
-        if ($env:AG1S_PROBE_PATH) { throw 'The matrix probe is not a desktop runtime.' }
-        Invoke-RegressionCheck Desktop @() desktop -Coverage
+        dotnet publish src/Ag1.Probe/Ag1.Probe.csproj -c Release -r win-x64 -o artifacts/x64-probe -v quiet
+        if ($LASTEXITCODE) { throw 'x64 probe publish failed.' }
+        $env:AG1S_PROBE_PATH = (Resolve-Path 'artifacts/x64-probe/ag1s-probe.exe').Path
+        try {
+            Invoke-RegressionCheck Probe @('Probe.ControlTests','Probe.T1Tests','Probe.T2Tests','Probe.T3Tests','Probe.CleanlinessTests') controls -Coverage
+        } finally { Remove-Item Env:AG1S_PROBE_PATH }
+        Invoke-RegressionCheck ToolHost @('Contained.CommandLimitTests','Contained.VolumeRootTests') commands -Coverage
+        Invoke-RegressionCheck Host @('Skills.SkillSessionTests','Sessions.StandardContainmentTests','Ipc.PlanReadTests') host -Coverage
+        Invoke-RegressionCheck Security.Windows @('Profiles.ProfileTests','Grants.InheritanceTests','Grants.GrantTests','Grants.LargeTreeTests','Launcher.EnvironmentTests','Launcher.PositiveControlsTests','Launcher.OutsideReadsTests','Launcher.InboundTests') permission -Coverage
     }
     Installer {
         dotnet build src/Ag1.Installer/Ag1.Installer.csproj -c Release --no-restore -v quiet
@@ -206,7 +213,7 @@ switch ($Group) {
         }
         Invoke-RegressionCheck Desktop.Ui @('Startup.ColdStartTests') launch
         if (Test-Path 'artifacts/perf/P6-desktop.txt') { Get-Content 'artifacts/perf/P6-desktop.txt' }
-        Invoke-RegressionCheck Desktop.Ui @('Shell.GoalUiTests','Accessibility.KeyboardTests') interface
+        Invoke-RegressionCheck Desktop.Ui @('Shell.GoalUiTests','Accessibility.KeyboardTests','Accessibility.AutomationTreeTests') interface
     }
 }
 if ($failed.Count) { throw "Check the results of $($failed -join ', ')." }
