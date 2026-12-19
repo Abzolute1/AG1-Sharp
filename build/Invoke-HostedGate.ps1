@@ -1,17 +1,19 @@
 #Requires -Version 7.2
-# A hosted Windows runner starts as an administrator. Run the entire gate as a
-# basic user, including the real install/uninstall check. Never prompt for a
-# password, change machine policy or create an account on a contributor's PC.
+# Hosted Windows images disable UAC. A restricted administrator still reports
+# TokenIsElevated to the real child-process verifier. Use an expiring standard
+# account only on the disposable hosted VM. Never change the verifier or UAC.
 [CmdletBinding()]
 param(
     [switch]$Release,
     [ValidateSet('P8', 'P5', 'Arm64')]
     [string]$Phase = 'P8',
+    [switch]$Diagnostics,
     [guid]$RunId = [guid]::Empty
 )
 
 $ErrorActionPreference = 'Stop'
-if (!$IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+$child = $RunId -ne [guid]::Empty
+if (!$IsWindows -or (!$child -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted'))) {
     throw 'Use dotnet run --project build/Ag1.Gate -c Release -- run P8 in a standard Windows terminal.'
 }
 
@@ -19,8 +21,15 @@ $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 Set-Location -LiteralPath $root
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $administrator = [Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-$child = $RunId -ne [guid]::Empty
-if (!$child) { $RunId = [guid]::NewGuid() }
+if (!$child) {
+    if ($env:GITHUB_WORKSPACE -ne $root -or !(Test-Path -LiteralPath (Join-Path $root '.git')) -or
+        $env:GITHUB_RUN_ID -notmatch '^[0-9]+$' -or $env:RUNNER_OS -ne 'Windows') {
+        throw 'An Actions checkout on the hosted Windows image is required.'
+    }
+    $RunId = [guid]::NewGuid()
+    $Diagnostics = $env:GITHUB_REF_TYPE -eq 'branch'
+}
+$name = 'ag1ci' + $RunId.ToString('N').Substring(0, 10)
 $folder = Join-Path $root "artifacts/hosted/$RunId"
 $log = Join-Path $folder 'progress.txt'
 $done = Join-Path $folder 'exit.txt'
@@ -39,6 +48,16 @@ function Invoke-Arm64Checks {
 
 function Invoke-StandardGate {
     if ($administrator) { throw 'The gate must run without administrator privileges.' }
+    if ($child) {
+        if ($identity.Name.Split('\')[-1] -ne $name -or [IO.Path]::GetFileName($env:USERPROFILE) -ne $name) {
+            throw 'The disposable test profile did not load.'
+        }
+        # Only the disposable user's profile trusts this one checkout, which belongs to the runner.
+        git config --global --add safe.directory $root
+        if ($LASTEXITCODE) { throw 'Could not mark the runner checkout as trusted for the test user.' }
+    }
+    $env:DOTNET_NOLOGO = '1'
+    $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     # Restore with the same identity that will replace project.assets.json in the offline gate.
     'Preparing the locked packages as a standard user.'
     dotnet restore Ag1.slnx --locked-mode -v quiet
@@ -54,7 +73,7 @@ function Invoke-StandardGate {
 
     $arguments = @('run', '--project', 'build/Ag1.Gate', '-c', 'Release', '--no-restore', '--', 'run', $Phase)
     if ($Release) { $arguments += '--release' }
-    if ($env:GITHUB_REF_TYPE -eq 'branch') { $arguments += '--keep-going' }
+    if ($Diagnostics) { $arguments += '--keep-going' }
     "Running $Phase without administrator privileges."
     dotnet @arguments
     if ($LASTEXITCODE) { throw "$Phase exited $LASTEXITCODE." }
@@ -80,28 +99,66 @@ if (!$administrator) {
     return
 }
 
-# Only a checkout path made of simple path components is passed to runas.
-if ($PSCommandPath -notmatch '^[a-z]:\\[a-z0-9_.\\-]+$') { throw 'Unexpected runner checkout path.' }
+# The parent uses a fresh local account for this job alone. No credentials
+# go on the command line, in a workflow variable, or into the checkout.
 New-Item -ItemType Directory -Path $folder | Out-Null
-$command = "pwsh.exe -NoProfile -NonInteractive -WindowStyle Hidden -File $PSCommandPath -RunId $RunId -Phase $Phase"
-if ($Release) { $command += ' -Release' }
-$launcher = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32/runas.exe') -WindowStyle Hidden -PassThru -ArgumentList @('/trustlevel:0x20000', ('"' + $command + '"'))
-if (!$launcher.WaitForExit(60000) -or $launcher.ExitCode -ne 0) {
-    throw 'Could not start the checks with a standard user token.'
+$password = [Security.SecureString]::new()
+$random = [Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+foreach ($character in ('Qa1!' + [Convert]::ToBase64String($random)).ToCharArray()) {
+    $password.AppendChar($character)
 }
-
-$elapsed = [Diagnostics.Stopwatch]::StartNew()
-$printed = 0
-while ($true) {
-    $complete = Test-Path -LiteralPath $done
-    if (Test-Path -LiteralPath $log) {
-        $lines = @(Get-Content -LiteralPath $log)
-        while ($printed -lt $lines.Count) { $lines[$printed++] }
-    } elseif ($elapsed.Elapsed.TotalMinutes -gt 1) {
-        throw 'The standard user process never started.'
+[Array]::Clear($random)
+$password.MakeReadOnly()
+$user = $null
+try {
+    $user = New-LocalUser -Name $name -Password $password -AccountExpires (Get-Date).AddHours(6) -Description 'Temporary AG1 CI test user'
+    $users = Get-LocalGroup -SID 'S-1-5-32-545'
+    if ($user.SID.Value -notin (Get-LocalGroupMember -Group $users).SID.Value) {
+        Add-LocalGroupMember -Group $users -Member $user
     }
-    if ($complete) { break }
-    if ($elapsed.Elapsed.TotalMinutes -gt 315) { throw 'The standard user checks timed out.' }
-    Start-Sleep -Seconds 2
+    # Only the job checkout needs to be writable. Child files inherit this rule.
+    $rule = [Security.AccessControl.FileSystemAccessRule]::new($user.SID, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+    $acl = Get-Acl -LiteralPath $root
+    $acl.AddAccessRule($rule)
+    Set-Acl -LiteralPath $root -AclObject $acl
+
+    $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $PSHOME 'pwsh.exe'))
+    $start.WorkingDirectory = $root
+    $start.UserName = $name
+    $start.Domain = '.'
+    $start.Password = $password
+    $start.LoadUserProfile = $true
+    $start.UseShellExecute = $false
+    $start.WindowStyle = 'Hidden'
+    # Leave Environment untouched so Windows uses the test profile's environment.
+    foreach ($arg in '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-File', $PSCommandPath, '-RunId', "$RunId", '-Phase', $Phase) {
+        $start.ArgumentList.Add($arg)
+    }
+    if ($Release) { $start.ArgumentList.Add('-Release') }
+    if ($Diagnostics) { $start.ArgumentList.Add('-Diagnostics') }
+    $runner = [Diagnostics.Process]::Start($start)
+    try {
+        $elapsed = [Diagnostics.Stopwatch]::StartNew()
+        $printed = 0
+        while ($true) {
+            $complete = $runner.HasExited
+            if (Test-Path -LiteralPath $log) {
+                $lines = @(Get-Content -LiteralPath $log)
+                while ($printed -lt $lines.Count) { $lines[$printed++] }
+            } elseif ($elapsed.Elapsed.TotalMinutes -gt 1) {
+                throw 'The standard user process never started.'
+            }
+            if ($complete) { break }
+            if ($elapsed.Elapsed.TotalMinutes -gt 315) { throw 'The standard user checks timed out.' }
+            [void]$runner.WaitForExit(2000)
+        }
+        if ($runner.ExitCode -ne 0 -or !(Test-Path -LiteralPath $done) -or [IO.File]::ReadAllText($done) -ne '0') {
+            throw "The standard user gate failed (exit $($runner.ExitCode))."
+        }
+    } finally {
+        $runner.Dispose()
+    }
+} finally {
+    $password.Dispose()
+    if ($null -ne $user) { Remove-LocalUser -SID $user.SID }
 }
-if ([IO.File]::ReadAllText($done) -ne '0') { throw 'The standard user gate failed.' }

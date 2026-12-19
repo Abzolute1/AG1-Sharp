@@ -72,6 +72,9 @@ jobs:
           $zip = Join-Path $out "AG1Sharp-$version-win-x64.zip"
           Copy-Item -LiteralPath $zips[0].FullName -Destination $zip
           $exe = Join-Path $out 'AG1Sharp-Setup.exe'
+          # The gate restored for the standard test user. Populate the wrapper builder's own locked cache too.
+          dotnet restore src/Ag1.Setup.Bundle/Ag1.Setup.Bundle.csproj --locked-mode
+          if ($LASTEXITCODE) { throw 'Could not restore the installer dependencies.' }
           ./build/New-SingleFileInstaller.ps1 -Zip $zip -Out $exe
           if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
           $folder = Join-Path $env:RUNNER_TEMP ('unpacked-' + [guid]::NewGuid().ToString('N'))

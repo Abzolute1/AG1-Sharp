@@ -140,6 +140,24 @@ public sealed class GateChecksTests
     }
 
     [Fact]
+    public void The_hosted_gate_uses_a_disposable_standard_profile_and_never_creates_one_on_a_developer_pc()
+    {
+        string script = File.ReadAllText(Path.Combine(RepositoryRoot.Path, "build", "Invoke-HostedGate.ps1"));
+        int create = script.IndexOf("New-LocalUser ", StringComparison.Ordinal);
+        Assert.True(create > 0);
+        string before = script[..create];
+        Assert.Contains("$env:RUNNER_ENVIRONMENT -ne 'github-hosted'", before, StringComparison.Ordinal);
+        Assert.Contains("$env:GITHUB_WORKSPACE -ne $root", before, StringComparison.Ordinal);
+        Assert.Contains("if ($administrator) { throw", before, StringComparison.Ordinal);
+        Assert.Contains("-AccountExpires ", script[create..], StringComparison.Ordinal);
+        Assert.Contains("Get-LocalGroup -SID 'S-1-5-32-545'", script[create..], StringComparison.Ordinal);
+        Assert.Contains("$start.LoadUserProfile = $true", script[create..], StringComparison.Ordinal);
+        Assert.Contains("Remove-LocalUser -SID $user.SID", script[create..], StringComparison.Ordinal);
+        Assert.DoesNotContain("S-1-5-32-544", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("runas.exe", script, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Actions_pinned_to_a_commit_pass_and_tags_or_branches_are_reported()
     {
         using var fixture = new GateFixture();
