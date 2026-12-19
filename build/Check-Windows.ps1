@@ -114,7 +114,7 @@ switch ($Group) {
         }
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
-        foreach ($class in 'Conversation.ImageOwnerUiTests','Conversation.ImageEditorUiTests','Shell.StartUiTests','Settings.SettingsFocusUiTests','Evidence.PolishAuditTests','Conversation.TranscriptScrollTests') {
+        foreach ($class in 'Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') {
             $label = ($class -split '\.')[-1]
             Invoke-RegressionCheck Desktop.Ui @($class) $label
         }
