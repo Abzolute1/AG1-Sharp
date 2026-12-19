@@ -164,5 +164,6 @@ public sealed class DecisionCardTests
         PromptTruncated: false,
         [new ConversationAnswerBody(1, "Shall I install it now?", TextTruncated: false, string.Empty, ThinkingTruncated: false, [], Ag1.Contracts.Model.StopReason.EndTurn, 10, 5, 200)],
         TurnOutcome.EndTurn,
-        seq + 1) { Offer = offer };
+        seq + 1)
+    { Offer = offer };
 }

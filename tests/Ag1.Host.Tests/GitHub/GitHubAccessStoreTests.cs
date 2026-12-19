@@ -21,6 +21,19 @@ public sealed class GitHubAccessStoreTests : IDisposable
     private string File(string name) => Path.Combine(_folder.Path, name);
 
     [Fact]
+    public void A_stale_editor_cannot_restore_permissions_that_another_editor_removed()
+    {
+        var store = new GitHubAccessStore(_folder.Path, TimeProvider.System);
+        GitHubAccessBody first = store.Body();
+        GitHubAccessBody second = store.Body();
+        GitHubAccessBody saved = store.Set(first with { Default = "none" }, requireRevision: true);
+        Assert.NotEqual(first.Revision, saved.Revision, StringComparer.Ordinal);
+        Assert.Throws<Ag1Exception>(() => store.Set(second with { Caps = new GitHubCapsBody("read", "read") }, requireRevision: true));
+        Assert.Throws<Ag1Exception>(() => store.Set(second with { Revision = null }, requireRevision: true));
+        Assert.Equal("none", new GitHubAccessStore(_folder.Path, TimeProvider.System).Body().Default);
+    }
+
+    [Fact]
     public void A_new_table_is_read_and_write_for_every_model_with_the_default_settings_and_no_caps()
     {
         var store = new GitHubAccessStore(_folder.Path, TimeProvider.System);

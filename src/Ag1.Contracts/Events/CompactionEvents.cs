@@ -43,7 +43,15 @@ public sealed record CompactionAbandoned(CompactionId CompactionId, string Reaso
 /// <param name="ArgsDigest">The digest of its arguments.</param>
 /// <param name="ResultDigest">The digest of its result.</param>
 /// <param name="TargetRevision">The revision of the file it targets, when it targets one.</param>
-public sealed record GuardObserved(string Tool, Sha256Digest ArgsDigest, Sha256Digest ResultDigest, Sha256Digest? TargetRevision = null) : EventPayload;
+public sealed record GuardObserved(string Tool, Sha256Digest ArgsDigest, Sha256Digest ResultDigest, Sha256Digest? TargetRevision = null) : EventPayload
+{
+    /// <summary>A failed test run grouped by selection and process status, in addition to its exact shell observation.</summary>
+    public const string TestFailure = "shell.test.failure";
+
+    /// <summary>Slow tests may take longer than the general two-minute guard window.</summary>
+    public static TimeSpan WindowFor(string tool, TimeSpan ordinary) =>
+        string.Equals(tool, TestFailure, StringComparison.Ordinal) ? TimeSpan.FromMinutes(30) : ordinary;
+}
 
 /// <summary><c>guard.blocked</c>: the guard refused a call it had seen twice with the same result.</summary>
 /// <param name="Tool">The tool.</param>

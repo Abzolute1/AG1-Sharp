@@ -6,6 +6,10 @@ namespace Ag1.Host.Tests.Mcp.Catalog.Support;
 /// <summary>A vault in memory that both stores and gives (2026-12-03), every value it was given kept for the test to read.</summary>
 internal sealed class MemorySecrets : ISecretStore, ISecretVault
 {
+    public bool LoseAcknowledgement { get; set; }
+    public string? LoseNextWriteFor { get; set; }
+    public string? RefuseDelete { get; set; }
+
     private readonly Lock _gate = new();
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
 
@@ -30,6 +34,12 @@ internal sealed class MemorySecrets : ISecretStore, ISecretVault
             _values[kind + "/" + name] = text;
         }
 
+        if (LoseAcknowledgement || string.Equals(name, LoseNextWriteFor, StringComparison.Ordinal))
+        {
+            LoseNextWriteFor = null;
+            throw new IOException("Lost acknowledgement");
+        }
+
         return ValueTask.FromResult(new SecretStatus(true, "fp" + text.Length));
     }
 
@@ -47,6 +57,11 @@ internal sealed class MemorySecrets : ISecretStore, ISecretVault
     {
         lock (_gate)
         {
+            if (string.Equals(name, RefuseDelete, StringComparison.Ordinal))
+            {
+                throw new IOException("Vault unavailable");
+            }
+
             return ValueTask.FromResult(_values.Remove(kind + "/" + name));
         }
     }

@@ -44,6 +44,17 @@ public sealed class UserTierTests
     }
 
     [Fact]
+    public async Task The_normal_user_environment_carries_java_home_to_an_installed_local_tool()
+    {
+        await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
+        var variables = UserTier.Variables(
+            fixture.NewSession(), [], added: null,
+            name => string.Equals(name, "JAVA_HOME", StringComparison.Ordinal) ? @"C:\Users\you\Tools\Java\jdk-25.0.5.1+2" : null);
+
+        Assert.Equal(@"C:\Users\you\Tools\Java\jdk-25.0.5.1+2", variables["JAVA_HOME"]);
+    }
+
+    [Fact]
     public void Without_the_owners_switch_git_gives_github_no_credential_and_reads_its_ssh_addresses_as_https()
     {
         // A helper of the user's that would hand out a password, standing in for the user's real one; no store of the owner's is read.

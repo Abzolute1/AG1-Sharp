@@ -108,12 +108,12 @@ public sealed class GateChecksTests
         Assert.Empty(SupplyChainStep.InexactPins(Path.Combine(RepositoryRoot.Path, "Directory.Packages.props")));
 
     [Fact]
-    public void The_repositorys_five_workflows_pin_every_action_and_give_a_pull_request_no_write_permission()
+    public void The_repositorys_six_workflows_pin_every_action_and_give_a_pull_request_no_write_permission()
     {
         // P8.4 contract 1 (plan revision 127, design notes H5).
         string folder = Path.Combine(RepositoryRoot.Path, ".github", "workflows");
         Assert.Equal(
-            ["arm64.yml", "fuzz.yml", "gate.yml", "mutation.yml", "release.yml"],
+            ["arm64.yml", "build.yml", "fuzz.yml", "gate.yml", "mutation.yml", "release.yml"],
             Directory.EnumerateFiles(folder, "*.yml").Select(Path.GetFileName).Order(StringComparer.Ordinal),
             StringComparer.Ordinal);
         Assert.All(Directory.EnumerateFiles(folder, "*.yml"), static workflow => Assert.Empty(SupplyChainStep.UnpinnedActions(workflow)));
@@ -121,6 +121,22 @@ public sealed class GateChecksTests
         Assert.Contains("pull_request:", gate, StringComparison.Ordinal);
         Assert.DoesNotContain("write", gate, StringComparison.Ordinal);
         Assert.DoesNotContain("secrets.", gate, StringComparison.Ordinal);
+        Assert.Contains("contents: read", gate, StringComparison.Ordinal);
+        Assert.Contains("persist-credentials: false", gate, StringComparison.Ordinal);
+        Assert.Contains("Run managed tests", gate, StringComparison.Ordinal);
+        foreach (string workflow in new[] { "fuzz.yml", "release.yml" })
+        {
+            string text = File.ReadAllText(Path.Combine(folder, workflow));
+            Assert.Contains("./build/Get-ReleaseTestDriver.ps1", text, StringComparison.Ordinal);
+        }
+
+        string installer = File.ReadAllText(Path.Combine(folder, "release.yml"));
+        Assert.Contains("branches: ['release/**']", installer, StringComparison.Ordinal);
+        Assert.Contains("if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')", installer, StringComparison.Ordinal);
+        Assert.Contains("./build/Invoke-HostedGate.ps1 -Release", installer, StringComparison.Ordinal);
+        Assert.Contains("AG1Sharp-Setup.exe", installer, StringComparison.Ordinal);
+        Assert.Contains("SHA256SUMS.txt", installer, StringComparison.Ordinal);
+        Assert.Contains(GuidedFuzzStep.DriverSha256, File.ReadAllText(Path.Combine(RepositoryRoot.Path, "build", "Get-ReleaseTestDriver.ps1")), StringComparison.Ordinal);
     }
 
     [Fact]

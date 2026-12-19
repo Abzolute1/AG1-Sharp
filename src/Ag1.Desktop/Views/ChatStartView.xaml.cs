@@ -16,6 +16,8 @@ internal sealed partial class ChatStartView : UserControl
 {
     private ChatStart? _start;
     private Action? _send;
+    private Action? _chooseProject;
+    private Action? _useThisComputer;
 
     public ChatStartView()
     {
@@ -35,18 +37,26 @@ internal sealed partial class ChatStartView : UserControl
 
             Settle();
         };
-        Box.PreviewKeyDown += OnKey;
+        Box.PreviewKeyDown += (_, args) => OnKey(args);
         SendButton.Click += (_, _) => _send?.Invoke();
+        ProjectPickerButton.Click += (_, _) => _chooseProject?.Invoke();
+        ThisComputer.Click += (_, _) => _useThisComputer?.Invoke();
     }
 
     /// <summary>Shows <paramref name="start"/>; <paramref name="send"/> sends what its box holds.</summary>
-    internal void Attach(ChatStart start, Action send)
+    internal void Attach(ChatStart start, Action send, Action chooseProject, Action useThisComputer)
     {
         ArgumentNullException.ThrowIfNull(start);
-        (_start, _send) = (start, send);
+        (_start, _send, _chooseProject, _useThisComputer) = (start, send, chooseProject, useThisComputer);
         start.PropertyChanged += OnChanged;
         Settle();
     }
+
+    /// <summary>The same picker parts as the session composer, here for the chat that has not been made yet.</summary>
+    internal ComposerParts PickerParts => new(AccessPicker, AccessLabel, ModelPicker, ModelLabel, ModelEffort, Card, Box);
+
+    /// <summary>The project button is the folder chooser's anchor.</summary>
+    internal FrameworkElement ProjectPickerAnchor => ProjectPickerButton;
 
     /// <summary>Puts the keyboard in the box.</summary>
     internal void FocusBox() => Box.Focus(FocusState.Programmatic);
@@ -66,17 +76,25 @@ internal sealed partial class ChatStartView : UserControl
             Box.Text = start.Text;
         }
 
-        ModelName.Text = start.Model;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModelName, start.Model.Length == 0 ? "The default model" : "Model: " + start.Model);
-        PlaceLine.Text = start.Place ?? string.Empty;
-        PlaceLine.Visibility = start.Place is null ? Visibility.Collapsed : Visibility.Visible;
+        // The picker replaces this fallback as soon as it has read the Host's richer model name.  Do not overwrite a choice made
+        // from this screen when another property on the start changes.
+        if (ModelLabel.Text.Length == 0)
+        {
+            ModelLabel.Text = start.Model;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModelPicker, start.Model.Length == 0 ? "The default model" : "Model: " + start.Model);
+        }
+        string project = start.Place is { Length: > 3 } place && place.StartsWith("In ", StringComparison.Ordinal) ? place[3..] : "Choose project";
+        ProjectLabel.Text = project;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ProjectPickerButton, start.WorkspaceId is null ? "Choose project" : "Project: " + project);
         Problem.Text = start.Notice ?? string.Empty;
         Problem.Visibility = start.Notice is null ? Visibility.Collapsed : Visibility.Visible;
         PointList.Visibility = start.ShowsPoints ? Visibility.Visible : Visibility.Collapsed;
+        Box.IsReadOnly = start.IsSending;
+        ProjectPickerButton.IsEnabled = !start.IsSending;
         SendButton.IsEnabled = !start.IsSending && start.Text.Trim().Length > 0;
     }
 
-    private void OnKey(object sender, KeyRoutedEventArgs args)
+    private void OnKey(KeyRoutedEventArgs args)
     {
         if (args.Key != VirtualKey.Enter)
         {

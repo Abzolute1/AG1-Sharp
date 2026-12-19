@@ -122,7 +122,7 @@ public static class AccessLevels
     public static string ModelLine(SessionMode mode) => mode switch
     {
         SessionMode.Standard => "standard - edits, sandboxed commands, web search and web fetch run unasked; .git and full rights ask",
-        SessionMode.FullAccess => "full access - only what the user marked to ask asks, GitHub as the user's GitHub settings say; sandbox-blocked commands rerun with full rights",
+        SessionMode.FullAccess => "full access - shell and jobs start as the user's normal non-elevated account for folders the user has granted; keep a granted local path the user names rather than substituting ws:. Only what the user marked to ask asks; UAC is never requested",
         SessionMode.Autonomous => "autonomous - changes to the workspace run without asking the user",
         SessionMode.ReadOnly => "read-only - the workspace cannot be changed; write and edit are denied and commands run without write access",
 

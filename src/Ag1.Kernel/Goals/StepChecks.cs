@@ -147,7 +147,7 @@ internal static class StepChecks
         }
 
         ToolReceipt receipt = await ReceiptStore.LoadAsync(scope.Ports.Blobs, digest, cancellationToken).ConfigureAwait(false);
-        int? exit = receipt.Data.ValueKind == JsonValueKind.Object && receipt.Data.TryGetProperty("exitCode", out JsonElement code) && code.TryGetInt32(out int value) ? value : null;
+        int? exit = receipt.Data.ValueKind == JsonValueKind.Object && receipt.Data.TryGetProperty("exitCode", out JsonElement code) && code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out int value) ? value : null;
         string output = await ReceiptStore.ReadStreamTextAsync(scope.Ports.Blobs, receipt, ToolStreams.Output, cancellationToken).ConfigureAwait(false) ?? string.Empty;
         return (ran.State == OperationState.Succeeded ? exit : null, output);
     }

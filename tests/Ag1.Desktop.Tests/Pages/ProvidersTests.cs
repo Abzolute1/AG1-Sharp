@@ -42,11 +42,16 @@ public sealed class ProvidersTests
         var providers = new ProvidersViewModel(directory, new InlineUi());
         await providers.LoadAsync(TestContext.Current.CancellationToken);
         ProviderRow openai = providers.Rows[1];
+        int refreshes = 0;
+        providers.RosterChanged += (_, _) => refreshes++;
         providers.Open(openai);
 
         Assert.True(await providers.SaveAsync(openai, Key, TestContext.Current.CancellationToken));
 
         Assert.Equal([("openai", "sk-test-0123456789abcdef")], directory.Sent);
+        Assert.Equal(1, refreshes);
+        Assert.True(await providers.SaveAsync(openai, Key, TestContext.Current.CancellationToken));
+        Assert.Equal(2, refreshes);
         Assert.Equal((false, string.Empty, "Connected"), (openai.IsOpen, openai.Note, openai.State));
         Assert.DoesNotContain(providers.Rows, static row => row.AccessibleName.Contains("sk-test", StringComparison.Ordinal) || row.Note.Contains("sk-test", StringComparison.Ordinal));
     }

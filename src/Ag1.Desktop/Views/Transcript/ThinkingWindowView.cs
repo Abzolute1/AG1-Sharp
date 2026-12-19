@@ -27,16 +27,11 @@ internal sealed class ThinkingWindowView : Panel
 
     private const string Colour = "Ag1MutedForegroundBrush";
 
-    /// <summary>Room beside the lines a band leaves for a glyph that reaches past the text's box, such as an italic's tail.</summary>
-    private const double Overhang = 4;
-
     private readonly TextBlock _text = Ui.Text("Ag1TextUi");
     private readonly Run _run = new();
     private readonly TextBlock _faded = Ui.Text("Ag1TextUi");
     private readonly Run _fadedRun = new();
     private readonly TextBlock _probe = Ui.Text("Ag1TextUi", "Ag");
-    private readonly TranslateTransform _shift = new();
-    private readonly TranslateTransform _fadedShift = new();
 
     /// <summary>
     /// The fade, from clear to the text's colour across a line. WinUI maps a text's gradient brush to each of its lines' boxes (and draws
@@ -47,8 +42,6 @@ internal sealed class ThinkingWindowView : Panel
     private readonly GradientStop _clear = new() { Offset = 0 };
     private readonly GradientStop _full = new() { Offset = 1 };
     private readonly RectangleGeometry _clip = new();
-    private readonly RectangleGeometry _plainClip = new();
-    private readonly RectangleGeometry _fadedClip = new();
     private ThinkingBlock? _block;
     private DispatcherQueueTimer? _timer;
     private long _colourToken = -1;
@@ -60,15 +53,14 @@ internal sealed class ThinkingWindowView : Panel
     private int _top = -1;
     private double _pitch = 18;
     private double _width = -1;
-    private double _slide;
-    private double _slideFrom;
-    private TimeSpan? _slideStart;
-    private bool _sliding;
     private bool _saying;
+
+    private readonly ThinkingSlide _motion;
 
     public ThinkingWindowView()
     {
-        foreach ((TextBlock copy, Run run, TranslateTransform shift, RectangleGeometry clip) in (ReadOnlySpan<(TextBlock, Run, TranslateTransform, RectangleGeometry)>)[(_text, _run, _shift, _plainClip), (_faded, _fadedRun, _fadedShift, _fadedClip)])
+        _motion = new ThinkingSlide(() => (_lines, _pitch, _width is > 0 && double.IsFinite(_width) ? _width : ActualWidth));
+        foreach ((TextBlock copy, Run run, TranslateTransform shift, RectangleGeometry clip) in (ReadOnlySpan<(TextBlock, Run, TranslateTransform, RectangleGeometry)>)[(_text, _run, _motion.Shift, _motion.PlainClip), (_faded, _fadedRun, _motion.FadedShift, _motion.FadedClip)])
         {
             copy.TextWrapping = TextWrapping.Wrap;
             copy.IsTextSelectionEnabled = false;
@@ -119,7 +111,7 @@ internal sealed class ThinkingWindowView : Panel
             }
 
             _timer?.Stop();
-            Settle();
+            _motion.Settle();
         };
     }
 
@@ -211,11 +203,11 @@ internal sealed class ThinkingWindowView : Panel
         int moved = resized ? 0 : ThinkingWindow.SlideLines(_top, top);
         if (moved > 0 && Motion.Enabled && IsLoaded)
         {
-            Slide(moved);
+            _motion.Slide(moved);
         }
         else if (resized || top != _top)
         {
-            Settle();
+            _motion.Settle();
         }
 
         (_lines, _top) = (lines, top);
@@ -235,7 +227,7 @@ internal sealed class ThinkingWindowView : Panel
         _text.Arrange(laid);
         _faded.Arrange(laid);
         _clip.Rect = new Rect(0, 0, finalSize.Width, finalSize.Height);
-        Paint();
+        _motion.Paint();
         if (!_saying && !string.Equals(AutomationProperties.GetName(this), _shown, StringComparison.Ordinal))
         {
             // Said once the layout pass is over, so whoever reads the words also finds the lines they fill.
@@ -394,79 +386,8 @@ internal sealed class ThinkingWindowView : Panel
     private void Restart()
     {
         (_anchor, _pending, _dropped, _top) = (-1, null, 0, -1);
-        Settle();
+        _motion.Settle();
         InvalidateMeasure();
-    }
-
-    /// <summary>The lines move up by <paramref name="moved"/>: they start that far below their place and ease into it.</summary>
-    private void Slide(int moved)
-    {
-        _slideFrom = Math.Min(_slide + (moved * _pitch), ThinkingWindow.LongestSlide * _pitch);
-        _slide = _slideFrom;
-        _slideStart = null;
-        Paint();
-        if (!_sliding)
-        {
-            CompositionTarget.Rendering += OnFrame;
-            _sliding = true;
-            Motion.Began();
-        }
-    }
-
-    /// <summary>Ends a move at once: the lines stand in their place.</summary>
-    private void Settle()
-    {
-        if (_sliding)
-        {
-            CompositionTarget.Rendering -= OnFrame;
-            _sliding = false;
-        }
-
-        (_slide, _slideStart) = (0, null);
-        Paint();
-    }
-
-    private void OnFrame(object? sender, object args)
-    {
-        if (args is not RenderingEventArgs frame || !Motion.Enabled)
-        {
-            Settle();
-            return;
-        }
-
-        _slideStart ??= frame.RenderingTime;
-        double progress = (frame.RenderingTime - _slideStart.Value) / ThinkingWindow.Slide;
-        if (progress >= 1)
-        {
-            Settle();
-            return;
-        }
-
-        _slide = _slideFrom * (1 - ThinkingWindow.Ease(progress));
-        Paint();
-    }
-
-    /// <summary>
-    /// Puts both copies where the lines stand, <see cref="_slide"/> below their place while they move, and shows each through its band of
-    /// the window: the faded copy through the faded line's, the plain copy through the rest. The bands stay on the window while the text
-    /// moves under them.
-    /// </summary>
-    private void Paint()
-    {
-        (_shift.Y, _fadedShift.Y) = (_slide, _slide);
-        double width = Math.Max(0, _width is > 0 && double.IsFinite(_width) ? _width : ActualWidth);
-        double height = ThinkingWindow.Height(_lines) * _pitch;
-
-        // A clip is in the copy's own coordinates, which stand above the window by the lines above it and move with the slide.
-        double local = (ThinkingWindow.Above(_lines) * _pitch) - _slide;
-        (double Top, double Bottom) plain = (0, height);
-        if (ThinkingWindow.Band(_lines, _pitch) is { } band)
-        {
-            _fadedClip.Rect = new Rect(-Overhang, band.Top + local, width + (2 * Overhang), band.Bottom - band.Top);
-            plain = band.Top <= 0 ? (band.Bottom, height) : (0, band.Top);
-        }
-
-        _plainClip.Rect = new Rect(-Overhang, plain.Top + local, width + (2 * Overhang), Math.Max(0, plain.Bottom - plain.Top));
     }
 
     private void Coloured()

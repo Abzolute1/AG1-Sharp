@@ -68,7 +68,7 @@ internal sealed class ChildProcess
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(outputFile)!);
-        await File.WriteAllTextAsync(outputFile, text, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(outputFile, command.OmitOutputFromLog ? "Inventory omitted.\n" : text, cancellationToken).ConfigureAwait(false);
         return new CommandResult(command.Display, process.ExitCode, Stopwatch.GetElapsedTime(started), outputFile, text);
     }
 

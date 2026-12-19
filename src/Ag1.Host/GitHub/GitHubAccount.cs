@@ -21,9 +21,11 @@ internal sealed class GitHubAccount(GitHubClient client, GitHubKnown known)
 
     /// <summary>Who the token belongs to, with its scopes and expiry as GitHub reports them; <c>Accepted</c> false when GitHub refused it.</summary>
     /// <exception cref="Ag1Exception">GitHub could not be reached, or answered what this does not read.</exception>
-    public async Task<GitHubWho> WhoAsync(CancellationToken cancellationToken)
+    public async Task<GitHubWho> WhoAsync(CancellationToken cancellationToken, string? candidate = null)
     {
-        GitHubAnswer answer = await GetAsync("/user", cancellationToken).ConfigureAwait(false);
+        GitHubAnswer answer = candidate is null
+            ? await GetAsync("/user", cancellationToken).ConfigureAwait(false)
+            : await client.CheckCandidateAsync(candidate, cancellationToken).ConfigureAwait(false);
         if (answer.Status == 401)
         {
             return new GitHubWho(false, null, null, [], null);

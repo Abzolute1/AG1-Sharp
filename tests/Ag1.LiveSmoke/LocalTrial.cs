@@ -26,7 +26,7 @@ namespace Ag1.LiveSmoke;
 /// </summary>
 internal static class LocalTrial
 {
-    private static readonly string[] Valued = ["--data", "--workspace", "--prompts", "--out", "--approve", "--stop-after", "--max-minutes", "--access", "--fault", "--session", "--kill-after", "--max-output", "--base-url", "--model", "--goal-criteria"];
+    private static readonly string[] Valued = ["--data", "--workspace", "--prompts", "--out", "--approve", "--stop-after", "--max-minutes", "--access", "--fault", "--session", "--kill-after", "--max-output", "--context-window", "--base-url", "--model", "--goal-criteria"];
 
     /// <summary>Runs the trial the arguments after <c>--local</c> describe; 0 when every turn ended, 1 otherwise, 64 for a wrong command line.</summary>
     public static async Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
@@ -49,6 +49,23 @@ internal static class LocalTrial
             return 64;
         }
 
+        int window = Ag1.Domain.Providers.ProviderProfile.LocalDefault.ContextWindow;
+        if (values.TryGetValue("--context-window", out string? requested)
+            && (!int.TryParse(requested, NumberStyles.None, CultureInfo.InvariantCulture, out window)
+                || window is < Ag1.Domain.Providers.ProviderProfile.MinContextWindow or > Ag1.Domain.Providers.ProviderProfile.MaxContextWindow))
+        {
+            await Console.Error.WriteLineAsync("Invalid --context-window.").ConfigureAwait(false);
+            return 64;
+        }
+
+        int outputLimit = Math.Min(Ag1.Domain.Providers.ProviderProfile.LocalDefault.MaxOutputTokens, window / 4);
+        if (values.TryGetValue("--max-output", out string? most)
+            && (!int.TryParse(most, NumberStyles.None, CultureInfo.InvariantCulture, out outputLimit) || outputLimit < 1 || outputLimit >= window))
+        {
+            await Console.Error.WriteLineAsync("--max-output must be positive and smaller than the context window.").ConfigureAwait(false);
+            return 64;
+        }
+
         string[] prompts = [.. (await File.ReadAllTextAsync(promptFile, cancellationToken).ConfigureAwait(false)).ReplaceLineEndings("\n").Split("\n---\n").Select(static one => one.Trim()).Where(static one => one.Length > 0)];
         int stopAfter = values.TryGetValue("--stop-after", out string? stop) ? int.Parse(stop, CultureInfo.InvariantCulture) : 0;
         int minutes = values.TryGetValue("--max-minutes", out string? max) ? int.Parse(max, CultureInfo.InvariantCulture) : 60;
@@ -63,7 +80,8 @@ internal static class LocalTrial
             KillAfter = values.TryGetValue("--kill-after", out string? kill) ? int.Parse(kill, CultureInfo.InvariantCulture) : 0,
             Hold = string.Equals(values.GetValueOrDefault("--approve"), "hold", StringComparison.Ordinal),
             DenyAll = string.Equals(values.GetValueOrDefault("--approve"), "none", StringComparison.Ordinal),
-            MaxOutput = values.TryGetValue("--max-output", out string? most) ? int.Parse(most, CultureInfo.InvariantCulture) : 0,
+            MaxOutput = outputLimit,
+            ContextWindow = window,
             BaseUrl = values.GetValueOrDefault("--base-url"),
             Model = values.GetValueOrDefault("--model"),
             GoalCriteria = values.TryGetValue("--goal-criteria", out string? criteria) ? [.. criteria.Split('|').Select(static one => one.Trim()).Where(static one => one.Length > 0)] : null,
@@ -81,6 +99,8 @@ internal static class LocalTrial
 
         /// <summary>The output limit of the profile, to make an answer reach it soon; 0 for the built-in profile's own.</summary>
         public int MaxOutput { get; init; }
+
+        public int ContextWindow { get; init; }
 
         /// <summary>The model server's address, for a server on another port than the built-in profile's; null for its own.</summary>
         public string? BaseUrl { get; init; }
@@ -198,7 +218,7 @@ internal static class LocalTrial
         private Ag1.Domain.Providers.ProviderProfile Profile()
         {
             Ag1.Domain.Providers.ProviderProfile profile = Ag1.Domain.Providers.ProviderProfile.LocalDefault;
-            profile = MaxOutput > 0 ? profile with { MaxOutputTokens = MaxOutput } : profile;
+            profile = profile with { MaxOutputTokens = MaxOutput, ContextWindow = ContextWindow };
             profile = BaseUrl is null ? profile : profile with { BaseUrl = new Uri(BaseUrl) };
             return Model is null ? profile : profile with { Model = Model };
         }

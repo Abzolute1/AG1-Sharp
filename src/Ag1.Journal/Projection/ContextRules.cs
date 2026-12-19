@@ -273,6 +273,8 @@ internal static class ContextRules
         if (parts.MaxOutputTokens <= 0
             || !Enum.IsDefined(parts.Effort)
             || parts.Markers.Count > MaxMarkers
+            || parts.Markers.Any(marker => marker.KeptSkills is not null
+                && marker != parts.Markers.LastOrDefault(static item => item.Kind is MarkerKind.Custody or MarkerKind.Summary))
             || parts.Markers.Count(static marker => marker.Kind == MarkerKind.Summary) > 1
             || parts.Markers.Count(static marker => marker.Kind == MarkerKind.Custody) > 1
             || parts.Markers.Where(static marker => marker.Kind == MarkerKind.Catalog).Select(static marker => marker.BeforeSeq).Distinct().Count() != parts.Markers.Count(static marker => marker.Kind == MarkerKind.Catalog)

@@ -16,45 +16,69 @@ internal static class PayloadManifest
     /// The files of the payload in <paramref name="directory"/>, by relative path, when every one matches the manifest and the
     /// manifest names every one; otherwise the problems, each in words.
     /// </summary>
-    public static (IReadOnlyList<string> Files, IReadOnlyList<string> Problems) Verify(string directory)
+    public static (IReadOnlyList<string> Files, IReadOnlyList<string> Problems, string ManifestHash) Verify(string directory)
     {
         string manifestPath = Path.Combine(directory, SetupLayout.ManifestFile);
         if (!File.Exists(manifestPath))
         {
-            return ([], [$"{SetupLayout.ManifestFile} is missing from {directory}"]);
+            return ([], [$"{SetupLayout.ManifestFile} is missing from {directory}"], string.Empty);
         }
 
+        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint ||
+            (File.GetAttributes(manifestPath) & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint)
+        {
+            return ([], ["The release directory and its manifest must not be links."], string.Empty);
+        }
+
+        string digest;
         Dictionary<string, string> expected;
         try
         {
-            expected = Read(File.ReadAllBytes(manifestPath));
+            byte[] manifest = File.ReadAllBytes(manifestPath);
+            expected = Read(manifest);
+            digest = Convert.ToHexStringLower(SHA256.HashData(manifest));
         }
         catch (JsonException error)
         {
-            return ([], [$"{SetupLayout.ManifestFile} is not a manifest: {error.Message}"]);
+            return ([], [$"{SetupLayout.ManifestFile} is not a manifest: {error.Message}"], string.Empty);
         }
         catch (FormatException error)
         {
-            return ([], [$"{SetupLayout.ManifestFile} is not a manifest: {error.Message}"]);
+            return ([], [$"{SetupLayout.ManifestFile} is not a manifest: {error.Message}"], string.Empty);
         }
 
         var problems = new List<string>();
-        string[] present =
-        [
-            .. Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-                .Select(file => Path.GetRelativePath(directory, file).Replace('\\', '/'))
-                .Where(static relative => !string.Equals(relative, SetupLayout.ManifestFile, StringComparison.OrdinalIgnoreCase))
-                .Order(StringComparer.OrdinalIgnoreCase),
-        ];
-        foreach (string relative in present.Where(relative => !expected.ContainsKey(relative)))
+        // Inspect each directory before descending. Never follow a link supplied by the package.
+        var present = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(directory));
+        while (pending.TryPop(out DirectoryInfo? folder))
         {
-            problems.Add($"{relative} is in the payload but not in its manifest");
+            foreach (FileSystemInfo item in folder.EnumerateFileSystemInfos())
+            {
+                string relative = Path.GetRelativePath(directory, item.FullName).Replace('\\', '/');
+                if ((item.Attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint)
+                {
+                    return ([], [$"{relative} is a link in the release"], digest);
+                }
+
+                if (item is DirectoryInfo child)
+                {
+                    pending.Push(child);
+                }
+                else if (!string.Equals(relative, SetupLayout.ManifestFile, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!expected.ContainsKey(relative) || !present.TryAdd(relative, item.FullName))
+                    {
+                        return ([], [$"{relative} is extra or repeated in the payload"], digest);
+                    }
+                }
+            }
         }
 
         foreach ((string relative, string hash) in expected.OrderBy(static pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
-            string file = Path.Combine(directory, relative.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(file))
+            if (!present.TryGetValue(relative, out string? file))
             {
                 problems.Add($"{relative} is in the manifest but missing from the payload");
             }
@@ -64,7 +88,7 @@ internal static class PayloadManifest
             }
         }
 
-        return (problems.Count == 0 ? present : [], problems);
+        return (problems.Count == 0 ? [.. present.Keys.Order(StringComparer.OrdinalIgnoreCase)] : [], problems, digest);
     }
 
     /// <summary>The SHA-256 of <paramref name="file"/>, lower-case hex.</summary>
@@ -88,7 +112,9 @@ internal static class PayloadManifest
             string relative = entry.Name.Replace('\\', '/');
             bool safe = relative.Length > 0
                 && !Path.IsPathRooted(relative)
-                && relative.Split('/').All(static part => part.Length > 0 && part is not ("." or ".."));
+                && !string.Equals(relative, SetupLayout.ManifestFile, StringComparison.OrdinalIgnoreCase)
+                && !relative.Contains(':', StringComparison.Ordinal)
+                && relative.Split('/').All(static part => part.Length > 0 && part[^1] is not ('.' or ' '));
             if (!safe || entry.Value.ValueKind != JsonValueKind.String || entry.Value.GetString() is not { Length: 64 } hash || !hash.All(char.IsAsciiHexDigitLower))
             {
                 throw new FormatException($"the entry '{entry.Name}' is not a relative path with a lower-case SHA-256");
@@ -98,6 +124,11 @@ internal static class PayloadManifest
             {
                 throw new FormatException($"the entry '{entry.Name}' is one too many or named twice");
             }
+        }
+
+        if (files.Count == 0)
+        {
+            throw new FormatException("the manifest lists no files");
         }
 
         return files;

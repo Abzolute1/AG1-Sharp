@@ -53,19 +53,6 @@ internal sealed class SessionRecord
 
     private readonly HashSet<string> _sites = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>A yes for the rest of the session: to one site, or, with none named, to running blocked commands with full rights.</summary>
-    private void Allow(string? site)
-    {
-        if (site is null)
-        {
-            FullRightsAllowed = true;
-        }
-        else
-        {
-            _sites.Add(site);
-        }
-    }
-
     /// <summary>A child's parent's mode, which it runs under; its own session has none (plan revision 52, T2).</summary>
     public SessionMode? InheritedMode { get; set; }
 
@@ -257,7 +244,6 @@ internal sealed class SessionRecord
     /// A compaction event (schema 6, D13; plan revision 48, C1): the reservation that is open, and the summary that
     /// stands for every message up to the cut, which the ledger then puts at R7 as the journal does.
     /// </summary>
-    /// <summary>What the session measures of its own context: the calibration, the estimates' errors, the working memory's signals.</summary>
     private void ApplyToCompaction(EventPayload payload)
     {
         switch (payload)
@@ -305,7 +291,7 @@ internal sealed class SessionRecord
             case OpProposed proposed:
                 // The journal tags every operation proposed while a goal is active with it (schema 6, D1).
                 ActiveGoal?.Track(proposed.OperationId);
-                var record = new OperationRecord(proposed.OperationId, proposed.Kind, proposed.IdempotencyKey, proposed.ActionDigest);
+                var record = new OperationRecord(proposed.OperationId, proposed.Kind, proposed.IdempotencyKey, proposed.ActionDigest) { Tier = proposed.Tier };
                 _operations[record.Id] = record;
                 _proposed.Add(record);
                 _byKey[record.IdempotencyKey] = record;
@@ -331,7 +317,11 @@ internal sealed class SessionRecord
 
                 // Until an operation of the goal that can change the workspace starts, its receipts may be baselines (R8;
                 // audit G3), and each check counts the changes started before it, so that its receipt's currency is known (G8).
-                ActiveGoal?.OperationStarted(running.Id, running.Kind);
+                // Only a job start has an intent. Polling, tailing or stopping cannot start new work.
+                if (running.Kind is not "job")
+                {
+                    ActiveGoal?.OperationStarted(running.Id, running.Kind);
+                }
 
                 running.State = OperationState.Started;
                 running.Effect = EffectCertainty.Unknown;
@@ -366,7 +356,11 @@ internal sealed class SessionRecord
                 record.EffectResolved = true;
                 Jobs.Settled(record.Id, record.State, record.Effect);
                 break;
-            case JobIntent or JobRunning or JobExited or JobUnknown:
+            case JobIntent intent:
+                ActiveGoal?.OperationStarted(intent.OperationId, "job");
+                Jobs.Apply(payload);
+                break;
+            case JobRunning or JobExited or JobUnknown:
                 Jobs.Apply(payload);
                 break;
             case SubagentSpawned or SubagentRunning or SubagentCheckpointed or SubagentCompleted or SubagentFailed or SubagentCancelled or SubagentSuspended:
@@ -381,13 +375,11 @@ internal sealed class SessionRecord
             case SessionModeChanged changed:
                 Mode = changed.Mode;
                 break;
-            case ApprovalGranted { ForSession: true } granted:
-                Allow(granted.Site);
+            case ApprovalGranted { ForSession: true, Site: { } site }:
+                _sites.Add(site);
                 break;
-            default:
-
-                // Approvals, tickets and the steps of a model request are driven by the code that appends them;
-                // nothing later reads them back from here.
+            case ApprovalGranted { ForSession: true, Site: null }:
+                FullRightsAllowed = true;
                 break;
         }
     }

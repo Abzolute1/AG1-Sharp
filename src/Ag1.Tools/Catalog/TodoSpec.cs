@@ -58,10 +58,21 @@ internal sealed class TodoSpec : ToolSpec
     /// </summary>
     private static readonly FrozenDictionary<string, string> Synonyms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["open"] = "open", ["pending"] = "open", ["todo"] = "open", ["not_started"] = "open",
-        ["in_progress"] = "in_progress", ["in-progress"] = "in_progress", ["in progress"] = "in_progress", ["doing"] = "in_progress", ["active"] = "in_progress",
-        ["done"] = "done", ["completed"] = "done", ["complete"] = "done", ["finished"] = "done",
-        ["cancelled"] = "cancelled", ["canceled"] = "cancelled",
+        ["open"] = "open",
+        ["pending"] = "open",
+        ["todo"] = "open",
+        ["not_started"] = "open",
+        ["in_progress"] = "in_progress",
+        ["in-progress"] = "in_progress",
+        ["in progress"] = "in_progress",
+        ["doing"] = "in_progress",
+        ["active"] = "in_progress",
+        ["done"] = "done",
+        ["completed"] = "done",
+        ["complete"] = "done",
+        ["finished"] = "done",
+        ["cancelled"] = "cancelled",
+        ["canceled"] = "cancelled",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public TodoSpec()

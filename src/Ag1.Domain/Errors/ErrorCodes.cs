@@ -193,6 +193,12 @@ public static class ErrorCodes
     /// </summary>
     public static readonly ErrorCode ProcessControlRefused = new("AG1-TOL-027", ErrorClass.Policy);
 
+    /// <summary>
+    /// A shell command in the user's normal-account tier requested UAC elevation, a credential store, or a clearly
+    /// destructive machine-wide operation. AG1 refused it before starting a process.
+    /// </summary>
+    public static readonly ErrorCode HostControlSafetyRefused = new("AG1-TOL-028", ErrorClass.Policy);
+
     // Goals (design spec P4.4 contract 1; plan revision 43). AG1-GOL-002 is not used (R3).
 
     /// <summary>The session already has a goal that has not ended; a session pursues one goal at a time.</summary>

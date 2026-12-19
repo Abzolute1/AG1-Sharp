@@ -1,11 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Threading.Channels;
-using Ag1.Contracts.Events;
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Hosting;
 using Ag1.Desktop.Presentation.Shell;
 using Ag1.Domain.Ids;
-using Ag1.Domain.Primitives;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Ag1.Desktop.Presentation.Conversation;
@@ -23,7 +21,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     private readonly HostConnection _connection;
     private readonly IUiDispatcher _ui;
     private readonly SessionId _sessionId;
-    private readonly string _stream;
+    private readonly ConversationEvents _events;
     private readonly CancellationTokenSource _life = new();
     private readonly Channel<bool> _rereads = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
     private readonly Task _rereading;
@@ -38,11 +36,11 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         _connection = connection;
         _ui = ui;
         _sessionId = Ag1.Domain.Ids.SessionId.Parse(sessionId);
-        _stream = StreamId.ForSession(_sessionId).ToString();
         SessionId = sessionId;
         Speed = new DecodeSpeed(time ?? TimeProvider.System);
         Transcript = new TranscriptViewModel(time ?? TimeProvider.System) { Results = new CallResults(connection, ui, _sessionId) { Sites = SiteMarks.Over(connection, ui) } };
         _batch = new StreamBatch(ui, Transcript.Text, Transcript.Thinking);
+        _events = new ConversationEvents(_sessionId, _batch, Transcript, Speed, Reread);
         Offers.Send = (text, pick) => SendAsync(text, offer: pick);
         _rereading = RereadLoopAsync(_life.Token);
     }
@@ -81,7 +79,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     public FollowUps Queue { get; } = new();
 
     /// <summary>The files attached to the message being written, sent with it.</summary>
-    public Attachments Attachments { get; } = new();
+    public Attachments Attachments { get; init; } = new();
 
     /// <summary>What the Host answered to a message sent that the turns do not show: a refusal, or how the turn ended.</summary>
     [ObservableProperty]
@@ -244,82 +242,8 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         }
     }
 
-    /// <summary>One event of the connection's subscription; called on the connection's reading thread.</summary>
-    public void OnEvent(Envelope envelope)
-    {
-        ArgumentNullException.ThrowIfNull(envelope);
-        switch (envelope.Method)
-        {
-            case UiMethods.TurnText when IpcBody.Decode<TurnTextBody>(envelope.Body) is { } text && text.SessionId == _sessionId:
-                _batch.Text(TypedId.Format(text.TurnId), text.Text);
-                break;
-            case UiMethods.TurnThinking when IpcBody.Decode<TurnTextBody>(envelope.Body) is { } thought && thought.SessionId == _sessionId:
-                _batch.Thinking(TypedId.Format(thought.TurnId), thought.Text);
-                break;
-            case UiMethods.TurnRetry when IpcBody.Decode<TurnRetryBody>(envelope.Body) is { } retry && retry.SessionId == _sessionId:
-                // Audit P13: a minimal hook, for the transcript's rebuild to take over: the answer streamed so far is withdrawn.
-                _batch.Then(() =>
-                {
-                    Speed.Restart();
-                    Transcript.Withdraw(TypedId.Format(retry.TurnId));
-                });
-                break;
-            case AgentMethods.TurnUltra when IpcBody.Decode<TurnUltraBody>(envelope.Body) is { } ultra && ultra.SessionId == _sessionId:
-                _batch.Then(() => Transcript.Ultra(TypedId.Format(ultra.TurnId), ultra.Text));
-                break;
-            case UiMethods.TurnRate when IpcBody.Decode<TurnRateBody>(envelope.Body) is { } rate && rate.SessionId == _sessionId:
-                _batch.Then(() => Rate(rate));
-                break;
-            case UiMethods.TurnActivity when IpcBody.Decode<TurnActivityBody>(envelope.Body) is { } activity && activity.SessionId == _sessionId:
-                _batch.Then(() => Activity(activity));
-                break;
-            case UiMethods.ApprovalRequested when IpcBody.Decode<ApprovalRequestedBody>(envelope.Body) is { } asked && asked.SessionId == _sessionId:
-                _batch.Then(() => Transcript.Ask(TypedId.Format(asked.ApprovalId), open: true));
-                break;
-            case UiMethods.ApprovalClosed when IpcBody.Decode<ApprovalClosedBody>(envelope.Body) is { } closed:
-                _batch.Then(() => Transcript.Ask(TypedId.Format(closed.ApprovalId), open: false));
-                break;
-            case UiMethods.TurnTool when IpcBody.Decode<TurnToolBody>(envelope.Body) is { } tool && tool.SessionId == _sessionId:
-                var call = new LiveToolItem(tool.Tool, tool.State, tool.Summary, ConversationItems.SourcesOf(tool.Sources), tool.Description);
-                _batch.Then(() =>
-                {
-                    if (call.IsRunning)
-                    {
-                        // A tool that starts ends the model's request: nothing is decoded while it runs.
-                        Speed.Restart();
-                    }
-
-                    // A web step that starts lets go the sites of the one before; its own arrive as the Host contacts them (2026-12-03).
-                    if (call.IsRunning && Ag1.Domain.Policy.AccessLevels.IsWebTool(call.Tool))
-                    {
-                        Transcript.Results?.Sites?.Started();
-                    }
-
-                    Transcript.Tool(TypedId.Format(tool.TurnId), call);
-                });
-                Reread(all: false);
-                break;
-            case WebMethods.Site when IpcBody.Decode<WebSiteBody>(envelope.Body) is { } site && site.SessionId == _sessionId:
-                _batch.Then(() => Transcript.Results?.Sites?.Contact(site.Host, site.State));
-                break;
-            case UiMethods.JournalEvent when IpcBody.Decode<JournalEventBody>(envelope.Body) is { } stored && string.Equals(stored.Stream, _stream, StringComparison.Ordinal):
-                if (string.Equals(stored.Type, EventTypes.TurnStarted, StringComparison.Ordinal) || string.Equals(stored.Type, EventTypes.TurnEnded, StringComparison.Ordinal))
-                {
-                    Reread(all: true);
-                }
-
-                break;
-            case UiMethods.Resync:
-                // Text was dropped: what arrived of the open turn is not whole, so the journal's words are read again.
-                _batch.Then(() =>
-                {
-                    Speed.Restart();
-                    Transcript.DropStream();
-                });
-                Reread(all: true);
-                break;
-        }
-    }
+    /// <summary>Queues Host events for this conversation in arrival order.</summary>
+    public void OnEvent(Envelope envelope) => _events.OnEvent(envelope);
 
     public async ValueTask DisposeAsync()
     {
@@ -339,30 +263,6 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
 
     /// <summary>Puts <paramref name="read"/>'s turns among those shown, by id (<see cref="TurnMerge"/>).</summary>
     internal static void Merge(ObservableCollection<TurnItem> shown, IReadOnlyList<TurnItem> read) => TurnMerge.Into(shown, read);
-
-    /// <summary>The server's counters for a request: the live speed's sample, and the turn's rate (C18).</summary>
-    private void Rate(TurnRateBody rate)
-    {
-        Speed.Sample(TypedId.Format(rate.TurnId), rate.Generated, rate.GeneratedMicros);
-        Transcript.Rate(TypedId.Format(rate.TurnId), RateText.PerSecond(rate.Generated, rate.GeneratedMicros), rate.Generated);
-        if (Transcript.Open is null)
-        {
-            // Counters given once at the request's end can come after the turn's end was read: that request has ended.
-            Speed.Restart();
-        }
-    }
-
-    /// <summary>What the model does that its streams do not show, for the running line (D-P8-65).</summary>
-    private void Activity(TurnActivityBody activity)
-    {
-        if (!string.Equals(activity.State, TurnActivityStates.Drafting, StringComparison.Ordinal))
-        {
-            // A request sent, a prompt being read or a server away: no token is decoded now (D-P8-114).
-            Speed.Restart();
-        }
-
-        Transcript.Activity(TypedId.Format(activity.TurnId), activity.State, activity.Tool ?? string.Empty, activity.Call ?? 0, activity.Chars ?? 0, activity.Target, activity.Processed ?? 0, activity.Total ?? 0);
-    }
 
     private void Reread(bool all)
     {

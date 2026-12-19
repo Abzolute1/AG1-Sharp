@@ -17,6 +17,22 @@ public sealed class ConversationCallsTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task A_full_access_command_that_exits_nonzero_is_visible_as_a_failed_command()
+    {
+        await using HostBench bench = await HostBench.StartAsync();
+        TestClient owner = (await bench.ConnectAsync()).ApproveEverything();
+        WorkspaceInfoBody workspace = await owner.GrantAsync(bench.NewDirectory());
+        string script = HostBench.Script(ModelScript.Call(("c1", "shell", """{"command":"exit 7"}""")), ModelScript.Say("Failed."));
+        SessionInfoBody session = await owner.CallAsync<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, new SessionCreateBody(workspace.WorkspaceId, script, "full-access"));
+        await owner.PromptAsync(session.SessionId, "Run the exit code check.");
+        ConversationBody read = await owner.CallAsync<ConversationReadBody, ConversationBody>(UiMethods.ConversationRead, new ConversationReadBody(session.SessionId, 1));
+        ConversationCallBody call = Assert.Single(read.Turns[0].Answers[0].Calls!);
+        Assert.Equal(CallOutcomes.Failed, call.Outcome);
+        Assert.Contains("code 7", call.Detail, StringComparison.Ordinal);
+        Assert.Contains("Full Access", call.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Each_call_says_what_it_acted_on_and_whether_it_ran_failed_or_was_refused()
     {
         await using HostBench bench = await HostBench.StartAsync();

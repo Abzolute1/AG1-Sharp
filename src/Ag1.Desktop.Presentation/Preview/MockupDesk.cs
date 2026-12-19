@@ -142,7 +142,7 @@ public sealed class MockupDesk
             return null;
         }
 
-        string? data = await PreviewDesk.PosedAsync(
+        string? data = await PreviewPictures.PosedAsync(
             browser,
             file,
             async (part, ratio) => PreviewShots.Data(await browser.DevToolsAsync(PreviewShots.Capture, PreviewShots.Clip(part.X, part.Y, part.Width, part.Height, ratio, beyond: false), cancellationToken).ConfigureAwait(true)),

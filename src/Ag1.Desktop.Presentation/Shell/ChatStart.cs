@@ -79,6 +79,9 @@ public sealed partial class ChatStart : ObservableObject
     [ObservableProperty]
     public partial string? Place { get; private set; }
 
+    /// <summary>Shows a folder-picker result or its protected-folder explanation under the start composer.</summary>
+    public void SetFolderNotice(string? notice) => Notice = string.IsNullOrWhiteSpace(notice) ? null : notice;
+
     /// <summary>
     /// Shows the start for a chat with <paramref name="model"/> in <paramref name="workspaceId"/>, whose folder is called
     /// <paramref name="folderName"/>; a start already shown keeps its line.
@@ -121,7 +124,8 @@ public sealed partial class ChatStart : ObservableObject
     /// <summary>Opens the chat and sends what the box holds as its first message; a chat that cannot be opened keeps the text and says why.</summary>
     public async Task SendAsync(CancellationToken cancellationToken)
     {
-        string text = Text.Trim();
+        string draft = Text;
+        string text = draft.Trim();
         if (text.Length == 0 || IsSending)
         {
             return;
@@ -152,7 +156,11 @@ public sealed partial class ChatStart : ObservableObject
         _ui.Post(() =>
         {
             IsSending = false;
-            Text = string.Empty;
+            if (string.Equals(Text, draft, StringComparison.Ordinal))
+            {
+                Text = string.Empty;
+            }
+
             Hide();
         });
         bool taken;

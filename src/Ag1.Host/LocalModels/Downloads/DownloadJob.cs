@@ -53,7 +53,7 @@ internal sealed class DownloadJob(DownloadFetcher fetcher, IDownloadFinisher fin
         if (File.Exists(file.Destination))
         {
             // Moved into place before a restart could note it: a whole file of the published size is checked again and kept.
-            if (file.Bytes is not { } size || new FileInfo(file.Destination).Length != size || File.Exists(file.PartPath()))
+            if (file.Sha256 is null || file.Bytes is not { } size || new FileInfo(file.Destination).Length != size || File.Exists(file.PartPath()))
             {
                 throw new DownloadFailure($"A file named {Path.GetFileName(file.Destination)} is already in {Path.GetDirectoryName(file.Destination)}; it was left as it is. Move it away, or use it as it is.", resumable: true);
             }

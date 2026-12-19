@@ -243,6 +243,16 @@ internal sealed class Compactor
             return new Asked(null, "the arguments of submit_summary were refused: " + refused.Message);
         }
 
+        JsonElement corrected = SummaryCheckpoint.WithCurrentTimeout(Record, arguments);
+        if (!JsonElement.DeepEquals(corrected, arguments))
+        {
+            arguments = corrected;
+            if (!Ports.Catalog.TryPrepare(KernelTools.SubmitSummary, arguments, out prepared, out refused))
+            {
+                return new Asked(null, "the summary could not include current timeout evidence: " + refused.Message);
+            }
+        }
+
         List<string> problems = [.. SummaryChecks.Problems(arguments, required, SystemPrompt.Text, tail, SummaryChecks.Aliases(Record))];
         string[] files = [.. SummaryChecks.Strings(arguments, "fileRefs").Select(SummaryChecks.FilePath).Distinct(StringComparer.Ordinal)];
         if (files.Length > 0 && await MissingFilesAsync(callId, files, cancellationToken).ConfigureAwait(false) is { Count: > 0 } missing)
@@ -353,23 +363,6 @@ internal sealed class Compactor
 
         _assembler.UseSummary(new CompactionSummary(TypedId.Format(artifact.ArtifactId), cut, candidate.Text, candidate.Checkpoint, _assembler.Compaction.PinnedFor(cut), trajectory?.ArtifactId));
         return true;
-    }
-
-    /// <summary>
-    /// After a restart, the summary of the session's activated compaction, read back from its artifact (C3); nothing
-    /// when there is none.
-    /// </summary>
-    public static async Task LoadAsync(SessionRecord record, ContextAssembler assembler, IBlobStore blobs, CancellationToken cancellationToken)
-    {
-        if (record.Compaction is not { } compaction || record.Shelf.Artifact(compaction.Summary) is not { } artifact)
-        {
-            assembler.UseSummary(null);
-            return;
-        }
-
-        using JsonDocument summary = JsonDocument.Parse(await ReceiptStore.ReadAsync(blobs, artifact.Sha256, cancellationToken).ConfigureAwait(false));
-        assembler.UseSummary(new CompactionSummary(
-            TypedId.Format(artifact.ArtifactId), compaction.CutSeq, SummaryChecks.Render(summary.RootElement), string.Equals(artifact.Tool, CheckpointTool, StringComparison.Ordinal), record.Context.Pinned, record.Context.Trajectory is { } trajectory ? TypedId.Format(trajectory) : null));
     }
 
     /// <summary>The files of <paramref name="paths"/> the tool host's <c>digest</c>, in T1, finds no file for; all of them when it fails.</summary>

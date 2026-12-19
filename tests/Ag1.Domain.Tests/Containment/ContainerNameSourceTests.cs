@@ -17,7 +17,7 @@ public sealed partial class ContainerNameSourceTests
     {
         ["tests/Ag1.Security.Windows.Tests/Profiles/ProfileTests.cs"] = "a name of the second pool, registered and deleted, no process runs in it",
         ["tests/Ag1.Security.Windows.Tests/Profiles/RegisteredOfTests.cs"] = "names of its own run, registered, looked up by SID and deleted, no process runs in them",
-        ["tests/Ag1.Probe.Tests/Run/ManifestTests.cs"] ="names of the second pool, registered and deleted by the cleanup, no process runs in them",
+        ["tests/Ag1.Probe.Tests/Run/ManifestTests.cs"] = "names of the second pool, registered and deleted by the cleanup, no process runs in them",
         ["tests/Ag1.Security.Windows.Tests/Launcher/TierIdentityTests.cs"] = "the names of before, registered to be deleted by the next launch, no process runs in them",
         ["tests/Ag1.Host.Tests/Ipc/UninstallTests.cs"] = "names registered to be deleted by an uninstall, no process runs in them",
         ["tests/Ag1.Security.Windows.Tests/Grants/OldNamingUpgradeTests.cs"] = "the old names, registered to be deleted by a revoke, no process runs in them",

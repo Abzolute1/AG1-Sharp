@@ -42,7 +42,7 @@ internal static class GoalDriver
     /// answered nor ends a run of them: the idle count is what it was before it. With <paramref name="ownerFirst"/>, <paramref name="first"/> is
     /// such a turn.
     /// </summary>
-    public static async Task<TurnResult> FollowAsync(Task<TurnResult> first, Func<SessionRecord> record, Func<bool> on, Func<string, Task<TurnResult>> next, Func<Func<Task<TurnResult>>?>? owner, TimeProvider time, CancellationToken stop, bool ownerFirst = false)
+    public static async Task<TurnResult> FollowAsync(Task<TurnResult> first, Func<SessionRecord> record, Func<bool> on, Func<string, Task<TurnResult>> next, Func<Func<Task<TurnResult>>?>? owner, TimeProvider time, CancellationToken stop, bool ownerFirst = false, Func<GoalPaused, Task>? pause = null)
     {
         TurnResult ended = await first.ConfigureAwait(false);
         int idle = !ownerFirst && Idle(ended) ? 1 : 0;
@@ -55,10 +55,22 @@ internal static class GoalDriver
                 owners = said is not null;
                 ended = await (said ?? next(goal.Phase == GoalPhase.Planning ? Planning(goal) : Prompt(goal, BudgetGate.Elapsed(goal, time), record().Shelf, idle, record().Cognition))).ConfigureAwait(false);
             }
-            catch (Exception refused) when (refused is Ag1Exception or OperationCanceledException)
+            catch (OperationCanceledException) when (stop.IsCancellationRequested || !on())
             {
-                // A turn refused before it started (the session stopped, or a stall the check above missed): the goal waits for the owner.
                 break;
+            }
+            catch (Ag1Exception)
+            {
+                // Never return an earlier successful turn as the outcome of a refused continuation.
+                // A concurrent cancel or a goal already stalled owns its own outcome.
+                if (!owners && on() && !stop.IsCancellationRequested && pause is not null
+                    && record() is { State: SessionState.Active, OpenTurn: null, ActiveGoal: { } active }
+                    && active.Id == goal.Id && BudgetLedger.CanStall(active.Phase))
+                {
+                    await pause(new GoalPaused(active.Id) { ContinuationRefused = true }).ConfigureAwait(false);
+                }
+
+                throw;
             }
 
             idle = owners ? idle : Idle(ended) ? idle + 1 : 0;

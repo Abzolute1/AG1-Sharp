@@ -98,9 +98,9 @@
         </Grid>
         <StackPanel x:Name="OthersPart" Visibility="Collapsed" Background="{StaticResource Ag1ControlDisabledBrush}" BorderBrush="{StaticResource Ag1FaintBorderBrush}" BorderThickness="0,1,0,0">
           <ItemsControl x:Name="OthersList" ItemTemplate="{StaticResource ProviderRowTemplate}" IsTabStop="False" />
-          <StackPanel Padding="{StaticResource Ag1SettingsUnderMarkForm}" Spacing="0">
+          <StackPanel x:Name="ServerForm" Padding="{StaticResource Ag1SettingsUnderMarkForm}" Spacing="0">
             <TextBlock Style="{StaticResource Ag1SettingsName}" Text="Your own server" />
-            <TextBlock Style="{StaticResource Ag1SettingsLine}" Margin="0,0,0,12" Text="Any server that speaks the OpenAI format, on this PC, your network or the internet." TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Ag1SettingsLine}" Margin="0,0,0,12" Text="Add an OpenAI-compatible server by address. Each address keeps its own models and API key." TextWrapping="Wrap" />
             <Grid ColumnSpacing="8">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="{StaticResource Ag1SettingsFieldWidth}" />
@@ -118,7 +118,7 @@
               <PasswordBox x:Name="AddressKey" Grid.Row="3" Style="{StaticResource Ag1SettingsField}" PlaceholderText="Leave empty when it takes none" AutomationProperties.AutomationId="models.provider.address.key" AutomationProperties.Name="The server's API key, if it needs one" />
               <Button x:Name="AddressSave" Grid.Row="3" Grid.Column="1" Style="{StaticResource Ag1SettingsPrimary}" Content="Add server" AutomationProperties.AutomationId="models.provider.address.save" AutomationProperties.Name="Check the server and add it" />
             </Grid>
-            <TextBlock Style="{StaticResource Ag1SettingsHelp}" Text="Checked with the server before it is added: its list of models is read, nothing is sent to a model." TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Ag1SettingsHelp}" Text="AG1 Sharp checks the server’s model list before saving. It sends no chat messages." TextWrapping="Wrap" />
             <TextBlock x:Name="AddressNote" Style="{StaticResource Ag1TextInterface}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.AutomationId="models.provider.address.note" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </StackPanel>

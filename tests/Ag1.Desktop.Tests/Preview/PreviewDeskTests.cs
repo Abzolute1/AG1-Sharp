@@ -1,6 +1,7 @@
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Approvals;
 using Ag1.Desktop.Presentation.Preview;
+using Ag1.Desktop.Presentation.Shell;
 using Ag1.Desktop.Tests.Support;
 using Ag1.Domain.Authority;
 using Ag1.Domain.Ids;
@@ -138,6 +139,39 @@ public sealed class PreviewDeskTests
         Assert.Contains("try { run = new AsyncFunction('return (\\n' + " + literal + " + '\\n);'); }", wrapped, StringComparison.Ordinal);
         Assert.Contains("catch (e) { if (!(e instanceof SyntaxError)) throw e; run = new AsyncFunction(" + PreviewScripts.Literal(code) + "); }", wrapped, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(wrapped, @"run\(\)", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)));
+    }
+
+    private sealed class StalledUi : IUiDispatcher
+    {
+        private readonly Queue<Action> _posts = new();
+
+        public void Post(Action action) => _posts.Enqueue(action);
+
+        public void Flush()
+        {
+            while (_posts.TryDequeue(out Action? action))
+            {
+                action();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_request_stuck_in_the_dispatch_queue_expires_without_late_navigation()
+    {
+        var ui = new StalledUi();
+        var time = new FakeTimeProvider();
+        var desk = new PreviewDesk(ui, time);
+        var browser = new FakeBrowser();
+        desk.Show(browser);
+        var runner = new PreviewRunner(desk, new PreviewIdle(desk, ui, time), ui, time);
+        Task<PreviewAnswerBody> waiting = runner.DispatchAsync(Open() with { TimeoutMs = 1_000 });
+        Assert.False(waiting.IsCompleted);
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal("The preview did not finish in time.", (await waiting.WaitAsync(Ct)).Refusal);
+        ui.Flush();
+        Assert.Empty(browser.Loaded);
+        Assert.False(desk.Page.IsOpen);
     }
 
     [Fact]

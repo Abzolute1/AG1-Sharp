@@ -82,6 +82,8 @@ public sealed class ModelsTests
         ModelCard[] cards = ui.Read(() => page.Profiles.ToArray());
 
         Assert.Equal(("claude-sonnet-5-5", "claude-sonnet-5-5"), (chosen.InUse, chosen.Default));
+        ModelListBody changed = await page.UseAsync("claude-sonnet-5-5", session: null, effort: "xhigh", TestContext.Current.CancellationToken);
+        Assert.Equal(("claude-sonnet-5-5", "xhigh"), (changed.InUse, changed.Effort));
         Assert.False(ui.Read(() => page.HasNone));
         Assert.Equal(["claude-sonnet-5-5"], cards.Where(static card => card.InUse).Select(static card => card.Id), StringComparer.Ordinal);
     }

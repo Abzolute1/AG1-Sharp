@@ -11,7 +11,6 @@ using Ag1.Host.Logging;
 using Ag1.Host.Mcp;
 using Ag1.Host.Pipes;
 using Ag1.Host.Providers;
-using Ag1.Host.Providers.Catalog;
 using Ag1.Host.Sessions;
 using Ag1.Host.ToolHosts;
 using Ag1.Journal;
@@ -87,21 +86,13 @@ internal sealed class HostRuntime : IAsyncDisposable
         // that is not public only for an endpoint of the owner's provider store (audit 2026-12-02, P1).
         _providerPool = new ProviderPool(time);
 
-        // A key the owner is setting is checked before it is stored, through the same egress, staged in memory (provider setup of
-        // 2026-12-03). The servers on this PC are looked for at the catalog's ports by the installed Host, at a test's by a test's.
-        var staging = new StagingVault(providers?.Vault ?? _vault);
-        IReadOnlyList<LocalCandidate> candidates = CandidatesOf(composition, providers);
-        ProviderEgress hostEgress = ConnectionWiring.ProviderEgressOf(options, providers, staging, time, (origin, isPrivate) => models.Owns(origin, isPrivate) || (!isPrivate && candidates.Any(candidate => string.Equals(candidate.Origin, origin, StringComparison.Ordinal))), _providerPool);
-        _directory = new ProviderDirectory(ShippedCatalog.Shipped, new ProviderStateStore(options.DataDirectory), _vault, hostEgress, time, candidates.Count == 0 ? null : new LocalDetector(hostEgress, time, candidates), HostProvider.BuiltIn, readLists: providers is null)
-        {
-            Staging = staging,
-        };
+        (_directory, ProviderEgress hostEgress, StagingVault staging) = ProviderWiring.Build(options, composition, providers, _vault, _providerPool, models, time);
         models.Attach(_directory);
         KernelOptions kernel = Agents.AgentSettings.HostKernel(boundaryKey, options.DataDirectory, out Agents.AgentSettings agents, control);
         var sessionModels = new SessionModels(models, kernel, providers?.ModelEgress is { } through ? through(hostEgress) : hostEgress, time) { Agents = agents, Skills = SkillLibrary = Skills.SkillLibrary.In(options.DataDirectory, options.SkillsProfile, options.BundledSkills) };
         Mcp = new McpCatalog(launcher, _vault, control, _reader, ids, time, options.BuildId, hostEgress) { Changed = hub.OnMcpChanged };
         var sites = new Web.SiteIcons(hostEgress, options.DataDirectory, time, options.Offline, () => web.Icons);
-        (Pipes.ConnectionMethods connections, GitHubParts gitHub) = ConnectionWiring.Build(options, providers?.Connect, hostEgress, _vault, providers?.Vault ?? _vault, launcher, Grants, control, _reader, ids, Mcp, hub, time, sites, () => web.Icons);
+        (Pipes.ConnectionMethods connections, GitHubParts gitHub) = ConnectionWiring.Build(options, providers?.Connect, hostEgress, _vault, staging, launcher, Grants, control, _reader, ids, Mcp, hub, time, sites, () => web.Icons);
         connected.Value = gitHub;
         // The preview (P9.0, revision 167): one per session loaded while a desktop shows previews; its boards' layouts are kept here (P9.0b, revision 177); its pictures are kept as the owner's images are and refused to a model the Host knows cannot see (row D-P8-106).
         _preview = new Preview.PreviewRequests(new Preview.PreviewBroker(time), new Preview.PreviewServers(_reader, Grants, new Preview.Board.PreviewBoardMemory(options.DataDirectory), new Preview.Mockups.MockupStore(options.DataDirectory)), options.DataDirectory, composition?.Resolver ?? new SystemResolver(), ids, time) { Blobs = writer.Blobs, Blind = session => Images.ImageReads.Blind(sessionModels.Catalog, session) };
@@ -109,7 +100,8 @@ internal sealed class HostRuntime : IAsyncDisposable
         {
             Preview = _preview.For,
             Working = new WorkingSettings(options.DataDirectory),
-            HostAdded = web.Added, FullRightsFinds = (name, token) => FullRightsPrograms.FindsAsync(name, containment, _record, token),
+            HostAdded = web.Added,
+            FullRightsFinds = (name, token) => FullRightsPrograms.FindsAsync(name, containment, _record, token),
             Usage = new Metering.UsageLedger(_reader, new Metering.UsageLimitStore(options.DataDirectory), time) { Names = new Metering.UsageNames(models) },
         };
         hub.UsageNames = new Metering.UsageNames(models);
@@ -120,7 +112,7 @@ internal sealed class HostRuntime : IAsyncDisposable
         models.AttachLocal(_local.Startable);
         _directory.OffSamplingOf = _local.OffSamplingOf;
         _directory.LongAnswersOf = _local.LongAnswersOf;
-        var router = new RequestRouter(options, _sessions, Grants, journal, _reader, control, ids, hub, () => _stopped.TrySetResult(), RevokeAsync, new ConversationReader(_reader, writer.Blobs, catalog), _vault, Mcp, uninstall, () => _health.Status, log)
+        var router = new RequestRouter(options, _sessions, Grants, journal, _reader, control, ids, hub, () => _stopped.TrySetResult(), RevokeAsync, new ConversationReader(_reader, writer.Blobs, catalog), _vault, Mcp, uninstall, () => _health.Status, log, options.Offline ? null : gitHub.Connector)
         {
             LogDirectory = log.Directory,
             Local = new LocalModels.LocalModelMethods(_local),
@@ -402,22 +394,6 @@ internal sealed class HostRuntime : IAsyncDisposable
     }
 
     private static string ToolHostPathOf(HostOptions options, HostComposition? composition) => composition?.ToolHostPath ?? options.ToolHostPath;
-
-    /// <summary>
-    /// Where the Host looks for model servers on this PC: the installed Host at every kind's default ports of the catalog; a test's
-    /// Host only where its composition says, so that no test reaches a server the owner runs.
-    /// </summary>
-    private static IReadOnlyList<LocalCandidate> CandidatesOf(HostComposition? composition, ProviderComposition? providers)
-    {
-        if (composition is null && providers is null)
-        {
-            return LocalDetector.Defaults(ShippedCatalog.Shipped.Local);
-        }
-
-        return [.. (providers?.Detect ?? []).Select(static pair => (Server: ShippedCatalog.Shipped.Local.Servers.FirstOrDefault(server => string.Equals(server.Kind, pair.Key, StringComparison.Ordinal)), Origin: new Uri(pair.Value)))
-            .Where(static found => found.Server is not null)
-            .Select(static found => new LocalCandidate(found.Server!, found.Origin.GetLeftPart(UriPartial.Authority), found.Origin.Port))];
-    }
 
     /// <summary>
     /// The key the envelope boundaries are derived from (§7.9): 32 random bytes, created once and kept in the

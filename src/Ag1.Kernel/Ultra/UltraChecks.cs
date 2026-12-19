@@ -50,7 +50,7 @@ internal sealed class UltraChecks(ExecutionScope scope, OperationExecutor execut
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            if (scope.Ports.Spend is { } spend && await spend.RefusalAsync(scope.Record.SessionId, cancellationToken).ConfigureAwait(false) is { } spent)
+            if (scope.Options.Metered?.Price?.Free != true && scope.Ports.Spend is { } spend && await spend.RefusalAsync(scope.Record.SessionId, cancellationToken).ConfigureAwait(false) is { } spent)
             {
                 (item.State, item.Finding) = (UltraItemState.Unverified, "not checked: " + spent);
                 said(item, UltraPhases.Verify, $"Item {item.Number} was not checked: {spent}");

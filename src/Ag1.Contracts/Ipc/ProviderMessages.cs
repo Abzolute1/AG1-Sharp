@@ -49,6 +49,7 @@ public sealed record ProviderListBody(IReadOnlyList<ProviderBody> Providers);
 /// <param name="Check">The last check's outcome: one of <see cref="ProviderWords.CheckOk"/>, <see cref="ProviderWords.CheckRefused"/>, <see cref="ProviderWords.CheckUnreachable"/> and <see cref="ProviderWords.CheckFailed"/>; null before the first.</param>
 /// <param name="CheckWords">The provider's own words about a failed check, cleaned and cut short; null otherwise. Shown, never trusted.</param>
 /// <param name="ModelsFetchedAt">When its list of models was last read from it; null when the shipped catalog's list is shown.</param>
+/// <param name="ServerUrl">Full API root of a connected custom server. Used to identify an existing address before updating its key.</param>
 public sealed record ProviderBody(
     string Id,
     string DisplayName,
@@ -65,7 +66,8 @@ public sealed record ProviderBody(
     DateTimeOffset? CheckedAt = null,
     string? Check = null,
     string? CheckWords = null,
-    DateTimeOffset? ModelsFetchedAt = null);
+    DateTimeOffset? ModelsFetchedAt = null,
+    Uri? ServerUrl = null);
 
 /// <summary><c>model.show</c>, owner only: whether a model is offered in the model picker. Answered with the <see cref="ModelListBody"/> of new sessions.</summary>
 /// <param name="Id">The model's id, as <see cref="ModelInfoBody.Id"/> gives it.</param>

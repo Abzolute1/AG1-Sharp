@@ -83,6 +83,35 @@ public sealed class LocalModelLaunchTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancelling_the_wait_withdraws_the_send_and_the_next_attempt_can_still_use_the_server()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        LocalModelLaunch launch = Launch(static () => null, new LocalLaunchPlan(Server(), "--model q.gguf", Qwen));
+        int asked = 0;
+        async Task<bool> Answers(CancellationToken token)
+        {
+            if (++asked <= 2)
+            {
+                return false;
+            }
+
+            entered.TrySetResult();
+            var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            return await pending.Task.WaitAsync(token);
+        }
+
+        Task<bool> first = launch.EnsureAsync(Choice(local: true), _desktop, Answers, Ct);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        launch.CancelWait();
+        Assert.False(await first.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.False(launch.IsStarting);
+        Assert.Contains("No message was sent", launch.Problem, StringComparison.Ordinal);
+        Assert.True(await launch.EnsureAsync(Choice(local: true), _desktop, static _ => Task.FromResult(true), Ct));
+        Assert.Null(launch.Problem);
+        Assert.Single(_starts);
+    }
+
+    [Fact]
     public async Task Two_messages_sent_while_it_loads_share_one_start()
     {
         var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -99,7 +128,7 @@ public sealed class LocalModelLaunchTests : IDisposable
         Assert.Single(_starts);
     }
 
-    private static ModelChoice Choice(bool local) => new("local", local ? Qwen : "Opus 5.5", local ? "On this PC" : "Anthropic", InUse: true, TakesEffort: !local) { Local = local };
+    private static ModelChoice Choice(bool local) => new("local", local ? Qwen : "Opus 5.5", local ? "On this PC" : "Anthropic", InUse: true, TakesEffort: !local) { Local = local, ManagedLocal = local };
 
     /// <summary>A clock that moves two seconds each time it is read, so that each wait of the starter passes at once.</summary>
     private static FakeTimeProvider Clock()

@@ -12,6 +12,9 @@ namespace Ag1.Kernel.Context.Compiler;
 /// <param name="Calibration">The factor applied to every token estimate.</param>
 public sealed record ContextBudget(int Target, int LowWater, int LeaseBudget, int StubBudget, int StubLowWater, decimal Calibration)
 {
+    /// <summary>Account for dense numeric tool output before local calibration has seen that type of text.</summary>
+    internal bool ReserveDenseDigits { get; init; }
+
     /// <summary>A window of at least this many tokens gets the large cap.</summary>
     public const int LargeWindowTokens = 200_000;
 
@@ -81,7 +84,7 @@ public sealed record ContextBudget(int Target, int LowWater, int LeaseBudget, in
     /// budgets derived from the ceiling as <see cref="From"/> derives them from a target.
     /// </summary>
     public ContextBudget WithMarks(int target, int lowWater) =>
-        target == Target && lowWater == LowWater ? this : Derived(Math.Max(1, target), Math.Clamp(lowWater, 0, Math.Max(1, target)), Calibration);
+        target == Target && lowWater == LowWater ? this : Derived(Math.Max(1, target), Math.Clamp(lowWater, 0, Math.Max(1, target)), Calibration) with { ReserveDenseDigits = ReserveDenseDigits };
 
     private static ContextBudget Derived(int target, int lowWater, decimal calibration)
     {

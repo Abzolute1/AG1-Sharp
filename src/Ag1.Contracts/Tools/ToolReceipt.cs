@@ -59,6 +59,12 @@ public sealed record ToolReceipt(
     IReadOnlyList<StreamSummary> Streams,
     JsonElement Data)
 {
+    /// <summary>The reported process exit code of a foreground shell command. A missing code is unknown.</summary>
+    public int? ShellExitCode() =>
+        string.Equals(Tool, "shell", StringComparison.Ordinal) && Data.ValueKind == JsonValueKind.Object
+            && Data.TryGetProperty("exitCode", out JsonElement code) && code.ValueKind == JsonValueKind.Number
+            && code.TryGetInt32(out int value) ? value : null;
+
     /// <summary>The summary of the stream called <paramref name="name"/>, or null when the tool sent none.</summary>
     public StreamSummary? FindStream(string name) =>
         Streams.FirstOrDefault(stream => string.Equals(stream.Name, name, StringComparison.Ordinal));

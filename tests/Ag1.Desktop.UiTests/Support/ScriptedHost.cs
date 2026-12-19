@@ -20,7 +20,8 @@ internal sealed class ScriptedHost : IAsyncDisposable
     private readonly string _container;
     private readonly string _pipe;
     private readonly ConcurrentDictionary<string, Func<JsonElement?, JsonElement>> _answers = new(StringComparer.Ordinal);
-    private readonly ConcurrentBag<FrameChannel> _channels = [];
+    private readonly ConcurrentDictionary<FrameChannel, byte> _channels = new();
+    private readonly List<Task> _serving = [];
     private readonly ConcurrentQueue<(string Method, JsonElement? Body)> _calls = new();
     private readonly CancellationTokenSource _life = new();
     private readonly Task _accepting;
@@ -76,7 +77,7 @@ internal sealed class ScriptedHost : IAsyncDisposable
         where TBody : class
     {
         var envelope = new Envelope(EnvelopeKind.Event, 0, method, IpcBody.Encode(body));
-        foreach (FrameChannel channel in _channels)
+        foreach (FrameChannel channel in _channels.Keys)
         {
             try
             {
@@ -92,11 +93,6 @@ internal sealed class ScriptedHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _life.CancelAsync();
-        foreach (FrameChannel channel in _channels)
-        {
-            await channel.DisposeAsync();
-        }
-
         try
         {
             await _accepting;
@@ -106,6 +102,7 @@ internal sealed class ScriptedHost : IAsyncDisposable
             // Stopped while it waited for an app.
         }
 
+        await Task.WhenAll(_serving);
         DesktopHost.Mark(DataDirectory, served: false);
         _life.Dispose();
         TestManifest.DeleteFolder(_container);
@@ -127,8 +124,8 @@ internal sealed class ScriptedHost : IAsyncDisposable
             }
 
             var channel = new FrameChannel(server, server);
-            _channels.Add(channel);
-            _ = Task.Run(() => ServeAsync(channel));
+            _channels.TryAdd(channel, 0);
+            _serving.Add(ServeAsync(channel));
         }
     }
 
@@ -157,6 +154,11 @@ internal sealed class ScriptedHost : IAsyncDisposable
         catch (Exception ended) when (ended is IOException or ObjectDisposedException or OperationCanceledException or FrameProtocolException)
         {
             // The app or the test ended the connection.
+        }
+        finally
+        {
+            _channels.TryRemove(channel, out _);
+            await channel.DisposeAsync();
         }
     }
 }

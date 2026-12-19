@@ -104,6 +104,41 @@ public sealed class GitHubConnectTests
     }
 
     [Fact]
+    public async Task Replacing_an_account_invalidates_the_previous_repository_page_without_waiting_for_expiry()
+    {
+        using GitHubRig rig = CliRig();
+        await rig.ConnectAsync(GitHubWays.Token, AppToken);
+        string repos = GitHubRig.Api("/user/repos?per_page=100&page=1&sort=pushed&affiliation=owner,collaborator,organization_member");
+        rig.Web.Serve(repos, 200, """[{"full_name":"octocat/old","private":true}]""");
+        rig.Web.Serve(GitHubRig.Api("/user/orgs?per_page=100"), 200, "[]");
+        GitHubReposBody before = await rig.Parts.Methods.ReposAsync(new GitHubReposListBody(), Ct);
+        Assert.Equal("octocat/old", Assert.Single(before.Repositories).FullName);
+        rig.Web.Serve(GitHubRig.Api("/user"), 200, """{"login":"another"}""");
+        await rig.Parts.Connector.KeepAsync(Token.ToCharArray(), GitHubWays.Token, Ct);
+        rig.Web.Serve(repos, 200, """[{"full_name":"another/current"}]""");
+        GitHubReposBody after = await rig.Parts.Methods.ReposAsync(new GitHubReposListBody(), Ct);
+        Assert.Equal("another/current", Assert.Single(after.Repositories).FullName);
+    }
+
+    [Theory]
+    [InlineData(401)]
+    [InlineData(200)]
+    public async Task A_rejected_replacement_preserves_the_working_account_and_both_tokens(int status)
+    {
+        using GitHubRig rig = CliRig();
+        await rig.ConnectAsync(GitHubWays.Device, AppToken, RefreshToken);
+        GitHubConnection? previous = rig.Parts.Store.Connection;
+        rig.Web.Serve(GitHubRig.Api("/user"), status, "{\"message\":\"Bad credentials\"}");
+        rig.Programs.Script = static _ => new FakePrograms.Run(0, Token, string.Empty);
+
+        GitHubConnectBody failed = await rig.Parts.Connector.StartAsync(null, static _ => Task.FromResult(GitHubRig.Home), Ct);
+
+        Assert.Equal("failed", failed.State);
+        Assert.Same(previous, rig.Parts.Store.Connection);
+        Assert.Equal((AppToken, RefreshToken), (rig.Token, rig.Refresh));
+    }
+
+    [Fact]
     public async Task A_token_github_does_not_accept_is_not_kept()
     {
         using GitHubRig rig = CliRig();

@@ -39,6 +39,14 @@ public sealed class ToolchainBuildTests
         await using ContainedToolHost toolHost = await ContainedToolHost.StartAsync(
             fixture, grant, ContainmentTier.Write, [.. ToolBench.Interpreters, ToolBench.Identify("program:dotnet.exe", Path.Combine(FixtureSolution.Sdk, "dotnet.exe"))]);
 
+        // Parallel MSBuild starts worker processes that need named pipes. Refuse this form before it can spend a shell deadline;
+        // the same build with -m:1 below remains the supported contained path.
+        ToolRun parallel = await Shell(toolHost, "dotnet build Fx.slnx");
+        ShellData parallelData = parallel.Data<ShellData>();
+        Assert.Equal((ToolStatus.Failed, ErrorCodes.ToolHostFailed.Value, EffectCertainty.None), (parallel.Status, parallel.ErrorCode, parallel.Receipt.Effect));
+        Assert.Equal((0L, SandboxHints.Pipe, false), (parallelData.OutputBytes, parallelData.Blocked, parallelData.TimedOut));
+        Assert.Equal(ShellTool.ParallelDotnetBuildMessage, parallelData.Note);
+
         ToolRun build = await Shell(toolHost, "dotnet build Fx.slnx -m:1");
         if (!cached)
         {

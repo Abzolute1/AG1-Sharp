@@ -121,6 +121,17 @@ public sealed class AccessLevelTableTests
         Assert.False(SessionModes.IsLooser(SessionMode.Interactive, SessionMode.Standard));
     }
 
+    [Fact]
+    public void Full_access_tells_the_model_to_keep_a_user_named_granted_absolute_path()
+    {
+        string words = AccessLevels.ModelLine(SessionMode.FullAccess);
+
+        Assert.Contains("normal non-elevated", words, StringComparison.Ordinal);
+        Assert.Contains("folders the user has granted", words, StringComparison.Ordinal);
+        Assert.Contains("granted local path the user names rather than substituting ws:", words, StringComparison.Ordinal);
+        Assert.Contains("UAC is never requested", words, StringComparison.Ordinal);
+    }
+
     private static (PolicyState State, ActionFacts Action) Row(string row, SessionMode level)
     {
         PolicyState state = Facts.State(level);

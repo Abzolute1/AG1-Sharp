@@ -147,6 +147,11 @@ internal sealed class ToolCallRunner
 
         cancellationToken.ThrowIfCancellationRequested();
         ContainmentTier tier = _scope.TierFor(entry.Effect, entry.MinTier);
+        if (FullRights.StartsWithOwnersRights(_scope.Mode, entry.Name, tier, _scope.CurrentEnvironment.Tiers.Contains(ContainmentTier.HostControl)))
+        {
+            tier = ContainmentTier.HostControl;
+        }
+
         var request = new OperationRequest(
             entry.Name,
             entry,
@@ -171,7 +176,7 @@ internal sealed class ToolCallRunner
         OperationRecord ran = await _executor.RunAsync(request, cancellationToken).ConfigureAwait(false);
 
         // A command the sandbox stopped is offered again with the user's full rights, as the level allows (2026-12-03).
-        await new FullRights(_scope, _executor).AfterAsync(request, ran, cancellationToken).ConfigureAwait(false);
+        ran = await new FullRights(_scope, _executor).AfterAsync(request, ran, cancellationToken).ConfigureAwait(false);
 
         // A command that is a step's check records how the step stands (2026-12-10).
         await Goals.StepChecks.AfterAsync(_scope, _executor, call, ran, cancellationToken).ConfigureAwait(false);

@@ -6,7 +6,7 @@
     by ProbeBinary.proj.
   -->
   <PropertyGroup>
-    <Ag1ProbePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\probe\$(Configuration)\ag1s-probe.exe</Ag1ProbePublished>
+    <Ag1ProbePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\probe\$(Configuration)\$(Ag1TestSubfolder)ag1s-probe.exe</Ag1ProbePublished>
   </PropertyGroup>
 
   <Target Name="CopyProbeForTests" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">

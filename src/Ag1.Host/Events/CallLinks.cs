@@ -23,6 +23,7 @@ internal sealed class CallLinks
     private const string FullRightsDetail = "the sandbox blocked this command; this is the full-rights replay";
 
     private readonly Dictionary<Sha256Digest, OperationId> _byKey = [];
+    private readonly HashSet<OperationId> _fullAccess = [];
     private readonly Dictionary<OperationId, (string Outcome, string? Detail)> _ends = [];
     private readonly Dictionary<OperationId, Sha256Digest> _receipts = [];
     private readonly Dictionary<OperationId, Sha256Digest> _mcpResponses = [];
@@ -45,6 +46,11 @@ internal sealed class CallLinks
         switch (payload)
         {
             case OpProposed proposed:
+                if (proposed.Tier == Domain.Containment.ContainmentTier.HostControl)
+                {
+                    _fullAccess.Add(proposed.OperationId);
+                }
+
                 _byKey[proposed.IdempotencyKey] = proposed.OperationId;
                 _ends[proposed.OperationId] = (CallOutcomes.Running, null);
                 break;
@@ -222,7 +228,10 @@ internal sealed class CallLinks
                 return (new ConversationCallBody(id, name, summary, shown, replayEnd.Outcome, detail, Operation: replay) { ElapsedMs = RanMs(replay), FullRights = true, ErrorCode = CodeOf(replayEnd) }, _receipts.TryGetValue(replay, out Sha256Digest replayReceipt) ? replayReceipt : null);
             }
 
-            return (new ConversationCallBody(id, name, summary, shown, end.Outcome, end.Detail, Operation: operation) { ElapsedMs = RanMs(operation), ErrorCode = CodeOf(end) }, _receipts.TryGetValue(operation, out Sha256Digest receipt) ? receipt : null);
+            string? note = _fullAccess.Contains(operation) && name is "shell" or "job"
+                ? (end.Detail is null ? "Full Access" : "Full Access · " + end.Detail)
+                : end.Detail;
+            return (new ConversationCallBody(id, name, summary, shown, end.Outcome, note, Operation: operation) { ElapsedMs = RanMs(operation), ErrorCode = CodeOf(end) }, _receipts.TryGetValue(operation, out Sha256Digest receipt) ? receipt : null);
         }
 
         // A change is first run as a preview, keyed as the Kernel keys that dry run (ToolCallRunner.DryRun): when the preview did

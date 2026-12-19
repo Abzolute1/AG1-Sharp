@@ -17,11 +17,16 @@ namespace Ag1.Host.Control;
 /// fingerprint and what it replaces, never a value. The approval is spent alone on the policy stream before the vault
 /// changes; a removal of nothing asks nothing.
 /// </summary>
-internal sealed class SecretRequests(HostControl control, JournalReader reader, ISecretStore store)
+internal sealed class SecretRequests(HostControl control, JournalReader reader, ISecretStore store, GitHub.GitHubConnector? gitHub = null)
 {
     /// <summary>Asks, then stores <paramref name="value"/>.</summary>
-    public async Task<SecretStatus> SetAsync(ClientConnection from, string kind, string name, SecretValue value, CancellationToken cancellationToken)
+    public async Task<SecretStatus> SetAsync(ClientConnection from, string kind, string name, SecretValue value, CancellationToken cancellationToken, bool checkGitHub = false)
     {
+        if (checkGitHub && (gitHub is null || !string.Equals(kind, SecretNames.ProviderKind, StringComparison.Ordinal) || !string.Equals(name, GitHub.GitHubApi.SecretRef, StringComparison.Ordinal)))
+        {
+            throw new Ag1Exception(ErrorCodes.GitHubUnavailable, "Connect to GitHub online to verify a new token. Nothing was saved.");
+        }
+
         string fingerprint = await store.FingerprintAsync(kind, name, value, cancellationToken).ConfigureAwait(false);
         SecretStatus now = await store.StatusAsync(kind, name, cancellationToken).ConfigureAwait(false);
         await AskAsync(
@@ -34,9 +39,24 @@ internal sealed class SecretRequests(HostControl control, JournalReader reader, 
                 new ApprovalField("Secret", $"{kind}/{name}"),
                 new ApprovalField("Fingerprint", $"{fingerprint}; the value itself is never shown"),
                 new ApprovalField("Replaces", now.Present ? $"the value set now, fingerprint {now.Fingerprint}" : "nothing; no value is set"),
-                new ApprovalField("Kept", "by the Host, for your Windows account on this PC: in Windows Credential Manager, or protected by DPAPI in the journal when it is larger than 2,048 bytes", Detail: true),
+                new ApprovalField("Kept", checkGitHub ? "Checked with api.github.com first. Only an accepted token replaces the current GitHub sign-in and removes its refresh token." : "by the Host, for your Windows account on this PC: in Windows Credential Manager, or protected by DPAPI in the journal when it is larger than 2,048 bytes", Detail: true),
             ],
             cancellationToken).ConfigureAwait(false);
+        if (checkGitHub && gitHub is not null)
+        {
+            char[] candidate = value.Use(static chars => chars.ToArray());
+            try
+            {
+                await gitHub.KeepAsync(candidate, Contracts.Ipc.GitHubWays.Token, cancellationToken).ConfigureAwait(false);
+                gitHub.Changed?.Invoke(Contracts.Ipc.GitHubChanges.Connected);
+                return await store.StatusAsync(kind, name, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Array.Clear(candidate);
+            }
+        }
+
         return await store.SetAsync(kind, name, value, cancellationToken).ConfigureAwait(false);
     }
 

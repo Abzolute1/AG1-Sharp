@@ -50,7 +50,17 @@ public sealed class P4DeterminismTests
         string answered = scenario.Answer(model.Requests).Format();
         if (string.Equals(Environment.GetEnvironmentVariable(WriteFixturesVariable), "1", StringComparison.Ordinal))
         {
-            await File.WriteAllTextAsync(FixturePath(name), answered, Ct);
+            string target = FixturePath(name);
+            string temporary = target + "." + Path.GetRandomFileName();
+            try
+            {
+                await File.WriteAllTextAsync(temporary, answered, Ct);
+                File.Move(temporary, target, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
 
         Assert.Equal(await File.ReadAllTextAsync(FixturePath(name), Ct), answered);

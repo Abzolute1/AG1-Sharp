@@ -14,6 +14,14 @@ namespace Ag1.Host.Providers;
 /// </summary>
 internal sealed class ModelCatalog
 {
+    public bool HasChoice(SessionId session)
+    {
+        lock (_gate)
+        {
+            return _store.Choices().ContainsKey(session.ToString());
+        }
+    }
+
     private readonly Lock _gate = new();
     private readonly ModelStore _store;
     private readonly ProviderProfile? _composed;
@@ -67,69 +75,29 @@ internal sealed class ModelCatalog
             (IReadOnlyList<ProviderProfile> owned, string? storedDefault, string? problem) = _store.Profiles();
             DirectorySnapshot directory = Directory?.Snapshot() ?? DirectorySnapshot.Empty;
             var entries = new List<CatalogEntry>();
-            if (_composed is not null && !HostProvider.BuiltIn.Any(builtIn => Same(builtIn, _composed)))
+            if (_composed is not null && !HostProvider.BuiltIn.Any(builtIn => CatalogSelection.Same(builtIn, _composed)))
             {
                 entries.Add(new CatalogEntry(_composed, BuiltIn: false));
             }
 
             foreach (ProviderProfile builtIn in HostProvider.BuiltIn)
             {
-                ProviderProfile? replacement = _composed is not null && Same(_composed, builtIn) ? _composed : owned.FirstOrDefault(own => Same(own, builtIn));
-                entries.Add(replacement is null ? new CatalogEntry(Wired(builtIn, directory), BuiltIn: true) : new CatalogEntry(replacement, BuiltIn: false));
+                ProviderProfile? replacement = _composed is not null && CatalogSelection.Same(_composed, builtIn) ? _composed : owned.FirstOrDefault(own => CatalogSelection.Same(own, builtIn));
+                entries.Add(replacement is null ? new CatalogEntry(CatalogSelection.Wired(builtIn, directory), BuiltIn: true) : new CatalogEntry(replacement, BuiltIn: false));
             }
 
-            entries.AddRange(owned.Where(own => !entries.Exists(entry => Same(entry.Profile, own))).Select(static own => new CatalogEntry(own, BuiltIn: false)));
+            entries.AddRange(owned.Where(own => !entries.Exists(entry => CatalogSelection.Same(entry.Profile, own))).Select(static own => new CatalogEntry(own, BuiltIn: false)));
             entries.AddRange(directory.Models
-                .Where(model => model is { Available: true, Profile: not null } && !entries.Exists(entry => Same(entry.Profile, model.Profile) || Reaches(entry.Profile, model.Profile)))
+                .Where(model => model is { Available: true, Profile: not null } && !entries.Exists(entry => CatalogSelection.Same(entry.Profile, model.Profile) || CatalogSelection.Reaches(entry.Profile, model.Profile)))
                 .Select(static model => new CatalogEntry(model.Profile!, BuiltIn: false, Discovered: true)));
             LocalModels.LocalStartable? startable = Volatile.Read(ref _local)?.Invoke();
             Dictionary<string, EntryFacts> facts = entries.ToDictionary(static entry => entry.Profile.Id, entry => FactsOf(entry, directory, startable), StringComparer.Ordinal);
             string? defaultId = _fixed
                 ?? (storedDefault is not null && entries.Exists(entry => string.Equals(entry.Profile.Id, storedDefault, StringComparison.Ordinal)) ? storedDefault : null)
-                ?? Suggested(entries, facts, directory);
+                ?? CatalogSelection.Suggested(entries, facts, directory);
             return new CatalogView(entries, defaultId, _fixed is not null, problem, facts, directory);
         }
     }
-
-    /// <summary>
-    /// The default rule (provider setup of 2026-12-03) when the owner chose none, over the models a saved key or a server found on this
-    /// PC makes available (the owner's own profiles become the default only when the owner says so): the only one; else the first of
-    /// <see cref="DirectorySnapshot.Preferred"/> (each connected provider's preferred model in the catalog's order, then the servers found
-    /// on this PC); else the first available; else none.
-    /// </summary>
-    private static string? Suggested(List<CatalogEntry> entries, Dictionary<string, EntryFacts> facts, DirectorySnapshot directory)
-    {
-        List<CatalogEntry> available = entries.FindAll(entry => facts[entry.Profile.Id] is { Available: true, Wired: true });
-        if (available.Count <= 1)
-        {
-            return available.Count == 1 ? available[0].Profile.Id : null;
-        }
-
-        foreach (DirectoryModel preferred in directory.Preferred())
-        {
-            if (preferred.Profile is { } profile && available.Find(entry => Same(entry.Profile, profile) || Reaches(entry.Profile, profile)) is { } entry)
-            {
-                return entry.Profile.Id;
-            }
-        }
-
-        return available[0].Profile.Id;
-    }
-
-    /// <summary>
-    /// A built-in profile with the reasoning its model has in the catalog, or none for a model the catalog does not know; and, where the
-    /// server on this PC serves a Qwen 4, that model's output limit and ceiling (row D-P8-105).
-    /// </summary>
-    private static ProviderProfile Wired(ProviderProfile builtIn, DirectorySnapshot directory)
-    {
-        DirectoryModel? found = directory.Find(builtIn);
-        ProviderProfile wired = builtIn with { Reasoning = found?.Facts.Wire ?? ReasoningWire.Silent };
-        return builtIn.Local && found?.Profile is { OutputCeiling: { } ceiling } served ? wired with { MaxOutputTokens = served.MaxOutputTokens, OutputCeiling = ceiling } : wired;
-    }
-
-    /// <summary>Whether <paramref name="one"/> reaches the same model as <paramref name="other"/>: the same origin and model.</summary>
-    private static bool Reaches(ProviderProfile one, ProviderProfile other) =>
-        string.Equals(one.Origin, other.Origin, StringComparison.Ordinal) && string.Equals(one.Model, other.Model, StringComparison.Ordinal);
 
     private EntryFacts FactsOf(CatalogEntry entry, DirectorySnapshot directory, LocalModels.LocalStartable? startable)
     {
@@ -165,7 +133,7 @@ internal sealed class ModelCatalog
 
     /// <summary>
     /// The profile and effort of <paramref name="session"/>, or of new sessions when it is null: its own choice when it names a profile
-    /// there is, else the default. With <paramref name="pin"/>, a session that has no choice yet is given the default as its own, so that
+    /// there is, or no model if that choice disappeared or changed destination. With <paramref name="pin"/>, a session that has no choice yet is given the default as its own, so that
     /// a later change of the default does not change its model.
     /// </summary>
     public (ProviderProfile? Profile, ModelEffort Effort) For(SessionId? session, bool pin = false)
@@ -175,20 +143,33 @@ internal sealed class ModelCatalog
             CatalogView view = View();
             SessionChoice? choice = session is { } one && _store.Choices().TryGetValue(one.ToString(), out SessionChoice? own) ? own : null;
             ProviderProfile? profile = choice is not null ? view.Find(choice.Profile) : null;
-            if (profile is null && view.Default is { } defaultId)
+            if (choice is not null && (profile is null || (choice.Destination is { } bound
+                && !string.Equals(bound, SessionChoice.DestinationOf(profile), StringComparison.Ordinal))))
+            {
+                // A missing saved choice must never silently repin a chat to a different provider.
+                return (null, ModelEffort.None);
+            }
+
+            if (pin && session is { } existing && choice is { Destination: null } legacy && profile is not null)
+            {
+                SessionChoice boundChoice = legacy with { Destination = SessionChoice.DestinationOf(profile) };
+                Persist(() => _store.WriteChoice(existing, boundChoice), report: true);
+            }
+
+            if (choice is null && view.Default is { } defaultId)
             {
                 profile = view.Find(defaultId);
                 choice = null;
                 if (pin && session is { } unpinned && profile is not null)
                 {
                     // The level the owner gives new sessions of the model is the session's own from here on (2026-12-03).
-                    choice = new SessionChoice(profile.Id, _store.Levels().GetValueOrDefault(profile.Id));
+                    choice = new SessionChoice(profile.Id, _store.Levels().GetValueOrDefault(profile.Id), SessionChoice.DestinationOf(profile));
                     SessionChoice pinned = choice;
-                    Persist(() => _store.WriteChoice(unpinned, pinned));
+                    Persist(() => _store.WriteChoice(unpinned, pinned), report: true);
                 }
             }
 
-            return profile is null ? (null, ModelEffort.None) : (profile, EffortOf(choice?.Effort, _store.Levels().GetValueOrDefault(profile.Id), profile, view.FactsOf(profile.Id)));
+            return profile is null ? (null, ModelEffort.None) : (profile, CatalogSelection.EffortOf(choice?.Effort, _store.Levels().GetValueOrDefault(profile.Id), profile, view.FactsOf(profile.Id)));
         }
     }
 
@@ -289,7 +270,7 @@ internal sealed class ModelCatalog
                 // lacks falls back, at the next turn, to the model's (EffortOf).
                 string? kept = effort is null && profileId is not null && view.FactsOf(profileId).Wired && _store.Choices().TryGetValue(one.ToString(), out SessionChoice? had)
                     && had.Effort is { } old && view.FactsOf(profileId).Choosable.Contains(old, StringComparer.Ordinal) ? old : effort;
-                Persist(() => _store.WriteChoice(one, profileId is null ? null : new SessionChoice(profileId, kept)), report: true);
+                Persist(() => _store.WriteChoice(one, profileId is null ? null : new SessionChoice(profileId, kept, SessionChoice.DestinationOf(view.Find(profileId)!))), report: true);
                 return;
             }
 
@@ -307,7 +288,7 @@ internal sealed class ModelCatalog
         {
             (IReadOnlyList<ProviderProfile> owned, string? defaultId, _) = _store.Profiles();
             List<ProviderProfile> next = [.. owned];
-            int at = next.FindIndex(own => Same(own, profile));
+            int at = next.FindIndex(own => CatalogSelection.Same(own, profile));
             if (at >= 0)
             {
                 next[at] = profile;
@@ -359,27 +340,6 @@ internal sealed class ModelCatalog
     /// </summary>
     public bool Owns(string origin, bool privateNetwork) =>
         View().Profiles.Any(entry => (privateNetwork ? entry.Profile.Private : entry.Profile.Local) && string.Equals(entry.Profile.Origin, origin, StringComparison.Ordinal));
-
-    /// <summary>
-    /// The effort a choice and a profile ask for. For a profile whose reasoning follows the catalog, a level of its model only: the
-    /// session's, else the owner's level for new sessions of the model (<paramref name="owners"/>, 2026-12-03), else the profile's, else
-    /// high where the model has it (P11), else the model's default; none when the model has no level this build sends, so that nothing
-    /// is sent. A level a switch of model made invalid falls back so. Otherwise, as before the catalog: the session's, else the owner's,
-    /// else the profile's, else high (P11).
-    /// </summary>
-    private static ModelEffort EffortOf(string? chosen, string? owners, ProviderProfile profile, EntryFacts facts)
-    {
-        if (!facts.Wired)
-        {
-            return ModelEffortWords.TryParse(chosen, out ModelEffort own) || ModelEffortWords.TryParse(owners, out own) || ModelEffortWords.TryParse(profile.Effort, out own) ? own : ModelEffort.High;
-        }
-
-        IReadOnlyList<string> levels = facts.Choosable;
-        string? level = new[] { chosen, owners, profile.Effort, "high", facts.Model?.Facts.Default }.FirstOrDefault(word => word is not null && levels.Contains(word, StringComparer.Ordinal));
-        return ModelEffortWords.TryParse(level, out ModelEffort effort) ? effort : ModelEffort.None;
-    }
-
-    private static bool Same(ProviderProfile one, ProviderProfile other) => string.Equals(one.Id, other.Id, StringComparison.Ordinal);
 
     /// <summary>Runs a write of the store; a failed one is the owner's error to see with <paramref name="report"/>, and otherwise changes nothing that matters now.</summary>
     private static void Persist(Action write, bool report = false)

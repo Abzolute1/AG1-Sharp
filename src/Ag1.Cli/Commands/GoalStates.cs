@@ -64,6 +64,7 @@ internal static class GoalStates
             "completing" => "completing",
             "waitingForReview" => $"waits for your review; 'ag1s goal review {one.SessionId} accept|return' answers it",
             "pausedAtLimit" => $"paused at a limit of its budget; 'ag1s goal resume {one.SessionId}' with new limits goes on",
+            "paused" when string.Equals(stallReason, "continuationRefused", StringComparison.Ordinal) => $"the next automatic turn could not start. Check the error and run 'ag1s goal resume {one.SessionId}'",
             "paused" => $"paused by the owner; 'ag1s goal resume {one.SessionId}' goes on",
             "stalled" => "stalled" + (Reason(stallReason) is { } why ? ": " + why : string.Empty) + $"; 'ag1s goal resume {one.SessionId}' goes on",
             "completed" => "completed",
@@ -81,6 +82,7 @@ internal static class GoalStates
         "repetition" => "the repetition guard blocked the same call a second time",
         "budgetExhausted" => "a limit of its budget was reached",
         "usageUnresolved" => "requests never reported their usage; 'ag1s budget resolve' reviews them",
+        "continuationRefused" => "the next automatic turn could not start",
         "paused" => "paused by the owner",
         { } other => other,
     };

@@ -57,16 +57,18 @@ public static class LocalLaunchPlans
     }
 
     /// <summary>
-    /// The plan from <paramref name="calls"/>; null when the library holds no model that can run here or the Host has no library. The
+    /// The plan from <paramref name="calls"/>; null only when the Host has no library. The
     /// desktop's older model-menu choice in <paramref name="preferences"/> is handed to a Host that keeps the start model, once
     /// (<see cref="LocalStartMigration"/>), and read only for an older Host.
     /// </summary>
     public static async Task<LocalLaunchPlan?> FromHostAsync(ISettingsCalls calls, DisplayPreferences? preferences, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(calls);
+        bool hasLibrary = false;
         try
         {
             LocalModelListBody library = await calls.CallAsync<EmptyBody, LocalModelListBody>(LocalMethods.ModelList, new EmptyBody(), cancellationToken).ConfigureAwait(false);
+            hasLibrary = true;
             if (preferences is not null)
             {
                 library = await LocalStartMigration.RunAsync(calls, preferences, library, cancellationToken).ConfigureAwait(false);
@@ -76,7 +78,7 @@ public static class LocalLaunchPlans
             LocalModelBody? model = Starting(library, menu);
             if (model is null)
             {
-                return menu is not null && library.Models.Any(CanRun) ? new LocalLaunchPlan(null, string.Empty, string.Empty, NoneChosen) : null;
+                return new LocalLaunchPlan(null, string.Empty, string.Empty, NoneChosen);
             }
 
             LocalSettingsBody settings = await calls.CallAsync<LocalModelRefBody, LocalSettingsBody>(LocalMethods.SettingsRead, new LocalModelRefBody(model.Id), cancellationToken).ConfigureAwait(false);
@@ -92,10 +94,13 @@ public static class LocalLaunchPlans
                 _ => new LocalLaunchPlan(Path.Combine(backend.Folder, ServerProgram), settings.CommandLine, model.Name, ModelId: model.Id),
             };
         }
+        catch (HostCallException older) when (!hasLibrary && string.Equals(older.Code, Domain.Errors.ErrorCodes.UnknownKindOrMethod.Value, StringComparison.Ordinal))
+        {
+            return null;
+        }
         catch (Exception failed) when (failed is HostCallException or IOException or ObjectDisposedException)
         {
-            // An older Host without a library, or one that refused: the older file stands.
-            return null;
+            return new LocalLaunchPlan(null, string.Empty, string.Empty, "Could not confirm the local model settings. Reconnect and try again. " + failed.Message);
         }
     }
 }

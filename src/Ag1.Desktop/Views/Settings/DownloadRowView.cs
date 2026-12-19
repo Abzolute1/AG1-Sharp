@@ -18,6 +18,7 @@ namespace Ag1.Desktop.Views.Settings;
 internal sealed class DownloadRowView : UserControl
 {
     private readonly DownloadRow _row;
+    private readonly bool _canChange;
     private readonly TextBlock _title = new() { Style = SettingsParts.Style("Ag1SettingsName") };
     private readonly TextBlock _line = new() { Style = SettingsParts.Style("Ag1SettingsLine") };
     private readonly Button _pause = new() { Style = SettingsParts.Style("Ag1SettingsButton") };
@@ -30,10 +31,11 @@ internal sealed class DownloadRowView : UserControl
     private readonly TextBlock _left = Figure(primary: false);
     private readonly TextBlock _failure = new() { Style = SettingsParts.Style("Ag1TextInterface"), TextWrapping = TextWrapping.Wrap };
 
-    public DownloadRowView(DownloadRow row, Func<DownloadRow, Task> pause, Func<DownloadRow, Task> cancel)
+    public DownloadRowView(DownloadRow row, bool canChange, Func<DownloadRow, Task> pause, Func<DownloadRow, Task> cancel)
     {
         ArgumentNullException.ThrowIfNull(row);
         _row = row;
+        _canChange = canChange;
         var top = new Grid { ColumnSpacing = 12 };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -73,7 +75,11 @@ internal sealed class DownloadRowView : UserControl
         _pause.Click += (_, _) => Faults.Run(() => pause(_row));
         _cancel.Click += (_, _) => Faults.Run(() => cancel(_row));
         _track.SizeChanged += (_, _) => Show();
-        row.PropertyChanged += OnRowChanged;
+        Loaded += (_, _) =>
+        {
+            row.PropertyChanged += OnRowChanged;
+            Show();
+        };
         Unloaded += (_, _) => row.PropertyChanged -= OnRowChanged;
         Show();
     }
@@ -96,7 +102,13 @@ internal sealed class DownloadRowView : UserControl
         grid.Children.Add(element);
     }
 
-    private void OnRowChanged(object? sender, PropertyChangedEventArgs args) => DispatcherQueue.TryEnqueue(Show);
+    private void OnRowChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(DownloadRow.Body) or nameof(DownloadRow.IsBusy))
+        {
+            Show();
+        }
+    }
 
     private void Show()
     {
@@ -113,8 +125,8 @@ internal sealed class DownloadRowView : UserControl
         _line.Text = row.Line;
         _pause.Content = row.CanResume ? "Resume" : "Pause";
         _pause.Visibility = row.CanPause || row.CanResume ? Visibility.Visible : Visibility.Collapsed;
-        _pause.IsEnabled = !row.IsBusy;
-        _cancel.IsEnabled = !row.IsBusy;
+        _pause.IsEnabled = _canChange && !row.IsBusy;
+        _cancel.IsEnabled = _canChange && !row.IsBusy;
         AutomationProperties.SetName(_pause, (row.CanResume ? "Resume" : "Pause") + " the download of " + row.Title);
         _fill.Width = Math.Max(row.Fraction * _track.ActualWidth, row.Fraction > 0 ? 6 : 0);
         _fill.Visibility = row.KnowsTotal ? Visibility.Visible : Visibility.Collapsed;

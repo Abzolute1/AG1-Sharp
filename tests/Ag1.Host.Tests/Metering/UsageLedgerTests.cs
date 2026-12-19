@@ -23,6 +23,21 @@ public sealed class UsageLedgerTests : IDisposable
 
     public void Dispose() => _data.Delete(recursive: true);
 
+    [Theory]
+    [InlineData("{")]
+    [InlineData("""{"version":999,"currency":"USD"}""")]
+    [InlineData("""{"version":1,"currency":"USD","dayPicos":-1}""")]
+    public async Task A_bad_policy_blocks_requests_until_it_is_repaired(string json)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_data.FullName, "usage-limits.json"), json, Ct);
+        UsageLedger ledger = Ledger();
+        Assert.Contains("Paid requests are paused", await ledger.RefusalAsync(Root, Ct), StringComparison.Ordinal);
+        await Assert.ThrowsAsync<Ag1Exception>(() => ledger.LimitsAsync(Ct));
+        await ledger.SetLimitsAsync(new UsageLimitSetBody("1", "2"), Ct);
+        Assert.Null(await ledger.RefusalAsync(Root, Ct));
+        Assert.Equal("2.00", (await ledger.LimitsAsync(Ct)).Day);
+    }
+
     [Fact]
     public async Task With_no_limit_set_nothing_is_held_back()
     {

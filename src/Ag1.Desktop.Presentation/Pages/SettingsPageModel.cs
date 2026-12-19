@@ -57,20 +57,35 @@ public abstract partial class SettingsPageModel : ObservableObject
     /// <summary>The UI thread.</summary>
     protected IUiDispatcher Ui { get; }
 
+    private long _read;
+
+    /// <summary>Uses the final UI state when incoming events can change the result of a read.</summary>
+    protected virtual bool EmptyAfterRead(bool empty) => empty;
+
     /// <summary>Reads the page again; the first read shows the loading state, later ones keep what is shown until the answer.</summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
+        long read = Interlocked.Increment(ref _read);
         try
         {
             bool empty = await ReadAsync(cancellationToken).ConfigureAwait(false);
             Ui.Post(() =>
             {
-                (State, Problem) = (empty ? SettingsPageState.Empty : SettingsPageState.Ready, string.Empty);
+                if (read == Volatile.Read(ref _read))
+                {
+                    (State, Problem) = (EmptyAfterRead(empty) ? SettingsPageState.Empty : SettingsPageState.Ready, string.Empty);
+                }
             });
         }
         catch (HostCallException refused)
         {
-            Ui.Post(() => (State, Problem) = (SettingsPageState.Failed, Plain(refused)));
+            Ui.Post(() =>
+            {
+                if (read == Volatile.Read(ref _read))
+                {
+                    (State, Problem) = (SettingsPageState.Failed, Plain(refused));
+                }
+            });
         }
     }
 

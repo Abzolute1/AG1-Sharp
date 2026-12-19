@@ -16,6 +16,20 @@ public sealed class PassTwoCompilerTests
 {
     private static readonly Dictionary<long, Rung> NoLedger = [];
 
+    [Fact]
+    public void Local_tool_results_reserve_room_for_dense_numbers_before_calibration()
+    {
+        string identifiers = string.Concat(Enumerable.Repeat("id=123456789, ", 100));
+        ContextBudget baseline = ContextBudget.From(new CompilerOptions(16_384));
+        ContextBudget small = (baseline with { ReserveDenseDigits = true }).WithMarks(9_000, 6_000);
+        Assert.Equal(identifiers.Length + 1_800, OpenAiCounter.LocalLiveState.ResultUnits(identifiers, small));
+        Assert.Equal(identifiers.Length + 1_800, OpenAiCounter.LocalReplaying.ResultUnits(identifiers, small));
+        Assert.Equal(identifiers.Length, OpenAiCounter.LocalLiveState.ResultUnits(identifiers, baseline));
+        Assert.Equal(identifiers.Length, OpenAiCounter.Instance.ResultUnits(identifiers, small));
+        Assert.Equal(300, OpenAiCounter.Local.ResultUnits(new string('a', 295) + "12345", small));
+        Assert.Equal(23, OpenAiCounter.Local.ResultUnits(new string('7', 23), small));
+    }
+
     [Theory]
     [InlineData(16_000, 4_096, 500, 11_404)]
     [InlineData(32_000, 8_192, 1_000, 22_808)]

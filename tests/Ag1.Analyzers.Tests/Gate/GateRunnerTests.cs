@@ -288,7 +288,10 @@ public sealed class GateRunnerTests
         string report = ExamStep.Report([.. Exam.Items.Select(static item => (item, item.Gap is null, item.Gap ?? "ran"))]);
         Assert.Contains("## Section A", report, StringComparison.Ordinal);
         Assert.Contains("| EX-A1 | a goal over three simulated days and three Host restarts | PASS |", report, StringComparison.Ordinal);
-        Assert.Contains("| EX-A7 | a cache-stable session of 300 requests over both protocols with restarts and a model switch | FAIL | not built: waits for", report, StringComparison.Ordinal);
+        Assert.Contains("| EX-A7 | a cache-stable session of 300 requests over both protocols with restarts and a model switch | PASS |", report, StringComparison.Ordinal);
+        Assert.Contains("| EX-C4 | T4 without approval, with approval, headless | PASS |", report, StringComparison.Ordinal);
+        var gap = new ExamItem("missing", "A", "uncovered scenario", [], "no tests");
+        Assert.Contains("| missing | uncovered scenario | FAIL | no tests |", ExamStep.Report([(gap, false, gap.Gap!)]), StringComparison.Ordinal);
         Assert.Contains("| EX-C1 | the probe matrix in T1, T2 and T3 | PASS |", report, StringComparison.Ordinal);
     }
 

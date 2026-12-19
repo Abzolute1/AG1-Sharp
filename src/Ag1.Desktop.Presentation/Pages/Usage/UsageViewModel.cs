@@ -192,6 +192,8 @@ public sealed partial class UsageViewModel : SettingsPageModel
             return false;
         }
 
+        string sessionDraft = Limits.SessionText;
+        string dayDraft = Limits.DayText;
         bool removed = (session is null && Limits.SessionSet.Length > 0) || (day is null && Limits.DaySet.Length > 0);
         UsageLimitsBody? answer = null;
         bool kept = await SaveAsync(
@@ -199,13 +201,13 @@ public sealed partial class UsageViewModel : SettingsPageModel
             removed ? "Saved. That limit is removed." : "Saved").ConfigureAwait(false);
         Ui.Post(() =>
         {
-            if (answer is { } now)
+            if ((answer ?? Limits.Body) is { } current)
             {
-                Limits.Take(now);
-            }
-            else if (Limits.Body is { } before)
-            {
-                Limits.Take(before);
+                string? nextSession = string.Equals(sessionDraft, Limits.SessionText, StringComparison.Ordinal) ? null : Limits.SessionText;
+                string? nextDay = string.Equals(dayDraft, Limits.DayText, StringComparison.Ordinal) ? null : Limits.DayText;
+                Limits.Take(current);
+                Limits.SessionText = nextSession ?? Limits.SessionText;
+                Limits.DayText = nextDay ?? Limits.DayText;
             }
         });
         return kept;
@@ -281,7 +283,7 @@ public sealed partial class UsageViewModel : SettingsPageModel
     private void Show(UsageBody usage, IReadOnlyDictionary<SessionId, string> titles)
     {
         Total = usage.Total;
-        Limits.Take(usage.Limits);
+        Limits.Refresh(usage.Limits);
         Models.Clear();
         foreach (UsageModelBody model in usage.Models)
         {

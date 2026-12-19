@@ -261,5 +261,55 @@ public sealed class BackendsTests
         Assert.Equal("Only the owner's window can add, change or remove backends. This window can look but not change.", page.Refusal);
     }
 
+    [Fact]
+    public async Task Removing_a_transfer_elsewhere_and_reopening_the_page_removes_its_controls()
+    {
+        (BackendsViewModel page, SampleSettingsCalls host) = Make();
+        await page.LoadAsync(Ct);
+        DownloadRow removed = Assert.Single(page.Downloads);
+        _ = host.On<EmptyBody, DownloadListBody>(LocalMethods.DownloadList, _ => new DownloadListBody([LocalModelSamples.Downloading]));
+        await page.LoadAsync(Ct);
+        Assert.Empty(page.Downloads);
+        int sent = host.Sent.Count;
+        await page.PauseOrResumeAsync(removed, Ct);
+        await page.CancelAsync(removed, Ct);
+        Assert.Equal(sent, host.Sent.Count);
+    }
+
+    [Fact]
+    public async Task Older_failures_cannot_replace_the_current_build_plan()
+    {
+        var host = new DelayedSettingsCalls();
+        LocalModelSamples.Install(host.Calls);
+        BackendSamples.Install(host.Calls);
+        LlamaPlanner planner = new BackendsViewModel(host, new InlineUi()).Planner;
+        TaskCompletionSource<object> old = host.Delay(LocalMethods.LlamaPlan);
+        Task first = planner.ToggleAsync(Ct);
+        await planner.ChooseAsync(latest: true, Ct);
+        Assert.True(planner.HasPlan);
+        old.SetException(new HostCallException("test", "Old error"));
+        await first;
+        Assert.True(planner.Latest);
+        Assert.False(planner.HasProblem);
+        Assert.False(planner.IsReading);
+        Assert.True(planner.HasPlan);
+    }
+
+    [Fact]
+    public async Task A_reader_cannot_start_or_discard_a_backend_download_or_remove_a_backend()
+    {
+        (BackendsViewModel page, SampleSettingsCalls host) = Make(owner: false);
+        await page.LoadAsync(Ct);
+        await page.Planner.ToggleAsync(Ct);
+        int before = host.Sent.Count;
+        await page.Planner.DownloadAsync(Ct);
+        await page.PauseOrResumeAsync(page.Downloads[0], Ct);
+        await page.CancelAsync(page.Downloads[0], Ct);
+        await page.RemoveAsync(page.Backends[0], Ct);
+        await page.AddAsync(@"D:\Tools\llama", Ct);
+        Assert.Equal(before, host.Sent.Count);
+        Assert.False(page.Backends[0].IsRemoving);
+    }
+
     private static Envelope Progress(DownloadBody body) => new(EnvelopeKind.Event, 0, LocalMethods.DownloadProgress, IpcBody.Encode(body));
 }

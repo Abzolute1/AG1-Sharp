@@ -6,6 +6,9 @@ public static class ProviderWords
     /// <summary>A provider on the internet, reached with a key.</summary>
     public const string Cloud = "cloud";
 
+    /// <summary>Create only. Older Hosts refuse this id instead of replacing their custom server.</summary>
+    public const string AddServer = "add-custom-server";
+
     /// <summary>A model server on this PC, found by the Host itself: no file, variable or key.</summary>
     public const string Local = "local";
 

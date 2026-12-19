@@ -30,7 +30,7 @@ internal sealed class GitHubOwnerMethods(GitHubConnector connector, GitHubAccoun
         GitHubMethods.Disconnect => IpcBody.Encode(await DisconnectAsync(cancellationToken).ConfigureAwait(false)),
         GitHubMethods.ReposList => IpcBody.Encode(await ReposAsync(IpcBody.Decode<GitHubReposListBody>(body), cancellationToken).ConfigureAwait(false)),
         GitHubMethods.AccessRead => IpcBody.Encode(access.Body()),
-        GitHubMethods.AccessSet => IpcBody.Encode(access.Set(IpcBody.Decode<GitHubAccessBody>(body))),
+        GitHubMethods.AccessSet => IpcBody.Encode(access.Set(IpcBody.Decode<GitHubAccessBody>(body), requireRevision: true)),
         GitHubMethods.ActivityList => IpcBody.Encode(activity.List(body is null ? new GitHubActivityListBody() : IpcBody.Decode<GitHubActivityListBody>(body))),
         GitHubMethods.ActivityClear => IpcBody.Encode(Cleared()),
         _ => throw new ArgumentOutOfRangeException(nameof(method), method, "Not a method of the GitHub family."),
@@ -78,7 +78,8 @@ internal sealed class GitHubOwnerMethods(GitHubConnector connector, GitHubAccoun
 
     private async Task<Listing> ListingAsync(bool refresh, CancellationToken cancellationToken)
     {
-        if (!refresh && Volatile.Read(ref _listing) is { } kept && time.GetUtcNow() - kept.At < Kept)
+        int accountId = connector.Account;
+        if (!refresh && Volatile.Read(ref _listing) is { } kept && kept.Account == accountId && time.GetUtcNow() - kept.At < Kept)
         {
             return kept;
         }
@@ -86,10 +87,15 @@ internal sealed class GitHubOwnerMethods(GitHubConnector connector, GitHubAccoun
         (IReadOnlyList<GitHubRepository> repositories, bool more) = await account.RepositoriesAsync(cancellationToken).ConfigureAwait(false);
         IReadOnlyList<string> organisations = await account.OrganisationsAsync(cancellationToken).ConfigureAwait(false);
         string[] owners = [.. repositories.Select(static repository => repository.FullName[..repository.FullName.IndexOf('/', StringComparison.Ordinal)]).Concat(organisations).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
-        var listing = new Listing(repositories, owners, more, time.GetUtcNow());
+        if (connector.Account != accountId)
+        {
+            throw new Ag1Exception(ErrorCodes.GitHubUnavailable, "The GitHub account changed. Refresh your repositories.");
+        }
+
+        var listing = new Listing(repositories, owners, more, time.GetUtcNow(), accountId);
         Volatile.Write(ref _listing, listing);
         return listing;
     }
 
-    private sealed record Listing(IReadOnlyList<GitHubRepository> Repositories, IReadOnlyList<string> Owners, bool More, DateTimeOffset At);
+    private sealed record Listing(IReadOnlyList<GitHubRepository> Repositories, IReadOnlyList<string> Owners, bool More, DateTimeOffset At, int Account);
 }

@@ -19,9 +19,12 @@ internal sealed class DefaultsView : HostTopicView<DefaultsViewModel>
     private ToggleSwitch? _planOffer;
     private bool _showing;
 
-    public DefaultsView()
+    private readonly Action _openProviders;
+
+    public DefaultsView(Action openProviders)
         : base("The model a new session starts with. Sessions already open keep theirs.", "defaults")
     {
+        _openProviders = openProviders;
     }
 
     /// <inheritdoc />
@@ -59,7 +62,7 @@ internal sealed class DefaultsView : HostTopicView<DefaultsViewModel>
                 "models.defaults.empty",
                 SettingsSection.Of("models")!.Icon,
                 "Open Providers",
-                () => Context?.Nav.Show("models")));
+                _openProviders));
             return;
         }
 
@@ -87,7 +90,7 @@ internal sealed class DefaultsView : HostTopicView<DefaultsViewModel>
         AutomationProperties.SetAutomationId(frame, "models.default");
         AutomationProperties.SetName(frame, "The model new sessions start with");
         Body.Children.Add(frame);
-        Body.Children.Add(BehaviourParts.Help("Models whose provider has no key are not listed. Add one in Providers."));
+        Body.Children.Add(BehaviourParts.Help("Use Add provider above to connect another service, or Custom server to enter an address."));
 
         _levels.Clear();
         _ultra = null;

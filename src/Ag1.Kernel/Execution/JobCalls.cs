@@ -15,9 +15,10 @@ namespace Ag1.Kernel.Execution;
 
 /// <summary>
 /// The model's <c>job</c> calls (design spec P4.4 contract 15; plan revision 51, J1 to J7). Every action runs in
-/// T2, where the session's jobs live, and the policy is told the action's own effect. A start's intent is in the
-/// journal before the process is launched; its process id comes with the outcome. An exit is recorded, with the end
-/// of the output as an artifact, by the first call that sees it.
+/// T2 in Standard and locked-down modes, or T4 in Full access where the session's normal-user local tools live. The
+/// policy is told the action's own effect. A start's intent is in the journal before the process is launched; its
+/// process id comes with the outcome. An exit is recorded, with the end of the output as an artifact, by the first
+/// call that sees it.
 /// </summary>
 internal sealed class JobCalls
 {
@@ -49,13 +50,22 @@ internal sealed class JobCalls
         JobId job = start ? JobId.New(_scope.Ports.Ids) : JobId.Parse(call.Arguments.GetProperty("jobId").GetString()!);
         OperationRecord? proposed = null;
         ToolEffect effect = start || string.Equals(action, "stop", StringComparison.Ordinal) ? ToolEffect.Execute : ToolEffect.Read;
+        ContainmentTier tier = _scope.Mode == SessionMode.FullAccess && _scope.CurrentEnvironment.Tiers.Contains(ContainmentTier.HostControl)
+            ? ContainmentTier.HostControl
+            : ContainmentTier.Write;
+        if (!start)
+        {
+            // Status, tail and stop address the original process, even after a mode change.
+            tier = Record.FindOperation(Record.Jobs.StartedBy(job))?.Tier ?? ContainmentTier.Write;
+        }
+
         var request = new OperationRequest(
             prepared.Entry.Name,
             prepared.Entry,
             call.Id,
             prepared.ArgsCanonical,
             effect,
-            ContainmentTier.Write,
+            tier,
             MutatesWorkspace: effect == ToolEffect.Execute,
             prepared.TimeoutMs,
             prepared.RuleArguments,

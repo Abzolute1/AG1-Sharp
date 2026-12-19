@@ -83,30 +83,55 @@ public sealed partial class SpendLimits : ObservableObject
         DayText = Shown(body.Day);
     }
 
+    /// <summary>Refresh totals without discarding edits which have not yet been sent.</summary>
+    public void Refresh(UsageLimitsBody body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        bool sessionEdited = !string.Equals(SessionText, Shown(Body?.Session), StringComparison.Ordinal);
+        bool dayEdited = !string.Equals(DayText, Shown(Body?.Day), StringComparison.Ordinal);
+        Body = body;
+        if (!sessionEdited)
+        {
+            SessionText = Shown(body.Session);
+        }
+
+        if (!dayEdited)
+        {
+            DayText = Shown(body.Day);
+        }
+    }
+
     /// <summary>Whether a field differs from what the Host holds, so leaving it saves both.</summary>
     public bool Edited => !string.Equals(Normal(SessionText), Normal(Shown(Body?.Session)), StringComparison.Ordinal)
         || !string.Equals(Normal(DayText), Normal(Shown(Body?.Day)), StringComparison.Ordinal);
 
     /// <summary>
-    /// The limit a field holds, as the decimal string the Host is sent: "5.00", "12.50"; null for an empty field (no limit). A comma is
-    /// taken as the decimal point when there is no point; a leading currency sign is dropped. False when the field holds no such amount.
+    /// Parses a USD amount. Only a truly empty field removes a limit. A single comma with one or two trailing digits is decimal.
     /// </summary>
     public static bool TryRead(string text, out string? limit)
     {
         ArgumentNullException.ThrowIfNull(text);
-        string trimmed = text.Trim().TrimStart('$', '€', '£').Trim();
+        string trimmed = text.Trim();
         limit = null;
         if (trimmed.Length == 0)
         {
             return true;
         }
 
-        if (!trimmed.Contains('.', StringComparison.Ordinal) && trimmed.Count(static c => c == ',') == 1 && trimmed.Length - trimmed.IndexOf(',', StringComparison.Ordinal) <= 3)
+        if (trimmed.StartsWith('$'))
         {
-            trimmed = trimmed.Replace(',', '.');
+            trimmed = trimmed[1..].TrimStart();
         }
 
-        trimmed = trimmed.Replace(",", string.Empty, StringComparison.Ordinal);
+        if (trimmed.Length is 0 or > 32 || !AmountFormat().IsMatch(trimmed))
+        {
+            return false;
+        }
+
+        int comma = trimmed.IndexOf(',', StringComparison.Ordinal);
+        trimmed = comma >= 0 && trimmed.Length - comma <= 3
+            ? trimmed.Replace(',', '.')
+            : trimmed.Replace(",", string.Empty, StringComparison.Ordinal);
         if (!decimal.TryParse(trimmed, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal amount)
             || amount <= 0 || amount > 1_000_000m || decimal.Round(amount, 2) != amount)
         {
@@ -116,6 +141,9 @@ public sealed partial class SpendLimits : ObservableObject
         limit = amount.ToString("0.00", CultureInfo.InvariantCulture);
         return true;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\A(?:[0-9]+(?:[.,][0-9]{1,2})?|[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant, 1000)]
+    private static partial System.Text.RegularExpressions.Regex AmountFormat();
 
     private static string Shown(string? limit) => limit is { } set && Parse(set) is { } amount ? amount.ToString("0.00", CultureInfo.InvariantCulture) : string.Empty;
 

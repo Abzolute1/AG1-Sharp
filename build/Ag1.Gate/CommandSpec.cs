@@ -7,6 +7,9 @@ namespace Ag1.Gate;
 /// <param name="Environment">Variables set for this command on top of the gate environment; null for none.</param>
 internal sealed record CommandSpec(string FileName, IReadOnlyList<string> Arguments, string OutputName, IReadOnlyDictionary<string, string>? Environment = null)
 {
+    /// <summary>Inspect the output in memory without recording machine inventories in the log or report.</summary>
+    public bool OmitOutputFromLog { get; init; }
+
     /// <summary>The command line as recorded in the gate report.</summary>
     public string Display => FileName + " " + string.Join(' ', Arguments.Select(static a => a.Contains(' ', StringComparison.Ordinal) ? $"\"{a}\"" : a));
 

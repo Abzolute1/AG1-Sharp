@@ -111,7 +111,7 @@ public static class LocalModelSamples
             .On<LocalSettingsWriteBody, LocalSettingsBody>(LocalMethods.SettingsWrite, body => SettingsOf(Find(body.Id)))
             .On<LocalModelRefBody, LocalSettingsBody>(LocalMethods.SettingsReset, body => SettingsOf(Find(body.Id)))
             .On<LocalModelRefBody, LocalModelListBody>(LocalMethods.ModelRemove, _ => Library())
-            .On<LocalPathBody, LocalModelListBody>(LocalMethods.ModelAdd, _ => Library())
+            .On<LocalPathBody, LocalModelBody>(LocalMethods.ModelAdd, body => Models[0] with { Path = body.Path ?? Models[0].Path })
             .On<LocalPathBody, LocalModelListBody>(LocalMethods.ModelScan, _ => Library())
             .On<EmptyBody, BackendListBody>(LocalMethods.BackendList, _ => Backends)
             .On<BackendChangeBody, BackendListBody>(LocalMethods.BackendRename, _ => Backends)

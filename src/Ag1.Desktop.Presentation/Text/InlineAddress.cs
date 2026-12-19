@@ -28,7 +28,14 @@ internal static class InlineAddress
         // in its own length and never over another bracket.
         bool data = string.Compare(text, at, "data:", 0, 5, StringComparison.OrdinalIgnoreCase) == 0;
         limit = data ? Math.Min(text.Length, at + Ag1.Contracts.Model.AnswerPictures.MaxDataScan) : limit;
-        if (at < limit && text[at] == '<')
+        // A valid tail must end in a closing parenthesis inside this bound. Avoid
+        // walking thousands of characters per unfinished link in streaming Markdown.
+        if (at >= limit || (!data && !text.AsSpan(at, limit - at).Contains(')')))
+        {
+            return false;
+        }
+
+        if (text[at] == '<')
         {
             int close = text.IndexOf('>', at + 1, limit - at - 1);
             if (close < 0 || text.AsSpan(at + 1, close - at - 1).IndexOfAny('\n', '<') >= 0)

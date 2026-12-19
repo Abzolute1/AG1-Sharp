@@ -45,7 +45,10 @@ internal sealed class GoalRecord
     /// <summary>Why it is stalled, while it is; null while the owner has it paused (row D-P8-115).</summary>
     public StallReason? StallReason { get; private set; }
 
-    /// <summary>Whether the owner paused it: stalled with no reason of a stall (journal schema 13, row D-P8-115).</summary>
+    /// <summary>Whether admission of an automatic turn caused this pause.</summary>
+    public bool ContinuationRefused { get; private set; }
+
+    /// <summary>Whether the goal is paused and can be resumed without changing its budget.</summary>
     public bool Paused => Phase == GoalPhase.Stalled && StallReason is null;
 
     /// <summary>The event that started it: the spec, the pinned verifiers, the config digest, the baseline.</summary>
@@ -212,6 +215,7 @@ internal sealed class GoalRecord
         }
 
         Phase = next;
+        ContinuationRefused = payload is GoalPaused { ContinuationRefused: true };
         StallReason = payload is GoalStalled stalled ? stalled.Reason : null;
         (Review, ReviewSeq) = payload is GoalReviewRequired required ? (required, seq) : (null, 0);
         if (found.Trigger == GoalTrigger.ReturnReview)

@@ -44,7 +44,7 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
         cancellationToken.ThrowIfCancellationRequested();
         _progress.Began(SetupStep.VerifyPayload, cancellable: true);
         string payload = Path.GetFullPath(machine.PayloadDirectory);
-        (IReadOnlyList<string> files, IReadOnlyList<string> problems) = PayloadManifest.Verify(payload);
+        (IReadOnlyList<string> files, IReadOnlyList<string> problems, string manifestHash) = PayloadManifest.Verify(payload);
         if (problems.Count > 0)
         {
             terminal.WriteError("The payload does not match its manifest, so nothing was installed:\n" + string.Concat(problems.Select(static problem => "  " + problem + "\n")));
@@ -59,7 +59,7 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
         bool replaced = Directory.Exists(_layout.InstallDirectory);
         try
         {
-            Stage(payload, [.. files, SetupLayout.ManifestFile], cancellationToken);
+            Stage(payload, [.. files, SetupLayout.ManifestFile], manifestHash, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             _progress.Began(SetupStep.PlaceFiles, cancellable: false);
             await SwapAsync(replaced).ConfigureAwait(false);
@@ -225,7 +225,7 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
     /// Copies the release into the staging folder, checks the copy against the manifest, and gives its <c>contained\</c> the toolchain
     /// capability's entry. The installation is not touched; the caller deletes the staging folder when this throws.
     /// </summary>
-    private void Stage(string payload, IReadOnlyList<string> files, CancellationToken cancellationToken)
+    private void Stage(string payload, IReadOnlyList<string> files, string manifestHash, CancellationToken cancellationToken)
     {
         string staging = _layout.StagingDirectory;
         _progress.Began(SetupStep.CopyFiles, cancellable: true);
@@ -240,7 +240,12 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
             _progress.Copied(++done, files.Count);
         }
 
-        (_, IReadOnlyList<string> problems) = PayloadManifest.Verify(staging);
+        (_, IReadOnlyList<string> problems, string copiedHash) = PayloadManifest.Verify(staging);
+        if (!string.Equals(copiedHash, manifestHash, StringComparison.Ordinal))
+        {
+            throw new IOException("The release manifest changed during setup. The installation was not changed.");
+        }
+
         if (problems.Count > 0)
         {
             throw new IOException($"The copy in {staging} does not match the release's manifest ({string.Join("; ", problems)}). The installation was not changed.");

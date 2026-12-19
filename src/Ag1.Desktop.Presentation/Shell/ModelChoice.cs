@@ -26,9 +26,15 @@ public sealed record ModelChoice(string Id, string Name, string Detail, bool InU
     /// <summary>Whether it runs on this PC: the menu says so after its name.</summary>
     public bool Local { get; init; }
 
+    /// <summary>Only the library's loopback endpoint can be started by Desktop. Other local servers manage their own models.</summary>
+    public bool ManagedLocal { get; init; }
+
+    internal static bool UsesLibrary(ModelProfileBody profile) =>
+        profile.Local && string.Equals(profile.Origin, "http://127.0.0.1:8080", StringComparison.Ordinal);
+
     /// <summary>
     /// Whether it costs something per token, as the Host states its price (row D-P8-115): not on this PC, not free, and with a known rate.
-    /// A goal on it starts with the Standard limits; on any other, with none.
+    /// A goal on it starts with the Standard limits; on any other, with Overnight.
     /// </summary>
     public bool Priced { get; init; }
 
@@ -106,6 +112,7 @@ public sealed record ModelChoice(string Id, string Name, string Detail, bool InU
             Reasoning = ReasoningLevels.Of(profile),
             Provider = DetailOf(profile),
             Local = profile.Local,
+            ManagedLocal = UsesLibrary(profile),
         };
     }
 

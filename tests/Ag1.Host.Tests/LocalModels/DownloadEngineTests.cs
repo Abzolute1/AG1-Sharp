@@ -86,6 +86,68 @@ public sealed class DownloadEngineTests : IDisposable
         Assert.Equal(_content, await File.ReadAllBytesAsync(Destination, Ct));
     }
 
+    [Theory]
+    [InlineData("busy")]
+    [InlineData("bytes wrong-range/0")]
+    [InlineData("bytes 1048576-1048577/9999999")]
+    [InlineData("bytes 0-1048575/1048576")]
+    public async Task A_bad_resume_reply_cannot_consume_the_partial_download(string reply)
+    {
+        FakeReleaseServer.Asset asset = _server.Serve(Url, _content);
+        asset.CutAt = 1_048_576;
+        DownloadEngine engine = Engine();
+        DownloadBody started = engine.Start(Record(sha256: null));
+        await engine.WhenSettledAsync(started.Id);
+        byte[] saved = await File.ReadAllBytesAsync(Destination + ".part", Ct);
+        Assert.Equal(1_048_576, saved.Length);
+        if (reply is "busy")
+        {
+            _server.Fail(Url, 503);
+        }
+        else
+        {
+            asset.RangeOverride = reply;
+        }
+
+        engine.Resume(started.Id);
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Failed, engine.Get(started.Id).Stage);
+        Assert.True(engine.Get(started.Id).Resumable);
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(saved, await File.ReadAllBytesAsync(Destination + ".part", Ct));
+
+        _server.Serve(Url, _content);
+        engine.Resume(started.Id);
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal("bytes=1048576-", _server.Requests[^1].Range);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination, Ct));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("W/\"v1\"")]
+    [InlineData("unquoted")]
+    [InlineData("*")]
+    public async Task After_restart_an_unverified_part_is_never_joined_to_a_different_file_of_the_same_length(string? tag)
+    {
+        const int Length = 32 * 1024 * 1024;
+        FakeReleaseServer.Asset asset = _server.Serve(Url, Content(Length), tag);
+        asset.CutAt = 11 * 1024 * 1024;
+        DownloadEngine before = Engine();
+        DownloadBody started = before.Start(Record(sha256: null) with { Files = [new DownloadFile(Url, "file.zip", Destination, Length, null)] });
+        await before.WhenSettledAsync(started.Id);
+        Assert.True(before.Get(started.Id).Resumable);
+
+        asset.Content = Content(Length, seed: 7);
+        DownloadEngine after = Engine();
+        after.Resume(started.Id);
+        await after.WhenSettledAsync(started.Id);
+
+        Assert.Equal(DownloadStages.Ready, after.Get(started.Id).Stage);
+        Assert.Equal([null, null], _server.Requests.Select(static request => request.Range), StringComparer.Ordinal);
+        Assert.Equal(Sha(asset.Content), Sha(await File.ReadAllBytesAsync(Destination, Ct)));
+    }
+
     [Fact]
     public async Task A_file_changed_on_the_server_between_attempts_is_fetched_again_from_its_start()
     {
@@ -117,6 +179,7 @@ public sealed class DownloadEngineTests : IDisposable
         asset.IgnoreRange = true;
         engine.Resume(started.Id);
         await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(2, _server.Requests.Count);
 
         Assert.Equal(DownloadStages.Ready, engine.Get(started.Id).Stage);
         Assert.Equal(_content, await File.ReadAllBytesAsync(Destination, Ct));
@@ -183,6 +246,8 @@ public sealed class DownloadEngineTests : IDisposable
         DownloadBody started = engine.Start(Record(Sha(_content)));
         await asset.Held.Task.WaitAsync(Ct);
         DownloadBody stopped = await engine.CancelAsync(started.Id);
+        Ag1Exception clash = Assert.Throws<Ag1Exception>(() => engine.Start(Record(Sha(_content)) with { Target = "another-source" }));
+        Assert.Contains("Resume or discard", clash.Message, StringComparison.Ordinal);
         engine.Resume(started.Id);
         await engine.WhenSettledAsync(started.Id);
 

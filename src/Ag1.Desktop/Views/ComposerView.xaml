@@ -32,6 +32,7 @@
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
           <TextBlock x:Name="LocalNoteText" Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="composer.local" AutomationProperties.LiveSetting="Polite" />
+          <Button x:Name="CancelLoadButton" Grid.Column="1" Style="{StaticResource Ag1ChipButton}" Content="Stop waiting" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.AutomationId="composer.local.cancel" AutomationProperties.Name="Cancel the pending send and stop waiting for the local server" />
           <Button x:Name="OpenLogButton" Grid.Column="1" Style="{StaticResource Ag1ChipButton}" Content="Open its log" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.AutomationId="composer.local.log" AutomationProperties.Name="Open the log of the model on this PC" />
         </Grid>
         <!-- The folder line (plan revision 150): while the chat has no turn, the folder it works in and the chooser; one quiet line under it. -->

@@ -116,7 +116,14 @@ internal sealed class SessionModels : ISessionConfiguration
     private const string ProviderWordsLocal = "local";
 
     /// <summary>The name of the model a self-hosted profile's server serves, asked at most once a minute (C34); null otherwise.</summary>
-    public Task<string?> ServedAsync(ProviderProfile profile, CancellationToken cancellationToken) => ProviderOf(profile).ServedAsync(cancellationToken);
+    public async Task<(ProviderProfile Profile, string? Name)> ServedAsync(ProviderProfile profile, CancellationToken cancellationToken)
+    {
+        HostProvider provider = ProviderOf(profile);
+        Task<string?> name = provider.ServedAsync(cancellationToken);
+        Task<ProviderProfile> effective = provider.EffectiveAsync(cancellationToken);
+        await Task.WhenAll(name, effective).ConfigureAwait(false);
+        return (await effective.ConfigureAwait(false), await name.ConfigureAwait(false));
+    }
 
     /// <summary>The adapters of <paramref name="profile"/>, kept while the profile stays as it is, so that what they learned is kept.</summary>
     private HostProvider ProviderOf(ProviderProfile profile)

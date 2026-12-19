@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using Ag1.Contracts.Events;
 using Ag1.Domain.Authority;
 using Ag1.Domain.Errors;
@@ -17,28 +16,21 @@ namespace Ag1.Kernel.Sessions;
 /// session's state. Everything that changes the session goes through the mailbox and so happens in order; the
 /// one thing that does not wait its turn is cancelling the turn that is running.
 /// </summary>
-public sealed class SessionActor : IAsyncDisposable
+public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
 {
-    private const int MailboxCapacity = 256;
-
+    private readonly SessionMailbox _mailbox;
     private readonly KernelPorts _ports;
     private KernelOptions _options;
     private readonly IApprovalPresenter _presenter;
     private readonly ISessionObserver? _observer;
     private readonly SessionJournal _journal;
     private ToolResultResolver _results;
-    private readonly Channel<Func<Task>> _mailbox = Channel.CreateBounded<Func<Task>>(new BoundedChannelOptions(MailboxCapacity) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
-    private readonly CancellationTokenSource _closing = new();
     private readonly OwnerJobStops _jobStops = new();
-    private readonly OwnerWords _words = new();
-    private readonly Task _loop;
+    private readonly SessionGoals _goals;
     private ContextAssembler _assembler;
     private List<FileChangeCall> _changes = [];
     private CancellationTokenSource? _turn;
     private PolicyWatch? _watch;
-    private int _stopped;
-    private int _cancelsAsked;
-    private int _stopping;
 
     private SessionActor(KernelPorts ports, KernelOptions options, IApprovalPresenter presenter, ISessionObserver? observer, SessionRecord record)
     {
@@ -50,7 +42,8 @@ public sealed class SessionActor : IAsyncDisposable
         _journal = new SessionJournal(_ports.Journal, _ports.Reader, _ports.Ids, record);
         _results = new ToolResultResolver(record, _ports.Catalog, _ports.Blobs) { Shelf = () => _options.Skills };
         _assembler = NewAssembler(cold: false);
-        _loop = Task.Run(RunAsync);
+        _goals = new SessionGoals(this);
+        _mailbox = new SessionMailbox(SessionId, ReloadIfStaleAsync);
     }
 
     /// <summary>The session.</summary>
@@ -91,7 +84,7 @@ public sealed class SessionActor : IAsyncDisposable
     }
 
     /// <summary>The session as it stands.</summary>
-    public Task<SessionSummary> DescribeAsync() => PostAsync(() =>
+    public Task<SessionSummary> DescribeAsync() => _mailbox.PostAsync(() =>
     {
         SessionRecord record = _journal.Record;
         return Task.FromResult(new SessionSummary(record.SessionId, record.WorkspaceId, record.State, record.Tainted, record.Turns.Count, record.PolicyRevision) { Mode = record.Mode });
@@ -108,10 +101,7 @@ public sealed class SessionActor : IAsyncDisposable
     /// </summary>
     /// <remarks>A reply to the harness's offer to plan a large goal first (2026-12-11) starts the goal that waits, as the reply says.</remarks>
     public Task<TurnResult> PromptAsync(string prompt, OfferPick? pick, CancellationToken cancellationToken) =>
-        PostAsync(() => PlanOffer.Answer(_journal.Record.Offers, prompt, pick) is { } answered
-            // A skill the goal started with /name is not placed again: the offer's turn holds it, and the model is given that turn (2026-12-11).
-            ? StartGoalTurnAsync(answered.Spec, offers: false, answered.Pick, cancellationToken)
-            : FollowAsync(RunTurnAsync(prompt, beforeModel: null, cancellationToken, pick: pick), cancellationToken));
+        _goals.PromptAsync(prompt, pick, cancellationToken);
 
     /// <summary>
     /// Stops the child <paramref name="id"/> at once, if it runs (plan revision 89, C34). It does not go through the mailbox, which
@@ -132,7 +122,7 @@ public sealed class SessionActor : IAsyncDisposable
         _jobStops.Add(job);
 
         // A full mailbox has work ahead, after which the stops are recorded by the next turn's first step.
-        _ = _mailbox.Writer.TryWrite(RecordStopsAsync);
+        _mailbox.TryNotify(RecordStopsAsync);
     }
 
     /// <summary>The session's record as the actor holds it, for a test.</summary>
@@ -156,63 +146,16 @@ public sealed class SessionActor : IAsyncDisposable
     /// <exception cref="Ag1Exception">
     /// The session already has a goal that has not ended, the spec is outside its limits, or <see cref="ErrorCodes.RoleNotPermitted"/>.
     /// </exception>
-    public Task<TurnResult> StartGoalAsync(GoalSpec spec, bool owner, CancellationToken cancellationToken) => PostAsync(async () =>
-    {
-        if (_journal.Record.ActiveGoal is { } active)
-        {
-            throw new Ag1Exception(ErrorCodes.GoalInProgress, $"Session {SessionId} pursues goal {active.Id}, which is {active.Phase}; a session pursues one goal at a time. Cancel it first.");
-        }
-
-        // The default follows what the goal costs on the model this turn will ask (row D-P8-115).
-        await ReconfigureAsync(cancellationToken).ConfigureAwait(false);
-        bool? priced = GoalSpec.Priced(_options);
-        if (!owner && priced == true && spec.Budgets is { AnyUnlimited: true })
-        {
-            throw new Ag1Exception(ErrorCodes.RoleNotPermitted, "A goal with no limit on a model that is paid for is the owner's to start. Start it from the desktop app, or from ag1s at a console whose input and output are not redirected, or give it limits.");
-        }
-
-        spec = spec.WithDefault(priced);
-        spec.Validate();
-        return await StartGoalTurnAsync(spec, owner && spec.Mode == GoalMode.Direct && !spec.NoPlanOffer && _options.OffersPlanFirst?.Invoke() == true, pick: null, cancellationToken).ConfigureAwait(false);
-    });
-
-    /// <summary>The turn that starts <paramref name="spec"/>, or that offers to plan it first when <paramref name="offers"/> and it is large.</summary>
-    private Task<TurnResult> StartGoalTurnAsync(GoalSpec spec, bool offers, OfferPick? pick, CancellationToken cancellationToken)
-    {
-        return FollowAsync(RunTurnAsync(spec.Opening(), async (scope, executor, stop) => await new GoalStarter(scope, executor).StartAsync(spec, stop, offers ? await PlanOffer.OfferOrReadAsync(spec, scope, executor, stop).ConfigureAwait(false) : null).ConfigureAwait(false), cancellationToken, starting: spec.Mode, pick: pick), cancellationToken);
-    }
+    public Task<TurnResult> StartGoalAsync(GoalSpec spec, bool owner, CancellationToken cancellationToken) =>
+        _goals.StartGoalAsync(spec, owner, cancellationToken);
 
     /// <summary>
     /// Cancels the session's goal (G2): <c>goal.abandoned</c> with <paramref name="reason"/>, or "cancelled by the user".
     /// Runs between turns, as everything the actor does: no turn follows the one that runs, which is stopped (plan revision 171).
     /// </summary>
     /// <exception cref="Ag1Exception">There is no goal that has not ended, or it waits for the user's review.</exception>
-    public async Task CancelGoalAsync(string? reason, CancellationToken cancellationToken)
-    {
-        Interlocked.Increment(ref _cancelsAsked);
-        Volatile.Write(ref _stopping, (int)GoalSayWords.Stopping.Cancel);
-        try
-        {
-            if (_journal.Record.ActiveGoal is { Phase: not GoalPhase.ReviewRequired })
-            {
-                CancelTurn();
-            }
-
-            await PostAsync(async () =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await _journal.AppendAsync(GoalDriver.Abandoning(_journal.Record, reason)).ConfigureAwait(false);
-                return true;
-            }).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (Interlocked.Decrement(ref _cancelsAsked) == 0)
-            {
-                Volatile.Write(ref _stopping, (int)GoalSayWords.Stopping.None);
-            }
-        }
-    }
+    public Task CancelGoalAsync(string? reason, CancellationToken cancellationToken) =>
+        _goals.CancelGoalAsync(reason, cancellationToken);
 
     /// <summary>
     /// Answers the review of the session's goal (plan revision 46, design notes T3, R6,
@@ -221,13 +164,8 @@ public sealed class SessionActor : IAsyncDisposable
     /// <paramref name="ask"/>'s exception, and changes nothing. A returned goal is continued by the session's next turn.
     /// </summary>
     /// <exception cref="Ag1Exception">No goal of the session waits for a review, or the owner did not approve.</exception>
-    public Task<(GoalId Goal, GoalPhase Phase)> AnswerReviewAsync(bool accept, Func<OwnerQuestion, CancellationToken, Task<ControlConsumption>> ask, CancellationToken cancellationToken) => PostAsync(async () =>
-    {
-        (GoalId goal, OwnerQuestion question) = await GoalReviews.QuestionAsync(_journal.Record, _ports, accept, cancellationToken).ConfigureAwait(false);
-        ControlConsumption granted = await ask(question, cancellationToken).ConfigureAwait(false);
-        await _journal.AppendAsync(new ApprovalControlConsumed(granted.ApprovalId, granted.ActionDigest), accept ? new GoalReviewAccepted(goal) : new GoalReviewReturned(goal)).ConfigureAwait(false);
-        return (goal, accept ? GoalPhase.Completed : GoalPhase.Executing);
-    });
+    public Task<(GoalId Goal, GoalPhase Phase)> AnswerReviewAsync(bool accept, Func<OwnerQuestion, CancellationToken, Task<ControlConsumption>> ask, CancellationToken cancellationToken) =>
+        _goals.AnswerReviewAsync(accept, ask, cancellationToken);
 
     /// <summary>
     /// Resumes the session's stalled goal (plan revision 47, design notes B9): the owner is
@@ -243,50 +181,16 @@ public sealed class SessionActor : IAsyncDisposable
     /// <c>goal.resumed</c> carrying them. <see cref="ContinueGoalAsync(CancellationToken)"/> then starts the turn that carries it on.
     /// </summary>
     /// <exception cref="Ag1Exception">No goal is stalled or paused, the journal would not let it resume, or the owner did not approve.</exception>
-    public Task<GoalId> ResumeGoalAsync(Func<OwnerQuestion, CancellationToken, Task<ControlConsumption>> ask, GoalBudgets? limits, CancellationToken cancellationToken) => PostAsync(async () =>
-    {
-        (GoalRecord goal, OwnerQuestion question) = StallDecisions.Resume(_journal.Record, _ports.Time, limits);
-        ControlConsumption granted = await ask(question, cancellationToken).ConfigureAwait(false);
-        await _journal.AppendAsync(new ApprovalControlConsumed(granted.ApprovalId, granted.ActionDigest), new GoalResumed(goal.Id, limits)).ConfigureAwait(false);
-        return goal.Id;
-    });
+    public Task<GoalId> ResumeGoalAsync(Func<OwnerQuestion, CancellationToken, Task<ControlConsumption>> ask, GoalBudgets? limits, CancellationToken cancellationToken) =>
+        _goals.ResumeGoalAsync(ask, limits, cancellationToken);
 
     /// <summary>
     /// Pauses the session's goal (the owner, 2026-12-05, row D-P8-115): its running turn is stopped at once, as a cancel stops it, no turn
     /// follows, and <c>goal.paused</c> keeps it exactly where it is until the owner resumes or cancels it. A restart leaves it paused.
     /// </summary>
     /// <exception cref="Ag1Exception"><see cref="ErrorCodes.GoalPhaseInvalid"/>: there is no goal that works and can be paused.</exception>
-    public async Task<GoalId> PauseGoalAsync(CancellationToken cancellationToken)
-    {
-        Interlocked.Increment(ref _cancelsAsked);
-        Interlocked.CompareExchange(ref _stopping, (int)GoalSayWords.Stopping.Pause, (int)GoalSayWords.Stopping.None);
-        try
-        {
-            if (_journal.Record.ActiveGoal is { Phase: GoalPhase.Executing or GoalPhase.Verifying })
-            {
-                CancelTurn();
-            }
-
-            return await PostAsync(async () =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                GoalRecord goal = _journal.Record.ActiveGoal is { Phase: GoalPhase.Executing or GoalPhase.Verifying } working
-                    ? working
-                    : throw new Ag1Exception(ErrorCodes.GoalPhaseInvalid, _journal.Record.ActiveGoal is { } other
-                        ? $"Goal {other.Id} is {Execution.CognitionJson.Word(other.Phase)}; only a goal that works or checks its work is paused."
-                        : $"Session {SessionId} has no goal to pause.");
-                await _journal.AppendAsync(new GoalPaused(goal.Id)).ConfigureAwait(false);
-                return goal.Id;
-            }).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (Interlocked.Decrement(ref _cancelsAsked) == 0)
-            {
-                Volatile.Write(ref _stopping, (int)GoalSayWords.Stopping.None);
-            }
-        }
-    }
+    public Task<GoalId> PauseGoalAsync(CancellationToken cancellationToken) =>
+        _goals.PauseGoalAsync(cancellationToken);
 
     /// <summary>
     /// Checks, on the session's serialized state, that an explicit harness continuation may start. The Host uses this
@@ -294,12 +198,8 @@ public sealed class SessionActor : IAsyncDisposable
     /// as running again.
     /// </summary>
     /// <exception cref="Ag1Exception"><see cref="ErrorCodes.GoalPhaseInvalid"/>: there is no goal to carry on.</exception>
-    public Task EnsureGoalCanContinueAsync(CancellationToken cancellationToken) => PostAsync(() =>
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        _ = GoalToContinue();
-        return Task.FromResult(true);
-    });
+    public Task EnsureGoalCanContinueAsync(CancellationToken cancellationToken) =>
+        _goals.EnsureGoalCanContinueAsync(cancellationToken);
 
     /// <summary>
     /// The turn that carries the session's goal on after a resume, and those that follow it, as the driver runs them (row D-P8-115): its
@@ -313,35 +213,12 @@ public sealed class SessionActor : IAsyncDisposable
     /// resume or a continue) as the first turn of the chain, in the owner's words, and the harness's continuation after it. The message is
     /// refused, not given, when the goal cannot be carried on.
     /// </summary>
-    public Task<TurnResult> ContinueGoalAsync(OwnerMessage? said, CancellationToken cancellationToken) => PostAsync(async () =>
-    {
-        GoalRecord goal;
-        try
-        {
-            goal = GoalToContinue();
-        }
-        catch (Ag1Exception refused)
-        {
-            said?.Refuse(GoalSayWords.NotCarried(_journal.Record, said.Text) ?? refused.Message);
-            throw;
-        }
-
-        // A message whose sender went away before the chain began is not given: the harness's continuation starts the chain instead.
-        if (said is { Given.IsCanceled: false })
-        {
-            return await FollowAsync(SayTurnAsync(said, cancellationToken), cancellationToken, ownerFirst: true).ConfigureAwait(false);
-        }
-
-        string prompt = goal.Phase == GoalPhase.Planning ? GoalDriver.Planning(goal) : GoalDriver.Prompt(goal, BudgetGate.Elapsed(goal, _ports.Time), _journal.Record.Shelf, cognition: _journal.Record.Cognition);
-        return await FollowAsync(RunTurnAsync(prompt, beforeModel: null, cancellationToken, continuesGoal: true), cancellationToken).ConfigureAwait(false);
-    });
+    public Task<TurnResult> ContinueGoalAsync(OwnerMessage? said, CancellationToken cancellationToken) =>
+        _goals.ContinueGoalAsync(said, cancellationToken);
 
     /// <summary>A message of the owner's for a goal (2026-12-11), made for the first turn of a chain about to start: it is not queued.</summary>
-    public OwnerMessage Message(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return _words.Single(GoalSayWords.Valid(text));
-    }
+    public OwnerMessage Message(string text) =>
+        _goals.Message(text);
 
     /// <summary>
     /// The owner's message to the session's goal while the harness carries it on (2026-12-11, <c>goal.say</c>): queued in memory, it is the
@@ -350,49 +227,16 @@ public sealed class SessionActor : IAsyncDisposable
     /// first, saying what happened; withdrawn when <paramref name="cancellationToken"/> is cancelled first.
     /// </summary>
     /// <exception cref="Ag1Exception">The message was not given to the model: the words say why and what to do.</exception>
-    public async Task<TurnId> SayToGoalAsync(string text, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        string said = GoalSayWords.Valid(text);
-        OwnerMessage message = (_journal.Record.ActiveGoal is not null ? _words.Queue(said) : null)
-            ?? throw new Ag1Exception(ErrorCodes.GoalPhaseInvalid, GoalSayWords.NotCarried(_journal.Record, said) ?? GoalSayWords.NothingCarries(_journal.Record, said));
-        using CancellationTokenRegistration withdraw = cancellationToken.Register(static state => ((OwnerMessage)state!).Withdraw(), message);
-        return await message.Given.ConfigureAwait(false);
-    }
-
-    /// <summary>The turn of the owner's message <paramref name="message"/>: told when it has started, refused when it never does.</summary>
-    private async Task<TurnResult> SayTurnAsync(OwnerMessage message, CancellationToken cancellationToken)
-    {
-        try
-        {
-            TurnResult ended = await RunTurnAsync(message.Text, beforeModel: null, cancellationToken, chained: true, started: message.Started).ConfigureAwait(false);
-            message.Refuse(GoalSayWords.NotStarted(SessionId, message.Text, $"it ended {ended.Outcome} before it started"));
-            return ended;
-        }
-        catch (Exception refused) when (refused is Ag1Exception or OperationCanceledException)
-        {
-            message.Refuse(GoalSayWords.NotStarted(SessionId, message.Text, refused.Message));
-            throw;
-        }
-    }
-
-    private GoalRecord GoalToContinue() =>
-        _options.ContinueGoals && GoalDriver.Carries(_journal.Record.ActiveGoal)
-            ? _journal.Record.ActiveGoal!
-            : throw new Ag1Exception(ErrorCodes.GoalPhaseInvalid, $"Session {SessionId} has no goal at work for the harness to carry on.");
+    public Task<TurnId> SayToGoalAsync(string text, CancellationToken cancellationToken) =>
+        _goals.SayToGoalAsync(text, cancellationToken);
 
     /// <summary>
     /// Reviews the goal's unresolved reservations (B10): asked by <paramref name="ask"/>, the approval spent with
     /// <c>budget.reviewed</c> in one batch. They stay charged in full. Returns how many were reviewed.
     /// </summary>
     /// <exception cref="Ag1Exception">There is nothing to review, or the owner did not approve.</exception>
-    public Task<(GoalId Goal, int Reviewed)> ResolveBudgetAsync(Func<OwnerQuestion, CancellationToken, Task<ControlConsumption>> ask, CancellationToken cancellationToken) => PostAsync(async () =>
-    {
-        (GoalRecord goal, IReadOnlyList<ReservationId> reviewed, OwnerQuestion question) = StallDecisions.Resolve(_journal.Record);
-        ControlConsumption granted = await ask(question, cancellationToken).ConfigureAwait(false);
-        await _journal.AppendAsync(new ApprovalControlConsumed(granted.ApprovalId, granted.ActionDigest), new BudgetReviewed(reviewed)).ConfigureAwait(false);
-        return (goal.Id, reviewed.Count);
-    });
+    public Task<(GoalId Goal, int Reviewed)> ResolveBudgetAsync(Func<OwnerQuestion, CancellationToken, Task<ControlConsumption>> ask, CancellationToken cancellationToken) =>
+        _goals.ResolveBudgetAsync(ask, cancellationToken);
 
     /// <summary>
     /// Undoes one write or edit of the session (P4.4 contract 18; plan revision 50, U1 to U7): refused before anybody is
@@ -401,44 +245,24 @@ public sealed class SessionActor : IAsyncDisposable
     /// </summary>
     /// <exception cref="Ag1Exception"><see cref="ErrorCodes.UndoNotPossible"/>, nothing asked or changed; or the owner did not approve.</exception>
     public Task<EventPayload> UndoAsync(OperationId operation, Func<OwnerQuestion, CancellationToken, Task<ControlConsumption>> ask, CancellationToken cancellationToken) =>
-        PostAsync(() => Undo.UndoRun.StartAsync(_journal, _ports, _options, _presenter, operation, ask, cancellationToken));
+        _mailbox.PostAsync(() => Undo.UndoRun.StartAsync(_journal, _ports, _options, _presenter, operation, ask, cancellationToken));
 
-    /// <summary>The end of <paramref name="first"/> and of the turns that carry its session's goal on after it (plan revision 171, row D-P8-93).</summary>
-    /// <remarks>
-    /// While it runs the owner's messages to the goal are taken (2026-12-11, <c>goal.say</c>): each starts the next turn the driver would
-    /// start, in order. When it ends, every message still waiting is refused with what happened, and none is queued until the next chain.
-    /// </remarks>
-    private async Task<TurnResult> FollowAsync(Task<TurnResult> first, CancellationToken cancellationToken, bool ownerFirst = false)
-    {
-        _words.Begin();
-        TurnResult? last = null;
-        try
-        {
-            last = await GoalDriver.FollowAsync(
-                first,
-                () => _journal.Record,
-                () => _options.ContinueGoals && Volatile.Read(ref _cancelsAsked) == 0,
-                prompt => RunTurnAsync(prompt, beforeModel: null, cancellationToken, continuesGoal: true),
-                () => _words.Take() is { } message ? () => SayTurnAsync(message, cancellationToken) : null,
-                _ports.Time,
-                cancellationToken,
-                ownerFirst).ConfigureAwait(false);
-            return last;
-        }
-        finally
-        {
-            _words.End(() => GoalSayWords.EndedFirst(_journal.Record, last, (GoalSayWords.Stopping)Volatile.Read(ref _stopping), _options.ContinueGoals));
-        }
-    }
+    KernelOptions ISessionGoalHost.Options => _options;
+    KernelPorts ISessionGoalHost.Ports => _ports;
+    SessionJournal ISessionGoalHost.Journal => _journal;
 
-    private async Task<TurnResult> RunTurnAsync(string prompt, Func<ExecutionScope, OperationExecutor, CancellationToken, Task>? beforeModel, CancellationToken cancellationToken, bool continuesGoal = false, Contracts.Events.GoalMode? starting = null, OfferPick? pick = null, bool chained = false, Action<TurnId>? started = null)
+    Task<T> ISessionGoalHost.PostAsync<T>(Func<Task<T>> work) => _mailbox.PostAsync(work);
+
+    Task ISessionGoalHost.ReconfigureAsync(CancellationToken cancellationToken) => ReconfigureAsync(cancellationToken);
+
+    async Task<TurnResult> ISessionGoalHost.RunTurnAsync(string prompt, Func<ExecutionScope, OperationExecutor, CancellationToken, Task>? beforeModel, CancellationToken cancellationToken, bool continuesGoal, Contracts.Events.GoalMode? starting, OfferPick? pick, bool chained, Action<TurnId>? started)
     {
-        using var turn = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token, cancellationToken);
+        using var turn = CancellationTokenSource.CreateLinkedTokenSource(_mailbox.Closing, cancellationToken);
 
         // A prompt that was given up, or that was still waiting when the actor stopped, starts no turn.
         turn.Token.ThrowIfCancellationRequested();
         Volatile.Write(ref _turn, turn);
-        if ((continuesGoal || chained) && Volatile.Read(ref _cancelsAsked) > 0)
+        if ((continuesGoal || chained) && _goals.IsStopping)
         {
             // A cancel or a pause asked between the driver's look and this turn's start stops it before it asks anything (row D-P8-115).
             await turn.CancelAsync().ConfigureAwait(false);
@@ -500,7 +324,7 @@ public sealed class SessionActor : IAsyncDisposable
     /// Resumes a suspended session on the user's explicit command (§7.4), looking up interrupted file changes first so that the model's
     /// next request says for each whether it was applied. An active session, as one a restart found idle is (revision 145), records nothing.
     /// </summary>
-    public Task ResumeAsync(CancellationToken cancellationToken) => PostAsync(async () =>
+    public Task ResumeAsync(CancellationToken cancellationToken) => _mailbox.PostAsync(async () =>
     {
         if (_journal.Record.State != Domain.StateMachines.SessionState.Active)
         {
@@ -515,7 +339,7 @@ public sealed class SessionActor : IAsyncDisposable
     });
 
     /// <summary>Closes the session. A closed session takes nothing more.</summary>
-    public Task CloseAsync() => PostAsync(async () =>
+    public Task CloseAsync() => _mailbox.PostAsync(async () =>
     {
         await _journal.AppendAsync(new SessionClosed()).ConfigureAwait(false);
         return true;
@@ -525,25 +349,13 @@ public sealed class SessionActor : IAsyncDisposable
     /// Stops the actor: the running turn is cancelled and journaled as such, and a prompt that is still queued
     /// ends as cancelled without starting a turn. Stopping twice is stopping once.
     /// </summary>
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _stopped, 1) != 0)
-        {
-            await _loop.ConfigureAwait(false);
-            return;
-        }
-
-        _mailbox.Writer.TryComplete();
-        await _closing.CancelAsync().ConfigureAwait(false);
-        await _loop.ConfigureAwait(false);
-        _closing.Dispose();
-    }
+    public ValueTask DisposeAsync() => _mailbox.DisposeAsync();
 
     /// <summary>The mailbox's record of the owner's stops (C39), between turns; nothing it meets escapes into the mailbox's loop.</summary>
     private async Task RecordStopsAsync()
     {
         await ReloadIfStaleAsync().ConfigureAwait(false);
-        await _jobStops.RecordBetweenTurnsAsync(_journal, _ports, _options, _presenter, _closing.Token).ConfigureAwait(false);
+        await _jobStops.RecordBetweenTurnsAsync(_journal, _ports, _options, _presenter, _mailbox.Closing).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -581,48 +393,7 @@ public sealed class SessionActor : IAsyncDisposable
     {
         ContextAssembler assembler = NewAssembler(cold, hidden);
         _changes = await HistoryBuilder.RebuildAsync(_journal.Record, assembler, _results, _ports, _options.Renderer, cancellationToken).ConfigureAwait(false);
-        await Context.Compaction.Compactor.LoadAsync(_journal.Record, assembler, _ports.Blobs, cancellationToken).ConfigureAwait(false);
+        await Context.Compaction.SummaryCheckpoint.LoadAsync(_journal.Record, assembler, _ports.Blobs, cancellationToken).ConfigureAwait(false);
         _assembler = assembler;
-    }
-
-    /// <summary>Queues work for the session's task and returns its result. The queue is bounded: a full one makes the caller wait.</summary>
-    private async Task<T> PostAsync<T>(Func<Task<T>> work)
-    {
-        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        try
-        {
-            await _mailbox.Writer.WriteAsync(async () =>
-            {
-                // Whatever the work ends with, thrown at once or later, is the caller's result (audit 2026-12-02 K5).
-                Task<T> running = Unexpected.Start(async () =>
-                {
-                    await ReloadIfStaleAsync().ConfigureAwait(false);
-                    return await work().ConfigureAwait(false);
-                });
-                await Task.WhenAny(running).ConfigureAwait(false);
-                done.SetFromTask(running);
-            }).ConfigureAwait(false);
-        }
-        catch (ChannelClosedException)
-        {
-            throw new ObjectDisposedException(nameof(SessionActor), $"The actor of session {SessionId} has stopped.");
-        }
-
-        return await done.Task.ConfigureAwait(false);
-    }
-
-    private async Task RunAsync()
-    {
-        await foreach (Func<Task> item in _mailbox.Reader.ReadAllAsync().ConfigureAwait(false))
-        {
-            try
-            {
-                await item().ConfigureAwait(false);
-            }
-            catch (Exception defect) when (!Unexpected.IsFatal(defect))
-            {
-                // One item's defect ends that item and not the actor: the mailbox goes on to the next (audit 2026-12-02 K5).
-            }
-        }
     }
 }

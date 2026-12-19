@@ -257,7 +257,12 @@ public sealed record RungCounts(
 /// <param name="BeforeSeq">The message it stands before.</param>
 /// <param name="Digest">The digest of the marker's canonical JSON, which is stored as a blob.</param>
 /// <param name="State">What the marker was written for; a marker is written again only when this changes.</param>
-public sealed record MarkerRecord(MarkerKind Kind, long BeforeSeq, Sha256Digest Digest, string State);
+public sealed record MarkerRecord(MarkerKind Kind, long BeforeSeq, Sha256Digest Digest, string State)
+{
+    /// <summary>The stored skills message immediately after this marker, if the compiler reattached one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Sha256Digest? KeptSkills { get; init; }
+}
 
 /// <summary>
 /// The project's standing instructions a request was sent with (project instructions of 2026-12-10): the file they were read from in the

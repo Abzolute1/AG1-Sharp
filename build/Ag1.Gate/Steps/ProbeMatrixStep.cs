@@ -38,12 +38,19 @@ internal sealed class ProbeMatrixStep : GateStep
 
     public override async Task<StepVerdict> RunAsync(GateContext context, CancellationToken cancellationToken)
     {
+        CommandResult before = await InventoryAsync(context, "before-probes", cancellationToken).ConfigureAwait(false);
         StepVerdict harness = await _harness.RunAsync(context, cancellationToken).ConfigureAwait(false);
+        CommandResult after = await InventoryAsync(context, "after-probes", cancellationToken).ConfigureAwait(false);
         string report = Path.Combine(context.PerfDirectory, ReportName);
         string published = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(ProbePublishStep.ProbePath(context), cancellationToken).ConfigureAwait(false)));
-        IReadOnlyList<string> problems = File.Exists(report)
+        List<string> problems = File.Exists(report)
             ? [.. Judge(await File.ReadAllLinesAsync(report, cancellationToken).ConfigureAwait(false)), .. RanOtherProbe(await File.ReadAllLinesAsync(report, cancellationToken).ConfigureAwait(false), published)]
             : ["the harness wrote no probe matrix"];
+        if (InventoryProblem(before, after) is { } inventory)
+        {
+            problems.Add(inventory);
+        }
+
         if (!harness.Passed)
         {
             return StepVerdict.Fail(string.Join("; ", [harness.Detail, .. problems]));
@@ -54,11 +61,7 @@ internal sealed class ProbeMatrixStep : GateStep
             return StepVerdict.Fail(string.Join("; ", problems));
         }
 
-
-        IReadOnlyList<string> leftovers = await LeftOnMachineAsync(context, cancellationToken).ConfigureAwait(false);
-        return leftovers.Count == 0
-            ? StepVerdict.Pass($"{Network(await File.ReadAllLinesAsync(report, cancellationToken).ConfigureAwait(false))}; T1 30/30, T2 30/30, T3 30/30 expectations met; no ag1s profile and no canary credential left on the machine")
-            : StepVerdict.Fail(string.Join("; ", leftovers));
+        return StepVerdict.Pass($"{Network(await File.ReadAllLinesAsync(report, cancellationToken).ConfigureAwait(false))}; T1 30/30, T2 30/30, T3 30/30 expectations met; no ag1s profiles, canaries or ended test manifests before or after");
     }
 
     /// <summary>
@@ -116,15 +119,26 @@ internal sealed class ProbeMatrixStep : GateStep
     public static string Network(IEnumerable<string> lines) =>
         "networks classed '" + (lines.FirstOrDefault(static line => line.StartsWith("probe_network=", StringComparison.Ordinal))?["probe_network=".Length..] ?? "unknown") + "'";
 
-    /// <summary>
-    /// What a gate run must not leave behind: an <c>ag1s.*</c> AppContainer profile or a canary credential. The
-    /// published probe looks for both and for nothing else.
-    /// </summary>
-    private static async Task<IReadOnlyList<string>> LeftOnMachineAsync(GateContext context, CancellationToken cancellationToken)
+    /// <summary>Compare identities, not just counts. Keep profiles, paths and credential names out of the report.</summary>
+    public static string? InventoryProblem(CommandResult before, CommandResult after)
     {
-        CommandResult check = await context.RunAsync(new CommandSpec(ProbePublishStep.ProbePath(context), ["cleanup", "--check"], "machine-clean"), cancellationToken).ConfigureAwait(false);
-        return check.ExitCode == 0
-            ? []
-            : [$"the machine is not clean (ag1s-probe cleanup --check exited {check.ExitCode}: {check.Output.Trim().ReplaceLineEndings("; ")}); 'ag1s-probe cleanup' removes what is left"];
+        if (before.ExitCode == 0 && after.ExitCode == 0)
+        {
+            return null;
+        }
+
+        if (before.ExitCode is not (0 or 3) || after.ExitCode is not (0 or 3))
+        {
+            return $"could not check machine state (exit codes {before.ExitCode} and {after.ExitCode})";
+        }
+
+        static HashSet<string> Entries(string text) => text.Split('\n', StringSplitOptions.TrimEntries)
+            .Where(static line => line.StartsWith("found ", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> earlier = Entries(before.Output);
+        HashSet<string> later = Entries(after.Output);
+        return string.Create(CultureInfo.InvariantCulture, $"a clean machine is required: {earlier.Count} pre-existing items, {later.Except(earlier, StringComparer.Ordinal).Count()} added and {earlier.Except(later, StringComparer.Ordinal).Count()} removed during the matrix; use an isolated Windows profile");
     }
+
+    private static Task<CommandResult> InventoryAsync(GateContext context, string name, CancellationToken cancellationToken) =>
+        context.RunAsync(new CommandSpec(ProbePublishStep.ProbePath(context), ["cleanup", "--check"], name) { OmitOutputFromLog = true }, cancellationToken);
 }

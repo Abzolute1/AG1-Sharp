@@ -1,15 +1,19 @@
 using System.Text.Json;
+using Ag1.Contracts.Events;
 using Ag1.Contracts.Model;
 using Ag1.Domain.Ids;
 using Ag1.Domain.Policy;
 using Ag1.Kernel.Context;
 using Ag1.Kernel.Context.Compiler;
+using Ag1.Kernel.Context.Recorded;
 using Ag1.Kernel.Execution;
 using Ag1.Kernel.Sessions;
 using Ag1.Kernel.Skills;
 using Ag1.Kernel.Tests.Context.Compiler;
+using Ag1.Kernel.Tests.Skills;
 using Ag1.Kernel.Tests.Support;
 using Ag1.Testing;
+using Ag1.Testing.Models;
 using Ag1.Tools.Catalog;
 
 namespace Ag1.Kernel.Tests.Context;
@@ -54,11 +58,39 @@ public sealed class SkillsKeptSessionTests
             {
                 Assert.StartsWith(SkillPins.Lead, skills.Text, StringComparison.Ordinal);
                 Assert.Contains(skills, compiled.Result.Projection);
+                var anchor = Assert.Single(compiled.Compiled.Parts!.Markers, static marker => marker.KeptSkills is not null);
+                Assert.Equal(Projected.Encode(skills).Digest, anchor.KeptSkills);
                 kept++;
             }
         }
 
         Assert.Equal(3, kept);
+    }
+
+    [Fact]
+    public async Task A_skill_after_a_marker_is_replayed_from_the_journal_after_restart()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var skills = new ShelvedSkills().Add("release-notes", "---\nname: release-notes\ndescription: Writes release notes.\n---\nGroup commits by kind.\n" + new string('a', 800));
+        await using KernelBench bench = await KernelBench.CreateAsync(
+            [ModelScript.Call(("skill", "read", """{"path":"skill:release-notes"}""")),
+                ModelScript.Say("Read."), .. Enumerable.Range(1, 15).Select(static _ => ModelScript.Say("Noted."))]);
+        bench.Options = bench.Options with { Skills = skills.Shelf(), Context = new CompilerOptions(WindowTokens: 28_000) };
+        SessionActor session = await bench.StartSessionAsync();
+        await session.PromptAsync("Read the skill.", ct);
+        for (int i = 1; i <= 15; i++)
+        {
+            await session.PromptAsync(Branches.Text(6_000, (char)('a' + i)), ct);
+        }
+
+        var sent = bench.Model.Requests.Select(ModelCodec.RequestDigest).ToArray();
+        var events = await bench.EventsAsync(session.SessionId);
+        Assert.Single(events.OfType<SkillLoaded>());
+        var markers = events.OfType<ContextCompiled>().SelectMany(static compiled => compiled.Parts!.Markers).ToArray();
+        Assert.Contains(markers, static marker => marker.KeptSkills is not null);
+        await bench.CrashAndRestartAsync();
+        var replayed = await ContextReplay.ReplayAsync(bench.Reader, bench.Writer.Blobs, session.SessionId, ct);
+        Assert.Equal(sent, replayed.Select(static request => ModelCodec.RequestDigest(request.Request!)));
     }
 
     private static void Round(ContextAssembler assembler, int at, string source, string output)

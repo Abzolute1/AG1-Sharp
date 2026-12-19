@@ -40,6 +40,10 @@ public sealed record ToolCatalogEntry(
     IReadOnlyList<GoalPhase> Phases,
     IReadOnlyList<string> RuleArguments)
 {
+    /// <summary>Optional shorter wording for a constrained model. It changes neither the schema nor authorization.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? CompactDescription { get; init; }
+
     /// <summary>The part of the entry the model sees.</summary>
     public ToolDefinition ToDefinition() => new(Name, Description, InputSchema);
 }

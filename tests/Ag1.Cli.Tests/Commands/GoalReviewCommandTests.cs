@@ -16,6 +16,37 @@ public sealed class GoalReviewCommandTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Ending_the_console_keeps_a_reviewable_goal_open_for_the_owner()
+    {
+        await using HostBench bench = await HostBench.StartAsync();
+        string root = bench.NewDirectory();
+        await bench.GrantAsync(root);
+        string inputs = bench.NewDirectory("inputs");
+        string transcript = Path.Combine(inputs, "t.jsonl");
+        await File.WriteAllTextAsync(transcript, HostBench.Script(
+            ModelScript.Call(("c1", "complete", """{"summary":"Tidied.","evidence":[]}""")), ModelScript.Say("Waiting.")), Ct);
+        var terminal = new ScriptedTerminal { IsInteractive = true };
+
+        int exit = await RunTests.AgAsync(bench, terminal, offline: true,
+            "run", "--workspace", root, "--goal", "Tidy the notes", "--no-plan-offer", "--transcript", transcript);
+
+        Assert.Equal(ExitCodes.Success, exit);
+        Assert.Empty((await bench.EventsAsync()).OfType<SessionClosed>());
+        TestClient owner = await bench.ConnectAsync();
+        SessionListBody list = await owner.CallAsync<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, new SessionListRequestBody());
+        SessionInfoBody session = Assert.Single(list.Sessions);
+        Assert.Equal("reviewRequired", session.Goal);
+        Assert.Contains(terminal.Errors, line => line.Contains($"ag1s goal review {session.SessionId}", StringComparison.Ordinal));
+
+        string answers = Path.Combine(inputs, "a.txt");
+        await File.WriteAllTextAsync(answers, "approve\n", Ct);
+        int reviewed = await RunTests.AgAsync(bench, terminal, offline: true,
+            "goal", "review", session.SessionId.ToString(), "accept", "--approve-script", answers);
+        Assert.Equal(ExitCodes.Success, reviewed);
+        Assert.Single((await bench.EventsAsync()).OfType<GoalReviewAccepted>());
+    }
+
+    [Fact]
     public async Task Goal_review_answers_the_question_it_raises_and_takes_only_accept_or_return()
     {
         await using HostBench bench = await HostBench.StartAsync();

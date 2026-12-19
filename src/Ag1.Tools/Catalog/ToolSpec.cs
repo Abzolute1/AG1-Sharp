@@ -22,7 +22,7 @@ internal abstract class ToolSpec
 
     protected ToolSpec(ToolCatalogEntry entry)
     {
-        Entry = entry;
+        Entry = entry with { CompactDescription = CompactDescriptions.For(entry.Name) };
         Schema = JsonSchema.Compile(entry.InputSchema);
     }
 

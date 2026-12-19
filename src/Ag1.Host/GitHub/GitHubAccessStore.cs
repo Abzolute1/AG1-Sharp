@@ -80,32 +80,48 @@ internal sealed class GitHubAccessStore
     public Action? Changed { get; set; }
 
     /// <summary>The table as the methods answer it.</summary>
-    public GitHubAccessBody Body() => GitHubAccessBodies.BodyOf(Policy, Problem is null ? Explanation : Problem + " " + Explanation);
+    public GitHubAccessBody Body()
+    {
+        lock (_gate)
+        {
+            return GitHubAccessBodies.BodyOf(_policy, Problem is null ? Explanation : Problem + " " + Explanation) with { Revision = RevisionOf(_policy) };
+        }
+    }
+
+    private static string RevisionOf(GitHubAccessPolicy policy) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encode(policy, indented: false)));
 
     /// <summary>Replaces the table with <paramref name="body"/>, once it is checked, and records the change.</summary>
     /// <exception cref="Ag1Exception">With <c>AG1-GH-007</c>: the table cannot be kept; nothing changed.</exception>
-    public GitHubAccessBody Set(GitHubAccessBody body)
+    public GitHubAccessBody Set(GitHubAccessBody body, bool requireRevision = false)
     {
         ArgumentNullException.ThrowIfNull(body);
-        GitHubAccessPolicy policy = GitHubAccessBodies.PolicyOf(body);
-        policy = body.Caps is null ? policy with { Caps = Policy.Caps } : policy;
-        policy = body.DefaultClasses is null ? policy with { DefaultClasses = Policy.DefaultClasses } : policy;
-        policy = body.Switches is null ? policy with { Switches = Policy.Switches } : policy;
-        policy = Normal(policy);
-        if (policy.Refusal() is { } refusal)
-        {
-            throw new Ag1Exception(ErrorCodes.GitHubAccessInvalid, refusal + " Nothing was changed.");
-        }
-
+        GitHubAccessBody result;
         lock (_gate)
         {
+            if ((requireRevision || body.Revision is not null) && !string.Equals(body.Revision, RevisionOf(_policy), StringComparison.Ordinal))
+            {
+                throw new Ag1Exception(ErrorCodes.GitHubAccessInvalid, "GitHub permissions changed or your app needs an update. Reload the rules and try again. Nothing was changed.");
+            }
+
+            GitHubAccessPolicy policy = GitHubAccessBodies.PolicyOf(body);
+            policy = body.Caps is null ? policy with { Caps = _policy.Caps } : policy;
+            policy = body.DefaultClasses is null ? policy with { DefaultClasses = _policy.DefaultClasses } : policy;
+            policy = body.Switches is null ? policy with { Switches = _policy.Switches } : policy;
+            policy = Normal(policy);
+            if (policy.Refusal() is { } refusal)
+            {
+                throw new Ag1Exception(ErrorCodes.GitHubAccessInvalid, refusal + " Nothing was changed.");
+            }
+
             Write(policy);
             _policy = policy;
             Problem = null;
+            result = Body();
         }
 
         Changed?.Invoke();
-        return GitHubAccessBodies.BodyOf(policy, Explanation);
+        return result;
     }
 
     /// <summary>The access word of <paramref name="access"/>.</summary>

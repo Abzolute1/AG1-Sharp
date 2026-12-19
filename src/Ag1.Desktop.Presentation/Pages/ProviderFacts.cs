@@ -49,7 +49,12 @@ public static class ProviderFacts
 
         if (!Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? address) || address.Scheme is not ("http" or "https") || address.Host.Length == 0)
         {
-            return (null, "That is not an address AG1 Sharp can reach. It starts with http:// or https://, such as http://192.168.1.20:8000/v1.");
+            return (null, "That is not an address AG1 Sharp can reach. Enter the full URL, such as https://models.example.com/v1.");
+        }
+
+        if (address.UserInfo.Length > 0)
+        {
+            return (null, "Remove the username or password from the address. Enter an API key in the separate field if needed.");
         }
 
         return address.Query.Length > 0 || address.Fragment.Length > 0

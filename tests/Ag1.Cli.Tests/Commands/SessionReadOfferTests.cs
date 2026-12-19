@@ -20,7 +20,8 @@ public sealed class SessionReadOfferTests
         false,
         [new ConversationAnswerBody(1, "Shall I install it now?", false, string.Empty, false, [], default, 1200, 80, 900)],
         Ag1.Contracts.Events.TurnOutcome.EndTurn,
-        40) { Offer = offer };
+        40)
+    { Offer = offer };
 
     private static ConversationOfferBody Offer(string state, int? chosen = null) =>
         new("Install the update now?", "The update fixes the crash on start.", ["Install now", "Wait for 2.1"], state, chosen);

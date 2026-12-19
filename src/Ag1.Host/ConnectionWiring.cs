@@ -35,6 +35,7 @@ internal static class ConnectionWiring
         IEgressClient egress = composition?.Egress ?? hostEgress;
         IUserPrograms programs = composition?.Programs ?? new UserPrograms(launcher, ids);
         Func<string, string?> find = composition?.Find ?? PackageRuntimes.Find;
+        Func<IReadOnlyList<string>>? nodes = composition is null ? PackageRuntimes.FindNodePaths : null;
         string packages = composition?.Packages ?? PackagesOf(options.DataDirectory);
         var links = new CatalogLinks(options.DataDirectory);
         var store = new CatalogStore(options.DataDirectory, time);
@@ -50,7 +51,7 @@ internal static class ConnectionWiring
             new CatalogAdder(secrets, new PackageInstaller(programs)),
             new McpMethods(new McpRequests(control, reader), reader, mcp),
             mcp,
-            async token => PackageRuntimes.Facts(packages, await grants.ListToolchainsAsync(token).ConfigureAwait(false), find),
+            async token => PackageRuntimes.Facts(packages, await grants.ListToolchainsAsync(token).ConfigureAwait(false), find, nodes),
             icons,
             time)
         {

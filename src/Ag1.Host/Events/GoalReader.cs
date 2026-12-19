@@ -65,7 +65,7 @@ internal sealed class GoalReader(JournalReader reader, TimeProvider time)
             turnOpen,
             verifiers,
             goal.StartedUtc,
-            goal.Phase != GoalPhase.Stalled ? null : goal.StallReason is { } reason ? Camel(reason.ToString()) : Paused,
+            goal.Phase != GoalPhase.Stalled ? null : goal.StallReason is { } reason ? Camel(reason.ToString()) : await PauseReasonAsync(goal, cancellationToken).ConfigureAwait(false),
             endedUtc,
             endReason is null ? null : TaskReader.Cut(endReason),
             turns.Count,
@@ -74,6 +74,13 @@ internal sealed class GoalReader(JournalReader reader, TimeProvider time)
 
     /// <summary>The stall reason <c>goal.read</c> gives a goal the owner paused, which is stalled with no reason of its own (row D-P8-115).</summary>
     public const string Paused = "paused";
+
+    private async Task<string> PauseReasonAsync(GoalRow goal, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Domain.Ports.JournalEvent> read = await reader.ReadAsync(goal.LastSeq, 1, cancellationToken).ConfigureAwait(false);
+        return read.Count == 1 && EventRegistry.Decode(read[0].Type, read[0].SchemaVersion, read[0].Payload.Span) is GoalPaused { ContinuationRefused: true } paused
+            && paused.GoalId == goal.GoalId ? "continuationRefused" : Paused;
+    }
 
     /// <summary>A goal's limits on the wire (row D-P8-115): a dimension without a limit is left out.</summary>
     internal static GoalBudgetBody Limits(GoalBudgets limits) => new(

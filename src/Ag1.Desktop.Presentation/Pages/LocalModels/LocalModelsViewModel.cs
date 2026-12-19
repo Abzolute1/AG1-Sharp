@@ -17,7 +17,16 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
         : base(calls, ui)
     {
         Catalog = new ModelCatalog(calls, ui, Follow);
+        _downloads = new SettingsDownloads("model", calls, ui, Ready, DownloadsChanged, words => Note = words);
+        _import = new LocalModelImport(calls, ui, library =>
+        {
+            Show(library);
+            State = SettingsPageState.Ready;
+        }, words => Note = words);
     }
+
+    private readonly SettingsDownloads _downloads;
+    private readonly LocalModelImport _import;
 
     /// <summary>This PC, as parts of one line: "NVIDIA GeForce RTX 4090, 24 GB video memory", "64 GB memory", "16 processor cores".</summary>
     [ObservableProperty]
@@ -27,7 +36,7 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
     public ObservableCollection<LocalModelRow> Models { get; } = [];
 
     /// <summary>The downloads not yet done: running, paused or failed.</summary>
-    public ObservableCollection<DownloadRow> Downloads { get; } = [];
+    public ObservableCollection<DownloadRow> Downloads => _downloads.Rows;
 
     /// <summary>The backends a model can be pinned to, the default first, as names; ids in <see cref="BackendIds"/>.</summary>
     [ObservableProperty]
@@ -92,7 +101,7 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
     public Task<bool> ChooseStartAsync(LocalModelRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (!CanChooseStart)
+        if (!CanChooseStart || !Models.Contains(row))
         {
             return Task.FromResult(false);
         }
@@ -154,6 +163,7 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
     /// <inheritdoc />
     protected override async Task<bool> ReadAsync(CancellationToken cancellationToken)
     {
+        long started = _downloads.BeginRead();
         LocalModelListBody library = await Calls.CallAsync<EmptyBody, LocalModelListBody>(LocalMethods.ModelList, new EmptyBody(), cancellationToken).ConfigureAwait(false);
         if (Preferences is { } preferences)
         {
@@ -164,20 +174,40 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
         BackendListBody backends = await Calls.CallAsync<EmptyBody, BackendListBody>(LocalMethods.BackendList, new EmptyBody(), cancellationToken).ConfigureAwait(false);
         Ui.Post(() =>
         {
-            Show(library);
-            foreach (DownloadBody download in downloads.Downloads.Where(static download => IsModel(download)))
+            if (!_downloads.IsCurrent(started))
             {
-                Follow(download);
+                return;
             }
+
+            Show(library);
+            _downloads.Reconcile(started, downloads);
 
             BackendIds = [null, .. backends.Backends.Select(static backend => (string?)backend.Id)];
             _commands = (backends.Backends.Where(static backend => backend.HasCommand).Select(static backend => backend.Id).ToHashSet(StringComparer.Ordinal), backends.DefaultId);
             Backends = ["The default" + (backends.Backends.FirstOrDefault(static backend => backend.IsDefault) is { } chosen ? " (" + chosen.Name + ")" : string.Empty), .. backends.Backends.Select(static backend => Named(backend))];
         });
-        return library.Models.Count == 0 && !downloads.Downloads.Any(static download => IsModel(download) && !string.Equals(download.Stage, DownloadStages.Ready, StringComparison.Ordinal));
+        return library.Models.Count == 0;
     }
 
-    private static bool IsModel(DownloadBody download) => string.Equals(download.Kind, "model", StringComparison.Ordinal);
+    protected override bool EmptyAfterRead(bool empty) => Models.Count == 0 && !HasDownloads;
+
+    private void Ready(DownloadBody download)
+    {
+        Catalog.Completed(download.Id);
+        Note = download.Reason is { Length: > 0 } words ? words : download.Title + " is ready in your models.";
+        _made = download.Result;
+        _ = LoadAsync(CancellationToken.None);
+    }
+
+    private void DownloadsChanged()
+    {
+        Catalog.Sync(Downloads);
+        OnPropertyChanged(nameof(HasDownloads));
+        if (State is SettingsPageState.Empty or SettingsPageState.Ready)
+        {
+            State = Models.Count == 0 && !HasDownloads ? SettingsPageState.Empty : SettingsPageState.Ready;
+        }
+    }
 
     /// <summary>A backend as the choice names it: "llama.cpp b6123 · my tuned build".</summary>
     private static string Named(BackendBody backend) => backend.Version is { } version && !backend.Name.Contains(version, StringComparison.Ordinal)
@@ -195,27 +225,15 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
             return;
         }
 
-        row.IsBusy = true;
-        try
-        {
-            LocalSettingsBody settings = await Calls.CallAsync<LocalModelRefBody, LocalSettingsBody>(LocalMethods.SettingsRead, new LocalModelRefBody(row.Id), cancellationToken).ConfigureAwait(false);
-            Ui.Post(() => row.Take(settings));
-        }
-        catch (HostCallException refused)
-        {
-            Ui.Post(() => Note = Plain(refused));
-        }
-        finally
-        {
-            Ui.Post(() => row.IsBusy = false);
-        }
+        _ = await row.ApplyAsync(Ui, () => Calls.CallAsync<LocalModelRefBody, LocalSettingsBody>(LocalMethods.SettingsRead, new LocalModelRefBody(row.Id), cancellationToken),
+            words => Note = words, saved: null, field: null).ConfigureAwait(false);
     }
 
     /// <summary>Saves <paramref name="setting"/> of <paramref name="row"/> as its field holds it; an empty field goes back to the suggestion.</summary>
     public Task<bool> WriteAsync(LocalModelRow row, LocalSettingRow setting, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(setting);
-        return !setting.Edited ? Task.FromResult(true) : WriteAsync(row, setting.Key, LocalSettingRow.Normal(setting.Text), cancellationToken);
+        return !setting.Edited ? Task.FromResult(true) : WriteAsync(row, setting.Key, setting.ValueToSave, cancellationToken);
     }
 
     /// <summary>Saves <paramref name="value"/> as <paramref name="key"/> of <paramref name="row"/>: a choice or a switch, at once.</summary>
@@ -223,7 +241,7 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
     {
         ArgumentNullException.ThrowIfNull(row);
         var values = new Dictionary<string, string>(StringComparer.Ordinal) { [key] = value };
-        return Change(row, () => Calls.CallAsync<LocalSettingsWriteBody, LocalSettingsBody>(LocalMethods.SettingsWrite, new LocalSettingsWriteBody(row.Id, values), cancellationToken));
+        return Change(row, () => Calls.CallAsync<LocalSettingsWriteBody, LocalSettingsBody>(LocalMethods.SettingsWrite, new LocalSettingsWriteBody(row.Id, values), cancellationToken), field: key);
     }
 
     /// <summary>Pins <paramref name="row"/> to the backend at <paramref name="index"/> of <see cref="Backends"/>; the first is the default.</summary>
@@ -243,7 +261,7 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
     public Task<bool> ResetAsync(LocalModelRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
-        return Change(row, () => Calls.CallAsync<LocalModelRefBody, LocalSettingsBody>(LocalMethods.SettingsReset, new LocalModelRefBody(row.Id), cancellationToken), "Back to the suggested settings");
+        return Change(row, () => Calls.CallAsync<LocalModelRefBody, LocalSettingsBody>(LocalMethods.SettingsReset, new LocalModelRefBody(row.Id), cancellationToken), "Back to the suggested settings", reset: true);
     }
 
     /// <summary>
@@ -253,6 +271,11 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
     public async Task ForgetAsync(LocalModelRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (!CanChange || !Models.Contains(row))
+        {
+            return;
+        }
+
         if (!row.IsForgetting)
         {
             row.IsForgetting = true;
@@ -269,75 +292,22 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
             name + " was forgotten. Its file is where it was.").ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Adds the model files of <paramref name="paths"/>, used where they lie: a picked file or files dropped on the page. Anything not a
-    /// <c>.gguf</c> is said plainly and left alone.
-    /// </summary>
-    public async Task AddAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(paths);
-        string[] models = [.. paths.Where(static path => string.Equals(Path.GetExtension(path), ".gguf", StringComparison.OrdinalIgnoreCase))];
-        if (models.Length == 0)
-        {
-            Note = paths.Count == 0 ? string.Empty : "Only .gguf model files can be added. " + Path.GetFileName(paths[0]) + " is not one.";
-            return;
-        }
-
-        foreach (string path in models)
-        {
-            bool added = await SaveAsync(
-                async () =>
-                {
-                    LocalModelListBody library = await Calls.CallAsync<LocalPathBody, LocalModelListBody>(LocalMethods.ModelAdd, new LocalPathBody(path), cancellationToken).ConfigureAwait(false);
-                    Ui.Post(() =>
-                    {
-                        Show(library);
-                        State = SettingsPageState.Ready;
-                    });
-                },
-                Path.GetFileName(path) + " was added. It is used where it lies; nothing was copied.").ConfigureAwait(false);
-            if (!added)
-            {
-                return;
-            }
-        }
-
-        if (models.Length < paths.Count)
-        {
-            Ui.Post(() => Note += " Files that are not .gguf were left out.");
-        }
-    }
+    /// <summary>Registers selected GGUF files in place.</summary>
+    public Task AddAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
+        _import.AddAsync(paths, cancellationToken);
 
     /// <summary>Pauses <paramref name="row"/>, keeping what was fetched; or resumes it when paused.</summary>
     public Task PauseOrResumeAsync(DownloadRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
-        string method = row.CanResume ? LocalMethods.DownloadResume : LocalMethods.DownloadCancel;
-        return Downloading(row, async () =>
-        {
-            DownloadBody now = await Calls.CallAsync<DownloadRefBody, DownloadBody>(method, new DownloadRefBody(row.Id), cancellationToken).ConfigureAwait(false);
-            Ui.Post(() => Follow(now));
-        });
+        return _downloads.PauseOrResumeAsync(row, cancellationToken);
     }
 
     /// <summary>Cancels <paramref name="row"/>: stops it if it runs, then forgets it and deletes what it fetched.</summary>
     public Task CancelAsync(DownloadRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
-        return Downloading(row, async () =>
-        {
-            if (row.IsRunning)
-            {
-                _ = await Calls.CallAsync<DownloadRefBody, DownloadBody>(LocalMethods.DownloadCancel, new DownloadRefBody(row.Id), cancellationToken).ConfigureAwait(false);
-            }
-
-            _ = await Calls.CallAsync<DownloadRefBody, DownloadListBody>(LocalMethods.DownloadDiscard, new DownloadRefBody(row.Id), cancellationToken).ConfigureAwait(false);
-            Ui.Post(() =>
-            {
-                _ = Downloads.Remove(row);
-                OnPropertyChanged(nameof(HasDownloads));
-            });
-        });
+        return _downloads.CancelAsync(row, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -347,7 +317,7 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
         if (envelope.Kind == EnvelopeKind.Event && string.Equals(envelope.Method, LocalMethods.DownloadProgress, StringComparison.Ordinal))
         {
             DownloadBody progress = IpcBody.Decode<DownloadBody>(envelope.Body);
-            if (IsModel(progress))
+            if (_downloads.Accepts(progress))
             {
                 Ui.Post(() => Follow(progress));
             }
@@ -365,31 +335,7 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
     public void Follow(DownloadBody download)
     {
         ArgumentNullException.ThrowIfNull(download);
-        DownloadRow? row = Downloads.FirstOrDefault(shown => string.Equals(shown.Id, download.Id, StringComparison.Ordinal));
-        if (string.Equals(download.Stage, DownloadStages.Ready, StringComparison.Ordinal))
-        {
-            if (row is not null)
-            {
-                _ = Downloads.Remove(row);
-                Note = download.Reason is { Length: > 0 } words ? words : download.Title + " is ready in your models.";
-                _made = download.Result;
-                _ = LoadAsync(CancellationToken.None);
-            }
-        }
-        else if (row is null)
-        {
-            Downloads.Insert(0, new DownloadRow(download));
-        }
-        else
-        {
-            row.Body = download;
-        }
-
-        OnPropertyChanged(nameof(HasDownloads));
-        if (State == SettingsPageState.Empty && Downloads.Count > 0)
-        {
-            State = SettingsPageState.Ready;
-        }
+        _downloads.Follow(download);
     }
 
     private void Show(LocalModelListBody library)
@@ -422,33 +368,10 @@ public sealed partial class LocalModelsViewModel : SettingsPageModel
         Count = Models.Count;
     }
 
-    private async Task<bool> Change(LocalModelRow row, Func<Task<LocalSettingsBody>> call, string done = "Saved")
+    private Task<bool> Change(LocalModelRow row, Func<Task<LocalSettingsBody>> call, string done = "Saved", string? field = null, bool reset = false)
     {
-        Ui.Post(() => row.IsBusy = true);
-        try
-        {
-            return await SaveAsync(async () =>
-            {
-                LocalSettingsBody settings = await call().ConfigureAwait(false);
-                Ui.Post(() => row.Take(settings));
-            }, done).ConfigureAwait(false);
-        }
-        finally
-        {
-            Ui.Post(() => row.IsBusy = false);
-        }
-    }
-
-    private async Task Downloading(DownloadRow row, Func<Task> call)
-    {
-        Ui.Post(() => row.IsBusy = true);
-        try
-        {
-            _ = await SaveAsync(call, string.Empty).ConfigureAwait(false);
-        }
-        finally
-        {
-            Ui.Post(() => row.IsBusy = false);
-        }
+        return CanChange && Models.Contains(row)
+            ? row.ApplyAsync(Ui, call, words => Note = words, done, field, reset)
+            : Task.FromResult(false);
     }
 }

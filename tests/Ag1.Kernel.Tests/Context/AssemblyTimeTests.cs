@@ -91,11 +91,9 @@ public sealed class AssemblyTimeTests
     [Fact]
     public void The_system_prompt_is_the_text_that_was_reviewed()
     {
-        // Changing the prompt changes every request of every session. This pin makes that a deliberate act. The working habits and
-        // batching lines of the second live campaign of 2026-12-04 (row D-P8-72); the working-state lines and the one calm sentence on tool
-        // results of the model-seat review (rows D-P8-102 and D-P8-104); the sentence on showing a picture (row D-P8-110) and the build
-        // habit that limits one call, never a file's length (row D-P8-113).
-        Assert.Equal("sha256:c7af8e2baa46cf8dabee5fde9514ff808b76f77e5e989c22d6486f77fea9a71b", SystemPrompt.Digest.ToString());
+        // The compact prompt preserves tool boundaries, approval handling and working-state instructions
+        // while fitting the original chat, goal and reviewer budgets. A change affects every replay.
+        Assert.Equal("sha256:c65eec294d51b301c3370e854bebdebe626006066745e2773b352aa3f8e2371d", SystemPrompt.Digest.ToString());
     }
 
     /// <summary>A session with 2,000 messages: 500 turns of a prompt, a call, its result and a closing answer.</summary>

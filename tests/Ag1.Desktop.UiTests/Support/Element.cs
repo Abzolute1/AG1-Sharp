@@ -47,9 +47,12 @@ internal sealed record Element(IUIAutomationElement Native, string AutomationId,
     /// Every element under <paramref name="root"/>, in tree order, that is on screen. One that leaves the tree while it is
     /// read is not there: the change that removed it raises an event, and the caller's wait reads the tree again.
     /// </summary>
-    public static IReadOnlyList<Element> Visible(Uia uia, IUIAutomationElement root)
+    public static IReadOnlyList<Element> Visible(Uia uia, IUIAutomationElement root) =>
+        Visible(root, uia.Automation.CreateTrueCondition());
+
+    private static List<Element> Visible(IUIAutomationElement root, IUIAutomationCondition condition)
     {
-        IUIAutomationElementArray found = root.FindAll(TreeScope.TreeScope_Descendants, uia.Automation.CreateTrueCondition());
+        IUIAutomationElementArray found = root.FindAll(TreeScope.TreeScope_Descendants, condition);
         var elements = new List<Element>(found.Length);
         for (int index = 0; index < found.Length; index++)
         {
@@ -72,7 +75,10 @@ internal sealed record Element(IUIAutomationElement Native, string AutomationId,
 
     /// <summary>The visible element with <paramref name="automationId"/>, or null.</summary>
     public static Element? Find(Uia uia, IUIAutomationElement root, string automationId) =>
-        Visible(uia, root).FirstOrDefault(element => string.Equals(element.AutomationId, automationId, StringComparison.Ordinal));
+        // Ask UI Automation to narrow the query before crossing the process boundary for
+        // each property. Inspect all matches since a cached page can have a hidden copy.
+        Visible(root, uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, automationId))
+            .FirstOrDefault(element => string.Equals(element.AutomationId, automationId, StringComparison.Ordinal));
 
     /// <summary>Its help text, read when asked: a tooltip's words the app gives UI Automation too.</summary>
     public string HelpText => Text(Native.CurrentHelpText);

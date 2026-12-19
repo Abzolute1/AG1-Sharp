@@ -58,7 +58,11 @@ internal sealed class CatalogRowView : UserControl
         AutomationProperties.SetName(this, row.AccessibleName);
         AutomationProperties.SetAutomationId(_download, row.AutomationId + ".download");
         AutomationProperties.SetName(_download, "Download " + row.Title + " " + row.Quantisation + ", " + row.Size);
-        row.PropertyChanged += OnRowChanged;
+        Loaded += (_, _) =>
+        {
+            row.PropertyChanged += OnRowChanged;
+            Show();
+        };
         Unloaded += (_, _) => row.PropertyChanged -= OnRowChanged;
         Show();
     }
@@ -67,6 +71,7 @@ internal sealed class CatalogRowView : UserControl
 
     private void Show()
     {
+        AutomationProperties.SetName(this, _row.AccessibleName);
         _download.Visibility = _row.CanDownload ? Visibility.Visible : Visibility.Collapsed;
         _state.Text = _row.InLibrary ? "In your models" : _row.IsStarted ? "Downloading" : string.Empty;
         _state.Visibility = _row.CanDownload ? Visibility.Collapsed : Visibility.Visible;

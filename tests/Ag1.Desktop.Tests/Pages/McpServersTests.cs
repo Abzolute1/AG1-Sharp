@@ -150,7 +150,10 @@ public sealed class McpServersTests
         page.ToggleForm();
         McpAddForm form = page.Form;
         Assert.True(form.IsOpen);
+        form.TestFolder = FolderSamples.Folders[1].WorkspaceId;
         (form.Name, form.Program, form.Arguments, form.MayChangeFiles) = ("tickets", "\"C:\\tools\\tickets mcp.exe\"", "--project \"Team Alpha\" --fast", true);
+        await page.TestFormAsync([], Ct);
+        Assert.Equal(FolderSamples.Folders[1].WorkspaceId, ((McpTestBody)host.Sent[^1].Body).WorkspaceId);
         McpSecretField token = form.AddSecret();
         token.Name = "TICKETS_TOKEN";
         _ = form.AddSecret();
@@ -158,17 +161,19 @@ public sealed class McpServersTests
         Assert.True(await page.AddAsync(["  " + Canary + "\r\n", string.Empty], Ct));
 
         var set = (SecretSetBody)host.Sent.Single(static sent => string.Equals(sent.Method, UiMethods.SecretSet, StringComparison.Ordinal)).Body;
-        Assert.Equal(("provider", "mcp.tickets.tickets_token"), (set.Kind, set.Name));
+        Assert.Equal("provider", set.Kind);
+        Assert.StartsWith("mcp.tickets.tickets_token.", set.Name, StringComparison.Ordinal);
         Assert.All(set.ValueBase64.ToArray(), static b => Assert.Equal(0, b));
         McpRegisterBody added = (McpRegisterBody)host.Sent.Single(static sent => string.Equals(sent.Method, UiMethods.McpAdd, StringComparison.Ordinal)).Body;
         Assert.Null(added.Http);
         Assert.Equal(("tickets", "C:\\tools\\tickets mcp.exe", "T2"), (added.Stdio!.Name, added.Stdio.Executable, added.Stdio.Tier));
         Assert.Equal(["--project", "Team Alpha", "--fast"], added.Stdio.Arguments, StringComparer.Ordinal);
-        Assert.Equal("mcp.tickets.tickets_token", added.Stdio.Variables!["TICKETS_TOKEN"]);
+        Assert.Equal(set.Name, added.Stdio.Variables!["TICKETS_TOKEN"]);
         Assert.DoesNotContain(host.Sent, sent => sent.Body.ToString()!.Contains(Canary, StringComparison.Ordinal));
 
         McpServerRow row = page.Servers.Single(static row => string.Equals(row.Name, "tickets", StringComparison.Ordinal));
         Assert.True(row.IsOpen);
+        Assert.Equal(1, row.FolderIndex);
         Assert.Equal(StateTone.Fine, row.TestTone);
         Assert.Equal((false, string.Empty), (form.IsOpen, form.Name));
         Assert.Equal("tickets was added. It is being tested now.", page.Note);
@@ -202,9 +207,73 @@ public sealed class McpServersTests
 
         McpRegisterBody added = (McpRegisterBody)host.Sent.Single(static sent => string.Equals(sent.Method, UiMethods.McpAdd, StringComparison.Ordinal)).Body;
         McpHeaderBody sentHeader = Assert.Single(added.Http!.Headers!);
-        Assert.Equal(("Authorization", "mcp.docs.authorization", (string?)null), (sentHeader.Name, sentHeader.Secret, sentHeader.Prefix));
+        Assert.Equal(("Authorization", (string?)null), (sentHeader.Name, sentHeader.Prefix));
+        Assert.StartsWith("mcp.docs.authorization.", sentHeader.Secret, StringComparison.Ordinal);
         Assert.Equal("https://docs.example.com/mcp", added.Http.Endpoint);
         Assert.Equal(["An address", "docs.example.com"], page.Servers.Single(static row => string.Equals(row.Name, "docs", StringComparison.Ordinal)).Line, StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refused_registration_cleans_only_this_attempt_and_reports_a_refused_cleanup(bool approveCleanup)
+    {
+        (McpServersViewModel page, SampleSettingsCalls host) = Make();
+        await page.LoadAsync(Ct);
+        page.ToggleForm();
+        (page.Form.Name, page.Form.IsProgram, page.Form.Address) = ("docs", false, "https://example.org/mcp");
+        page.Form.AddSecret().Name = "Authorization";
+        _ = host.Refuse(UiMethods.McpAdd, "Registration denied", Domain.Errors.ErrorCodes.ActionDenied.Value);
+        if (!approveCleanup)
+        {
+            _ = host.Refuse(UiMethods.SecretDelete, "Keep key");
+        }
+
+        Assert.False(await page.AddAsync([Canary], Ct));
+        var set = (SecretSetBody)host.Sent.Single(static call => call.Method is UiMethods.SecretSet).Body;
+        var removed = (SecretRefBody)host.Sent.Single(static call => call.Method is UiMethods.SecretDelete).Body;
+        Assert.StartsWith("mcp.docs.authorization.", set.Name, StringComparison.Ordinal);
+        Assert.Equal(set.Name, removed.Name);
+        Assert.Equal(!approveCleanup, page.Form.Problem.Contains(set.Name, StringComparison.Ordinal));
+        Assert.DoesNotContain(Canary, page.Form.Problem, StringComparison.Ordinal);
+        Assert.False(page.Form.IsBusy);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_lost_reply_cleans_only_keys_that_cannot_belong_to_a_registered_server(bool registering)
+    {
+        (McpServersViewModel page, SampleSettingsCalls host) = Make();
+        await page.LoadAsync(Ct);
+        page.ToggleForm();
+        (page.Form.Name, page.Form.IsProgram, page.Form.Address) = ("docs", false, "https://example.org/mcp");
+        page.Form.AddSecret().Name = "Authorization";
+        if (registering)
+        {
+            _ = host.On<McpRegisterBody, McpServerBody>(UiMethods.McpAdd, static _ => throw new IOException("Lost reply"));
+        }
+        else
+        {
+            _ = host.On<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, static _ => throw new IOException("Lost reply"));
+        }
+
+        Assert.False(await page.AddAsync([Canary], Ct));
+        var set = (SecretSetBody)host.Sent.Single(static call => call.Method is UiMethods.SecretSet).Body;
+        if (registering)
+        {
+            Assert.DoesNotContain(host.Sent, static call => call.Method is UiMethods.SecretDelete);
+            Assert.Contains(set.Name, page.Form.Problem, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.DoesNotContain(host.Sent, static call => call.Method is UiMethods.McpAdd);
+            var removed = (SecretRefBody)host.Sent.Single(static call => call.Method is UiMethods.SecretDelete).Body;
+            Assert.Equal(set.Name, removed.Name);
+        }
+
+        Assert.DoesNotContain(Canary, page.Form.Problem, StringComparison.Ordinal);
+        Assert.False(page.Form.IsBusy);
     }
 
     [Fact]
@@ -243,6 +312,26 @@ public sealed class McpServersTests
         Assert.Equal("Only the owner's window can add, test or remove servers. This window shows them.", page.ReadOnlyWords);
         Assert.Equal("Only the owner's window can test a server.", notes.TestWords);
         Assert.Equal([UiMethods.McpList, UiMethods.WorkspaceList], host.Sent.Select(static sent => sent.Method), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, "NOTES_KEY", "notes_key")]
+    [InlineData(true, "NOTES_KEY", "NOTES_KEY")]
+    [InlineData(false, "Authorization", "AUTHORIZATION")]
+    public void Ambiguous_secret_names_are_rejected_before_saving(bool program, string first, string second)
+    {
+        var form = new McpAddForm { Name = "notes", IsProgram = program, Program = @"C:\tools\notes.exe", Address = "https://example.com" };
+        form.AddSecret().Name = first;
+        form.AddSecret().Name = second;
+        Assert.Contains("only once", form.Check(["test-value", "another-value"]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Program_arguments_preserve_literal_quotes_and_trailing_slashes_and_reject_an_unfinished_quote()
+    {
+        Assert.Equal(["--json", "{\"a\":1}", @"C:\two words\"], McpAddForm.Split("--json \"{\\\"a\\\":1}\" \"C:\\two words\\\\\""), StringComparer.Ordinal);
+        var form = new McpAddForm { Name = "notes", IsProgram = true, Program = @"C:\tools\notes.exe", Arguments = "--label \"unfinished" };
+        Assert.Contains("quote", form.Check([]), StringComparison.Ordinal);
     }
 
     [Fact]

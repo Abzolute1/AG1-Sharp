@@ -2,9 +2,15 @@
 # permissions are the least each job needs; no job of a pull request is given a secret.
 name: arm64
 
-# Started by hand for now: this workflow has not yet been made to pass on GitHub's machines.
 on:
   workflow_dispatch:
+  push:
+    branches: ['release/**']
+    paths:
+      - '.github/workflows/arm64.yml'
+      - 'tests/NativeTestRuntime.props'
+      - 'tests/*Binary.proj'
+      - 'tests/*Binary.targets'
 
 permissions:
   contents: read
@@ -28,18 +34,20 @@ jobs:
       # The only online step: fills the package cache. Everything after it runs offline.
       - name: Bootstrap restore
         run: |
-          dotnet restore Ag1.slnx
+          dotnet restore Ag1.slnx --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet tool restore
 
-      # AC-8.02: the native executables published with 0 warnings, and the probe matrix, on ARM64. The install test of exam
-      # section D is not built yet (the exam report), so it is not run here.
       - name: Publish the native executables
         run: |
-          dotnet publish src/Ag1.Cli/Ag1.Cli.csproj -c Release -r win-arm64 -warnaserror
-          dotnet publish src/Ag1.Host/Ag1.Host.csproj -c Release -r win-arm64 -warnaserror
-          dotnet publish src/Ag1.ToolHost/Ag1.ToolHost.csproj -c Release -r win-arm64 -warnaserror
-          dotnet publish src/Ag1.Probe/Ag1.Probe.csproj -c Release -r win-arm64 -warnaserror
-          dotnet publish src/Ag1.JournalTool/Ag1.JournalTool.csproj -c Release -r win-arm64 -warnaserror
+          foreach ($name in 'Cli', 'Host', 'ToolHost', 'Probe', 'JournalTool') {
+            dotnet publish "src/Ag1.$name/Ag1.$name.csproj" -c Release -r win-arm64 -warnaserror --no-restore
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Probe matrix
-        run: dotnet test --project tests/Ag1.Probe.Tests/Ag1.Probe.Tests.csproj -c Release -- --filter-namespace Ag1.Probe.Tests.Probe
+        run: |
+          $project = 'tests/Ag1.Probe.Tests/Ag1.Probe.Tests.csproj'
+          $native = dotnet msbuild $project -nologo -getProperty:Ag1TestRuntime
+          if ($LASTEXITCODE -or $native -ne 'win-arm64') { throw 'Native ARM64 test helpers are required.' }
+          dotnet test --project $project -c Release --no-restore -- --filter-namespace Ag1.Probe.Tests.Probe

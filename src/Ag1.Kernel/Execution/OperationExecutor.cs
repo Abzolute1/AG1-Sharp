@@ -56,7 +56,7 @@ internal sealed class OperationExecutor
         };
         // Under a goal the proposal names its tier, which the journal checks while the goal is planned (schema 6, D1;
         // plan revision 43, G3). Without a goal it is left out, as it always was.
-        await _scope.Journal.AppendAsync(new OpProposed(id, request.Kind, key, ActionDigests.ComputeActionDigest(action)) { Tier = Record.ActiveGoal is null ? null : request.Tier }).ConfigureAwait(false);
+        await _scope.Journal.AppendAsync(new OpProposed(id, request.Kind, key, ActionDigests.ComputeActionDigest(action)) { Tier = Record.ActiveGoal is not null || request.Kind is "job" or "shell" ? request.Tier : null }).ConfigureAwait(false);
         OperationRecord operation = Record.Operation(id);
         if (request.AfterProposed is { } proposed)
         {
@@ -234,7 +234,7 @@ internal sealed class OperationExecutor
             {
                 ToolHostResult result = await ExecuteAsync(operation, call, request, spool, cancellationToken).ConfigureAwait(false);
                 IReadOnlyDictionary<string, BlobReference> streams = await spool.CompleteAsync().ConfigureAwait(false);
-                await SettleAsync(operation, request, result, streams, spool.Lost).ConfigureAwait(false);
+                await SettleAsync(operation, request, result, streams, spool).ConfigureAwait(false);
                 return;
             }
             catch (OperationCanceledException)
@@ -291,20 +291,24 @@ internal sealed class OperationExecutor
 
     /// <summary>Step 5: the receipt is checked against what arrived, stored, and the outcome journaled.</summary>
     /// <remarks>
-    /// A stream the blob store refused (<paramref name="lost"/>) is checked against the receipt as a stored one is, by the size and digest
+    /// A stream the blob store refused (<see cref="OutputSpool.Lost"/>) is checked against the receipt as a stored one is, by the size and digest
     /// of what arrived; the outcome is journaled with it, and nothing records it as an artifact (2026-12-11).
     /// </remarks>
-    private async Task SettleAsync(OperationRecord operation, OperationRequest request, ToolHostResult result, IReadOnlyDictionary<string, BlobReference> streams, IReadOnlyDictionary<string, BlobReference> lost)
+    private async Task SettleAsync(OperationRecord operation, OperationRequest request, ToolHostResult result, IReadOnlyDictionary<string, BlobReference> streams, OutputSpool spool)
     {
         ToolReceipt receipt = ToolReceiptCodec.Decode(result.Receipt.Span);
-        bool accounted = receipt.Streams.Count == streams.Count + lost.Count
-            && receipt.Streams.All(stream => (streams.TryGetValue(stream.Name, out BlobReference stored) || lost.TryGetValue(stream.Name, out stored)) && stored.Digest == stream.Sha256 && stored.Size == stream.Bytes);
+        bool accounted = receipt.Streams.Count == streams.Count + spool.Lost.Count
+            && receipt.Streams.All(stream => string.Equals(stream.Name, ToolStreams.Output, StringComparison.Ordinal)
+                ? spool.Command.Received is { } raw && raw.Digest == stream.Sha256 && raw.Size == stream.Bytes
+                : (streams.TryGetValue(stream.Name, out BlobReference sent) || spool.Lost.TryGetValue(stream.Name, out sent)) && sent.Digest == stream.Sha256 && sent.Size == stream.Bytes);
         if (!accounted || !string.Equals(receipt.Tool, request.ToolHostTool ?? request.Entry.Name, StringComparison.Ordinal) || ToolReceiptCodec.Digest(result.Receipt.Span) != result.ResultDigest)
         {
             throw new ToolException(ErrorCodes.ToolReceiptInvalid, "The tool host's receipt does not account for what it sent.");
         }
 
-        BlobReference stored = await ReceiptStore.StoreAsync(_scope.Ports.Blobs, result.Receipt).ConfigureAwait(false);
+        ToolReceipt wire = receipt;
+        receipt = spool.Command.ForStorage(wire);
+        BlobReference stored = await ReceiptStore.StoreAsync(_scope.Ports.Blobs, ReferenceEquals(receipt, wire) ? result.Receipt : ToolReceiptCodec.Encode(receipt)).ConfigureAwait(false);
 
         // A stopped command is not taken at its word for what it finished: where it could have changed
         // something, the effect of a cancelled operation is recorded as unknown.
@@ -316,6 +320,11 @@ internal sealed class OperationExecutor
             _ => new OpFailed(operation.Id, stored.Digest, receipt.Effect, receipt.Error?.Code ?? ErrorCodes.ToolHostFailed.Value),
         };
         var events = new List<EventPayload> { outcome };
+        if (outcome is not OpCancelled && _scope.Journal.Guard.Failure(operation.Id, receipt) is { } retry)
+        {
+            events.Add(retry);
+        }
+
         if (request.Settles is { } settles && outcome is not OpCancelled)
         {
             // After the outcome, in its batch (plan revision 41, R5).

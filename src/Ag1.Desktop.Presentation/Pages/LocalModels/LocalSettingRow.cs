@@ -85,18 +85,41 @@ public sealed partial class LocalSettingRow : ObservableObject
     }
 
     /// <summary>Takes the Host's answer for it.</summary>
-    public void Take(SettingBody body)
+    public void Take(SettingBody body) => Take(body, keepDraft: false);
+
+    internal void Take(SettingBody body, bool keepDraft)
     {
         ArgumentNullException.ThrowIfNull(body);
         Body = body;
-        Text = Shown(body);
+        if (!keepDraft)
+        {
+            Text = Shown(body);
+        }
+
         OnPropertyChanged(string.Empty);
     }
 
     /// <summary>Whether <see cref="Text"/> differs from what the Host holds, so leaving the field saves it.</summary>
-    public bool Edited => !string.Equals(Normal(Text), Normal(Shown(Body)), StringComparison.Ordinal);
+    public bool Edited => !string.Equals(ValueToSave, Normalize(Shown(Body)), StringComparison.Ordinal);
 
-    private static string Shown(SettingBody body) => Readable(body.Value ?? body.Effective ?? string.Empty);
+    internal string ValueToSave => Normalize(Text);
+
+    private string Normalize(string text)
+    {
+        string value = text.Trim();
+        if (Body.Kind is "fraction" && value.Count(static c => c == ',') == 1 && !value.Contains('.', StringComparison.Ordinal))
+        {
+            return value.Replace(',', '.');
+        }
+
+        return Body.Kind is "number" ? Normal(value) : value;
+    }
+
+    private static string Shown(SettingBody body)
+    {
+        string value = body.Value ?? body.Effective ?? string.Empty;
+        return body.Kind is "number" ? Readable(value) : value;
+    }
 
     /// <summary>A whole number with its thousands grouped ("90,000"); anything else as it is.</summary>
     private static string Readable(string value) =>
@@ -107,7 +130,11 @@ public sealed partial class LocalSettingRow : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(text);
         string trimmed = text.Trim();
-        string digits = trimmed.Replace(",", string.Empty, StringComparison.Ordinal).Replace(" ", string.Empty, StringComparison.Ordinal);
-        return long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out _) ? digits : trimmed;
+        string[] groups = trimmed.Split(',', ' ');
+        return groups.Length > 1 && groups[0].Length is >= 1 and <= 3
+            && groups.Skip(1).All(static group => group.Length == 3)
+            && groups.All(static group => group.All(char.IsAsciiDigit))
+            ? string.Concat(groups)
+            : trimmed;
     }
 }

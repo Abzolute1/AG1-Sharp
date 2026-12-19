@@ -22,7 +22,7 @@ internal sealed class PackageInstaller(IUserPrograms programs)
 
     /// <summary>Installs <paramref name="package"/> of <paramref name="entry"/> and answers how to start it.</summary>
     /// <exception cref="McpException">The installer is missing, failed, or the package holds no program to start.</exception>
-    public async Task<InstalledProgram> InstallAsync(CatalogEntry entry, CatalogPackage package, PackagePlan plan, PackageFacts facts, WorkspaceId workspace, IReadOnlyDictionary<string, string> values, IReadOnlyList<string> environment, CancellationToken cancellationToken)
+    public async Task<InstalledProgram> InstallAsync(CatalogEntry entry, CatalogPackage package, PackagePlan plan, PackageFacts facts, WorkspaceId workspace, bool requiresContainedNode, IReadOnlyDictionary<string, string> values, IReadOnlyList<string> environment, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(package);
@@ -34,8 +34,13 @@ internal sealed class PackageInstaller(IUserPrograms programs)
             case PackageKind.Npm:
                 string node = facts.Node ?? throw Failed("Node.js was not found on this PC. Install it from nodejs.org, then add the server again.");
                 string cli = facts.NpmCli ?? throw Failed("npm was not found beside Node.js. Repair the Node.js install, then add the server again.");
-                string folder = await EnsureAsync(facts.Root, entry, plan.Version!, inPlace: false, (partial, token) => RunAsync(workspace, node, [cli, "install", "--prefix", partial, "--no-audit", "--no-fund", "--ignore-scripts", "--save-exact", "--loglevel=error", package.Identifier + "@" + plan.Version], null, "npm", token), cancellationToken).ConfigureAwait(false);
-                return new InstalledProgram(node, [NpmEntry(folder, package.Identifier), .. arguments], folder);
+                string folder = await EnsureAsync(facts.Root, entry, plan.Version!, inPlace: false, async (partial, token) =>
+                {
+                    await RunAsync(workspace, node, [cli, "install", "--prefix", partial, "--no-audit", "--no-fund", "--ignore-scripts", "--save-exact", "--loglevel=error", package.Identifier + "@" + plan.Version], null, "npm", token).ConfigureAwait(false);
+                    _ = NpmProgramOf(partial, package.Identifier, facts, requiresContainedNode);
+                }, cancellationToken).ConfigureAwait(false);
+                NpmProgram admitted = NpmProgramOf(folder, package.Identifier, facts, requiresContainedNode);
+                return new InstalledProgram(admitted.Runtime.Path, [admitted.Entry, .. arguments], folder);
             case PackageKind.Python:
                 string uv = facts.Uv ?? throw Failed("uv was not found on this PC. Install it from docs.astral.sh/uv, then add the server again.");
                 string tools = await EnsureAsync(facts.Root, entry, plan.Version!, inPlace: true, (partial, token) => RunAsync(workspace, uv, ["tool", "install", "--force", "--no-build", package.Identifier + "==" + plan.Version], UvFolders(partial), "uv", token), cancellationToken).ConfigureAwait(false);
@@ -109,7 +114,7 @@ internal sealed class PackageInstaller(IUserPrograms programs)
     }
 
     /// <summary>The script an npm package names as its program, inside its own folder.</summary>
-    private static string NpmEntry(string folder, string identifier)
+    private static NpmProgram NpmProgramOf(string folder, string identifier, PackageFacts facts, bool requiresContainedNode)
     {
         string package = Path.Combine(folder, "node_modules", Path.Combine(identifier.Split('/')));
         string described = Path.Combine(package, "package.json");
@@ -120,6 +125,12 @@ internal sealed class PackageInstaller(IUserPrograms programs)
 
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(described));
         string? relative = null;
+        string? engine = null;
+        if (document.RootElement.TryGetProperty("engines", out JsonElement engines) && engines.ValueKind == JsonValueKind.Object
+            && engines.TryGetProperty("node", out JsonElement node) && node.ValueKind == JsonValueKind.String)
+        {
+            engine = node.GetString();
+        }
         if (document.RootElement.TryGetProperty("bin", out JsonElement bin))
         {
             string own = identifier[(identifier.LastIndexOf('/') + 1)..];
@@ -129,10 +140,43 @@ internal sealed class PackageInstaller(IUserPrograms programs)
         }
 
         string script = relative is null ? string.Empty : Path.GetFullPath(Path.Combine(package, relative));
-        return relative is not null && script.StartsWith(Path.GetFullPath(package) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(script)
-            ? script
-            : throw Failed($"{identifier} names no program to start inside its own folder.");
+        if (relative is null || !script.StartsWith(Path.GetFullPath(package) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !File.Exists(script))
+        {
+            throw Failed($"{identifier} names no program to start inside its own folder.");
+        }
+
+        NodeRuntime runtime = NodeFor(identifier, engine, facts, requiresContainedNode);
+        return new NpmProgram(script, runtime);
     }
+
+    private static NodeRuntime NodeFor(string identifier, string? engine, PackageFacts facts, bool requiresContainedNode)
+    {
+        IReadOnlyList<NodeRuntime> candidates = facts.Runtimes;
+        if (candidates.Count == 0)
+        {
+            throw Failed("Node.js was not found on this PC. Install it from nodejs.org, then add the server again.");
+        }
+
+        if (engine is not null && !NodeEngines.IsValid(engine, out string? rangeRefusal))
+        {
+            throw Failed($"{identifier} has {rangeRefusal}; AG1 did not register it.");
+        }
+
+        IEnumerable<NodeRuntime> available = requiresContainedNode ? candidates.Where(static candidate => candidate.Contained) : candidates;
+        NodeRuntime? selected = available.FirstOrDefault(candidate => engine is null || candidate.Version is { } version && NodeEngines.Satisfies(engine, version, out _));
+        if (selected is not null)
+        {
+            return selected;
+        }
+
+        string seen = string.Join(", ", candidates.Select(static candidate => candidate.Version is { } version ? version + " at " + candidate.Path : "an unversioned Node at " + candidate.Path));
+        string scope = requiresContainedNode ? " open to sandboxes" : string.Empty;
+        throw Failed(engine is null
+            ? $"No Node.js runtime{scope} is available to run {identifier}."
+            : $"{identifier} requires Node.js {engine}, but AG1 found {seen}. Install a compatible Node.js release{scope}, then add the server again.");
+    }
+
+    private sealed record NpmProgram(string Entry, NodeRuntime Runtime);
 
     /// <summary>The program uv put in the tool folder's <c>bin</c>: the one there, or the one named as the package is.</summary>
     private static string PythonEntry(string folder, string identifier)

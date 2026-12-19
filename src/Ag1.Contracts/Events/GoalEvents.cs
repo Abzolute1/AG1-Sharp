@@ -322,7 +322,12 @@ public sealed record GoalResumed(GoalId GoalId, GoalBudgets? Budgets = null) : E
 /// waits for the owner as a stalled goal does, with no reason of a stall: nothing continues it until the owner resumes or cancels it.
 /// </summary>
 /// <param name="GoalId">The goal.</param>
-public sealed record GoalPaused(GoalId GoalId) : EventPayload;
+public sealed record GoalPaused(GoalId GoalId) : EventPayload
+{
+    /// <summary>The harness could not admit the next automatic turn. Absent for an owner's pause.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ContinuationRefused { get; init; }
+}
 
 /// <summary><c>goal.review_accepted</c>: the user accepted a goal that required review; it is <c>Completed</c>.</summary>
 /// <param name="GoalId">The goal.</param>

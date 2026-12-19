@@ -76,6 +76,9 @@ internal sealed class ComposerControls
     /// <summary>Opens the model menu from its button.</summary>
     public void OpenModel() => _model.Open();
 
+    /// <summary>Reads the model for the selected session, or for the next new session when none is open.</summary>
+    public void RefreshModel() => _model.Refresh();
+
     /// <summary>Opens the access menu from its button.</summary>
     public void OpenAccess() => _access.Open();
 }

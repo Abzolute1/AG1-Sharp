@@ -65,7 +65,7 @@ public sealed class LocalModelReadyTests : IDisposable
     }
 
     [Fact]
-    public async Task A_session_whose_saved_model_no_longer_exists_still_opens_and_takes_the_model_there_is()
+    public async Task A_session_whose_saved_model_no_longer_exists_stays_unbound_until_the_owner_chooses_a_replacement()
     {
         string file = OwnersFolder(withServer: true);
         await using HostBench bench = await LocalBench.StartAsync(new LocalComposition(Machine: static () => LocalBench.OwnersPc, DownloadFolder: Path.Combine(_root, "downloads"), LocalServerFile: file));
@@ -78,7 +78,10 @@ public sealed class LocalModelReadyTests : IDisposable
         await owner.CallAsync<ModelRemoveBody, ModelListBody>(UiMethods.ModelRemove, new ModelRemoveBody("gone"));
         ModelListBody listed = await owner.CallAsync<ModelListRequestBody, ModelListBody>(UiMethods.ModelList, new ModelListRequestBody(session.SessionId));
 
-        Assert.Equal("local", listed.InUse);
+        Assert.Null(listed.InUse);
+        Assert.Contains("choose a model", listed.Problem, StringComparison.Ordinal);
+        ModelListBody restored = await owner.CallAsync<ModelSetBody, ModelListBody>(UiMethods.ModelSet, new ModelSetBody("local", session.SessionId));
+        Assert.Equal("local", restored.InUse);
     }
 
     [Theory]

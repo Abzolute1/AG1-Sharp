@@ -116,19 +116,33 @@ internal static class SettingsNav
         }
     }
 
+    // A library refresh must not remove the focused navigation button.
+    internal static void SetCount(Button row, SettingsSection page, int? count)
+    {
+        if (row.Content is Grid words)
+        {
+            if (words.Children.OfType<TextBlock>().FirstOrDefault(static item => Grid.GetColumn(item) == 2) is { } previous)
+            {
+                _ = words.Children.Remove(previous);
+            }
+
+            if (count is { } number)
+            {
+                var counted = new TextBlock { Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture), Style = Style("Ag1TextHelp"), VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(counted, 2);
+                words.Children.Add(counted);
+            }
+        }
+
+        AutomationProperties.SetName(row, page.Label + (count is { } many ? ", " + many.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty));
+    }
+
     private static Grid Row(SettingsSection page, bool shown, int? count, Action<string> chosen)
     {
         Grid words = Words(Icon(page.Icon, 16), page.Label, shown);
-        if (count is { } number)
-        {
-            var counted = new TextBlock { Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture), Style = Style("Ag1TextHelp"), VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(counted, 2);
-            words.Children.Add(counted);
-        }
-
         var row = new Button { Style = Style(shown ? "Ag1SettingsNavShown" : "Ag1SettingsNav"), Content = words };
         AutomationProperties.SetAutomationId(row, page.AutomationId);
-        AutomationProperties.SetName(row, page.Label + (count is { } many ? ", " + many.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty));
+        SetCount(row, page, count);
         AutomationProperties.SetItemStatus(row, shown ? "shown" : string.Empty);
         string name = page.Page;
         row.Click += (_, _) => chosen(name);

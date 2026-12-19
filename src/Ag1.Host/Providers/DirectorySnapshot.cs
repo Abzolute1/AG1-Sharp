@@ -22,7 +22,7 @@ internal sealed record DirectorySnapshot(IReadOnlyList<ProviderView> Providers)
     public DirectoryModel? Find(ProviderProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        return Models.FirstOrDefault(model => model.Profile is { } own && string.Equals(own.Origin, profile.Origin, StringComparison.Ordinal) && string.Equals(own.Model, profile.Model, StringComparison.Ordinal))
+        return Models.FirstOrDefault(model => model.Profile is { } own && string.Equals(CustomServers.Root(own.BaseUrl), CustomServers.Root(profile.BaseUrl), StringComparison.Ordinal) && string.Equals(own.Model, profile.Model, StringComparison.Ordinal))
             ?? (profile.Local ? Providers.FirstOrDefault(provider => provider.PerServer && string.Equals(provider.Origin, profile.Origin, StringComparison.Ordinal))?.Models is [var first, ..] ? first : null : null);
     }
 

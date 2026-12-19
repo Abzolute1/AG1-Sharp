@@ -8,4 +8,11 @@ namespace Ag1.Host.Mcp.Catalog;
 /// <param name="NodeContained">Whether Node.js's folder is open to sandboxes (a toolchain grant).</param>
 /// <param name="Root">The folder packages are installed into.</param>
 /// <param name="RootContained">Whether that folder is open to sandboxes.</param>
-internal sealed record PackageFacts(string? Node, string? NpmCli, string? Uv, string? Docker, bool NodeContained, string Root, bool RootContained);
+/// <param name="NodeRuntimes">Every stable Node.js runtime AG1 found, in discovery order. Null preserves a test or composition's single <paramref name="Node"/>.</param>
+internal sealed record PackageFacts(string? Node, string? NpmCli, string? Uv, string? Docker, bool NodeContained, string Root, bool RootContained, IReadOnlyList<NodeRuntime>? NodeRuntimes = null)
+{
+    /// <summary>The discovered runtimes, or the legacy primary runtime when a test gives just that one.</summary>
+    public IReadOnlyList<NodeRuntime> Runtimes => NodeRuntimes is { Count: > 0 }
+        ? NodeRuntimes
+        : Node is null ? [] : [new NodeRuntime(Node, Version: null, NpmCli, NodeContained)];
+}

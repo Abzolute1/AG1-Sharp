@@ -112,7 +112,7 @@ public sealed class HostProviderDirectory : IProviderDirectory
     }
 
     /// <inheritdoc />
-    public async Task<ProviderAnswer> SetAddressAsync(Uri address, string key, CancellationToken cancellationToken)
+    public async Task<ProviderAnswer> SetAddressAsync(Uri address, string key, string? existing, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentNullException.ThrowIfNull(key);
@@ -124,7 +124,7 @@ public sealed class HostProviderDirectory : IProviderDirectory
         byte[] bytes = Encoding.UTF8.GetBytes(key);
         try
         {
-            ProviderBody kept = await _connection.CallAsync<ProviderSetKeyBody, ProviderBody>(UiMethods.ProviderSetKey, new ProviderSetKeyBody(ProviderFacts.Address, bytes, address), cancellationToken).ConfigureAwait(false);
+            ProviderBody kept = await _connection.CallAsync<ProviderSetKeyBody, ProviderBody>(UiMethods.ProviderSetKey, new ProviderSetKeyBody(existing ?? ProviderWords.AddServer, bytes, address), cancellationToken).ConfigureAwait(false);
             return Answer(kept);
         }
         catch (HostCallException refused)
@@ -172,6 +172,7 @@ public sealed class HostProviderDirectory : IProviderDirectory
         {
             Local = string.Equals(provider.Kind, ProviderWords.Local, StringComparison.Ordinal),
             NeedsAddress = string.Equals(provider.Kind, ProviderWords.Address, StringComparison.Ordinal),
+            ServerUrl = provider.ServerUrl,
             SupportNote = provider.SupportNote,
         };
     }

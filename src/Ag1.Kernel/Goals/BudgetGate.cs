@@ -76,7 +76,7 @@ internal static class BudgetGate
 
     /// <summary>Why nothing more runs: a goal the owner paused, or one paused at a limit, is called paused (row D-P8-115); others stalled.</summary>
     private static string StalledMessage(GoalRecord goal) =>
-        $"Goal {TypedId.Format(goal.Id)} is {(goal.Paused || goal.StallReason == StallReason.BudgetExhausted ? "paused" : "stalled")} ({Explain(goal.StallReason)}); nothing more runs for it until the user resumes it or cancels it.";
+        $"Goal {TypedId.Format(goal.Id)} is {(goal.Paused || goal.StallReason == StallReason.BudgetExhausted ? "paused" : "stalled")} ({Why(goal)}); nothing more runs for it until the user resumes it or cancels it.";
 
     /// <summary>
     /// The reservation of a model request as <see cref="Request"/> makes it; when what is left of the goal's tokens cannot pay for it,
@@ -134,7 +134,10 @@ internal static class BudgetGate
             + (limits.LimitsTime ? FormattableString.Invariant($"{elapsedMs / 1_000}s/{limits.WallClockMs / 1_000}s") : "unrestricted");
     }
 
-    /// <summary>What a stall's reason means, in words; null is the owner's pause (row D-P8-115).</summary>
+    /// <summary>Why this goal stopped, including a pause when the next turn could not be admitted.</summary>
+    public static string Why(GoalRecord goal) =>
+        goal.ContinuationRefused ? "the next automatic turn could not start" : Explain(goal.StallReason);
+
     public static string Explain(StallReason? reason) => reason switch
     {
         StallReason.NoProgress => "three turns in a row made no progress",

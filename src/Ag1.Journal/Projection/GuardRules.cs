@@ -51,7 +51,8 @@ internal static class GuardRules
     private static void Block(GuardBlocked blocked, SessionRow session, in EventContext context, JournalTables tables)
     {
         RequireTool(blocked.Tool);
-        DateTimeOffset since = context.OccurredUtc - Freshness;
+        TimeSpan window = GuardObserved.WindowFor(blocked.Tool, Freshness);
+        DateTimeOffset since = context.OccurredUtc - window;
         bool seenTwice = tables.Guard.Recent(session.SessionId)
             .Where(record => record.ObservedUtc >= since
                 && string.Equals(record.Tool, blocked.Tool, StringComparison.Ordinal)
@@ -61,7 +62,7 @@ internal static class GuardRules
             .Any(static results => results.Count() >= 2);
         if (!seenTwice)
         {
-            throw Reject.Precondition($"The repetition guard blocks a call of {blocked.Tool} only when its last {Records} records within {Freshness.TotalSeconds:0} s hold it twice with the same result.");
+            throw Reject.Precondition($"The repetition guard blocks a call of {blocked.Tool} only when its last {Records} records within {window.TotalSeconds:0} s hold it twice with the same result.");
         }
 
         tables.Guard.Insert(new GuardObservationRow(

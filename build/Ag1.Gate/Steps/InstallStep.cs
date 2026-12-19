@@ -63,13 +63,13 @@ internal sealed class InstallStep : GateStep
     [SupportedOSPlatform("windows")]
     private sealed class IsolatedInstall(GateContext context, string runner, string directory)
     {
-        private readonly HashSet<string> _credentialsBefore = new(StringComparer.Ordinal);
+        private bool _ownsTestTargets;
 
         public List<string> Findings { get; } = [];
 
         private string Payload => Path.Combine(directory, "payload");
 
-        private string Profile => Path.Combine(directory, "profile");
+        private string Profile { get; } = Path.Combine(directory, "profile-" + context.Ids.Next().ToString("x32", CultureInfo.InvariantCulture)[^12..]);
 
         private string Workspace => Path.Combine(directory, "workspace");
 
@@ -127,7 +127,13 @@ internal sealed class InstallStep : GateStep
         public async Task<string?> PurgedAsync(CancellationToken cancellationToken)
         {
             SortedDictionary<string, string> before = await SnapshotAsync(cancellationToken).ConfigureAwait(false);
-            _credentialsBefore.UnionWith(before.Keys.Where(static key => key.StartsWith("credential ", StringComparison.Ordinal)));
+            var scope = new InstallCredentialScope(DataRoot);
+            if (before.Keys.Any(key => key.StartsWith("credential ", StringComparison.Ordinal) && scope.Contains(key["credential ".Length..])))
+            {
+                return "the isolated install's credential scope is already in use";
+            }
+
+            _ownsTestTargets = true;
             string? problem = await InstallAsync(cancellationToken).ConfigureAwait(false)
                 ?? await UseAsync(goal: true, cancellationToken).ConfigureAwait(false)
                 ?? await UninstallAsync(purge: true, cancellationToken).ConfigureAwait(false);
@@ -158,13 +164,18 @@ internal sealed class InstallStep : GateStep
             }
 
             IReadOnlyList<string> differences = InstallSnapshot.Differences(before, await SnapshotAsync(cancellationToken).ConfigureAwait(false));
-            string dataRoot = "folder " + Path.GetRelativePath(Profile, DataRoot);
-            string[] others = [.. differences.Where(line => !(line.StartsWith("added: " + dataRoot, StringComparison.Ordinal) || line.StartsWith("added: file " + Path.GetRelativePath(Profile, DataRoot), StringComparison.Ordinal) || line.StartsWith("added: credential ", StringComparison.Ordinal)))];
+            var scope = new InstallCredentialScope(DataRoot);
+            string dataRoot = Path.GetRelativePath(Profile, DataRoot);
+            bool IsKeptData(string line) =>
+                string.Equals(line, "added: folder " + dataRoot, StringComparison.Ordinal)
+                || line.StartsWith("added: folder " + dataRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || line.StartsWith("added: file " + dataRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+            string[] others = [.. differences.Where(line => !IsKeptData(line) && !(line.StartsWith("added: credential ", StringComparison.Ordinal) && scope.IsTestTarget(line["added: credential ".Length..])))];
             string[] kept = [.. differences.Where(static line => line.StartsWith("added: credential ", StringComparison.Ordinal)).Select(static line => line["added: credential ".Length..])];
             string[] unlisted = [.. kept.Where(name => !uninstalled.Output.Contains(name, StringComparison.Ordinal))];
             bool dataListed = uninstalled.Output.Contains(DataRoot, StringComparison.OrdinalIgnoreCase);
             Findings.Add(string.Create(CultureInfo.InvariantCulture, $"EX-D3: uninstall kept the data root and {kept.Length} key(s), and listed {(dataListed ? "the data root" : "not the data root")} and {kept.Length - unlisted.Length} of them"));
-            return others.Length == 0 && kept.Length > 0 && unlisted.Length == 0 && dataListed
+            return others.Length == 0 && kept.Length == 2 && unlisted.Length == 0 && dataListed
                 ? null
                 : $"EX-D3: other differences: {string.Join("; ", others.Take(20))}; keys kept {kept.Length}, unlisted {string.Join("; ", unlisted)}; data root listed {dataListed}";
         }
@@ -175,7 +186,7 @@ internal sealed class InstallStep : GateStep
             {
                 using (process)
                 {
-                    if (process.MainModule?.FileName?.StartsWith(Profile, StringComparison.OrdinalIgnoreCase) == true)
+                    if (process.MainModule?.FileName?.StartsWith(Installed + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) == true)
                     {
                         process.Kill(entireProcessTree: true);
                         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
@@ -183,11 +194,18 @@ internal sealed class InstallStep : GateStep
                 }
             }
 
-            // Only the credentials this run added, never one that was there before it.
-            CommandResult listed = await context.RunAsync(new CommandSpec("cmdkey", ["/list"], "install-test-cmdkey-cleanup"), cancellationToken).ConfigureAwait(false);
-            foreach (string target in InstallSnapshot.Credentials(listed.Output).Where(target => !_credentialsBefore.Contains("credential " + target)))
+            // A second instance of the product may have saved a key since the first snapshot.
+            if (_ownsTestTargets)
             {
-                await context.RunAsync(new CommandSpec("cmdkey", ["/delete:" + target], "install-test-cmdkey-delete"), cancellationToken).ConfigureAwait(false);
+                var scope = new InstallCredentialScope(DataRoot);
+                foreach (string target in (await CredentialNamesAsync(cancellationToken).ConfigureAwait(false)).Where(scope.IsTestTarget))
+                {
+                    CommandResult removed = await context.RunAsync(new CommandSpec("cmdkey", ["/delete:" + target], "install-test-cmdkey-delete"), cancellationToken).ConfigureAwait(false);
+                    if (removed.ExitCode != 0)
+                    {
+                        throw new InvalidOperationException("Could not remove a test credential from the isolated install.");
+                    }
+                }
             }
 
             Registry.CurrentUser.DeleteSubKeyTree(RegistryKey, throwOnMissingSubKey: false);
@@ -244,7 +262,7 @@ internal sealed class InstallStep : GateStep
             bool wrote = File.Exists(Path.Combine(Workspace, "NOTES.md"));
             Findings.Add(string.Create(CultureInfo.InvariantCulture, $"use: a workspace granted, a secret stored, a goal run (exit {ran.ExitCode}, NOTES.md {(wrote ? "written" : "not written")})"));
             File.Delete(Path.Combine(Workspace, "NOTES.md"));
-            return wrote ? null : $"use: the goal run exited {ran.ExitCode} without writing NOTES.md";
+            return wrote && ran.ExitCode == 0 ? null : $"use: the goal run exited {ran.ExitCode}, NOTES.md written {wrote}";
         }
 
         private async Task<string?> UninstallAsync(bool purge, CancellationToken cancellationToken)
@@ -255,11 +273,24 @@ internal sealed class InstallStep : GateStep
                 : $"EX-D2: ag1s setup uninstall --purge exited {uninstalled.ExitCode} or left the program behind";
         }
 
+        private async Task<IReadOnlyList<string>> CredentialNamesAsync(CancellationToken cancellationToken)
+        {
+            CommandResult result = await context.RunAsync(new CommandSpec("cmdkey", ["/list"], "install-test-cmdkey") { OmitOutputFromLog = true }, cancellationToken).ConfigureAwait(false);
+            return result.ExitCode == 0
+                ? InstallSnapshot.Credentials(result.Output)
+                : throw new InvalidOperationException("Could not check the isolated install's credentials.");
+        }
+
         private async Task<SortedDictionary<string, string>> SnapshotAsync(CancellationToken cancellationToken)
         {
-            CommandResult credentials = await context.RunAsync(new CommandSpec("cmdkey", ["/list"], "install-test-cmdkey"), cancellationToken).ConfigureAwait(false);
-            CommandResult profiles = await context.RunAsync(new CommandSpec(ProbePublishStep.ProbePath(context), ["cleanup", "--check"], "install-test-profiles"), cancellationToken).ConfigureAwait(false);
-            return InstallSnapshot.Take(Profile, RegistryKey, Workspace, InstallSnapshot.Credentials(credentials.Output), InstallSnapshot.Profiles(profiles.Output));
+            IReadOnlyList<string> credentials = await CredentialNamesAsync(cancellationToken).ConfigureAwait(false);
+            CommandResult profiles = await context.RunAsync(new CommandSpec(ProbePublishStep.ProbePath(context), ["cleanup", "--check"], "install-test-profiles") { OmitOutputFromLog = true }, cancellationToken).ConfigureAwait(false);
+            if (profiles.ExitCode is not (0 or 3))
+            {
+                throw new InvalidOperationException("Could not check installed AppContainer profiles.");
+            }
+
+            return InstallSnapshot.Take(Profile, RegistryKey, Workspace, credentials, InstallSnapshot.Profiles(profiles.Output));
         }
 
         /// <summary>The installed client under a pseudoconsole: the owner role needs a console, offline or not (S-P3-36).</summary>

@@ -45,10 +45,11 @@ internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller instal
                         await StoreAsync(reference, value, stored, cancellationToken).ConfigureAwait(false);
                         headers.Add(new McpHeaderBody(header.Name, reference));
                     }
-                    else if (before is McpHttpDefinition kept && kept.Headers.Any(old => string.Equals(old.SecretRef, reference, StringComparison.Ordinal)))
+                    else if (before is McpHttpDefinition kept && string.Equals(kept.Endpoint.AbsoluteUri, new Uri(address).AbsoluteUri, StringComparison.Ordinal)
+                        && kept.Headers.FirstOrDefault(old => string.Equals(old.Name, header.Name, StringComparison.OrdinalIgnoreCase)) is { } previous)
                     {
-                        // An update given no new value keeps the key the vault holds for this header.
-                        headers.Add(new McpHeaderBody(header.Name, reference));
+                        // An unchanged endpoint may retain its previous reference, including legacy ones.
+                        headers.Add(new McpHeaderBody(header.Name, previous.SecretRef, previous.Prefix));
                     }
                 }
 
@@ -68,9 +69,22 @@ internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller instal
     public async Task ForgetAsync(IReadOnlyList<string> stored)
     {
         ArgumentNullException.ThrowIfNull(stored);
+        Exception? first = null;
         foreach (string reference in stored)
         {
-            _ = await secrets.DeleteAsync(Kind, reference, CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                _ = await secrets.DeleteAsync(Kind, reference, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception failure) when (failure is Ag1Exception or IOException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                first ??= failure;
+            }
+        }
+
+        if (first is not null)
+        {
+            throw new Ag1Exception(ErrorCodes.VaultFailed, "MCP setup stopped. The vault could not confirm removal of every temporary credential.", first);
         }
     }
 
@@ -141,7 +155,7 @@ internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller instal
         }
 
         IReadOnlyList<string> passed = [.. variables.Keys.Concat(plain.Keys).Order(StringComparer.Ordinal)];
-        InstalledProgram program = await installer.InstallAsync(entry, package with { RuntimeArguments = runtime }, plan, facts, workspace, values, passed, cancellationToken).ConfigureAwait(false);
+        InstalledProgram program = await installer.InstallAsync(entry, package with { RuntimeArguments = runtime }, plan, facts, workspace, string.Equals(chosen, McpCatalogAccess.Contained, StringComparison.Ordinal), values, passed, cancellationToken).ConfigureAwait(false);
         string tier = string.Equals(chosen, McpCatalogAccess.Full, StringComparison.Ordinal) ? "T4" : "T2";
         var body = new McpStdioBody(name, program.Executable, program.Arguments, variables, tier, Lifecycle: null, plain.Count == 0 ? null : plain);
         return new CatalogRegistration(new McpRegisterBody(Stdio: body), program.Folder, stored) { Access = chosen };
@@ -186,8 +200,10 @@ internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller instal
         try
         {
             using var secret = new SecretValue(chars);
-            _ = await secrets.SetAsync(Kind, reference, secret, cancellationToken).ConfigureAwait(false);
+            // Each attempt owns a fresh random reference. A vault can persist it and then
+            // lose the acknowledgement, including when the caller cancels mid-write.
             stored.Add(reference);
+            _ = await secrets.SetAsync(Kind, reference, secret, cancellationToken).ConfigureAwait(false);
         }
         catch (Ag1Exception refused) when (refused.Code == ErrorCodes.SecretInvalid)
         {
@@ -209,7 +225,9 @@ internal sealed class CatalogAdder(ISecretStore secrets, PackageInstaller instal
             reference.Append(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '-');
         }
 
-        return reference.Length <= 128 ? reference.ToString() : reference.ToString(0, 128);
+        // Rollback must own every name it deletes, including on retries and concurrent updates.
+        string suffix = "-" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        return reference.ToString(0, Math.Min(reference.Length, SecretNames.MaxName - suffix.Length)) + suffix;
     }
 
     /// <summary>

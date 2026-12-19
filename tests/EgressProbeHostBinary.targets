@@ -4,7 +4,7 @@
     ag1s-toolhost, in the one folder of its output that the test run makes readable to containers.
   -->
   <PropertyGroup>
-    <Ag1EgressProbePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\egressprobe\$(Configuration)\ag1s-egressprobe.exe</Ag1EgressProbePublished>
+    <Ag1EgressProbePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\egressprobe\$(Configuration)\$(Ag1TestSubfolder)ag1s-egressprobe.exe</Ag1EgressProbePublished>
   </PropertyGroup>
 
   <Target Name="CopyEgressProbeForTests" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">

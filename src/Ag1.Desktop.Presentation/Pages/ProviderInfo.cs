@@ -17,6 +17,8 @@ public sealed record ProviderInfo(string Id, string Name, ProviderSupport Suppor
     /// <summary>Whether it is set up with an address of the owner's, which this page does not take yet: the CLI's <c>ag1s provider add</c> does.</summary>
     public bool NeedsAddress { get; init; }
 
+    public Uri? ServerUrl { get; init; }
+
     /// <summary>What its support means, in a sentence; null for ready.</summary>
     public string? SupportNote { get; init; }
 }

@@ -214,7 +214,7 @@ public sealed class KeptOutputEdgeTests
 
         // The command settled with its exit code; its end is shown, with the one sentence that the whole could not be kept.
         string told = Bounded(model.Requests[1].ToolResults()[^1].Content);
-        Assert.False(model.Requests[1].ToolResults()[^1].IsError);
+        Assert.True(model.Requests[1].ToolResults()[^1].IsError);
         Assert.Contains("exit code: 3\n", told, StringComparison.Ordinal);
         Assert.Contains($"; {KeptOutputWords.Lost}\n", told, StringComparison.Ordinal);
         Assert.Contains("Total tests: 9; passed: 8; failed: 1", told, StringComparison.Ordinal);
@@ -234,25 +234,51 @@ public sealed class KeptOutputEdgeTests
     }
 
     [Fact]
-    public async Task A_key_in_the_output_is_shown_as_the_command_wrote_it_on_both_paths_and_the_stored_whole_adds_nothing_else()
+    public async Task A_key_is_removed_before_inline_display_and_before_any_copy_of_the_command_output_is_stored()
     {
-        // No path redacts what a command prints (a sandboxed command is given none of the Host's secrets): the inline end and the
-        // stored whole show the same bytes, and the whole shows only what the command wrote.
         const string Key = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV";
         string line = $"token in use: {Key}\n";
         (string small, KernelBench first, _) = await RunAsync(Encoding.UTF8.GetBytes(line));
         await using (first)
         {
-            Assert.EndsWith("\n" + line, Inner(small), StringComparison.Ordinal);
+            Assert.EndsWith("\ntoken in use: [redacted]\n", Inner(small), StringComparison.Ordinal);
+            Assert.False(await first.Writer.Blobs.ExistsAsync(Sha256Digest.Compute(Encoding.UTF8.GetBytes(line)), Ct));
         }
 
         byte[] log = Encoding.UTF8.GetBytes(line + string.Concat(Enumerable.Range(1, 3_000).Select(static one => string.Create(CultureInfo.InvariantCulture, $"line {one:D5} of the log\n"))));
         (string told, KernelBench bench, SessionId session) = await RunAsync(log);
         await using (bench)
         {
-            Assert.Contains("\n1| " + line, told, StringComparison.Ordinal);
+            Assert.Contains("\n1| token in use: [redacted]\n", told, StringComparison.Ordinal);
+            Assert.DoesNotContain(Key, told, StringComparison.Ordinal);
             ArtifactRecorded kept = (await bench.EventsAsync(session)).OfType<ArtifactRecorded>().Single(static one => one.Kind == ArtifactKind.Output);
-            Assert.Equal(log, await ReceiptStore.ReadAsync(bench.Writer.Blobs, kept.Sha256, Ct));
+            Assert.False(await bench.Writer.Blobs.ExistsAsync(Sha256Digest.Compute(log), Ct));
+            Assert.Equal(Encoding.UTF8.GetString(log).Replace(Key, "[redacted]", StringComparison.Ordinal),
+                Encoding.UTF8.GetString(await ReceiptStore.ReadAsync(bench.Writer.Blobs, kept.Sha256, Ct)));
+            Assert.True(bench.Journal.Verify().IsValid);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_key_split_across_output_chunks_is_masked_in_the_receipt_and_the_stored_log(bool wide)
+    {
+        const string Key = "github_pat_0123456789abcdefghij";
+        Encoding encoding = wide ? Encoding.Unicode : Encoding.UTF8;
+        string prefix = new('a', (ToolOutputChunk.MaxBytes / (wide ? 2 : 1)) - 8);
+        byte[] log = encoding.GetBytes(prefix + " " + Key + "\nfailed: 7\n" + new string('x', 30_000));
+        (string told, KernelBench bench, SessionId session) = await RunAsync(log);
+        await using (bench)
+        {
+            Assert.DoesNotContain(Key, told, StringComparison.Ordinal);
+            Assert.False(await bench.Writer.Blobs.ExistsAsync(Sha256Digest.Compute(log), Ct));
+            IReadOnlyList<EventPayload> events = await bench.EventsAsync(session);
+            var receipt = await ReceiptStore.LoadAsync(bench.Writer.Blobs, events.OfType<OpSucceeded>().Single().ResultDigest, Ct);
+            Assert.DoesNotContain("0123456789abcdefghij", receipt.Data.GetRawText(), StringComparison.Ordinal);
+            ArtifactRecorded kept = events.OfType<ArtifactRecorded>().Single(static item => item.Kind == ArtifactKind.Output);
+            Assert.Equal(kept.Sha256, receipt.FindStream("output")!.Sha256);
+            Assert.Contains(" [redacted]\nfailed: 7", Encoding.UTF8.GetString(await ReceiptStore.ReadAsync(bench.Writer.Blobs, kept.Sha256, Ct)), StringComparison.Ordinal);
         }
     }
 

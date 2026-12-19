@@ -68,7 +68,7 @@ internal sealed class GateContext
             "logs",
             string.Create(CultureInfo.InvariantCulture, $"{_commandNumber:D2}-{command.OutputName}.log"));
         CommandResult result = await _process.RunAsync(command, file, cancellationToken).ConfigureAwait(false);
-        _commands.Add(result);
+        _commands.Add(command.OmitOutputFromLog ? result with { Output = string.Empty } : result);
         return result;
     }
 

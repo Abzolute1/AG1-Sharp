@@ -29,7 +29,8 @@ internal sealed class McpServerRowView : UserControl
     private readonly StackPanel _facts = new() { Spacing = 0 };
     private readonly StackPanel _tools = new() { Spacing = 4 };
     private readonly Button _test = new() { Style = SettingsParts.Style("Ag1SettingsButton"), Content = "Test" };
-    private readonly ComboBox _folder = new() { Style = SettingsParts.Style("Ag1SettingsComboBox"), MinWidth = 160 };
+    private bool _showingFolders;
+    private readonly ComboBox _folder = new() { PlaceholderText = "Choose a folder", Style = SettingsParts.Style("Ag1SettingsComboBox"), MinWidth = 160 };
     private readonly TextBlock _testWords = new() { Style = SettingsParts.Style("Ag1TextInterface"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly StateLine _testLine;
     private readonly TextBlock _errorWords = new() { Style = SettingsParts.Style("Ag1SettingsHelp"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0) };
@@ -58,7 +59,13 @@ internal sealed class McpServerRowView : UserControl
         _testPart.Children.Add(test);
         _testPart.Children.Add(_testLine);
         _test.Click += (_, _) => Faults.Run(() => _page.TestAsync(_row, CancellationToken.None));
-        _folder.SelectionChanged += (_, _) => _row.FolderIndex = Math.Max(0, _folder.SelectedIndex);
+        _folder.SelectionChanged += (_, _) =>
+        {
+            if (!_showingFolders && _folder.SelectedIndex >= 0)
+            {
+                _row.FolderIndex = _folder.SelectedIndex;
+            }
+        };
         AutomationProperties.SetAutomationId(_test, row.AutomationId + ".test");
         AutomationProperties.SetName(_test, "Test " + row.Name + ": start it apart from any session and list its tools");
         AutomationProperties.SetAutomationId(_folder, row.AutomationId + ".folder");
@@ -208,14 +215,23 @@ internal sealed class McpServerRowView : UserControl
         _test.IsEnabled = canTest && !row.IsTesting;
         _test.Content = row.IsTesting ? "Testing…" : row.LastTest is null ? "Test" : "Test again";
         IReadOnlyList<string> folders = _page.FolderNames;
-        _folder.Visibility = row.IsProgram && folders.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        if (!ReferenceEquals(_folder.ItemsSource, folders))
+        _folder.Visibility = row.IsProgram && (folders.Count > 1 || (folders.Count == 1 && row.FolderIndex < 0)) ? Visibility.Visible : Visibility.Collapsed;
+        _showingFolders = true;
+        try
         {
-            _folder.ItemsSource = folders;
+            if (!ReferenceEquals(_folder.ItemsSource, folders))
+            {
+                _folder.ItemsSource = folders;
+            }
+
+            _folder.SelectedIndex = row.FolderIndex >= 0 && row.FolderIndex < folders.Count ? row.FolderIndex : -1;
+        }
+        finally
+        {
+            _showingFolders = false;
         }
 
-        _folder.SelectedIndex = folders.Count == 0 ? -1 : Math.Clamp(row.FolderIndex, 0, folders.Count - 1);
-        _folder.IsEnabled = canTest && !row.IsTesting;
+        _folder.IsEnabled = _page.CanChange && row.IsOn && !row.IsTesting;
         string words = row.TestWords.Length > 0 ? row.TestWords
             : _page.TestBlock(row) is { } blocked ? blocked
             : row.IsProgram && folders.Count == 1 ? "Starts it in " + folders[0] + " apart from any session, lists its tools, and stops it."
@@ -285,7 +301,7 @@ internal sealed class McpServerRowView : UserControl
             if (tool.Approvable && _page.CanChange && _row.IsOn)
             {
                 // Approved here, in the app: the Host asks in the approval sheet first (2026-12-03).
-                var approve = new Button { Style = SettingsParts.Style("Ag1SettingsQuiet"), Content = "Approve", VerticalAlignment = VerticalAlignment.Center };
+                var approve = new Button { Style = SettingsParts.Style("Ag1SettingsQuiet"), Content = "Approve", IsEnabled = !_row.IsTesting && _page.TestBlock(_row) is null, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetAutomationId(approve, tool.ApproveId(_row.Name));
                 AutomationProperties.SetName(approve, "Approve " + tool.Name + ": the agent may use it, and asks you each time");
                 approve.Click += (_, _) => Faults.Run(() => _page.ApproveAsync(_row, tool, CancellationToken.None));

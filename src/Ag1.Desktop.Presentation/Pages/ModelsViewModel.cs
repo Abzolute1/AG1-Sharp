@@ -77,7 +77,18 @@ public sealed partial class ModelsViewModel : ObservableObject
     /// <param name="cancellationToken">Ends the wait.</param>
     public async Task<ModelListBody> UseAsync(string? profile, Domain.Ids.SessionId? session, string? effort, CancellationToken cancellationToken)
     {
-        ModelListBody listed = await _connection.CallAsync<ModelSetBody, ModelListBody>(UiMethods.ModelSet, new ModelSetBody(profile, session, effort), cancellationToken).ConfigureAwait(false);
+        ModelListBody listed;
+        if (session is null && profile is not null && effort is not null)
+        {
+            var settings = new SessionSettingsSetBody(Levels: new Dictionary<string, string?>(StringComparer.Ordinal) { [profile] = effort });
+            _ = await _connection.CallAsync<SessionSettingsSetBody, SessionSettingsBody>(AgentMethods.Set, settings, cancellationToken).ConfigureAwait(false);
+            listed = await ReadAsync(null, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            listed = await _connection.CallAsync<ModelSetBody, ModelListBody>(UiMethods.ModelSet, new ModelSetBody(profile, session, effort), cancellationToken).ConfigureAwait(false);
+        }
+
         if (session is null)
         {
             _ui.Post(() => Show(listed));

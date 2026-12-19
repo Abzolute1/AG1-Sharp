@@ -119,6 +119,14 @@ internal static class UsageCommands
         command.SetAction((parsed, token) => Admin.WithHostAsync(context, start: true, async link =>
         {
             bool changing = parsed.GetValue(session) is not null || parsed.GetValue(day) is not null || parsed.GetValue(noSession) || parsed.GetValue(noDay);
+            if (parsed.GetValue(session) is { } bothSession && parsed.GetValue(day) is { } bothDay
+                && !parsed.GetValue(noSession) && !parsed.GetValue(noDay))
+            {
+                // An explicit replacement of both limits can repair a file that cannot be read.
+                UsageLimitsBody replaced = await link.CallAsync<UsageLimitSetBody, UsageLimitsBody>(UiMethods.UsageLimitSet, new UsageLimitSetBody(bothSession, bothDay), token).ConfigureAwait(false);
+                return Show(context, LimitLines(replaced));
+            }
+
             UsageLimitsBody now = await link.CallAsync<EmptyBody, UsageLimitsBody>(UiMethods.UsageLimitRead, new EmptyBody(), token).ConfigureAwait(false);
             if (changing)
             {

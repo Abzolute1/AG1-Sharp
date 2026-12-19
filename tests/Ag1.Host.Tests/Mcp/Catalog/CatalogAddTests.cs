@@ -70,10 +70,37 @@ public sealed class CatalogAddTests : IDisposable
 
         McpHttpBody http = registration.Body.Http!;
         Assert.Equal(("mcp-server", "https://app.netdata.cloud/api/v1/mcp"), (http.Name, http.Endpoint));
-        Assert.Equal([("Authorization", "mcp-mcp-server-authorization")], http.Headers!.Select(static header => (header.Name, header.Secret)));
-        Assert.Equal("Bearer nd-token-0123456789", _secrets.Values["provider/mcp-mcp-server-authorization"]);
-        Assert.Equal(["mcp-mcp-server-authorization"], registration.Stored);
+        string reference = Assert.Single(registration.Stored);
+        Assert.StartsWith("mcp-mcp-server-authorization-", reference, StringComparison.Ordinal);
+        Assert.Equal([("Authorization", reference)], http.Headers!.Select(static header => (header.Name, header.Secret)));
+        Assert.Equal("Bearer nd-token-0123456789", _secrets.Values["provider/" + reference]);
+        CatalogRegistration retry = await Adder().PrepareAsync(netdata, remote, "mcp-server", null, Values(("NETDATA_CLOUD_API_TOKEN", "nd-new-0123456789")), Facts(nodeContained: false), Home, before: null, Ct);
+        await Adder().ForgetAsync(retry.Stored);
+        Assert.Equal("Bearer nd-token-0123456789", _secrets.Values["provider/" + reference]);
+        Assert.Single(_secrets.Values);
         Assert.Empty(_programs.Starts);
+    }
+
+    [Fact]
+    public async Task A_lost_vault_acknowledgement_does_not_leave_the_pending_key_behind()
+    {
+        CatalogEntry entry = await EntryAsync("io.github.netdata/mcp-server");
+        CatalogOption remote = CatalogOptions.Of(entry, Facts(nodeContained: false))[0];
+        _secrets.LoseAcknowledgement = true;
+        await Assert.ThrowsAsync<IOException>(() => Adder().PrepareAsync(entry, remote, "lost", null, Values(("NETDATA_CLOUD_API_TOKEN", "nd-token-0123456789")), Facts(nodeContained: false), Home, before: null, Ct));
+        Assert.Empty(_secrets.Values);
+    }
+
+    [Fact]
+    public async Task Rollback_cleans_the_remaining_keys_even_if_one_delete_is_refused()
+    {
+        CatalogEntry entry = await EntryAsync("io.github.netdata/mcp-server");
+        CatalogOption remote = CatalogOptions.Of(entry, Facts(nodeContained: false))[0];
+        CatalogRegistration attempt = await Adder().PrepareAsync(entry, remote, "cleanup", null, Values(("NETDATA_CLOUD_API_TOKEN", "nd-token-0123456789")), Facts(nodeContained: false), Home, before: null, Ct);
+        _secrets.RefuseDelete = "unavailable";
+        Ag1Exception error = await Assert.ThrowsAsync<Ag1Exception>(() => Adder().ForgetAsync(["unavailable", .. attempt.Stored]));
+        Assert.Equal(ErrorCodes.VaultFailed, error.Code);
+        Assert.Empty(_secrets.Values);
     }
 
     [Fact]
@@ -109,10 +136,51 @@ public sealed class CatalogAddTests : IDisposable
         McpStdioBody stdio = first.Body.Stdio!;
         Assert.Equal((facts.Node, "T2", McpCatalogAccess.Contained, folder), (stdio.Executable, stdio.Tier, first.Access, first.Folder));
         Assert.Equal([Path.Combine(folder, "node_modules", "@upstash", "context7-mcp", "dist", "index.js")], stdio.Arguments);
-        Assert.Equal("mcp-context7-context7_api_key", stdio.Variables!["CONTEXT7_API_KEY"]);
+        Assert.StartsWith("mcp-context7-context7_api_key-", stdio.Variables!["CONTEXT7_API_KEY"], StringComparison.Ordinal);
         Assert.Equal(("T4", McpCatalogAccess.Full), (again.Body.Stdio!.Tier, again.Access));
         Assert.True(File.Exists(Path.Combine(folder, "ag1s-package.json")));
         Assert.False(Directory.Exists(folder + ".partial"));
+    }
+
+    [Fact]
+    public async Task An_npm_server_uses_a_compatible_normal_Node_runtime_named_by_its_engines()
+    {
+        CatalogEntry context7 = await EntryAsync("io.github.upstash/context7");
+        PackageFacts baseFacts = Facts(nodeContained: true);
+        string current = baseFacts.Node!;
+        const string supported = @"C:\Users\owner\AppData\Local\Programs\nodejs\node.exe";
+        PackageFacts facts = baseFacts with
+        {
+            NodeRuntimes =
+            [
+                new NodeRuntime(current, new Version(22, 17, 0), baseFacts.NpmCli, Contained: true),
+                new NodeRuntime(supported, new Version(24, 24, 0), NpmCli: null, Contained: true),
+            ],
+        };
+        _programs.Script = started => Npm(started, "@upstash/context7-mcp", "dist/index.js", "^22.23.4 || ^24.22.1 || >=26.12.1");
+
+        CatalogRegistration registration = await Adder().PrepareAsync(context7, CatalogOptions.Of(context7, facts)[1], "context7", McpCatalogAccess.Full, Values(), facts, Home, before: null, Ct);
+
+        Assert.Equal(current, Assert.Single(_programs.Starts).Executable);
+        Assert.Equal(supported, registration.Body.Stdio!.Executable);
+    }
+
+    [Fact]
+    public async Task An_npm_server_with_no_compatible_Node_is_not_registered_and_leaves_no_partial_package()
+    {
+        CatalogEntry context7 = await EntryAsync("io.github.upstash/context7");
+        PackageFacts baseFacts = Facts(nodeContained: true);
+        PackageFacts facts = baseFacts with
+        {
+            NodeRuntimes = [new NodeRuntime(baseFacts.Node!, new Version(22, 17, 0), baseFacts.NpmCli, Contained: true)],
+        };
+        _programs.Script = started => Npm(started, "@upstash/context7-mcp", "dist/index.js", "^22.23.4 || ^24.22.1 || >=26.12.1");
+
+        McpException failure = await Assert.ThrowsAsync<McpException>(() => Adder().PrepareAsync(context7, CatalogOptions.Of(context7, facts)[1], "context7", McpCatalogAccess.Full, Values(), facts, Home, before: null, Ct));
+
+        Assert.Equal(ErrorCodes.McpPackageFailed, failure.Code);
+        Assert.Contains("requires Node.js ^22.23.4 || ^24.22.1 || >=26.12.1", failure.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(facts.Root, "io.github.upstash-context7", "4.9.3.partial")));
     }
 
     [Fact]
@@ -159,8 +227,8 @@ public sealed class CatalogAddTests : IDisposable
         McpStdioBody stdio = registration.Body.Stdio!;
         Assert.Equal((facts.Docker, "T4"), (stdio.Executable, stdio.Tier));
         Assert.Equal(["run", "-i", "--rm", "-p", "127.0.0.1:8085:8085", "-e", "GITHUB_OAUTH_CALLBACK_PORT=8085", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server:2.3.0"], stdio.Arguments);
-        Assert.Equal("mcp-github-github_personal_access_token", stdio.Variables!["GITHUB_PERSONAL_ACCESS_TOKEN"]);
-        Assert.Equal("ghp_0123456789abcdef", _secrets.Values["provider/mcp-github-github_personal_access_token"]);
+        Assert.StartsWith("mcp-github-github_personal_access_token-", stdio.Variables!["GITHUB_PERSONAL_ACCESS_TOKEN"], StringComparison.Ordinal);
+        Assert.Equal("ghp_0123456789abcdef", _secrets.Values["provider/" + stdio.Variables!["GITHUB_PERSONAL_ACCESS_TOKEN"]]);
         Assert.DoesNotContain(stdio.Arguments, static argument => argument.Contains("ghp_", StringComparison.Ordinal));
     }
 
@@ -202,12 +270,13 @@ public sealed class CatalogAddTests : IDisposable
         RootContained: true);
 
     /// <summary>npm as it installs a package: its <c>package.json</c> naming its program, and the program, under the prefix.</summary>
-    private static FakePrograms.Run Npm(FakePrograms.Started started, string identifier, string bin)
+    private static FakePrograms.Run Npm(FakePrograms.Started started, string identifier, string bin, string? engine = null)
     {
         string prefix = started.Arguments[3];
         string package = Path.Combine([prefix, "node_modules", .. identifier.Split('/')]);
         Directory.CreateDirectory(Path.Combine(package, Path.GetDirectoryName(bin)!));
-        File.WriteAllText(Path.Combine(package, "package.json"), "{\"name\":\"" + identifier + "\",\"bin\":{\"context7-mcp\":\"" + bin + "\"}}");
+        string engines = engine is null ? string.Empty : ",\"engines\":{\"node\":\"" + engine + "\"}";
+        File.WriteAllText(Path.Combine(package, "package.json"), "{\"name\":\"" + identifier + "\",\"bin\":{\"context7-mcp\":\"" + bin + "\"}" + engines + "}");
         File.WriteAllText(Path.Combine(package, bin), "console.log('hi')");
         File.WriteAllText(Path.Combine(prefix, "package-lock.json"), "{\"lockfileVersion\":3}");
         return new FakePrograms.Run(0, string.Empty, string.Empty);

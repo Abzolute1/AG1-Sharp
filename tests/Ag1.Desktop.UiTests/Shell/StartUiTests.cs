@@ -8,8 +8,9 @@ namespace Ag1.Desktop.UiTests.Shell;
 
 /// <summary>
 /// The start (2026-12-12) in the real app, unseen, against a scripted Host with a model ready: New session leads to the start with the
-/// keyboard in its box and makes no session; the first send makes the chat and sends the text as its first message. The words are set
-/// through the Value pattern and the send button invoked, so no key is pressed.
+/// keyboard in its box and makes no session; the existing model and access pickers are available before a first message; the first send
+/// makes the chat and sends the text as its first message. The words are set through the Value pattern and the send button invoked, so
+/// no key is pressed.
 /// </summary>
 [Collection(SerialTiming.Name)]
 public sealed class StartUiTests
@@ -32,6 +33,7 @@ public sealed class StartUiTests
                     Interlocked.Increment(ref created);
                     return Chat(scene);
                 })
+                .Answer<ModelSetBody, ModelListBody>(UiMethods.ModelSet, _ => BoardScene.Models())
                 .Answer<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, static _ => new TurnResultBody(TurnId.Parse("trn_0000000000000000000000000000000e"), TurnOutcome.EndTurn, 1, "Done.", BlockedOnApproval: false));
         });
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, Ct);
@@ -43,7 +45,26 @@ public sealed class StartUiTests
         await app.Uia.UntilAsync(() => box.HasKeyboardFocus ? app.Window : null, TimeSpan.FromSeconds(30), "the keyboard in the start's box", Ct);
         Assert.False(host.WasCalled(UiMethods.SessionCreate));
 
-        box.SetValue("Plan the trip to Oslo");
+        // The start reuses the session composer's menus: a person can choose the default model and access before making any session.
+        (await app.ElementAsync("start.model", Ct)).Invoke();
+        Element model = await app.ElementAsync("composer.model.qwen", Ct);
+        Assert.True(model.Enabled);
+        model.Invoke();
+        await app.Uia.UntilAsync(() => host.WasCalled(UiMethods.ModelSet) ? app.Window : null, TimeSpan.FromSeconds(30), "the default model saved", Ct);
+        ModelSetBody picked = IpcBody.Decode<ModelSetBody>(host.Calls.Last(static call => string.Equals(call.Method, UiMethods.ModelSet, StringComparison.Ordinal)).Body);
+        Assert.Equal(("qwen", (SessionId?)null), (picked.Profile, picked.SessionId));
+        (await app.ElementAsync("start.access", Ct)).Invoke();
+        Element access = await app.ElementAsync("composer.access.standard", Ct);
+        Assert.True(access.Enabled);
+        // Select the current mode. Leaving the flyout open can hide the send control from UI Automation.
+        access.Invoke();
+        await app.UntilAsync(static visible => !visible.Any(static item =>
+            string.Equals(item.AutomationId, "composer.access.standard", StringComparison.Ordinal)), "the access menu to close", Ct);
+
+        // Sending an untouched start still makes an ordinary no-project chat.
+        (await app.ElementAsync("start.box", Ct)).SetValue("Plan the trip to Oslo");
+        await app.UntilAsync(static visible => visible.Any(static item => item.Enabled &&
+            string.Equals(item.AutomationId, "start.send", StringComparison.Ordinal)), "the first message to be ready", Ct);
         (await app.ElementAsync("start.send", Ct)).Invoke();
         await app.Uia.UntilAsync(() => host.WasCalled(UiMethods.PromptSend) ? app.Window : null, TimeSpan.FromSeconds(30), "the first message sent", Ct);
 
@@ -51,6 +72,44 @@ public sealed class StartUiTests
         (string Method, JsonElement? Body) sent = host.Calls.First(static call => string.Equals(call.Method, UiMethods.PromptSend, StringComparison.Ordinal));
         PromptSendBody prompt = IpcBody.Decode<PromptSendBody>(sent.Body);
         Assert.Equal((Made, "Plan the trip to Oslo"), (prompt.SessionId, prompt.Prompt));
+    }
+
+    [Fact]
+    public async Task Choosing_a_project_before_the_first_send_defers_session_creation_until_send()
+    {
+        var scene = new BoardScene(TimeProvider.System.GetUtcNow());
+        int created = 0;
+        await using ScriptedHost host = ScriptedHost.Start(scripted =>
+        {
+            scene.Serve(scripted);
+            scripted.Answer<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, _ => new SessionListBody(Volatile.Read(ref created) == 0 ? scene.Sessions() : [.. scene.Sessions(), Chat(scene)]))
+                .Answer<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, _ =>
+                {
+                    Interlocked.Increment(ref created);
+                    return Chat(scene);
+                })
+                .Answer<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, static _ => new TurnResultBody(TurnId.Parse("trn_0000000000000000000000000000000e"), TurnOutcome.EndTurn, 1, "Done.", BlockedOnApproval: false));
+        });
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, Ct);
+        (await app.ElementAsync("sidebar.session." + TypedId.Format(scene.Tidy), Ct)).Select();
+        await app.ElementAsync("composer.input", Ct);
+        (await app.ElementAsync("sidebar.new-session", Ct)).Invoke();
+
+        (await app.ElementAsync("start.project", Ct)).Invoke();
+        (await app.ElementAsync("composer.folder.choice." + TypedId.Format(scene.Code.WorkspaceId), Ct)).Invoke();
+        await app.Uia.UntilAsync(
+            () => Element.Find(app.Uia, app.Window, "start.project") is { Name: var name } project && name.StartsWith("Project: ag1", StringComparison.Ordinal) ? project : null,
+            TimeSpan.FromSeconds(30),
+            "the selected start project",
+            Ct);
+        Assert.False(host.WasCalled(UiMethods.SessionCreate));
+
+        (await app.ElementAsync("start.box", Ct)).SetValue("Add the project readme");
+        (await app.ElementAsync("start.send", Ct)).Invoke();
+        await app.Uia.UntilAsync(() => host.WasCalled(UiMethods.PromptSend) ? app.Window : null, TimeSpan.FromSeconds(30), "the project chat's first message", Ct);
+
+        SessionCreateBody create = IpcBody.Decode<SessionCreateBody>(host.Calls.Last(static call => string.Equals(call.Method, UiMethods.SessionCreate, StringComparison.Ordinal)).Body);
+        Assert.Equal(scene.Code.WorkspaceId, create.WorkspaceId);
     }
 
     private static SessionInfoBody Chat(BoardScene scene) => new(Made, scene.Notes.WorkspaceId, "active", false, Run: SessionRunStates.Idle);

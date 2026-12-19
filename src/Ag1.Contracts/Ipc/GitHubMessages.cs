@@ -182,7 +182,8 @@ public sealed record GitHubRepoBody(string FullName, bool Private, string Access
 /// </param>
 /// <param name="Caps">The most the models on this PC, and the cloud models, may do in any repository; null for no cap.</param>
 /// <param name="Switches">The owner's three switches beside the table (GitHub stage 2); null in a request keeps them as they are.</param>
-public sealed record GitHubAccessBody(string Default, IReadOnlyList<GitHubAccessRuleBody> Rules, string? Explanation = null, IReadOnlyDictionary<string, string>? DefaultClasses = null, GitHubCapsBody? Caps = null, GitHubSwitchesBody? Switches = null);
+/// <param name="Revision">The version read before editing. A stale whole-table write is refused.</param>
+public sealed record GitHubAccessBody(string Default, IReadOnlyList<GitHubAccessRuleBody> Rules, string? Explanation = null, IReadOnlyDictionary<string, string>? DefaultClasses = null, GitHubCapsBody? Caps = null, GitHubSwitchesBody? Switches = null, string? Revision = null);
 
 /// <summary>One rule of the access table.</summary>
 /// <param name="Repository"><c>*</c>, <c>owner/*</c> or <c>owner/name</c>.</param>

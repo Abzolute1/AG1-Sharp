@@ -57,6 +57,21 @@ public sealed class GitHubActivityTests
     }
 
     [Fact]
+    public async Task Clear_uses_the_activity_reply_even_if_the_following_read_fails()
+    {
+        (GitHubConnectionViewModel page, SampleSettingsCalls host, _, _) = await ConnectedAsync(entries: 3);
+        var wire = IpcBody.Encode(new GitHubActivityBody([], 0, 1000));
+        _ = host.On<EmptyBody, GitHubActivityBody>(GitHubMethods.ActivityClear, _ => IpcBody.Decode<GitHubActivityBody>(wire));
+        _ = host.Refuse(GitHubMethods.ActivityList, "Unavailable");
+
+        page.Activity.AskClear();
+        Assert.True(await page.Activity.ClearAsync(Ct));
+        Assert.Equal((0, 1000), (page.Activity.Total, page.Activity.Kept));
+        Assert.Empty(page.Activity.Rows);
+        Assert.Equal("Cleared. New activity is listed here from now on.", page.Note);
+    }
+
+    [Fact]
     public async Task Clear_empties_the_record_only_after_the_owner_confirms_it()
     {
         (GitHubConnectionViewModel page, SampleSettingsCalls host, GitHubSamples github, _) = await ConnectedAsync(entries: 3);

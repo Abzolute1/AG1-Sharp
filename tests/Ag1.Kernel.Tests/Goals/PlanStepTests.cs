@@ -31,6 +31,28 @@ public sealed class PlanStepTests
         [new InterpreterIdentity("powershell", @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", Sha256Digest.Compute("powershell"u8), VolumeSerial: 1, FileId: "00000000000000000000000000000001", Size: 10), Pin("dotnet.exe")]);
 
     [Fact]
+    public async Task A_step_with_no_exit_code_is_recorded_as_failed_and_can_be_retried()
+    {
+        await using KernelBench bench = await KernelBench.CreateAsync();
+        var model = new ReactiveModel(
+            [
+                .. Accept(),
+                _ => Shell("node --test test/store.test.js"),
+                _ => Shell("node --test test/store.test.js"),
+                _ => ModelScript.Say("Next."),
+            ]);
+        int runs = 0;
+        await StartAsync(bench, model, call => ++runs == 1
+            ? ValueTask.FromResult(ScriptedToolHost.Succeeded(call, """{"exitCode":null,"timedOut":true}"""))
+            : ScriptedToolHost.RunAsync(call, "pass 3\n", 0));
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.StartGoalAsync(new GoalSpec("Build the page", [], GoalMode.PlanFirst), Ct);
+
+        Assert.Equal([false, true], (await bench.EventsAsync(session.SessionId)).OfType<PlanStepChecked>().Select(static check => check.Passed));
+    }
+
+    [Fact]
     public async Task A_step_is_done_only_once_its_own_check_passed_with_the_expected_output_and_its_files_as_the_check_found_them()
     {
         KernelBench bench = await KernelBench.CreateAsync();

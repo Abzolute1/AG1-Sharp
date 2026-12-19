@@ -176,7 +176,7 @@ internal sealed class PipeServer : IAsyncDisposable
             try
             {
                 _router.Preview?.Detach(connection);
-                _sessions.Detach(connection);
+                _sessions.Owners.Detach(connection);
             }
             finally
             {

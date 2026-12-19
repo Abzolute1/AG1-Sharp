@@ -17,6 +17,7 @@ namespace Ag1.Desktop.Views.Settings;
 internal sealed class LocalModelsView : UserControl, ISettingsTopicView
 {
     private readonly SettingsPage _frame;
+    private bool _refreshQueued;
     private readonly StackPanel _page = new();
     private readonly TextBlock _machine = new() { Style = SettingsParts.Style("Ag1SettingsLine"), Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _note = new() { Style = SettingsParts.Style("Ag1TextInterface"), Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap };
@@ -123,6 +124,8 @@ internal sealed class LocalModelsView : UserControl, ISettingsTopicView
         if (_model is { } old)
         {
             old.PropertyChanged -= OnModelChanged;
+            old.Models.CollectionChanged -= OnLibraryChanged;
+            old.Downloads.CollectionChanged -= OnDownloadsChanged;
         }
 
         _model = wanted;
@@ -131,26 +134,50 @@ internal sealed class LocalModelsView : UserControl, ISettingsTopicView
             wanted.Preferences = _context?.Preferences;
             wanted.Running = static () => Hosting.LocalModelServer.Running;
             wanted.PropertyChanged += OnModelChanged;
-            wanted.Models.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(ShowModels);
-            wanted.Downloads.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(ShowDownloads);
+            wanted.Models.CollectionChanged += OnLibraryChanged;
+            wanted.Downloads.CollectionChanged += OnDownloadsChanged;
             _catalogSection.Follow(wanted);
         }
 
         ShowAll();
     }
 
-    private void OnModelChanged(object? sender, PropertyChangedEventArgs args) => DispatcherQueue.TryEnqueue(() =>
+    private void OnLibraryChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) => ScheduleLibrary();
+
+    private void OnDownloadsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) =>
+        DispatcherQueue.TryEnqueue(ShowDownloads);
+
+    // Clear and all subsequent adds are one library update. Build controls once
+    // at the end of that update, so intermediate rows never take focus.
+    private void ScheduleLibrary()
+    {
+        if (!_refreshQueued)
+        {
+            _refreshQueued = DispatcherQueue.TryEnqueue(() =>
+            {
+                _refreshQueued = false;
+                ShowModels();
+            });
+        }
+    }
+
+    private void OnModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(LocalModelsViewModel.State))
+        {
+            ScheduleLibrary();
+            return;
+        }
+
+        _ = DispatcherQueue.TryEnqueue(() => ApplyChange(args));
+    }
+
+    private void ApplyChange(PropertyChangedEventArgs args)
     {
         switch (args.PropertyName)
         {
             case nameof(LocalModelsViewModel.Count):
                 _frame.Recount();
-                break;
-            case nameof(LocalModelsViewModel.HasDownloads):
-                ShowDownloads();
-                break;
-            case nameof(LocalModelsViewModel.State):
-                ShowModels();
                 break;
             case nameof(LocalModelsViewModel.StartNote):
                 ShowStartNote();
@@ -164,7 +191,7 @@ internal sealed class LocalModelsView : UserControl, ISettingsTopicView
             default:
                 break;
         }
-    });
+    }
 
     private void ShowAll()
     {
@@ -236,7 +263,7 @@ internal sealed class LocalModelsView : UserControl, ISettingsTopicView
         }
 
         _downloads.Children.Add(SettingsParts.Heading("Downloading"));
-        Border frame = SettingsParts.Frame(model.Downloads.Select(row => (UIElement)new DownloadRowView(row, shown => model.PauseOrResumeAsync(shown, CancellationToken.None), shown => model.CancelAsync(shown, CancellationToken.None))));
+        Border frame = SettingsParts.Frame(model.Downloads.Select(row => (UIElement)new DownloadRowView(row, model.CanChange, shown => model.PauseOrResumeAsync(shown, CancellationToken.None), shown => model.CancelAsync(shown, CancellationToken.None))));
         AutomationProperties.SetAutomationId(frame, "localmodels.downloads");
         AutomationProperties.SetName(frame, "Downloading");
         _downloads.Children.Add(frame);

@@ -12,6 +12,20 @@ public sealed class SettingsWordsTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Only_the_same_server_requires_confirmation_and_a_stale_confirmation_cannot_retarget_a_key()
+    {
+        var providers = new ProvidersViewModel(new SampleProviderDirectory(), new InlineUi());
+        providers.Show([new ProviderInfo("server-test", "Example", ProviderSupport.Ready, true, ["a"])
+            { NeedsAddress = true, ServerUrl = new Uri("https://example.com/A/v1/") }]);
+        Assert.Equal("server-test", providers.ServerAt("https://EXAMPLE.com/A/v1")?.Id);
+        Assert.Null(providers.ServerAt("https://example.com/a/v1"));
+        Assert.Null(providers.ServerAt("https://example.com/B/v1"));
+        Assert.False(await providers.SaveAddressAsync("https://example.com/A/v1", string.Empty, Ct));
+        Assert.False(await providers.SaveAddressAsync("https://example.com/B/v1", string.Empty, "server-test", Ct));
+        Assert.Contains("server changed", providers.AddressNote, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Sizes_speeds_and_times_left_read_as_the_board_writes_them()
     {
         Assert.Equal(("21.4 GB", "780 MB", "512 KB", "900 bytes"), (Measures.Size(21_400_000_000), Measures.Size(780_000_000), Measures.Size(512_000), Measures.Size(900)));
@@ -31,6 +45,10 @@ public sealed class SettingsWordsTests
         Assert.StartsWith("Type the server's address", ProviderFacts.ReadAddress(string.Empty).Problem, StringComparison.Ordinal);
         Assert.StartsWith("That is not an address AG1 Sharp can reach.", ProviderFacts.ReadAddress("ftp://example.com").Problem, StringComparison.Ordinal);
         Assert.StartsWith("That is not an address AG1 Sharp can reach.", ProviderFacts.ReadAddress("my server").Problem, StringComparison.Ordinal);
+        (Uri? address, string problem) = ProviderFacts.ReadAddress("https://user:private@models.example.com/v1");
+        Assert.Null(address);
+        Assert.Contains("Remove the username", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain("private", problem, StringComparison.Ordinal);
         Assert.Equal("Leave out anything after a ? or a # in the address.", ProviderFacts.ReadAddress("https://llm.example.com/v1?key=1").Problem);
     }
 
@@ -72,6 +90,13 @@ public sealed class SettingsWordsTests
 
         Assert.False(await providers.SaveAddressAsync("not an address", string.Empty, Ct));
         Assert.StartsWith("That is not an address", providers.AddressNote, StringComparison.Ordinal);
+        providers.AddressEdited(keyCleared: false);
+        Assert.Empty(providers.AddressNote);
+        providers.AddressEdited(keyCleared: true);
+        providers.AddressEdited(keyCleared: false);
+        Assert.Contains("Paste the API key again", providers.AddressNote, StringComparison.Ordinal);
+        providers.ClearAddressNote();
+        Assert.Empty(providers.AddressNote);
         Assert.False(await providers.SaveAddressAsync("http://192.168.1.20:8000/v1", string.Empty, Ct));
         Assert.Equal("Not added: nothing answered at http://192.168.1.20:8000. Check that the server runs and the address is right", providers.AddressNote);
     }

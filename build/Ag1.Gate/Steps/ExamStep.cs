@@ -23,10 +23,10 @@ internal sealed class ExamStep : GateStep
         var results = new List<(ExamItem Item, bool Passed, string Detail)>();
         foreach (ExamItem item in Exam.Items)
         {
-            if (item.Gap is { } gap)
+            if (item.Gap is not null || item.Evidence.Count == 0)
             {
                 // The gap says itself whether the id is not built or blocked.
-                results.Add((item, false, gap));
+                results.Add((item, false, item.Gap ?? "No evidence assigned."));
                 continue;
             }
 

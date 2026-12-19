@@ -149,6 +149,23 @@ public sealed class MockupAnswerTests
         Assert.Equal(expected, MockupWords.Composed(current, last, text));
 
     [Fact]
+    public void A_failed_send_restores_the_reference_in_the_next_prompt_and_respects_a_new_selection()
+    {
+        var attachments = new Attachments();
+        attachments.Refer(new MockupReference("home", 2, "Home page"));
+        AttachedFile[] snapshot = [.. attachments.Items];
+        _ = attachments.Take();
+        attachments.Restore(snapshot);
+        Assert.Equal("About mockup home (version 2):\nChange it.", attachments.MessageWith("Change it."));
+
+        _ = attachments.Take();
+        attachments.Refer(new MockupReference("card", 3, "Card"));
+        attachments.Restore(snapshot);
+        Assert.Single(attachments.Items);
+        Assert.Equal("About mockup card (version 3):\nChange it.", attachments.MessageWith("Change it."));
+    }
+
+    [Fact]
     public void A_message_about_a_mockup_begins_with_its_name_and_version_and_the_reference_is_never_a_file()
     {
         var attachments = new Attachments();

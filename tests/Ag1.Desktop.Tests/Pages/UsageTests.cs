@@ -168,6 +168,18 @@ public sealed class UsageTests
     }
 
     [Fact]
+    public async Task A_totals_refresh_preserves_the_draft_until_it_is_saved()
+    {
+        (UsageViewModel page, SampleSettingsCalls host) = Make();
+        await page.LoadAsync(Ct);
+        page.Limits.DayText = "2,50";
+        await page.LoadAsync(Ct);
+        Assert.Equal("2,50", page.Limits.DayText);
+        Assert.True(await page.WriteLimitsAsync(Ct));
+        Assert.Equal(new UsageLimitSetBody("10.00", "2.50"), host.Sent[^1].Body);
+    }
+
+    [Fact]
     public async Task Limits_are_sent_together_as_decimal_strings_an_empty_field_removes_one_and_a_wrong_one_is_not_sent()
     {
         (UsageViewModel page, SampleSettingsCalls host) = Make();
@@ -216,6 +228,13 @@ public sealed class UsageTests
     [InlineData("-3")]
     [InlineData("ten")]
     [InlineData("0.001")]
+    [InlineData("0,005")]
+    [InlineData("1,2,3")]
+    [InlineData("€")]
+    [InlineData("£25")]
+    [InlineData("$")]
+    [InlineData("1.234,56")]
+    [InlineData("1.000")]
     public void A_limit_that_is_no_amount_above_zero_with_two_decimals_is_refused(string typed) =>
         Assert.False(SpendLimits.TryRead(typed, out _));
 

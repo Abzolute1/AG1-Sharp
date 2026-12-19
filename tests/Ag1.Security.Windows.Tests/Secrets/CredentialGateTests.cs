@@ -51,7 +51,8 @@ public sealed class CredentialGateTests
             held.Set();
             letGo.Wait();
             mutex.ReleaseMutex();
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         holder.Start();
         held.Wait(Ct);
 
@@ -74,7 +75,8 @@ public sealed class CredentialGateTests
             // The handle is closed, the mutex never released: it is abandoned as the thread ends.
             using var mutex = new Mutex(false, name);
             mutex.WaitOne();
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         holder.Start();
         holder.Join();
 

@@ -4,7 +4,7 @@ namespace Ag1.Gate;
 
 /// <summary>
 /// The phase gate runner. From the repository root:
-/// <c>dotnet run --project build/Ag1.Gate -c Release -- run P&lt;n&gt; [--release]</c>.
+/// <c>dotnet run --project build/Ag1.Gate -c Release -- run P&lt;n&gt; [--release] [--keep-going]</c>.
 /// </summary>
 internal static class Program
 {
@@ -12,10 +12,12 @@ internal static class Program
     {
         var phase = new Argument<string>("phase") { Description = "The phase to gate, for example P1. Its gate also runs every earlier phase's steps." };
         var release = new Option<bool>("--release") { Description = "Also run the release-only steps." };
+        var keepGoing = new Option<bool>("--keep-going") { Description = "Collect later test results after a failure. The gate still fails and suppresses packaging." };
         var run = new Command("run", "Run the verification gate of a phase.");
         run.Arguments.Add(phase);
         run.Options.Add(release);
-        run.SetAction((parseResult, cancellationToken) => RunAsync(parseResult.GetValue(phase)!, parseResult.GetValue(release), cancellationToken));
+        run.Options.Add(keepGoing);
+        run.SetAction((parseResult, cancellationToken) => RunAsync(parseResult.GetValue(phase)!, parseResult.GetValue(release), parseResult.GetValue(keepGoing), cancellationToken));
 
         var output = new Option<string>("--out") { Description = "The folder the payload is made in, inside artifacts; it is replaced.", DefaultValueFactory = static _ => PackageCommand.DefaultOutput };
         var package = new Command("package", "Build and publish what a release ships, and make its payload with the manifest that setup install verifies.");
@@ -42,7 +44,7 @@ internal static class Program
         return await PackageCommand.RunAsync(context, output, Console.Out, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<int> RunAsync(string phase, bool release, CancellationToken cancellationToken)
+    private static async Task<int> RunAsync(string phase, bool release, bool keepGoing, CancellationToken cancellationToken)
     {
         string? repositoryRoot = FindRepositoryRoot(Directory.GetCurrentDirectory());
         if (repositoryRoot is null)
@@ -56,7 +58,7 @@ internal static class Program
             PhaseRegistry.CreateDefault(),
             (gatedPhase, isRelease) => new GateContext(repositoryRoot, gatedPhase, isRelease, process),
             Console.Out);
-        return await runner.RunAsync(phase, release, cancellationToken).ConfigureAwait(false);
+        return await runner.RunAsync(phase, release, keepGoing, cancellationToken).ConfigureAwait(false);
     }
 
     private static string? FindRepositoryRoot(string start)

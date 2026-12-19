@@ -39,14 +39,24 @@ internal sealed class ShellTool : ITool
         // wrapper report success after curl failed DNS. Return the structured network receipt
         // before anything starts; the Kernel's existing FullRights policy owns any one-time
         // host-control replay of this exact, journalled command.
-        if (context.Config.Tier != ContainmentTier.HostControl && SandboxHints.IsNetworkCommand(call.Command))
+        if (context.Config.Tier != ContainmentTier.HostControl && CommandRequirements.IsNetworkCommand(call.Command))
         {
             return NetworkBlocked(shell);
+        }
+
+        if (context.Config.Tier != ContainmentTier.HostControl && CommandRequirements.IsDotnetBuildThatNeedsHostControl(call.Command))
+        {
+            return ParallelDotnetBuildBlocked(shell);
         }
 
         if (ProcessControlPolicy.IsRefused(call.Command))
         {
             return ProcessControlBlocked(shell);
+        }
+
+        if (context.Config.Tier == ContainmentTier.HostControl && HostControlShellPolicy.Refusal(call.Command) is { } safety)
+        {
+            return SafetyBlocked(shell, safety);
         }
 
         // The working directory is resolved inside the workspace even when the interpreter moves there by itself.
@@ -67,7 +77,18 @@ internal sealed class ShellTool : ITool
         using (command)
         using (var run = new ShellRun(command, context, shell, refusals))
         {
-            return await run.CompleteAsync(cancellationToken).ConfigureAwait(false);
+            ToolOutcome outcome = await run.CompleteAsync(cancellationToken).ConfigureAwait(false);
+            if (string.Equals(shell, ShellInvocation.Cmd, StringComparison.Ordinal)
+                && call.Command.Contains('&', StringComparison.Ordinal)
+                && call.Command.Contains("%errorlevel%", StringComparison.OrdinalIgnoreCase)
+                && ToolJson.ReadData<ShellData>(outcome.Data) is { Note: null } data)
+            {
+                const string note = "cmd can expand %ERRORLEVEL% before running the command. The final status is for the entire command line. "
+                    + "Run the check on its own to get its exit code directly.";
+                return outcome with { Data = ToolJson.WriteData(data with { Note = note }) };
+            }
+
+            return outcome;
         }
     }
 
@@ -95,11 +116,24 @@ internal sealed class ShellTool : ITool
         "This command needs the network, which the sandbox does not have, so it was not started and cannot run here. Read a page "
         + "with web_fetch, get an image with web_download where it is offered, or ask the user to run the command.";
 
+    /// <summary>What the model is told when a parallel MSBuild invocation is refused before it can hang in containment.</summary>
+    internal const string ParallelDotnetBuildMessage =
+        "This dotnet build can start parallel MSBuild workers that need a named pipe, which the sandbox cannot create, so it was not started. "
+        + "Add -m:1 to run the build here, or let AG1 replay this exact command with Full access.";
+
     private static ToolOutcome NetworkBlocked(string shell)
     {
         const string message = NetworkMessage;
         string emptySha256 = Convert.ToHexStringLower(SHA256.HashData([]));
         var data = new ShellData(shell, ExitCode: null, TimedOut: false, OutputLimit: false, OutputBytes: 0, emptySha256, Tail: string.Empty, Note: message, Blocked: SandboxHints.Network);
+        return ToolOutcome.Failed(new ToolFailure(ErrorCodes.ToolHostFailed.Value, ErrorCodes.ToolHostFailed.Class, message), data: ToolJson.WriteData(data));
+    }
+
+    private static ToolOutcome ParallelDotnetBuildBlocked(string shell)
+    {
+        const string message = ParallelDotnetBuildMessage;
+        string emptySha256 = Convert.ToHexStringLower(SHA256.HashData([]));
+        var data = new ShellData(shell, ExitCode: null, TimedOut: false, OutputLimit: false, OutputBytes: 0, emptySha256, Tail: string.Empty, Note: message, Blocked: SandboxHints.Pipe);
         return ToolOutcome.Failed(new ToolFailure(ErrorCodes.ToolHostFailed.Value, ErrorCodes.ToolHostFailed.Class, message), data: ToolJson.WriteData(data));
     }
 
@@ -109,5 +143,12 @@ internal sealed class ShellTool : ITool
         string emptySha256 = Convert.ToHexStringLower(SHA256.HashData([]));
         var data = new ShellData(shell, ExitCode: null, TimedOut: false, OutputLimit: false, OutputBytes: 0, emptySha256, Tail: string.Empty, Note: message, Blocked: ProcessControlPolicy.Blocked);
         return ToolOutcome.Failed(new ToolFailure(ErrorCodes.ProcessControlRefused.Value, ErrorCodes.ProcessControlRefused.Class, message), data: ToolJson.WriteData(data));
+    }
+
+    private static ToolOutcome SafetyBlocked(string shell, string message)
+    {
+        string emptySha256 = Convert.ToHexStringLower(SHA256.HashData([]));
+        var data = new ShellData(shell, ExitCode: null, TimedOut: false, OutputLimit: false, OutputBytes: 0, emptySha256, Tail: string.Empty, Note: message, Blocked: HostControlShellPolicy.Blocked);
+        return ToolOutcome.Failed(new ToolFailure(ErrorCodes.HostControlSafetyRefused.Value, ErrorCodes.HostControlSafetyRefused.Class, message), data: ToolJson.WriteData(data));
     }
 }

@@ -43,6 +43,17 @@ internal sealed class FullRights
         _executor = executor;
     }
 
+    /// <summary>
+    /// Whether an ordinary shell command in Full access starts in the host-control tier: the owner's normal,
+    /// non-elevated Windows account. Standard still begins in the contained write tier and can offer one exact
+    /// replay after a recognised sandbox block; locked-down mode never receives this tier.
+    /// </summary>
+    public static bool StartsWithOwnersRights(SessionMode mode, string tool, ContainmentTier tier, bool hostControlAvailable) =>
+        mode == SessionMode.FullAccess
+        && string.Equals(tool, Shell, StringComparison.Ordinal)
+        && tier == ContainmentTier.Write
+        && hostControlAvailable;
+
     /// <summary>The call id of the run with full rights of the call keyed <paramref name="callId"/>; at most 256 characters.</summary>
     public static string CallIdOf(string callId) => ActionDigests.FullRightsCallId(callId);
 
@@ -90,7 +101,7 @@ internal sealed class FullRights
             : string.Empty;
 
     /// <summary>Offers <paramref name="request"/> again with full rights when <paramref name="ran"/> shows the sandbox stopped it.</summary>
-    public async Task AfterAsync(OperationRequest request, OperationRecord ran, CancellationToken cancellationToken)
+    public async Task<OperationRecord> AfterAsync(OperationRequest request, OperationRecord ran, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested
             || !string.Equals(request.Entry.Name, Shell, StringComparison.Ordinal)
@@ -99,13 +110,13 @@ internal sealed class FullRights
             || _scope.Mode is not (SessionMode.Standard or SessionMode.FullAccess)
             || !_scope.CurrentEnvironment.Tiers.Contains(ContainmentTier.HostControl))
         {
-            return;
+            return ran;
         }
 
         ToolReceipt receipt = await ReceiptStore.LoadAsync(_scope.Ports.Blobs, digest, cancellationToken).ConfigureAwait(false);
         if (StoppedBy(receipt) is not { } blocked)
         {
-            return;
+            return ran;
         }
 
         // A program the sandbox did not find is offered only when the run with full rights would find every one the command lacked
@@ -113,7 +124,7 @@ internal sealed class FullRights
         IReadOnlyList<string> missing = MissingOf(receipt);
         if (string.Equals(blocked, Program, StringComparison.Ordinal) && !await FoundOutsideAsync(missing, cancellationToken).ConfigureAwait(false))
         {
-            return;
+            return ran;
         }
 
         OperationRequest again = request with
@@ -127,7 +138,7 @@ internal sealed class FullRights
                 .. request.Describe(),
             ],
         };
-        await _executor.RunAsync(again, cancellationToken).ConfigureAwait(false);
+        return await _executor.RunAsync(again, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The names a <c>shell</c> receipt says the command could not find (<c>missing</c>); empty when it names none.</summary>
@@ -163,7 +174,7 @@ internal sealed class FullRights
     private static string Why(string blocked, IReadOnlyList<string> missing) => blocked switch
     {
         "pipe" => "The sandbox stopped it: it needs a named pipe, which no sandbox can create (dotnet test, parallel builds, Python workers, Node child processes).",
-        "folders" => "The sandbox stopped it: it reads the folders above this one, which the sandbox cannot see (git init, some Node tools).",
+        "folders" => "The sandbox stopped it: it needs to inspect a folder outside this session's workspace (for example, folders above it, git init or some Node tools).",
         "network" => "The sandbox stopped it: it needs the network, which the sandbox does not have (a restore, an install, a fetch or push).",
         Program => "The sandbox stopped it: it runs " + string.Join(", ", missing) + ", which the sandbox cannot find but your own PATH has.",
         Room => "The sandbox could not start: Windows has no room for new sandboxes until you sign out of Windows and back in, or restart it.",

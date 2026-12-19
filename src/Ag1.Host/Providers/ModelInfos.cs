@@ -16,7 +16,9 @@ internal static class ModelInfos
         return new ModelInfoBody(
             model.Id,
             facts.Model,
-            facts.DisplayName,
+            CustomServers.Named(facts.ProviderId) && model.Profile is { } custom
+                ? $"{facts.DisplayName} · {custom.BaseUrl.Authority} ({facts.ProviderId[^8..]})"
+                : facts.DisplayName,
             facts.ProviderId,
             Reasoning(facts),
             facts.Support,

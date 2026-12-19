@@ -95,13 +95,13 @@ internal sealed class GitHubConnectionView : UserControl, ISettingsTopicView
         {
             if (_tokenModel is { } oldToken)
             {
-                oldToken.PropertyChanged -= OnToken;
+                oldToken.TokenChanged -= OnToken;
             }
 
             _tokenModel = token;
             if (token is not null)
             {
-                token.PropertyChanged += OnToken;
+                token.TokenChanged += OnToken;
             }
         }
 
@@ -114,6 +114,7 @@ internal sealed class GitHubConnectionView : UserControl, ISettingsTopicView
         if (_model is { } old)
         {
             old.PropertyChanged -= OnChanged;
+            old.Disconnected -= OnDisconnected;
         }
 
         _model = wanted;
@@ -121,6 +122,7 @@ internal sealed class GitHubConnectionView : UserControl, ISettingsTopicView
         {
             wanted.Desk = _desk;
             wanted.PropertyChanged += OnChanged;
+            wanted.Disconnected += OnDisconnected;
         }
 
         _repositories.Follow(wanted);
@@ -130,12 +132,18 @@ internal sealed class GitHubConnectionView : UserControl, ISettingsTopicView
     }
 
     /// <summary>A token kept or removed changes how GitHub is connected: the connection is read again.</summary>
-    private void OnToken(object? sender, PropertyChangedEventArgs args)
+    private void OnToken(object? sender, EventArgs args)
     {
-        if (string.Equals(args.PropertyName, nameof(GitHubViewModel.Present), StringComparison.Ordinal) && _model is { } model)
+        if (_model is { } model)
         {
             Faults.Run(() => model.LoadAsync(CancellationToken.None));
         }
+    }
+
+    private void OnDisconnected(object? sender, EventArgs args)
+    {
+        _token.Left();
+        _tokenModel?.Disconnected();
     }
 
     private void OnChanged(object? sender, PropertyChangedEventArgs args) => DispatcherQueue.TryEnqueue(() =>

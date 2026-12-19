@@ -78,10 +78,10 @@ public sealed class GitHubSamples
             .On<EmptyBody, GitHubAccessBody>(GitHubMethods.AccessRead, _ => Locked(() => Table with { Explanation = "The most exact rule decides." }))
             .On<GitHubAccessBody, GitHubAccessBody>(GitHubMethods.AccessSet, body => Locked(() => Table = body with { Explanation = "The most exact rule decides." }))
             .On<GitHubActivityListBody, GitHubActivityBody>(GitHubMethods.ActivityList, body => Locked(() => new GitHubActivityBody([.. Activity.Take(body.Limit ?? 50)], Activity.Count, 500)))
-            .On<EmptyBody, EmptyBody>(GitHubMethods.ActivityClear, _ => Locked(() =>
+            .On<EmptyBody, GitHubActivityBody>(GitHubMethods.ActivityClear, _ => Locked(() =>
             {
                 Activity.Clear();
-                return new EmptyBody();
+                return new GitHubActivityBody([], 0, 500);
             }));
     }
 
@@ -96,8 +96,11 @@ public sealed class GitHubSamples
         return new GitHubConnectBody(body.FlowId, Status.Way!, "connected", "Connected as octocat.", Status: Status);
     }
 
+    internal Action? ForgetToken { get; init; }
+
     private GitHubStatusBody Disconnect()
     {
+        ForgetToken?.Invoke();
         bool app = Offers(GitHubWays.Device);
         Status = NotConnected(app, Offers(GitHubWays.Cli)) with
         {

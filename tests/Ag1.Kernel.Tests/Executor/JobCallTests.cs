@@ -20,15 +20,17 @@ namespace Ag1.Kernel.Tests.Executor;
 /// <summary>
 /// <c>job</c> in the Kernel (design spec P4.4 contract 15; plan revision 51, J1 to J6): a start's intent is in the
 /// journal before the call leaves, with the binding's digest; its process id comes with the outcome; the first call
-/// that sees the exit records it, with the end of the output as an artifact; every action runs in T2, with its own
-/// effect; a job the session did not start is refused before anything runs.
+/// that sees the exit records it, with the end of the output as an artifact; Standard and locked-down actions run in
+/// T2 while Full access uses T4; a job the session did not start is refused before anything runs.
 /// </summary>
 public sealed partial class JobCallTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task A_start_is_intended_before_it_leaves_and_its_exit_is_recorded_with_its_output_by_the_next_status()
+    [Theory]
+    [InlineData(SessionMode.Autonomous, ContainmentTier.Write)]
+    [InlineData(SessionMode.FullAccess, ContainmentTier.HostControl)]
+    public async Task A_start_is_intended_before_it_leaves_and_its_exit_is_recorded_with_its_output_by_the_next_status(SessionMode mode, ContainmentTier expectedTier)
     {
         var model = new ReactiveModel(
             _ => Call("job", """{"action":"start","command":"npm run build"}"""),
@@ -37,7 +39,8 @@ public sealed partial class JobCallTests
             _ => ModelScript.Say("Built."));
         await using KernelBench bench = await KernelBench.CreateAsync();
         bench.ModelOverride = model;
-        await bench.SetModeAsync(SessionMode.Autonomous);
+        bench.Tools.Environment = bench.Tools.Environment with { Tiers = [.. bench.Tools.Environment.Tiers.Union([ContainmentTier.HostControl])] };
+        await bench.SetModeAsync(mode);
         bool intendedFirst = false;
         SessionActor session = await bench.StartSessionAsync();
         bench.Tools.BeforeExecute = async call =>
@@ -60,8 +63,28 @@ public sealed partial class JobCallTests
         Assert.Equal((intent.JobId, 2), (exited.JobId, exited.ExitCode));
         ArtifactRecorded artifact = events.OfType<ArtifactRecorded>().Single(recorded => recorded.ArtifactId == exited.OutputArtifact);
         Assert.Equal((ArtifactKind.Output, Sha256Digest.Compute("error: it broke\n"u8)), (artifact.Kind, artifact.Sha256));
-        Assert.All(bench.Tools.ToolCalls.Where(static call => call.Tool is "job"), static call => Assert.Equal(ContainmentTier.Write, call.Tier));
+        Assert.All(bench.Tools.ToolCalls.Where(static call => call.Tool is "job"), call => Assert.Equal(expectedTier, call.Tier));
+        Assert.Empty(bench.Presenter.Shown);
         Assert.Contains("exited with code 2", Result(model, 3), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_full_access_a_background_local_tool_starts_once_with_the_owners_non_elevated_rights()
+    {
+        var model = new ReactiveModel(
+            _ => Call("job", """{"action":"start","command":"& 'C:\\Users\\you\\Tools\\Ghidra\\ghidra_12.2_PUBLIC_20261016\\ghidraRun.bat' 'sample.bin'"}"""),
+            _ => ModelScript.Say("Started."));
+        await using KernelBench bench = await KernelBench.CreateAsync();
+        bench.ModelOverride = model;
+        bench.Tools.Environment = bench.Tools.Environment with { Tiers = [.. bench.Tools.Environment.Tiers.Union([ContainmentTier.HostControl])] };
+        await bench.SetModeAsync(SessionMode.FullAccess);
+        bench.Tools.On("job", call => new ValueTask<ToolHostResult>(AnswerAsync(call, 1)));
+        SessionActor session = await bench.StartSessionAsync();
+
+        await session.PromptAsync("Open the sample in Ghidra", Ct);
+
+        Assert.Empty(bench.Presenter.Shown);
+        Assert.Equal([ContainmentTier.HostControl], bench.Tools.ToolCalls.Where(static call => call.Tool is "job").Select(static call => call.Tier));
     }
 
     [Fact]

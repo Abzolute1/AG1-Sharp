@@ -101,5 +101,6 @@ public sealed class SkillDesktopTests
         PromptTruncated: false,
         [new ConversationAnswerBody(1, "Done.", TextTruncated: false, string.Empty, ThinkingTruncated: false, [], Ag1.Contracts.Model.StopReason.EndTurn, 10, 5, 200)],
         TurnOutcome.EndTurn,
-        seq + 1) { Skills = skills };
+        seq + 1)
+    { Skills = skills };
 }

@@ -34,6 +34,7 @@ internal sealed class McpAddFormView : UserControl
     private readonly TextBlock _problem = new() { Style = SettingsParts.Style("Ag1TextInterface"), TextWrapping = TextWrapping.Wrap };
     private readonly Button _add = new() { Style = SettingsParts.Style("Ag1SettingsPrimary"), Content = "Add server" };
     private readonly Button _cancel = new() { Style = SettingsParts.Style("Ag1SettingsQuiet"), Content = "Cancel" };
+    private readonly ComboBox _folder = new() { Style = SettingsParts.Style("Ag1SettingsComboBox"), PlaceholderText = "Choose a folder for testing", DisplayMemberPath = "RootPath", HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button _test = new() { Style = SettingsParts.Style("Ag1SettingsButton"), Content = "Test" };
     private readonly TextBlock _testWords = new() { Style = SettingsParts.Style("Ag1TextInterface"), TextWrapping = TextWrapping.Wrap };
     private readonly Dictionary<McpSecretField, (Grid Row, TextBox Name, PasswordBox Value)> _boxes = [];
@@ -84,6 +85,7 @@ internal sealed class McpAddFormView : UserControl
         AutomationProperties.SetAutomationId(_problem, "mcp.add.problem");
         AutomationProperties.SetLiveSetting(_problem, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
         body.Children.Add(_problem);
+        body.Children.Add(_folder);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(_add);
         buttons.Children.Add(_test);
@@ -174,11 +176,22 @@ internal sealed class McpAddFormView : UserControl
             Forget();
             _page.ToggleForm();
         };
+        AutomationProperties.SetAutomationId(_folder, "mcp.add.folder");
+        AutomationProperties.SetName(_folder, "Folder for testing this program");
+        _folder.SelectionChanged += (_, _) =>
+        {
+            if (_folder.SelectedItem is Ag1.Contracts.Ipc.WorkspaceInfoBody folder)
+            {
+                _form.TestFolder = folder.WorkspaceId;
+            }
+        };
+        _page.PropertyChanged += OnFormChanged;
         _form.PropertyChanged += OnFormChanged;
         _form.Secrets.CollectionChanged += OnSecretsChanged;
         Unloaded += (_, _) =>
         {
             Forget();
+            _page.PropertyChanged -= OnFormChanged;
             _form.PropertyChanged -= OnFormChanged;
             _form.Secrets.CollectionChanged -= OnSecretsChanged;
         };
@@ -255,7 +268,11 @@ internal sealed class McpAddFormView : UserControl
         _problem.Text = form.Problem;
         _problem.Visibility = form.HasProblem ? Visibility.Visible : Visibility.Collapsed;
         bool can = _page.CanChange && !form.IsBusy;
-        _add.IsEnabled = can;
+        _folder.Visibility = form.IsProgram ? Visibility.Visible : Visibility.Collapsed;
+        _folder.ItemsSource = _page.Folders;
+        _folder.SelectedItem = _page.Folders.FirstOrDefault(folder => folder.WorkspaceId == form.TestFolder);
+        _folder.IsEnabled = can && !form.IsTesting;
+        _add.IsEnabled = can && !form.IsTesting;
         _add.Content = form.IsBusy ? "Adding…" : "Add server";
         _test.IsEnabled = can && !form.IsTesting;
         _testWords.Text = form.TestWords;

@@ -17,30 +17,23 @@ internal sealed class ChatStartPresenter
     private readonly ShellViewModel _shell;
     private readonly Navigation _nav;
     private readonly ChatStartView _view;
+    private readonly ComposerControls _controls;
+    private readonly StartFolderPicker _folders;
     private HostSetupBody? _setup;
     private string? _workspaceId;
 
-    public ChatStartPresenter(ShellViewModel shell, Navigation nav, DisplayPreferences preferences, ChatStartView view, IUiDispatcher ui, Microsoft.UI.Xaml.Controls.TextBox composer)
+    public ChatStartPresenter(ShellViewModel shell, Navigation nav, DisplayPreferences preferences, ChatStartView view, IUiDispatcher ui, IShellCommands commands, ComposerView composer)
     {
         (_shell, _nav, _view) = (shell, nav, view);
         Start = new ChatStart(new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences)), ui, Greeting.FileIn(SingleInstance.DataDirectory()), Clock(), history: GreetingHistory.Load(GreetingHistory.FileIn(SingleInstance.DataDirectory())));
-        view.Attach(Start, () => Faults.Run(() => Start.SendAsync(CancellationToken.None)));
+        _controls = new ComposerControls(shell, view.PickerParts, nav.Show);
+        _folders = new StartFolderPicker(shell, preferences, commands, Start, view, SelectWorkspace);
+        view.Attach(Start, () => Faults.Run(() => Start.SendAsync(CancellationToken.None)), () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer);
         shell.PropertyChanged += OnChanged;
         nav.PropertyChanged += OnChanged;
 
-        // Words the opened chat did not take go back in its composer, where its own line says why; elsewhere, back in the start's box.
-        Start.Returned += (_, returned) =>
-        {
-            if (string.Equals(_shell.Conversation?.SessionId, returned.SessionId, StringComparison.Ordinal) && composer.Text.Length == 0)
-            {
-                composer.Text = returned.Text;
-                composer.SelectionStart = returned.Text.Length;
-            }
-            else if (Start.Text.Length == 0)
-            {
-                Start.Text = returned.Text;
-            }
-        };
+        // A failed first send belongs to the opened chat even after a switch.
+        Start.Returned += (_, returned) => composer.ReturnDraft(returned.SessionId, returned.Text);
     }
 
     /// <summary>The start's state.</summary>
@@ -50,6 +43,7 @@ internal sealed class ChatStartPresenter
     internal void Use(HostSetupBody? setup, int sessions)
     {
         _setup = FirstRun.Of(setup, sessions) == FirstRunStep.Start ? setup : null;
+        _controls.RefreshModel();
         Settle();
     }
 
@@ -95,12 +89,20 @@ internal sealed class ChatStartPresenter
         }
     }
 
+    /// <summary>Retains a start-screen project without creating the session that will use it.</summary>
+    private void SelectWorkspace(string? workspaceId)
+    {
+        _workspaceId = workspaceId;
+        Settle();
+    }
+
     private void Settle()
     {
         bool shown = _setup is not null && _shell.State == ConnectionState.Connected && _shell.SelectedSession is null && _nav.Page.Length == 0;
         if (shown)
         {
             bool fresh = !Start.IsShown;
+            _controls.RefreshModel();
             Start.Show(_setup!.DefaultModel, _shell.Sessions.Count, _workspaceId, FolderName(_workspaceId));
             _view.Visibility = Visibility.Visible;
             if (fresh)

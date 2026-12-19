@@ -20,6 +20,8 @@ internal sealed class OperationRecord
     /// <summary>The tool's name, or the name followed by <c>.preview</c> for the dry run of a file change.</summary>
     public string Kind { get; }
 
+    public Domain.Containment.ContainmentTier? Tier { get; init; }
+
     public Sha256Digest IdempotencyKey { get; }
 
     public Sha256Digest ActionDigest { get; }

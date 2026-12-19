@@ -145,8 +145,11 @@ public sealed class ShellChatOpeningTests
         Task first = start.SendAsync(Ct);
         await host.UntilAsync(UiMethods.SessionCreate, 1);
         await start.SendAsync(Ct);
+        start.Text = "Another draft";
         made.SetResult(Info(null));
         await first;
+
+        Assert.Equal("Another draft", start.Text);
 
         Assert.Equal(1, host.Count(UiMethods.SessionCreate));
         Assert.Equal(1, host.Count(UiMethods.PromptSend));

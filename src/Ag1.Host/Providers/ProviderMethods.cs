@@ -38,12 +38,23 @@ internal sealed class ProviderMethods(SessionModels models, ProviderDirectory di
         ArgumentNullException.ThrowIfNull(body);
         Memory<byte> bytes = MemoryMarshal.AsMemory(body.KeyBase64);
         char[] chars = [];
+        bool entered = false;
         try
         {
-            CatalogProvider provider = directory.Catalog.Find(body.ProviderId)?.Provider
+            await directory.Changes.WaitAsync(cancellationToken).ConfigureAwait(false);
+            entered = true;
+            directory.Store.EnsureWritable();
+            CatalogProvider provider = (string.Equals(body.ProviderId, ProviderWords.AddServer, StringComparison.Ordinal)
+                ? directory.Catalog.Find(CustomServers.Template)
+                : CustomServers.Find(directory.Catalog, directory.Store, body.ProviderId))?.Provider
                 ?? throw new Ag1Exception(ErrorCodes.EntityNotFound, $"There is no provider '{body.ProviderId}'; there are {string.Join(", ", ShippedCatalog.Order)}.");
             bool address = string.Equals(provider.Kind, ProviderWords.Address, StringComparison.Ordinal);
             Uri baseUrl = BaseUrlOf(provider, body.BaseUrl);
+            if (address)
+            {
+                provider = CustomServers.ForSave(directory.Catalog, directory.Store, body.ProviderId, baseUrl);
+            }
+
             chars = Decode(bytes.Span);
             (int start, int length) = Trimmed(chars);
             bool empty = length == 0;
@@ -65,29 +76,24 @@ internal sealed class ProviderMethods(SessionModels models, ProviderDirectory di
                 result = await KeyCheck.RunAsync(directory.Egress, directory.Time, provider, baseUrl, ProviderDirectory.ScopeOf(provider, baseUrl), empty ? null : staged.Reference, cancellationToken).ConfigureAwait(false);
             }
 
-            // A key the provider refused is not kept; nor an address that answered with a failure, most likely not the address meant.
-            // One that could not be reached, or a provider that failed otherwise, is kept unchecked: the owner sees why.
-            if (string.Equals(result.Check, ProviderWords.CheckRefused, StringComparison.Ordinal) || (address && string.Equals(result.Check, ProviderWords.CheckFailed, StringComparison.Ordinal)))
+            // A failed custom probe must not retire a working key, including when the server is offline.
+            if (result.Check is ProviderWords.CheckRefused || (address && result.Check is not ProviderWords.CheckOk))
             {
                 throw new Ag1Exception(ErrorCodes.ProviderAuthentication, $"{provider.DisplayName} did not accept it, so nothing was stored: {result.Words ?? "no reason given"}.");
             }
 
-            if (empty)
-            {
-                await secrets.DeleteAsync(SecretNames.ProviderKind, provider.Id, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await secrets.SetAsync(SecretNames.ProviderKind, provider.Id, value, cancellationToken).ConfigureAwait(false);
-            }
-
-            directory.Record(provider.Id, result, keySaved: !empty, address ? baseUrl.OriginalString : null);
-            return await AfterChangeAsync(provider.Id, cancellationToken).ConfigureAwait(false);
+            await CommitChangeAsync(provider.Id, empty ? null : value,
+                () => directory.Record(provider.Id, result, keySaved: !empty, address ? baseUrl.AbsoluteUri : null), cancellationToken).ConfigureAwait(false);
+            return await AfterChangeAsync(provider.Id, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
             CryptographicOperations.ZeroMemory(bytes.Span);
             Array.Clear(chars);
+            if (entered)
+            {
+                directory.Changes.Release();
+            }
         }
     }
 
@@ -95,11 +101,77 @@ internal sealed class ProviderMethods(SessionModels models, ProviderDirectory di
     public async Task<ProviderBody> RemoveKeyAsync(ProviderRefBody body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
-        CatalogProvider provider = directory.Catalog.Find(body.ProviderId)?.Provider
-            ?? throw new Ag1Exception(ErrorCodes.EntityNotFound, $"There is no provider '{body.ProviderId}' with a key.");
-        await secrets.DeleteAsync(SecretNames.ProviderKind, provider.Id, cancellationToken).ConfigureAwait(false);
-        directory.Store.Update(provider.Id, record => record with { KeySavedAt = null, CheckedAt = null, Check = null, CheckWords = null, BaseUrl = null, ModelsFetchedAt = null, ModelsComplete = null, Models = null });
-        return await AfterChangeAsync(provider.Id, cancellationToken).ConfigureAwait(false);
+        await directory.Changes.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            directory.Store.EnsureWritable();
+            ProviderView before = directory.Snapshot().Provider(body.ProviderId)
+                ?? throw new Ag1Exception(ErrorCodes.EntityNotFound, $"There is no provider '{body.ProviderId}' with a key.");
+            if (string.Equals(before.Kind, ProviderWords.Local, StringComparison.Ordinal))
+            {
+                throw new Ag1Exception(ErrorCodes.EntityNotFound, "A discovered local server has no stored key.");
+            }
+
+            await CommitChangeAsync(before.Id, null,
+                () => directory.Store.Update(before.Id, record => string.Equals(before.Kind, ProviderWords.Address, StringComparison.Ordinal) ? new ProviderRecord()
+                    : new ProviderRecord(TestedAt: record.TestedAt)), cancellationToken).ConfigureAwait(false);
+            return await AfterChangeAsync(before.Id, CancellationToken.None, before).ConfigureAwait(false);
+        }
+        finally
+        {
+            directory.Changes.Release();
+        }
+    }
+
+    private async Task CommitChangeAsync(string id, SecretValue? replacement, Action save, CancellationToken cancellationToken)
+    {
+        directory.Store.PrepareChange();
+        try
+        {
+            await CommitKeyAsync(staging, secrets, id, replacement, save, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            directory.KeysChanged();
+        }
+    }
+
+    // The caller holds the provider change lock. Once the vault starts writing, finish
+    // the local commit or compensation even if the original client has disconnected.
+    internal static async Task CommitKeyAsync(ISecretVault vault, ISecretStore store, string id, SecretValue? replacement, Action save, CancellationToken cancellationToken)
+    {
+        using SecretValue? previous = await vault.TryGetAsync(id, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            await WriteKeyAsync(store, id, replacement).ConfigureAwait(false);
+            save();
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                await WriteKeyAsync(store, id, previous).ConfigureAwait(false);
+            }
+            catch (Exception rollback)
+            {
+                throw new Ag1Exception(ErrorCodes.VaultFailed, "The provider change failed and its previous key could not be restored. Check the provider before using it.", new AggregateException(failure, rollback));
+            }
+
+            throw;
+        }
+    }
+
+    private static async Task WriteKeyAsync(ISecretStore store, string id, SecretValue? value)
+    {
+        if (value is null)
+        {
+            _ = await store.DeleteAsync(SecretNames.ProviderKind, id, CancellationToken.None).ConfigureAwait(false);
+        }
+        else
+        {
+            _ = await store.SetAsync(SecretNames.ProviderKind, id, value, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Checks a provider's stored key, or a server on this PC, again, and reads its list of models.</summary>
@@ -130,7 +202,8 @@ internal sealed class ProviderMethods(SessionModels models, ProviderDirectory di
             record.CheckedAt,
             record.Check,
             record.CheckWords,
-            record.ModelsFetchedAt);
+            record.ModelsFetchedAt,
+            view.Kind is ProviderWords.Address && Uri.TryCreate(record.BaseUrl, UriKind.Absolute, out Uri? address) ? address : null);
     }
 
     /// <summary>
@@ -194,11 +267,20 @@ internal sealed class ProviderMethods(SessionModels models, ProviderDirectory di
     }
 
     /// <summary>After a key changed: the journal recorded it on its own stream; the vault and the providers are read again.</summary>
-    private async Task<ProviderBody> AfterChangeAsync(string providerId, CancellationToken cancellationToken)
+    private async Task<ProviderBody> AfterChangeAsync(string providerId, CancellationToken cancellationToken, ProviderView? removed = null)
     {
         await advance(cancellationToken).ConfigureAwait(false);
-        directory.KeysChanged();
         await models.RefreshAsync(cancellationToken).ConfigureAwait(false);
-        return Body(directory.Snapshot().Provider(providerId)!);
+        if (directory.Snapshot().Provider(providerId) is { } current)
+        {
+            return Body(current);
+        }
+
+        if (removed is not null)
+        {
+            return Body(removed with { Connected = false, Record = new ProviderRecord(), Fingerprint = null, Models = [] });
+        }
+
+        throw new Ag1Exception(ErrorCodes.ProviderProfileInvalid, "The saved server could not be read. Refresh the provider list.");
     }
 }

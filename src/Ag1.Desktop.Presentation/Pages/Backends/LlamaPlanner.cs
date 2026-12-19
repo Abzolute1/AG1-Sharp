@@ -14,6 +14,7 @@ public sealed partial class LlamaPlanner : ObservableObject
     private readonly ISettingsCalls _calls;
     private readonly IUiDispatcher _ui;
     private readonly Action<DownloadBody> _started;
+    private long _lookup;
 
     public LlamaPlanner(ISettingsCalls calls, IUiDispatcher ui, Action<DownloadBody> started)
     {
@@ -103,7 +104,7 @@ public sealed partial class LlamaPlanner : ObservableObject
     /// <summary>Starts the download of the chosen build; the plan closes and the download shows with the others.</summary>
     public async Task DownloadAsync(CancellationToken cancellationToken)
     {
-        if (Plan is null || IsStarting)
+        if (!_calls.IsOwner || Plan is null || IsStarting || IsReading)
         {
             return;
         }
@@ -130,6 +131,7 @@ public sealed partial class LlamaPlanner : ObservableObject
 
     private async Task ReadAsync(CancellationToken cancellationToken)
     {
+        long request = ++_lookup;
         bool latest = Latest;
         (IsReading, Problem, Plan) = (true, string.Empty, null);
         try
@@ -137,7 +139,7 @@ public sealed partial class LlamaPlanner : ObservableObject
             LlamaPlanBody plan = await _calls.CallAsync<LlamaRequestBody, LlamaPlanBody>(LocalMethods.LlamaPlan, new LlamaRequestBody(latest), cancellationToken).ConfigureAwait(false);
             _ui.Post(() =>
             {
-                if (latest == Latest)
+                if (request == _lookup)
                 {
                     Plan = plan;
                 }
@@ -145,13 +147,25 @@ public sealed partial class LlamaPlanner : ObservableObject
         }
         catch (HostCallException refused)
         {
-            _ui.Post(() => Problem = latest
-                ? "GitHub's newest build could not be looked up. " + SettingsPageModel.Plain(refused) + " The tested build can still be downloaded."
-                : SettingsPageModel.Plain(refused));
+            _ui.Post(() =>
+            {
+                if (request == _lookup)
+                {
+                    Problem = latest
+                        ? "GitHub's newest build could not be looked up. " + SettingsPageModel.Plain(refused) + " The tested build can still be downloaded."
+                        : SettingsPageModel.Plain(refused);
+                }
+            });
         }
         finally
         {
-            _ui.Post(() => IsReading = false);
+            _ui.Post(() =>
+            {
+                if (request == _lookup)
+                {
+                    IsReading = false;
+                }
+            });
         }
     }
 }

@@ -48,6 +48,22 @@ public sealed class SandboxHintsTests
     }
 
     /// <summary>
+    /// A contained PowerShell cannot list a folder outside its session workspace. This is not the relative <c>ws:</c> spelling
+    /// problem of Remove-Item: the command failed before the folder was read, so Full access may repeat that exact listing with
+    /// the owner's Windows token. A later successful statement still prevents a replay of a compound command.
+    /// </summary>
+    [Fact]
+    public void A_bare_GetChildItem_folder_refusal_is_a_folder_block_only_when_the_command_failed()
+    {
+        const string refused = "Get-ChildItem : Access is denied\nAt line:1 char:1";
+        Assert.Equal((SandboxHints.FolderListNote, SandboxHints.Folders), SandboxHints.Find(1, refused));
+        Assert.Equal((null, null), SandboxHints.Find(0, refused));
+
+        // An output from a real NTFS ACL denial names its path; it must not be mistaken for the containment boundary.
+        Assert.Equal((null, null), SandboxHints.Find(1, "Get-ChildItem : Access to the path 'C:\\w\\locked' is denied."));
+    }
+
+    /// <summary>
     /// 2026-12-11, trial of candidate 5bb57a4: the note asked for "the full path", and the model gave Join-Path $PWD 'name', which is ws:\name
     /// and refused the same way, twice, each with exit code 0. The note now says that nothing changed, that every ws: path is refused, $PWD
     /// among them, and which path works. (The test this replaces held the old wording, which named only a relative path.)
@@ -175,6 +191,9 @@ public sealed class SandboxHintsTests
 
     [Theory]
     [InlineData("npm install --no-audit")]
+    [InlineData("npm ci --offline; npm ping")]
+    [InlineData("npm ci --prefer-offline")]
+    [InlineData("npm ci -- --offline")]
     [InlineData("npm ci")]
     [InlineData("npm create vite@latest webapp -- --template react-ts")]
     [InlineData("npm init vite@latest webapp")]
@@ -188,9 +207,30 @@ public sealed class SandboxHintsTests
     [InlineData("dotnet restore")]
     [InlineData("python -m pip install pytest")]
     public void Package_network_operations_are_recognised_before_an_offline_sandbox_starts_them(string command) =>
-        Assert.True(SandboxHints.IsPackageNetworkCommand(command));
+        Assert.True(CommandRequirements.IsPackageNetworkCommand(command));
 
     [Theory]
+    [InlineData("dotnet build App.sln")]
+    [InlineData("dotnet.exe build App.sln")]
+    [InlineData("& 'C:\\Program Files\\dotnet\\dotnet.exe' build App.sln")]
+    [InlineData("cd app; dotnet build App.sln | Select-Object -Last 4")]
+    public void Parallel_dotnet_builds_are_recognised_before_a_contained_shell_starts_them(string command) =>
+        Assert.True(CommandRequirements.IsDotnetBuildThatNeedsHostControl(command));
+
+    [Theory]
+    [InlineData("dotnet build App.sln -m:1")]
+    [InlineData("dotnet.exe build App.sln --maxcpucount 1")]
+    [InlineData("& 'C:\\Program Files\\dotnet\\dotnet.exe' build App.sln /m:1")]
+    [InlineData("dotnet test App.sln")]
+    [InlineData("Write-Output 'dotnet build App.sln'")]
+    public void Single_process_or_non_build_commands_are_not_preflighted_as_parallel_dotnet_builds(string command) =>
+        Assert.False(CommandRequirements.IsDotnetBuildThatNeedsHostControl(command));
+
+    [Theory]
+    [InlineData("npm ci --offline")]
+    [InlineData("npm.cmd install --no-audit --offline")]
+    [InlineData("npx --no-install tsc")]
+    [InlineData("npx.cmd --offline tsc")]
     [InlineData("npm run test")]
     [InlineData("Write-Output 'npm install'")]
     [InlineData("npm run build; git status")]
@@ -198,14 +238,14 @@ public sealed class SandboxHintsTests
     [InlineData("node scripts/build.mjs")]
     [InlineData("git status")]
     public void Local_or_publishing_operations_are_not_classified_as_package_network_work(string command) =>
-        Assert.False(SandboxHints.IsPackageNetworkCommand(command));
+        Assert.False(CommandRequirements.IsPackageNetworkCommand(command));
 
     [Theory]
     [InlineData("curl.exe -fsSL https://cdn.example.org/piece.svg -o public/pieces/wP.svg")]
     [InlineData("Invoke-WebRequest -Uri https://images.example.org/piece.svg -OutFile public/pieces/wP.svg")]
     [InlineData("$base='https://upload.wikimedia.org/wikipedia/commons'; foreach($name in 'wP'){ curl.exe -sSL \"$base/$name.svg\" -o \"public/$name.svg\" }")]
     public void Explicit_public_web_fetches_are_recognised_before_a_contained_shell_starts_them(string command) =>
-        Assert.True(SandboxHints.IsNetworkCommand(command));
+        Assert.True(CommandRequirements.IsNetworkCommand(command));
 
     [Theory]
     [InlineData("curl.exe --version")]
@@ -213,5 +253,5 @@ public sealed class SandboxHintsTests
     [InlineData("Invoke-WebRequest https://localhost:4173/asset.svg -OutFile local.svg")]
     [InlineData("Write-Output 'curl https://cdn.example.org/piece.svg'")]
     public void Local_or_non_fetch_commands_are_not_classified_as_public_network_work(string command) =>
-        Assert.False(SandboxHints.IsNetworkCommand(command));
+        Assert.False(CommandRequirements.IsNetworkCommand(command));
 }

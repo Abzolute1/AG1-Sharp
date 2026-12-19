@@ -61,7 +61,7 @@ internal static class StallDecisions
             [
                 new("Decision", "resume: the goal executes again, and its stall signals start again"),
                 new("Goal", GoalText.Named(goal.Id, goal.Started)),
-                new(reason is null ? "Paused because" : "Stalled because", BudgetGate.Explain(reason)),
+                new(reason is null ? "Paused because" : "Stalled because", BudgetGate.Why(goal)),
                 new("Budget", BudgetGate.SpendLine(goal, elapsed)),
                 .. limits is { } given ? [new ApprovalField("New limits", Describe(given))] : Array.Empty<ApprovalField>(),
                 new("Unresolved requests", unresolved == 0 ? "none" : unresolved.ToString(CultureInfo.InvariantCulture)),

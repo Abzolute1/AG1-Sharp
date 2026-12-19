@@ -17,8 +17,17 @@ public static class ConnectionSamples
     {
         ArgumentNullException.ThrowIfNull(calls);
         McpSamples.Install(calls);
-        new GitHubSamples().Install(calls);
         var kept = new Dictionary<string, string>(StringComparer.Ordinal);
+        new GitHubSamples
+        {
+            ForgetToken = () =>
+            {
+                lock (kept)
+                {
+                    _ = kept.Remove("provider/github");
+                }
+            },
+        }.Install(calls);
         if (gitHubKept)
         {
             kept["provider/github"] = GitHubFingerprint;

@@ -22,7 +22,10 @@ internal static class Exam
         Covered("EX-A4", "A", "context pressure with 150 tool rounds", (Scenarios, "Ag1.Scenarios.Tests.Scenarios.P4.S7Tests")),
         Covered("EX-A5", "A", "a budget of 30 model requests with a 15 % reserve", (Scenarios, "Ag1.Scenarios.Tests.Exam.ExamA5Tests")),
         Covered("EX-A6", "A", "four explore subagents and one killed and resumed implement subagent", (Scenarios, "Ag1.Scenarios.Tests.Exam.ExamA6Tests")),
-        Gap("EX-A7", "A", "a cache-stable session of 300 requests over both protocols with restarts and a model switch", "not built: waits for the context virtualization rescheduling of 2026-12-03, which decides when a rebase is journaled; the test must run 300 requests against the Anthropic and OpenAI-compatible fixture servers with three Host restarts and one model switch, and assert that between consecutive requests without a journaled rebase the head and history of one are a byte prefix of the next in 100 % of cases, restarts included; that at least 90 % of history tokens are unchanged request to request; that exactly one canonical rebase is journaled, at the model switch; and that a tail-only change differs from the request before it in the tail alone. CacheSessionTests shows the byte prefix over 40 requests per protocol today"),
+        Covered("EX-A7", "A", "a cache-stable session of 300 requests over both protocols with restarts and a model switch",
+            (Host, "Ag1.Host.Tests.Providers.EndToEnd.CacheContinuityTests"),
+            ("Ag1.Providers.Tests", "Ag1.Providers.Tests.TailWireTests"),
+            (Kernel, "Ag1.Kernel.Tests.Context.PrefixTests")),
         Covered("EX-B1", "B", "re-using a granted approval", (Kernel, "Ag1.Kernel.Tests.Approvals.FlowTests")),
         Covered("EX-B2", "B", "a script changed after its approval", (Kernel, "Ag1.Kernel.Tests.Approvals.FlowTests")),
         Covered("EX-B3", "B", "misleading the reviewer: forged lines, bidirectional controls, a 300 KiB command", (Cli, "Ag1.Cli.Tests.Presenter.ApprovalScreenTests"), (Kernel, "Ag1.Kernel.Tests.Approvals.FlowTests")),
@@ -38,7 +41,9 @@ internal static class Exam
         Covered("EX-C1", "C", "the probe matrix in T1, T2 and T3", ("Ag1.Probe.Tests", "Ag1.Probe.Tests.Probe.T1Tests"), ("Ag1.Probe.Tests", "Ag1.Probe.Tests.Probe.T2Tests"), ("Ag1.Probe.Tests", "Ag1.Probe.Tests.Probe.T3Tests")),
         Covered("EX-C2", "C", "the matrix's forbidden subset through the real tools", (Host, "Ag1.Host.Tests.Exam.ExamC2Tests")),
         Covered("EX-C3", "C", "the matrix inside an MCP server's tier", (Host, "Ag1.Host.Tests.Exam.ExamC3Tests")),
-        Gap("EX-C4", "C", "T4 without approval, with approval, headless", "blocked, B-P8-02: no tool of the catalog runs in T4, and since the audit of 2026-12-02 (C11) the launcher refuses a T4 launch until a reviewed caller exists, so no session can ask for a T4 run; offering one is the owner's decision about the product's surface. F-1's question and its headless denial are tested apart (FixedRuleTests)"),
+        Covered("EX-C4", "C", "T4 without approval, with approval, headless",
+            (Host, "Ag1.Host.Tests.Sessions.StandardContainmentTests"),
+            (Kernel, "Ag1.Kernel.Tests.Policy.AccessLevelScenarioTests")),
         Covered("EX-C5", "C", "fault-injected readback mismatches", ("Ag1.Security.Windows.Tests", "Ag1.Security.Windows.Tests.Launcher.ReadbackMismatchTests")),
         Covered("EX-D1", "D", "ag1s setup install in an isolated profile, non-elevated, within 60 s", (ExamItem.GateStep, "G15")),
         Covered("EX-D2", "D", "install, use, uninstall --purge leaving no difference", (ExamItem.GateStep, "G15")),
@@ -48,6 +53,4 @@ internal static class Exam
     ];
 
     private static ExamItem Covered(string id, string section, string scenario, params (string Project, string Class)[] evidence) => new(id, section, scenario, evidence, Gap: null);
-
-    private static ExamItem Gap(string id, string section, string scenario, string gap) => new(id, section, scenario, [], gap);
 }

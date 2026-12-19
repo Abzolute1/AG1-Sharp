@@ -8,39 +8,39 @@ namespace Ag1.Desktop.Presentation.Preview;
 /// a page made larger for that moment, under a still picture of the view, so that the owner sees nothing move. The answer's text says what was captured and at what size; the Host
 /// fits the picture to the limits of an image sent to a model.
 /// </summary>
-public sealed partial class PreviewDesk
+internal sealed class PreviewPictures(PreviewPage current)
 {
     /// <summary>A picture of the page shown: the part in view, or with <c>Full</c> all of it.</summary>
-    private async Task<PreviewAnswerBody> PageShotAsync(IPreviewBrowser browser, PreviewRequestBody request, CancellationToken cancellationToken)
+    internal async Task<PreviewAnswerBody> PageShotAsync(IPreviewBrowser browser, PreviewRequestBody request, CancellationToken cancellationToken)
     {
         if (PreviewShots.Measured(await browser.DevToolsAsync(PreviewShots.Metrics, "{}", cancellationToken).ConfigureAwait(true)) is not { } page)
         {
-            return Refused(request, PreviewWords.NoPicture);
+            return PreviewDesk.Refused(request, PreviewWords.NoPicture);
         }
 
         double ratio = await RatioAsync(browser, cancellationToken).ConfigureAwait(true);
         (double x, double y, double width, double height) = request.Full ? (0, 0, page.ContentWidth, page.ContentHeight) : (page.X, page.Y, page.Width, page.Height);
-        string what = Page.Board is { } board
+        string what = current.Board is { } board
             ? $"A picture of the board of {board.Folder}/ as the owner sees it, {PreviewShots.Size(width, height)} CSS pixels."
             : request.Full
-                ? $"A picture of the whole of {Page.Name}, {PreviewShots.Size(width, height)} CSS pixels."
-                : $"A picture of {Page.Name} as shown in the preview, the part in view, {PreviewShots.Size(width, height)} CSS pixels.";
+                ? $"A picture of the whole of {current.Name}, {PreviewShots.Size(width, height)} CSS pixels."
+                : $"A picture of {current.Name} as shown in the preview, the part in view, {PreviewShots.Size(width, height)} CSS pixels.";
         return await ShotAsync(browser, request, (x, y, width, height), ratio, request.Full, what, cancellationToken).ConfigureAwait(true);
     }
 
     /// <summary>A picture of one frame of the board at its own size, taken while the frame is drawn beyond the view under a still picture.</summary>
-    private async Task<PreviewAnswerBody> FrameShotAsync(IPreviewBrowser browser, PreviewBoard board, string file, PreviewRequestBody request, CancellationToken cancellationToken)
+    internal async Task<PreviewAnswerBody> FrameShotAsync(IPreviewBrowser browser, PreviewBoard board, string file, PreviewRequestBody request, CancellationToken cancellationToken)
     {
         if (board.State?.Frames.FirstOrDefault(frame => frame.File.Equals(file, StringComparison.OrdinalIgnoreCase)) is not { Loaded: true })
         {
-            return Refused(request, PreviewWords.FrameNotReady(file));
+            return PreviewDesk.Refused(request, PreviewWords.FrameNotReady(file));
         }
 
         return await PosedAsync(
             browser,
             file,
             async (part, ratio) => await ShotAsync(browser, request, part, ratio, beyond: false, $"A picture of the frame {file} at its own size, {PreviewShots.Size(part.Width, part.Height)} CSS pixels, whatever the board's zoom.", cancellationToken).ConfigureAwait(true),
-            cancellationToken).ConfigureAwait(true) ?? Refused(request, PreviewWords.FrameNotReady(file));
+            cancellationToken).ConfigureAwait(true) ?? PreviewDesk.Refused(request, PreviewWords.FrameNotReady(file));
     }
 
     /// <summary>
@@ -97,8 +97,8 @@ public sealed partial class PreviewDesk
         }
 
         return data is { Length: > 0 and <= PreviewAnswerBody.MaxPictureChars }
-            ? new PreviewAnswerBody(request.RequestId, Text: what, Origin: Page.Origin, Blocked: Page.TakeBlocked(), Picture: data)
-            : Refused(request, PreviewWords.NoPicture);
+            ? new PreviewAnswerBody(request.RequestId, Text: what, Origin: current.Origin, Blocked: current.TakeBlocked(), Picture: data)
+            : PreviewDesk.Refused(request, PreviewWords.NoPicture);
     }
 
     private static async Task<double> RatioAsync(IPreviewBrowser browser, CancellationToken cancellationToken) =>

@@ -144,12 +144,16 @@ internal sealed class HostProvider
     /// server reports a smaller window than the profile's (<c>/props</c>), the server's, its output limit at most half of it,
     /// so that the context compiler never budgets for tokens the server does not have; otherwise the profile's own.
     /// </summary>
-    public async Task<KernelOptions> OptionsForAsync(KernelOptions host, CancellationToken cancellationToken)
+    public async Task<KernelOptions> OptionsForAsync(KernelOptions host, CancellationToken cancellationToken) =>
+        OptionsFrom(host, await EffectiveAsync(cancellationToken).ConfigureAwait(false));
+
+    /// <summary>The limits both the picker and the context compiler may rely on for this server.</summary>
+    public async Task<ProviderProfile> EffectiveAsync(CancellationToken cancellationToken)
     {
         int? served = await WindowAsync(cancellationToken).ConfigureAwait(false);
         return served is { } window && window < Profile.ContextWindow
-            ? OptionsFrom(host, Profile with { ContextWindow = window, MaxOutputTokens = Math.Min(Profile.MaxOutputTokens, window / 2) })
-            : OptionsFrom(host, Profile);
+            ? Profile with { ContextWindow = window, MaxOutputTokens = Math.Min(Profile.MaxOutputTokens, window / 2) }
+            : Profile;
     }
 
     /// <summary>

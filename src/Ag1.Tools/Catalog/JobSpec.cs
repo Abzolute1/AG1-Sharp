@@ -13,8 +13,9 @@ namespace Ag1.Tools.Catalog;
 
 /// <summary>
 /// The <c>job</c> tool (design spec P4.4 contract 15; plan revision 51, design notes
-/// J1 to J7): a command that runs in the background, contained in the session's T2 tool host as <c>shell</c>'s
-/// commands are, for at most 24 hours, with its status, the end of its output, and a way to stop it.
+/// J1 to J7): a command that runs in the background in the session's command tier — contained T2 except in Full
+/// access, where it uses the normal non-elevated Windows account — for at most 24 hours, with its status, the end
+/// of its output, and a way to stop it.
 /// </summary>
 internal sealed class JobSpec : ToolSpec
 {
@@ -24,9 +25,11 @@ internal sealed class JobSpec : ToolSpec
     private const string Description =
         "Run a long command in the background, such as a build or a test watcher. action start runs command (shell and cwd as for "
         + "the shell tool) and returns the job's id at once; status says whether it runs and how it ended; tail shows the end of "
-        + "its output; stop ends it and all it started. Same sandbox as shell, but never run again with the user's rights: run "
-        + "restores, installs and downloads with shell. At most 24 hours; at most 20 at a time. Use shell for anything that ends "
-        + "within a few minutes.";
+        + "its output; stop ends it and all it started. In Standard and Locked down it stays in the shell sandbox; in Full access it "
+        + "uses the normal non-elevated Windows account so installed local tools can keep running. Keep an absolute local path the user names when its "
+        + "folder is already granted (use Set-Location inside command to work there), rather than replacing it with ws:. It never requests UAC and still "
+        + "refuses credential-store and clearly destructive machine-wide commands. At most 24 hours; at most 20 at a time. Use shell "
+        + "for anything that ends within a few minutes.";
 
     private const string InputSchema = """
         {

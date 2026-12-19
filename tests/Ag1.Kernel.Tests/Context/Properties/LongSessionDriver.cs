@@ -178,19 +178,15 @@ internal sealed class LongSessionDriver(Simulation simulation, string label)
     /// CV-8: every message of the request is named by what the journal holds once its events are applied, as <c>ContextReplay</c> puts a
     /// request together again: a recorded message, a form a ledger entry names, a marker the request's parts name, or the tail.
     /// </summary>
-    /// <remarks>
-    /// Known gap, left to the maintainer (2026-12-13): the skills-kept message is named by nothing — no marker record, no ledger entry — so
-    /// a request that holds it cannot be put together again from the journal. Naming it needs a change to what the journal records, outside
-    /// this pass; it is left out here, and only it.
-    /// </remarks>
     private IEnumerable<string> Named(CompiledContext compiled)
     {
         RequestParts parts = compiled.Compiled.Parts!;
         var named = new HashSet<Sha256Digest>([.. simulation.Record.Messages.Select(static message => message.Digest), .. _forms, .. Reduced(compiled), .. parts.Markers.Select(static marker => marker.Digest), parts.Tail]);
+        named.UnionWith(parts.Markers.Select(static marker => marker.KeptSkills).OfType<Sha256Digest>());
         IReadOnlyList<ModelMessage> messages = compiled.Request.Messages;
         for (int at = 0; at < messages.Count; at++)
         {
-            if (!ReferenceEquals(messages[at], compiled.Result!.SkillsKept) && !named.Contains(Projected.Encode(messages[at]).Digest))
+            if (!named.Contains(Projected.Encode(messages[at]).Digest))
             {
                 yield return Say($"CV-8: message {at + 1} of the request ({messages[at].GetType().Name}) is named by nothing the journal holds");
             }

@@ -57,6 +57,8 @@ internal sealed class ProviderDirectory : IAsyncDisposable
     }
 
     /// <summary>The shipped catalog.</summary>
+    internal SemaphoreSlim Changes { get; } = new(1, 1);
+
     public ShippedCatalog Catalog { get; }
 
     /// <summary>The Host's record of each provider.</summary>
@@ -161,8 +163,15 @@ internal sealed class ProviderDirectory : IAsyncDisposable
         }
 
         DateTimeOffset now = Time.GetUtcNow();
-        Store.Update(provider, record => record with { TestedAt = record.TestedAt ?? now });
-        Changed();
+        try
+        {
+            Store.Update(provider, record => record with { TestedAt = record.TestedAt ?? now });
+            Changed();
+        }
+        catch (Ag1Exception failure) when (failure.Code == ErrorCodes.ProviderProfileInvalid)
+        {
+            // The optional "tested" badge must not turn a completed model request into a failure.
+        }
     }
 
     /// <summary>
@@ -172,13 +181,26 @@ internal sealed class ProviderDirectory : IAsyncDisposable
     /// <exception cref="Ag1Exception">With <c>AG1-JRN-016</c>: no such provider; with <c>AG1-PRV-013</c>: it has no key to check.</exception>
     public async Task<ProviderView> CheckAsync(string providerId, CancellationToken cancellationToken)
     {
+        await Changes.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await CheckCurrentAsync(providerId, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Changes.Release();
+        }
+    }
+
+    private async Task<ProviderView> CheckCurrentAsync(string providerId, CancellationToken cancellationToken)
+    {
         if (Snapshot().Provider(providerId) is { Kind: ProviderWords.Local })
         {
             await RefreshAsync([], force: true, cancellationToken).ConfigureAwait(false);
             return Snapshot().Provider(providerId) ?? throw new Ag1Exception(ErrorCodes.EntityNotFound, $"The server '{providerId}' no longer answers on this PC.");
         }
 
-        CatalogFile file = Catalog.Find(providerId) ?? throw NotFound(providerId);
+        CatalogFile file = CustomServers.Find(Catalog, Store, providerId) ?? throw NotFound(providerId);
         await ReadKeysAsync([], cancellationToken).ConfigureAwait(false);
         ProviderView view = Snapshot().Provider(providerId)!;
         if (!view.Connected)
@@ -199,7 +221,7 @@ internal sealed class ProviderDirectory : IAsyncDisposable
         DateTimeOffset now = Time.GetUtcNow();
         Store.Update(providerId, record => record with
         {
-            KeySavedAt = keySaved ? now : record.KeySavedAt,
+            KeySavedAt = keySaved ? now : baseUrl is not null ? null : record.KeySavedAt,
             CheckedAt = now,
             Check = result.Check,
             CheckWords = result.Words,
@@ -243,6 +265,7 @@ internal sealed class ProviderDirectory : IAsyncDisposable
         }
 
         _stop.Dispose();
+        Changes.Dispose();
     }
 
     private static Ag1Exception NotFound(string providerId) =>
@@ -257,7 +280,7 @@ internal sealed class ProviderDirectory : IAsyncDisposable
         }
 
         var read = new Dictionary<string, SecretStatus>(StringComparer.Ordinal);
-        foreach (string name in Catalog.Files.Select(static file => file.Provider.Id).Concat(names).Distinct(StringComparer.Ordinal))
+        foreach (string name in CustomServers.All(Catalog, Store).Select(static file => file.Provider.Id).Concat(names).Distinct(StringComparer.Ordinal))
         {
             try
             {

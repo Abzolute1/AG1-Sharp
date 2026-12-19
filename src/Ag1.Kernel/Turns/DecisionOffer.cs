@@ -82,7 +82,10 @@ internal sealed class DecisionOffer
         try
         {
             // The owner's spend limits hold this request back as any other.
-            await UsageMeter.CheckAsync(_ports, _journal.Record.SessionId, bounded.Token).ConfigureAwait(false);
+            if (_options.Metered?.Price?.Free != true)
+            {
+                await UsageMeter.CheckAsync(_ports, _journal.Record.SessionId, bounded.Token).ConfigureAwait(false);
+            }
             DateTimeOffset started = _ports.Time.GetUtcNow();
             var events = new List<ModelEvent>();
             await foreach (ModelEvent one in _ports.Model.StreamAsync(Request(answer), _options.Provider, bounded.Token).WithCancellation(bounded.Token).ConfigureAwait(false))

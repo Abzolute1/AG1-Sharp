@@ -157,7 +157,7 @@ public sealed class EditEngineTests
     }
 
     [Theory]
-    [InlineData("    value = 1;\n    next\n", "  value = 1;\n  next","indentation: line 1 of the file starts with 4 spaces, the old text with 2 spaces")]
+    [InlineData("    value = 1;\n    next\n", "  value = 1;\n  next", "indentation: line 1 of the file starts with 4 spaces, the old text with 2 spaces")]
     [InlineData("\tvalue = 1;\n", "    value = 1;", "indentation: line 1 of the file starts with 1 tab, the old text with 4 spaces")]
     [InlineData("value = 1; \nnext\n", "value = 1;\nnext", "line 1 of the file ends with whitespace (1 space) that the old text leaves out")]
     [InlineData("say(‘hi’);\n", "say('hi');", "line 1: the file has `‘hi’` (U+2018, U+2019) where the old text has `'hi'`")]

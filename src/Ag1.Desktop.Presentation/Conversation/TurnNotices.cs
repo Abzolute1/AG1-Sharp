@@ -50,7 +50,7 @@ internal static class TurnNotices
     /// </summary>
     private static string? Explained(string code) => code switch
     {
-        "AG1-PRV-014" => "The model server could not be reached. For a local model, start llama-server on http://127.0.0.1:8080, then send again.",
+        "AG1-PRV-014" => "The model server could not be reached. Check the selected model’s server address and make sure its server is running, then send again.",
         "AG1-PRV-021" => "The model server did not answer in time. Send again, or check that it is not busy with another request.",
         "AG1-PRV-020" => "The model provider refused the key. Check it on Settings, API keys.",
         "AG1-PRV-013" => "No key is stored for this provider. Add it on Settings, API keys.",

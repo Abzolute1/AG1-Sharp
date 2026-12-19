@@ -85,6 +85,12 @@ public sealed partial class DisplayPreferences : ObservableObject
     [ObservableProperty]
     public partial bool HideFromCapture { get; set; }
 
+    /// <summary>True if Windows rejected capture exclusion for this window on startup.</summary>
+    public bool CaptureUnavailable { get; set; }
+
+    /// <summary>Whether the most recent write to the preferences file failed.</summary>
+    public bool SaveFailed { get; private set; }
+
     /// <summary>
     /// The library's models (by their ids) the user chose for the model menu in Models → Local models, before 2026-12-04; null when there
     /// is no such choice. Since D-P8-97 the Host keeps the one model the local server starts with: this older choice is handed to it once
@@ -313,11 +319,12 @@ public sealed partial class DisplayPreferences : ObservableObject
             return;
         }
 
+        string temporary = _file + "." + Path.GetRandomFileName();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
             File.WriteAllText(
-                _file,
+                temporary,
                 string.Create(CultureInfo.InvariantCulture, $"{ThemeKey}={Theme}\n{PanelWidthKey}={PanelWidth:0.#}\n{PanelOpenKey}={PanelOpen}\n{OverviewOpenKey}={OverviewOpen}\n{NotificationsKey}={Notifications}\n{SidebarOpenKey}={SidebarOpen}\n")
                 + (Window is { } place ? WindowKey + "=" + place + "\n" : string.Empty)
                 + (HideFromCapture ? CaptureHiddenKey + "=True\n" : string.Empty)
@@ -330,10 +337,20 @@ public sealed partial class DisplayPreferences : ObservableObject
                 + (NewSessionFolder.Length > 0 ? FolderKey + "=" + NewSessionFolder + "\n" : string.Empty)
                 + (IsProjectsFolder(ProjectsFolder) ? ProjectsKey + "=" + ProjectsFolder + "\n" : string.Empty)
                 + (Appearance == Appearance.Default ? string.Empty : string.Concat(Appearance.Lines().Select(static line => line + "\n"))));
+            File.Move(temporary, _file, overwrite: true);
+            SaveFailed = false;
         }
         catch (Exception unwritable) when (unwritable is IOException or UnauthorizedAccessException)
         {
-            // The choice holds for this run; it is not kept.
+            SaveFailed = true;
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // Keep the original preferences intact even if the temporary file cannot be removed.
+            }
         }
     }
 }

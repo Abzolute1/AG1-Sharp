@@ -124,8 +124,28 @@ public sealed class HuggingFaceTests : IDisposable
         Assert.Equal((file, "downloaded"), (added.Entry.Path, added.Entry.Source));
         Assert.Contains(_server.Requests, static request => request.Url.StartsWith("https://cas-bridge.xethub.hf.co/", StringComparison.Ordinal));
 
-        Ag1Exception again = await Assert.ThrowsAsync<Ag1Exception>(() => hub.DownloadAsync(new HuggingFaceDownloadBody(Reference: $"{Repository}/Tiny-Q4_K_M.gguf"), Ct));
-        Assert.Equal($"Tiny-Q4_K_M.gguf is already in {Path.Combine(_root, "models")}; it is in the library now, with nothing downloaded.", again.Message);
+        DownloadBody again = await hub.DownloadAsync(new HuggingFaceDownloadBody(Reference: $"{Repository}/Tiny-Q4_K_M.gguf"), Ct);
+        await engine.WhenSettledAsync(again.Id);
+        Assert.Equal(DownloadStages.Ready, engine.Get(again.Id).Stage);
+        Assert.Single(library.List());
+    }
+
+    [Fact]
+    public async Task An_unrelated_file_of_the_same_name_and_length_is_not_imported_or_replaced()
+    {
+        byte[] published = Tiny();
+        ServeRepository(published);
+        (ModelLibrary library, DownloadEngine engine, HuggingFaceMethods hub) = Compose(LocalBench.OwnersPc);
+        byte[] existing = [.. published];
+        existing[^1] ^= 1;
+        string directory = Directory.CreateDirectory(library.DownloadFolder).FullName;
+        string path = Path.Combine(directory, "Tiny-Q4_K_M.gguf");
+        await File.WriteAllBytesAsync(path, existing, Ct);
+        DownloadBody started = await hub.DownloadAsync(new HuggingFaceDownloadBody(Reference: $"{Repository}:Q4_K_M"), Ct);
+        await engine.WhenSettledAsync(started.Id);
+        Assert.Equal(DownloadStages.Failed, engine.Get(started.Id).Stage);
+        Assert.Empty(library.List());
+        Assert.Equal(existing, await File.ReadAllBytesAsync(path, Ct));
     }
 
     [Fact]

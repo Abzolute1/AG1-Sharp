@@ -46,12 +46,25 @@ internal sealed class GitHubConnectionStore
         }
     }
 
+    public bool TryUpdate(GitHubConnection? expected, GitHubConnection updated)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(expected, _connection))
+            {
+                return false;
+            }
+
+            Keep(updated);
+            return true;
+        }
+    }
+
     /// <summary>Records the connection, or forgets it when null.</summary>
     public void Keep(GitHubConnection? connection)
     {
         lock (_gate)
         {
-            _connection = connection;
             Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
             string partial = _file + ".partial";
             using (FileStream stream = File.Create(partial))
@@ -77,6 +90,7 @@ internal sealed class GitHubConnectionStore
             }
 
             File.Move(partial, _file, overwrite: true);
+            _connection = connection;
         }
     }
 

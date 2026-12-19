@@ -5,9 +5,9 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Path = Microsoft.UI.Xaml.Shapes.Path;
 using Windows.Foundation;
 using Color = Windows.UI.Color;
+using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace Ag1.Installer.Views;
 

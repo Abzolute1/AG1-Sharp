@@ -22,6 +22,7 @@ public sealed partial class GitHubActivityViewModel : ObservableObject
     private readonly IUiDispatcher _ui;
     private readonly TimeProvider _time;
     private readonly Action<string> _note;
+    private int _version;
 
     public GitHubActivityViewModel(ISettingsCalls calls, IUiDispatcher ui, TimeProvider time, Action<string> note)
     {
@@ -88,17 +89,32 @@ public sealed partial class GitHubActivityViewModel : ObservableObject
             return;
         }
 
+        int version = Interlocked.Increment(ref _version);
         try
         {
             GitHubActivityBody read = await _calls.CallAsync<GitHubActivityListBody, GitHubActivityBody>(GitHubMethods.ActivityList, new GitHubActivityListBody(Limit: ShowingAll ? All : First), cancellationToken).ConfigureAwait(false);
-            DateTimeOffset now = _time.GetUtcNow();
-            GitHubActivityRow[] rows = [.. read.Entries.Select(entry => GitHubActivityRow.Of(entry, now, _time.LocalTimeZone))];
-            _ui.Post(() => (Rows, Total, Kept, Read) = (rows, read.Total, read.Kept, true));
+            Publish(read, version);
         }
         catch (HostCallException refused)
         {
-            _note(SettingsPageModel.Plain(refused));
+            if (version == Volatile.Read(ref _version))
+            {
+                _note(SettingsPageModel.Plain(refused));
+            }
         }
+    }
+
+    private void Publish(GitHubActivityBody read, int version)
+    {
+        DateTimeOffset now = _time.GetUtcNow();
+        GitHubActivityRow[] rows = [.. read.Entries.Select(entry => GitHubActivityRow.Of(entry, now, _time.LocalTimeZone))];
+        _ui.Post(() =>
+        {
+            if (version == Volatile.Read(ref _version))
+            {
+                (Rows, Total, Kept, Read) = (rows, read.Total, read.Kept, true);
+            }
+        });
     }
 
     /// <summary>Brings up to <see cref="All"/> entries into the page.</summary>
@@ -128,22 +144,36 @@ public sealed partial class GitHubActivityViewModel : ObservableObject
             return false;
         }
 
+        int version = Interlocked.Increment(ref _version);
         _ui.Post(() => ConfirmingClear = false);
         try
         {
-            _ = await _calls.CallAsync<EmptyBody, EmptyBody>(GitHubMethods.ActivityClear, new EmptyBody(), cancellationToken).ConfigureAwait(false);
-            _ui.Post(() => (Rows, Total, ShowingAll) = ([], 0, false));
-            _note("Cleared. New activity is listed here from now on.");
-            await LoadAsync(cancellationToken).ConfigureAwait(false);
+            GitHubActivityBody cleared = await _calls.CallAsync<EmptyBody, GitHubActivityBody>(GitHubMethods.ActivityClear, new EmptyBody(), cancellationToken).ConfigureAwait(false);
+            Publish(cleared, version);
+            _ui.Post(() =>
+            {
+                if (version == Volatile.Read(ref _version))
+                {
+                    ShowingAll = false;
+                    _note("Cleared. New activity is listed here from now on.");
+                }
+            });
             return true;
         }
-        catch (HostCallException refused)
+        catch (Exception refused) when (refused is HostCallException or IOException or ObjectDisposedException)
         {
-            _note(SettingsPageModel.Plain(refused));
+            if (version == Volatile.Read(ref _version))
+            {
+                _note(refused is HostCallException host ? SettingsPageModel.Plain(host) : "Could not confirm whether activity was cleared. Reconnect to check.");
+            }
             return false;
         }
     }
 
     /// <summary>Forgets what was shown, as the connection goes.</summary>
-    public void Reset() => (Rows, Total, Read, ShowingAll, ConfirmingClear) = ([], 0, false, false, false);
+    public void Reset()
+    {
+        Interlocked.Increment(ref _version);
+        (Rows, Total, Read, ShowingAll, ConfirmingClear) = ([], 0, false, false, false);
+    }
 }

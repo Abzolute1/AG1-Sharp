@@ -28,7 +28,7 @@ public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, T
     /// The conversation of <paramref name="sessionId"/> once the shell has opened it, showing <paramref name="text"/> as the owner's bubble
     /// when the shell's change on the UI thread opened it; null when another session is opened first.
     /// </summary>
-    private Task<ConversationViewModel?> ConversationOfAsync(string sessionId, string text, CancellationToken cancellationToken)
+    private async Task<ConversationViewModel?> ConversationOfAsync(string sessionId, string text, CancellationToken cancellationToken)
     {
         var opened = new TaskCompletionSource<ConversationViewModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Check(object? sender, PropertyChangedEventArgs args)
@@ -39,24 +39,26 @@ public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, T
                 _ = sender is not null && !opened.Task.IsCompleted && conversation.Pend(text);
                 opened.TrySetResult(conversation);
             }
-            else if (string.Equals(args.PropertyName, nameof(IChatShell.SelectedSession), StringComparison.Ordinal) && shell.SelectedSession is { } other && !string.Equals(other.SessionId, sessionId, StringComparison.Ordinal))
+            else if (string.Equals(args.PropertyName, nameof(IChatShell.SelectedSession), StringComparison.Ordinal) && !string.Equals(shell.SelectedSession?.SessionId, sessionId, StringComparison.Ordinal))
             {
                 opened.TrySetResult(null);
             }
         }
 
         shell.PropertyChanged += Check;
-        CancellationTokenRegistration cancelled = cancellationToken.Register(() => opened.TrySetCanceled(cancellationToken));
-        Check(null, new PropertyChangedEventArgs(nameof(IChatShell.Conversation)));
-        _ = opened.Task.ContinueWith(
-            _ =>
-            {
-                shell.PropertyChanged -= Check;
-                cancelled.Dispose();
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-        return opened.Task;
+        try
+        {
+            Check(null, new PropertyChangedEventArgs(nameof(IChatShell.Conversation)));
+            return await opened.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+        finally
+        {
+            shell.PropertyChanged -= Check;
+            opened.TrySetResult(null);
+        }
     }
 }

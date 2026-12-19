@@ -45,7 +45,7 @@ internal sealed class GuardRecord
     /// </summary>
     public bool SeenTwice(string tool, Sha256Digest args, Sha256Digest target, DateTimeOffset now)
     {
-        DateTimeOffset since = now - Freshness;
+        DateTimeOffset since = now - GuardObserved.WindowFor(tool, Freshness);
         return _entries
             .Where(static entry => !entry.Blocked && !entry.Cleared)
             .Reverse()

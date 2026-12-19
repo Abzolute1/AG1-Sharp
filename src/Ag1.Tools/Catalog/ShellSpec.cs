@@ -17,12 +17,17 @@ internal sealed class ShellSpec : ToolSpec
     private const string Description =
         "Run a command line with shell powershell (Windows PowerShell 5.1, the default), pwsh (PowerShell 7, where installed) or cmd; "
         + "never bash. In Windows PowerShell separate commands with ; (no && or ||), read variables as $env:NAME and quote paths "
-        + "with spaces; > and Out-File write UTF-8. In PowerShell the workspace is the drive ws: (root ws:\\); use relative or ws: "
-        + "paths, no other drive. A sandbox: it reads the workspace, writes it unless the session is read-only, has no network and "
-        + "an empty user profile; a command it stops may run again with the user's rights if the access level allows. Output and "
+        + "with spaces; > and Out-File write UTF-8. In Standard and Locked down, the workspace is the drive ws: (root ws:\\); use relative or ws: "
+        + "paths there, not another drive. In Full access, keep an absolute local path the user names when its folder is already granted (use Set-Location "
+        + "inside the command to work there); do not replace it with ws:. Standard and Locked down use a sandbox: it reads the workspace, writes it unless the session is read-only, "
+        + "has no network and an empty user profile. In Full access, shell commands start directly with the user's normal non-elevated Windows "
+        + "account, so they can use installed local tools and the user's PATH and profile against the granted folder. They never request UAC, "
+        + "and commands that access credential stores or perform clearly destructive machine-wide actions are refused. Start a graphical "
+        + "or background local tool, such as Ghidra, with job action start so AG1 keeps its process tree and can stop it; shell is for a "
+        + "foreground command that ends with this call. Output and "
         + "errors are merged as UTF-8. Returns exit code, size, sha256 and output (past 24 KiB: start, failures, end; "
         + "whole via artifact). Commands that stop or kill processes are refused; end a job with job action stop. Stopped after "
-        + "timeoutMs or 64 MiB of output.";
+        + "timeoutMs or 8 MiB of output.";
 
     private const string InputSchema = """
         {

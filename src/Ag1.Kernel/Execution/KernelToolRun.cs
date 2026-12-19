@@ -47,7 +47,7 @@ internal sealed class KernelToolRun
                 KernelTools.Verdict => await Review.ReviewCatalog.DeskOf(_scope).AnswerAsync(_scope, operation, document.RootElement, cancellationToken).ConfigureAwait(false),
 
                 // The child runs within the operation, between its start and its outcome (plan revision 52, T1).
-                KernelTools.Task =>await new Subagents.ChildRun(_scope, operation, request.Child).PlanAsync(document.RootElement, cancellationToken).ConfigureAwait(false),
+                KernelTools.Task => await new Subagents.ChildRun(_scope, operation, request.Child).PlanAsync(document.RootElement, cancellationToken).ConfigureAwait(false),
 
                 // An MCP tool's search and call run between the operation's start and its outcome (plan revision 112, C11).
                 KernelTools.McpSearch => await new Mcp.McpCalls(_scope).SearchAsync(operation, document.RootElement, cancellationToken).ConfigureAwait(false),

@@ -59,6 +59,18 @@ public sealed class ToolHostMessagesTests
         Assert.Throws<FrameProtocolException>(() => ToolHostMessages.ReadChunk(body with { Seq = -1 }));
     }
 
+    [Theory]
+    [InlineData("shell", "null", null)]
+    [InlineData("shell", "0", 0)]
+    [InlineData("shell", "1", 1)]
+    [InlineData("shell", "-1", -1)]
+    [InlineData("job", "1", null)]
+    public void Shell_exit_is_separate_from_operation_completion(string tool, string json, int? expected)
+    {
+        var receipt = new ToolReceipt(tool, EffectCertainty.None, null, null, [], Json("{\"exitCode\":" + json + "}"));
+        Assert.Equal(expected, receipt.ShellExitCode());
+    }
+
     [Fact]
     public void Tool_result_carries_the_receipt_and_the_digest_of_its_canonical_bytes()
     {

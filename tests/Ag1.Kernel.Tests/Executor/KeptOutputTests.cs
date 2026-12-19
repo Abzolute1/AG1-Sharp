@@ -119,7 +119,7 @@ public sealed class KeptOutputTests
         // The result: how the command ended, its size, its first failure, its totals, and the call that reads the rest.
         ToolResultMessage result = model.Requests[1].ToolResults()[^1];
         string told = Inner(result.Content);
-        Assert.False(result.IsError);
+        Assert.True(result.IsError);
         Assert.StartsWith("exit code: 3\n", told, StringComparison.Ordinal);
         Assert.Contains($"output: {log.Length} bytes, sha256 {Hex(Sha256Digest.Compute(log))}; {KeptOutputWords.Ending}\n{ShapedText.Header}\n", told, StringComparison.Ordinal);
         Assert.Contains($"size: {log.Length} bytes in {Lines} lines\n", told, StringComparison.Ordinal);

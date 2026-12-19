@@ -61,6 +61,6 @@ public sealed class SampleProviderDirectory : IProviderDirectory
     public Task<ProviderAnswer> CheckAsync(string providerId, CancellationToken cancellationToken) => Task.FromResult(new ProviderAnswer(true, "Checked just now: the key works."));
 
     /// <inheritdoc />
-    public Task<ProviderAnswer> SetAddressAsync(Uri address, string key, CancellationToken cancellationToken) =>
+    public Task<ProviderAnswer> SetAddressAsync(Uri address, string key, string? existing, CancellationToken cancellationToken) =>
         Task.FromResult(new ProviderAnswer(false, "nothing answered at " + address.GetLeftPart(UriPartial.Authority) + ". Check that the server runs and the address is right"));
 }

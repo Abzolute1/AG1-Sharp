@@ -4,7 +4,7 @@
     the one folder of its output that the test run makes readable to containers.
   -->
   <PropertyGroup>
-    <Ag1ToolHostPublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\toolhost\$(Configuration)\ag1s-toolhost.exe</Ag1ToolHostPublished>
+    <Ag1ToolHostPublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\toolhost\$(Configuration)\$(Ag1TestSubfolder)ag1s-toolhost.exe</Ag1ToolHostPublished>
   </PropertyGroup>
 
   <Target Name="CopyToolHostForTests" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">

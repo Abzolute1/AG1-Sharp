@@ -59,10 +59,35 @@ internal abstract class WireCounter
         null => 0,
         UserMessage user => budget.EstimateTokens(user.Text.Length + ImageUnits(user)),
         TailMessage tail => TailTokens(item as TailItem, tail, previousTail, budget),
-        ToolResultMessage result => budget.EstimateTokens(result.Content.Length + ImageUnits(result.Images)),
+        ToolResultMessage result => budget.EstimateTokens(ResultUnits(result.Content, budget) + ImageUnits(result.Images)),
         AssistantMessage answer => AnswerTokens(item as AssistantItem, answer, budget),
         _ => 0,
     };
+
+    /// <summary>
+    /// Local tokenizers can spend a token per digit. Large tables, identifiers and hashes can
+    /// arrive together before calibration has seen any of them. Price each digit as one token
+    /// in dense results on calibrated small windows. Use the same estimate regardless
+    /// of which state messages the wire keeps.
+    /// </summary>
+    internal int ResultUnits(string text, ContextBudget budget)
+    {
+        if (!budget.ReserveDenseDigits || Images != ImageWire.Local || text.Length < 256)
+        {
+            return text.Length;
+        }
+
+        int digits = 0;
+        foreach (char character in text)
+        {
+            if (char.IsAsciiDigit(character))
+            {
+                digits++;
+            }
+        }
+
+        return digits > text.Length / 8 ? text.Length + (digits * (ContextBudget.UnitsPerToken - 1)) : text.Length;
+    }
 
     /// <summary>
     /// The units a message's images stand for on this wire: each image's tokens by the wire's published rule, as units the budget turns

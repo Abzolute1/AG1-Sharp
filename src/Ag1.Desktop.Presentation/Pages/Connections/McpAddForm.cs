@@ -19,6 +19,16 @@ public sealed partial class McpAddForm : ObservableObject
 
     private int _numbers;
 
+    public McpAddForm() => Secrets.CollectionChanged += (_, _) => InvalidateTest();
+
+    internal int Revision { get; private set; }
+
+    private void InvalidateTest()
+    {
+        Revision++;
+        LastTest = null;
+    }
+
     /// <summary>Whether the form is open.</summary>
     [ObservableProperty]
     public partial bool IsOpen { get; set; }
@@ -73,17 +83,23 @@ public sealed partial class McpAddForm : ObservableObject
     /// <summary>The last test in words, before the server is added: "Worked. …", or what went wrong; empty before any.</summary>
     public string TestWords => IsTesting ? "Testing…" : LastTest is { } test ? McpServerRow.Said(test) : string.Empty;
 
-    partial void OnNameChanged(string value) => LastTest = null;
+    /// <summary>The folder explicitly chosen for a program test.</summary>
+    [ObservableProperty]
+    public partial Ag1.Domain.Ids.WorkspaceId? TestFolder { get; set; }
 
-    partial void OnProgramChanged(string value) => LastTest = null;
+    partial void OnTestFolderChanged(Ag1.Domain.Ids.WorkspaceId? value) => InvalidateTest();
 
-    partial void OnArgumentsChanged(string value) => LastTest = null;
+    partial void OnNameChanged(string value) => InvalidateTest();
 
-    partial void OnAddressChanged(string value) => LastTest = null;
+    partial void OnProgramChanged(string value) => InvalidateTest();
 
-    partial void OnIsProgramChanged(bool value) => LastTest = null;
+    partial void OnArgumentsChanged(string value) => InvalidateTest();
 
-    partial void OnMayChangeFilesChanged(bool value) => LastTest = null;
+    partial void OnAddressChanged(string value) => InvalidateTest();
+
+    partial void OnIsProgramChanged(bool value) => InvalidateTest();
+
+    partial void OnMayChangeFilesChanged(bool value) => InvalidateTest();
 
     /// <summary>Why the form's server cannot be tested before it is added, in plain words; null when it can.</summary>
     public string? TestBlock => Named().Count > 0
@@ -103,6 +119,7 @@ public sealed partial class McpAddForm : ObservableObject
     public McpSecretField AddSecret()
     {
         var field = new McpSecretField(++_numbers);
+        field.PropertyChanged += (_, _) => InvalidateTest();
         Secrets.Add(field);
         return field;
     }
@@ -111,7 +128,7 @@ public sealed partial class McpAddForm : ObservableObject
     public void Reset()
     {
         (Name, Program, Arguments, Address, Problem, MayChangeFiles, IsProgram, IsOpen) = (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, false, true, false);
-        (IsTesting, LastTest) = (false, null);
+        (IsTesting, LastTest, TestFolder) = (false, null, null);
         Secrets.Clear();
     }
 
@@ -135,6 +152,12 @@ public sealed partial class McpAddForm : ObservableObject
             return "The address starts with https://, such as https://mcp.example.com/mcp.";
         }
 
+        if (IsProgram && !TrySplit(Arguments, out _))
+        {
+            return "Close the double quote in the program arguments.";
+        }
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int index = 0; index < Secrets.Count; index++)
         {
             string secretName = Secrets[index].Name.Trim();
@@ -149,6 +172,11 @@ public sealed partial class McpAddForm : ObservableObject
                 return IsProgram
                     ? "A variable's name is letters, digits and _, starting with a letter or _, such as API_TOKEN."
                     : "A header's name is one word of letters, digits and -, such as Authorization.";
+            }
+
+            if (!names.Add(Reference(Secrets[index])))
+            {
+                return $"Use {secretName} only once. Names that differ only by case share a key.";
             }
 
             if (value.Length < MinSecretLength)
@@ -178,57 +206,90 @@ public sealed partial class McpAddForm : ObservableObject
         [.. Secrets.Select(static (field, index) => (field, index)).Where(static pair => pair.field.Name.Trim().Length > 0)];
 
     /// <summary>The registration the form describes, its secrets named by their vault references.</summary>
-    public McpRegisterBody Body()
+    public McpRegisterBody Body(IReadOnlyDictionary<McpSecretField, string>? references = null)
     {
+        string Ref(McpSecretField field) => references is null ? Reference(field) : references[field];
         string name = Name.Trim();
         IReadOnlyList<(McpSecretField Field, int Index)> named = Named();
         if (IsProgram)
         {
-            var variables = named.ToDictionary(pair => pair.Field.Name.Trim(), pair => Reference(pair.Field), StringComparer.Ordinal);
+            var variables = named.ToDictionary(pair => pair.Field.Name.Trim(), pair => Ref(pair.Field), StringComparer.Ordinal);
             return new McpRegisterBody(Stdio: new McpStdioBody(name, Program.Trim().Trim('"'), Split(Arguments), variables.Count == 0 ? null : variables, MayChangeFiles ? "T2" : "T1"));
         }
 
-        McpHeaderBody[] headers = [.. named.Select(pair => new McpHeaderBody(pair.Field.Name.Trim(), Reference(pair.Field)))];
+        McpHeaderBody[] headers = [.. named.Select(pair => new McpHeaderBody(pair.Field.Name.Trim(), Ref(pair.Field)))];
         return new McpRegisterBody(Http: new McpHttpBody(name, Address.Trim(), headers.Length == 0 ? null : headers));
     }
 
     /// <summary>Splits arguments as a command line does: at spaces, except within double quotes, which are taken off.</summary>
-    public static IReadOnlyList<string> Split(string arguments)
+    public static IReadOnlyList<string> Split(string arguments) =>
+        TrySplit(arguments, out List<string> parts) ? parts : throw new ArgumentException("Unclosed quote.", nameof(arguments));
+
+    private static bool TrySplit(string line, out List<string> arguments)
     {
-        ArgumentNullException.ThrowIfNull(arguments);
-        var parts = new List<string>();
-        var part = new StringBuilder();
+        ArgumentNullException.ThrowIfNull(line);
+        arguments = new List<string>();
+        var current = new StringBuilder();
         bool quoted = false;
         bool any = false;
-        foreach (char c in arguments)
+        for (int index = 0; index < line.Length; index++)
         {
-            if (c == '"')
+            char character = line[index];
+            if (character == '\\')
             {
-                quoted = !quoted;
+                int run = 1;
+                while (index + run < line.Length && line[index + run] == '\\')
+                {
+                    run++;
+                }
+
+                bool beforeQuote = index + run < line.Length && line[index + run] == '"';
+                current.Append('\\', beforeQuote ? run / 2 : run);
+                index += run - 1;
+                if (beforeQuote && run % 2 == 1)
+                {
+                    current.Append('"');
+                    index++;
+                }
+
                 any = true;
             }
-            else if (char.IsWhiteSpace(c) && !quoted)
+            else if (character == '"')
+            {
+                if (quoted && index + 1 < line.Length && line[index + 1] == '"')
+                {
+                    current.Append('"');
+                    index++;
+                }
+                else
+                {
+                    quoted = !quoted;
+                }
+
+                any = true;
+            }
+            else if (!quoted && char.IsWhiteSpace(character))
             {
                 if (any)
                 {
-                    parts.Add(part.ToString());
-                    part.Clear();
+                    arguments.Add(current.ToString());
+                    current.Clear();
                     any = false;
                 }
             }
             else
             {
-                part.Append(c);
+                current.Append(character);
                 any = true;
             }
         }
 
         if (any)
         {
-            parts.Add(part.ToString());
+            arguments.Add(current.ToString());
         }
 
-        return parts;
+        return !quoted;
     }
 
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]{0,63}\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]

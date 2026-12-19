@@ -25,6 +25,25 @@ public sealed class EarlyBubbleTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void A_late_failure_and_its_files_stay_in_the_original_chat_across_switches_and_reconnection()
+    {
+        var drafts = new ComposerDrafts();
+        Assert.Empty(drafts.SwitchTo("first", string.Empty));
+        AttachedFile pasted = drafts.FilesFor("first").Paste("pasted words", "note.txt");
+        _ = drafts.FilesFor("first").Take();
+        Assert.Empty(drafts.SwitchTo(null, "new words"));
+        Assert.Empty(drafts.SwitchTo("second", string.Empty));
+        Assert.Null(drafts.ReturnTo("first", "original", "other draft"));
+        drafts.FilesFor("first").Restore([pasted]);
+        Assert.Empty(drafts.FilesFor("second").Items);
+        Assert.Equal("original" + Environment.NewLine + "new words", drafts.SwitchTo("first", "other draft"));
+        Assert.Same(pasted, Assert.Single(drafts.FilesFor("first").Items));
+        Assert.Equal("other draft", drafts.SwitchTo("second", string.Empty));
+        Assert.Equal("failed" + Environment.NewLine + "next", drafts.ReturnTo("second", "failed", "next"));
+        Assert.Empty(drafts.SwitchTo("first", string.Empty));
+    }
+
+    [Fact]
     public async Task The_bubble_is_in_the_chat_before_the_model_is_checked_and_the_Hosts_record_takes_its_place_with_no_second()
     {
         var turnEnds = new TaskCompletionSource<TurnResultBody>(TaskCreationOptions.RunContinuationsAsynchronously);

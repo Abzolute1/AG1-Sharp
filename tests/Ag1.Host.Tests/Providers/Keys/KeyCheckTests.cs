@@ -20,6 +20,52 @@ public sealed class KeyCheckTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public async Task An_interrupted_change_restores_the_previous_vault_state(bool connected, bool removing, bool lostReply)
+    {
+        var vault = new Ag1.Host.Tests.Mcp.Catalog.Support.MemorySecrets();
+        using var previous = new SecretValue("old-provider-value");
+        using var replacement = new SecretValue("new-provider-value");
+        if (connected)
+        {
+            await vault.SetAsync(SecretNames.ProviderKind, "example", previous, Ct);
+        }
+
+        vault.LoseNextWriteFor = lostReply ? "example" : null;
+        await Assert.ThrowsAsync<IOException>(() => ProviderMethods.CommitKeyAsync(vault, vault, "example", removing ? null : replacement,
+            () => throw new IOException("Failed to persist provider settings"), Ct));
+        Assert.Equal(connected ? "old-provider-value" : null, vault.Values.GetValueOrDefault("provider/example"));
+    }
+
+    [Fact]
+    public void An_unreadable_provider_list_is_preserved_and_a_failed_write_cannot_publish_memory_only_changes()
+    {
+        string folder = TestManifest.CreateFolder("ag1s-provider-state-");
+        try
+        {
+            string file = Path.Combine(folder, "provider-state.json");
+            File.WriteAllText(file, "{");
+            var damaged = new ProviderStateStore(folder);
+            Assert.Throws<Ag1.Domain.Errors.Ag1Exception>(damaged.PrepareChange);
+            Assert.Equal("{", File.ReadAllText(file));
+
+            File.Delete(file);
+            var store = new ProviderStateStore(folder);
+            Directory.CreateDirectory(file + ".new");
+            Assert.Throws<Ag1.Domain.Errors.Ag1Exception>(() => store.Show("model", true));
+            Assert.Empty(store.Shown());
+            Assert.False(File.Exists(file));
+        }
+        finally
+        {
+            TestManifest.DeleteFolder(folder);
+        }
+    }
+
     [Fact]
     public async Task A_staged_key_is_read_by_its_one_time_reference_only_while_it_is_staged()
     {

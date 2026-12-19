@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Security.Cryptography;
-using System.Text;
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Shell;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,11 +16,13 @@ namespace Ag1.Desktop.Presentation.Pages;
 public sealed partial class McpServersViewModel : SettingsPageModel
 {
     private readonly ReadAgain _changed;
+    private readonly McpTestRunner _tests;
 
     public McpServersViewModel(ISettingsCalls calls, IUiDispatcher ui)
         : base(calls, ui)
     {
         _changed = new ReadAgain(FollowAsync);
+        _tests = new McpTestRunner(this, calls, ui);
     }
 
     /// <summary>What an MCP server is, in one plain sentence.</summary>
@@ -43,7 +43,7 @@ public sealed partial class McpServersViewModel : SettingsPageModel
     public partial IReadOnlyList<WorkspaceInfoBody> Folders { get; private set; } = [];
 
     /// <summary>The granted folders' names, for the choice of where to test a program.</summary>
-    public IReadOnlyList<string> FolderNames => [.. Folders.Select(static folder => Path.GetFileName(folder.RootPath.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : folder.RootPath)];
+    public IReadOnlyList<string> FolderNames { get; private set; } = [];
 
     /// <summary>Why this window changes nothing here, in plain words; empty for the owner's.</summary>
     public string ReadOnlyWords => CanChange ? string.Empty : "Only the owner's window can add, test or remove servers. This window shows them.";
@@ -55,6 +55,7 @@ public sealed partial class McpServersViewModel : SettingsPageModel
         return !CanChange ? "Only the owner's window can test a server."
             : !row.IsOn ? "It is turned off. Add it again to use it."
             : row.IsProgram && Folders.Count == 0 ? "A program is tested in a folder it may work in. Grant one in Folders and tools first."
+            : row.IsProgram && _tests.FolderOf(row) is null ? "Choose a folder for this test."
             : null;
     }
 
@@ -75,8 +76,22 @@ public sealed partial class McpServersViewModel : SettingsPageModel
 
         Ui.Post(() =>
         {
-            Show(listed);
+            // The Host may reorder the list or remove a grant during refresh.
+            var selected = Servers.Concat(TurnedOff).Where(static row => row.IsProgram)
+                .Select(row => (Row: row, Id: _tests.FolderOf(row))).ToList();
+            FolderNames = McpFolderNames.Of(folders);
             Folders = folders;
+            List<WorkspaceInfoBody> current = [.. folders];
+            foreach ((McpServerRow row, Domain.Ids.WorkspaceId? id) in selected)
+            {
+                row.FolderIndex = current.FindIndex(folder => folder.WorkspaceId == id);
+            }
+
+            Show(listed);
+            if (!folders.Any(folder => folder.WorkspaceId == Form.TestFolder))
+            {
+                Form.TestFolder = folders.Count == 1 ? folders[0].WorkspaceId : null;
+            }
         });
         return listed.Servers.Count == 0;
     }
@@ -90,74 +105,11 @@ public sealed partial class McpServersViewModel : SettingsPageModel
         return row.IsOpen && row.IsOn && CanChange ? ReadErrorsAsync(row, cancellationToken) : Task.CompletedTask;
     }
 
-    /// <summary>Starts <paramref name="row"/> apart from any session and shows how it went; a program in the folder chosen for it.</summary>
-    public async Task TestAsync(McpServerRow row, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(row);
-        if (row.IsTesting)
-        {
-            return;
-        }
+    /// <summary>Tests an existing server using its selected folder.</summary>
+    public Task TestAsync(McpServerRow row, CancellationToken cancellationToken) => _tests.TestAsync(row, cancellationToken);
 
-        if (TestBlock(row) is { } blocked)
-        {
-            Ui.Post(() => row.TestProblem = blocked);
-            return;
-        }
-
-        Ag1.Domain.Ids.WorkspaceId? folder = row.IsProgram ? Folders[Math.Clamp(row.FolderIndex, 0, Folders.Count - 1)].WorkspaceId : null;
-        Ui.Post(() => (row.IsTesting, row.TestProblem) = (true, string.Empty));
-        try
-        {
-            McpTestResultBody result = await Calls.CallAsync<McpTestBody, McpTestResultBody>(UiMethods.McpTest, new McpTestBody(row.Name, folder), cancellationToken).ConfigureAwait(false);
-            Ui.Post(() => row.LastTest = result);
-        }
-        catch (HostCallException refused)
-        {
-            Ui.Post(() => row.TestProblem = Plain(refused));
-        }
-        finally
-        {
-            Ui.Post(() => row.IsTesting = false);
-        }
-    }
-
-    /// <summary>
-    /// Tests the server the form describes before it is added: nothing is stored or asked, and its tools are listed as waiting for
-    /// approval. A program is tested in the first granted folder; a server with a key is tested once it is added.
-    /// </summary>
-    public async Task TestFormAsync(IReadOnlyList<string> values, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-        if (!CanChange || Form.IsTesting || Form.IsBusy)
-        {
-            return;
-        }
-
-        string? blocked = Form.TestBlock ?? Form.Check(values)
-            ?? (Form.IsProgram && Folders.Count == 0 ? "A program is tested in a folder it may work in. Grant one in Folders and tools first." : null);
-        if (blocked is not null)
-        {
-            Ui.Post(() => Form.Problem = blocked);
-            return;
-        }
-
-        var body = new McpTestBody(Form.Name.Trim(), Form.IsProgram ? Folders[0].WorkspaceId : null, Form.Body());
-        Ui.Post(() => (Form.IsTesting, Form.Problem, Form.LastTest) = (true, string.Empty, null));
-        try
-        {
-            McpTestResultBody result = await Calls.CallAsync<McpTestBody, McpTestResultBody>(UiMethods.McpTest, body, cancellationToken).ConfigureAwait(false);
-            Ui.Post(() => Form.LastTest = result);
-        }
-        catch (HostCallException refused)
-        {
-            Ui.Post(() => Form.Problem = "It was not tested. " + Plain(refused));
-        }
-        finally
-        {
-            Ui.Post(() => Form.IsTesting = false);
-        }
-    }
+    /// <summary>Tests the current form without saving any changes.</summary>
+    public Task TestFormAsync(IReadOnlyList<string> values, CancellationToken cancellationToken) => _tests.TestFormAsync(values, cancellationToken);
 
     /// <summary>
     /// Approves <paramref name="tool"/> of <paramref name="row"/>'s server for the agent, asking each time it runs; the Host asks the owner
@@ -167,7 +119,7 @@ public sealed partial class McpServersViewModel : SettingsPageModel
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(tool);
-        if (!CanChange || !tool.Approvable)
+        if (!CanChange || !tool.Approvable || !row.IsOn || row.IsTesting)
         {
             return false;
         }
@@ -178,7 +130,13 @@ public sealed partial class McpServersViewModel : SettingsPageModel
             return false;
         }
 
-        Ag1.Domain.Ids.WorkspaceId? folder = row.IsProgram ? Folders[Math.Clamp(row.FolderIndex, 0, Folders.Count - 1)].WorkspaceId : null;
+        Ag1.Domain.Ids.WorkspaceId? folder = _tests.FolderOf(row);
+        if (row.IsProgram && folder is null)
+        {
+            Ui.Post(() => Note = "Choose a folder before approving this tool.");
+            return false;
+        }
+
         return await SaveAsync(
             async () =>
             {
@@ -279,6 +237,11 @@ public sealed partial class McpServersViewModel : SettingsPageModel
     /// <summary>Opens or closes "Add a server"; opening starts from an empty form.</summary>
     public void ToggleForm()
     {
+        if (Form.IsBusy || Form.IsTesting)
+        {
+            return;
+        }
+
         bool open = !Form.IsOpen;
         Form.Reset();
         Form.IsOpen = open;
@@ -293,7 +256,7 @@ public sealed partial class McpServersViewModel : SettingsPageModel
     public async Task<bool> AddAsync(IReadOnlyList<string> values, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
-        if (!CanChange || Form.IsBusy)
+        if (!CanChange || Form.IsBusy || Form.IsTesting)
         {
             return false;
         }
@@ -304,34 +267,15 @@ public sealed partial class McpServersViewModel : SettingsPageModel
             return false;
         }
 
-        McpRegisterBody body = Form.Body();
+        Ag1.Domain.Ids.WorkspaceId? testFolder = Form.TestFolder;
         string name = Form.Name.Trim();
-        Ui.Post(() => (Form.IsBusy, Form.Problem) = (true, string.Empty));
-        McpServerBody added;
-        try
-        {
-            foreach ((McpSecretField field, int index) in Form.Named())
-            {
-                byte[] bytes = Encoding.UTF8.GetBytes(values[index].Trim());
-                try
-                {
-                    _ = await Calls.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, new SecretSetBody("provider", Form.Reference(field), bytes), cancellationToken).ConfigureAwait(false);
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(bytes);
-                }
-            }
+        McpServerBody? added = await new McpRegistration(Calls, Ui).AddAsync(Form, values, cancellationToken).ConfigureAwait(false);
+        return added is not null && await ShowAddedAsync(added, name, testFolder, cancellationToken).ConfigureAwait(false);
+    }
 
-            added = await Calls.CallAsync<McpRegisterBody, McpServerBody>(UiMethods.McpAdd, body, cancellationToken).ConfigureAwait(false);
-        }
-        catch (HostCallException refused)
-        {
-            Ui.Post(() => (Form.IsBusy, Form.Problem) = (false, "Nothing was added. " + Plain(refused)));
-            return false;
-        }
-
-        var shown = new TaskCompletionSource<McpServerRow>(TaskCreationOptions.RunContinuationsAsynchronously);
+    private async Task<bool> ShowAddedAsync(McpServerBody added, string name, Domain.Ids.WorkspaceId? testFolder, CancellationToken cancellationToken)
+    {
+        var shown = new TaskCompletionSource<McpServerRow?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Ui.Post(() =>
         {
             Form.IsBusy = false;
@@ -339,10 +283,28 @@ public sealed partial class McpServersViewModel : SettingsPageModel
             McpServerRow row = Keep(added);
             row.IsOpen = true;
             State = SettingsPageState.Ready;
+            if (row.IsProgram)
+            {
+                int selected = Folders.ToList().FindIndex(folder => folder.WorkspaceId == testFolder);
+                if (selected < 0 && (testFolder is not null || Folders.Count != 1))
+                {
+                    row.FolderIndex = -1;
+                    Note = name + " was added. Choose a folder to test it.";
+                    shown.SetResult(null);
+                    return;
+                }
+
+                row.FolderIndex = Math.Max(0, selected);
+            }
+
             Note = name + " was added. It is being tested now.";
             shown.SetResult(row);
         });
-        await TestAsync(await shown.Task.ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        if (await shown.Task.ConfigureAwait(false) is { } test)
+        {
+            await TestAsync(test, cancellationToken).ConfigureAwait(false);
+        }
+
         return true;
     }
 
@@ -356,6 +318,12 @@ public sealed partial class McpServersViewModel : SettingsPageModel
         foreach (McpServerBody server in listed.Servers)
         {
             McpServerRow row = kept.TryGetValue(server.Name, out McpServerRow? existing) ? existing : new McpServerRow(server);
+            if (!string.Equals(row.Body.IdentityDigest, server.IdentityDigest, StringComparison.Ordinal) || row.IsOn != server.Enabled)
+            {
+                row.ClearTest();
+                row.LiveErrors = null;
+            }
+
             row.Body = server;
             (server.Enabled ? Servers : TurnedOff).Add(row);
         }

@@ -33,7 +33,7 @@ internal static class GoalSayWords
             null => record.Goal is { } ended
                 ? $"Goal {TypedId.Format(ended.Id)} of session {session} has ended ({Word(ended.Phase)}), so the message was not given. Send it as a message of its own: 'ag1s session send {session} --prompt {Quoted(text)}'"
                 : $"Session {session} has no goal, so the message was not given. Send it as a message of its own: 'ag1s session send {session} --prompt {Quoted(text)}'",
-            { Phase: GoalPhase.Stalled } stalled => $"Goal {TypedId.Format(stalled.Id)} is {(stalled.StallReason is null or StallReason.BudgetExhausted ? "paused" : "stalled")} ({BudgetGate.Explain(stalled.StallReason)}), so nothing carries it on and the message was not given. Give it with the resume: 'ag1s goal resume {session} --say {Quoted(text)}'",
+            { Phase: GoalPhase.Stalled } stalled => $"Goal {TypedId.Format(stalled.Id)} is {(stalled.StallReason is null or StallReason.BudgetExhausted ? "paused" : "stalled")} ({BudgetGate.Why(stalled)}), so nothing carries it on and the message was not given. Give it with the resume: 'ag1s goal resume {session} --say {Quoted(text)}'",
             { Phase: GoalPhase.ReviewRequired } review => $"Goal {TypedId.Format(review.Id)} waits for your review, so the message was not given. Answer it with 'ag1s goal review {session} accept' or 'return'; a returned goal takes a message with: 'ag1s goal continue {session} --say {Quoted(text)}'",
             { Phase: GoalPhase.PlanSubmitted } planned => $"Goal {TypedId.Format(planned.Id)}'s plan waits for your answer, so the message was not given. Answer the plan first; what you would change in it is your answer.",
             _ => null,

@@ -63,7 +63,17 @@ public sealed class DeterminismTests
             await ReplayAsync(scenario, canonical);
         if (write)
         {
-            await File.WriteAllTextAsync(FixturePath(name), recorded.Format(), Ct);
+            string target = FixturePath(name);
+            string temporary = target + "." + Path.GetRandomFileName();
+            try
+            {
+                await File.WriteAllTextAsync(temporary, recorded.Format(), Ct);
+                File.Move(temporary, target, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
         (IReadOnlyList<(string Type, Sha256Digest Payload)> second, _, _, IReadOnlyList<EventPayload> events) =
             await ReplayAsync(scenario, new FakeModelProvider(recorded, strict: true));

@@ -91,7 +91,7 @@ internal static class ApprovalFields
 
     /// <summary>A quiet row: the Host's label, muted, and the value in small mono beside it, whole and wrapped.</summary>
     public static Grid Row(ApprovalFieldItem field, bool prose) =>
-        Row(field.Label, Value(field, prose ?"Ag1TextCaption" : "Ag1TextCodeSmall", "Ag1SoftForegroundBrush"));
+        Row(field.Label, Value(field, prose ? "Ag1TextCaption" : "Ag1TextCodeSmall", "Ag1SoftForegroundBrush"));
 
     /// <summary>A quiet row of Details: its label, muted, and its value, in the caption's type when it is the app's words.</summary>
     public static Grid Row(ApprovalCardLine line, bool prose)

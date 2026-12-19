@@ -78,7 +78,9 @@ public static class PolicyEngine
     private static AskReason? FixedQuestion(PolicyState state, ActionFacts facts)
     {
         bool full = state.Mode == SessionMode.FullAccess;
-        if (facts.Effect == ToolEffect.HostControl || (facts.Tier == ContainmentTier.HostControl && facts.Effect != ToolEffect.Execute))
+        // Only the validated status and tail calls of an existing session job have this shape.
+        bool observesJob = full && facts.Tool is "job" && facts.Effect == ToolEffect.Read && !facts.Egress;
+        if (facts.Effect == ToolEffect.HostControl || (facts.Tier == ContainmentTier.HostControl && facts.Effect != ToolEffect.Execute && !observesJob))
         {
             return AskReason.HostControl;
         }

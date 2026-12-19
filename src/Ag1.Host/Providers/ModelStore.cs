@@ -170,27 +170,29 @@ internal sealed class ModelStore
             return;
         }
 
-        _choicesSeen = now;
-        _choices = new Dictionary<string, SessionChoice>(StringComparer.Ordinal);
-        _levels = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (now is null)
-        {
-            return;
-        }
-
         try
         {
             ChoicesFileBody? file = JsonSerializer.Deserialize(File.ReadAllBytes(ChoicesPath), ProviderJsonContext.Default.ChoicesFileBody);
-            if (file is { Version: ProviderFileBody.CurrentVersion })
+            if (file is not { Version: ProviderFileBody.CurrentVersion, Sessions: not null }
+                || file.Sessions.Any(static pair => !SessionId.TryParse(pair.Key, out _) || string.IsNullOrWhiteSpace(pair.Value?.Profile)))
             {
-                _choices = new Dictionary<string, SessionChoice>(file.Sessions ?? new Dictionary<string, SessionChoice>(StringComparer.Ordinal), StringComparer.Ordinal);
-                _levels = new Dictionary<string, string>(file.Levels ?? new Dictionary<string, string>(StringComparer.Ordinal), StringComparer.Ordinal);
+                throw new JsonException("Missing or invalid session choices.");
             }
+
+            _choices = new Dictionary<string, SessionChoice>(file.Sessions, StringComparer.Ordinal);
+            _levels = new Dictionary<string, string>(file.Levels ?? new Dictionary<string, string>(StringComparer.Ordinal), StringComparer.Ordinal);
+            _choicesSeen = now;
+        }
+        catch (FileNotFoundException)
+        {
+            _choicesSeen = null;
+            _choices = new Dictionary<string, SessionChoice>(StringComparer.Ordinal);
+            _levels = new Dictionary<string, string>(StringComparer.Ordinal);
         }
         catch (Exception unreadable) when (unreadable is JsonException or IOException or UnauthorizedAccessException)
         {
-            // The Host's own record: what cannot be read is as if no session had chosen, and the next choice writes it again.
             _choicesSeen = null;
+            throw new Ag1Exception(ErrorCodes.ProviderProfileInvalid, $"Saved model choices could not be read. Restore or repair '{ChoicesPath}' before continuing. No choices were changed.", unreadable);
         }
     }
 }

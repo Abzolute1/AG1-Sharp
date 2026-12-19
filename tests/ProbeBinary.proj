@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="$(MSBuildThisFileDirectory)NativeTestRuntime.props" />
   <!--
     Publishes ag1s-probe with Native AOT, once per build. Tests that start contained processes need the probe as a
     native executable: inside a container there is no .NET runtime to load a managed one from. Several test
@@ -11,7 +12,7 @@
     <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
     <Ag1Root>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</Ag1Root>
     <Ag1ProbeProject>$(Ag1Root)src\Ag1.Probe\Ag1.Probe.csproj</Ag1ProbeProject>
-    <Ag1ProbePublishDirectory>$(Ag1Root)artifacts\probe\$(Configuration)\</Ag1ProbePublishDirectory>
+    <Ag1ProbePublishDirectory>$(Ag1Root)artifacts\probe\$(Configuration)\$(Ag1TestSubfolder)</Ag1ProbePublishDirectory>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +25,6 @@
   </ItemGroup>
 
   <Target Name="PublishProbe" Inputs="@(Ag1ProbeInput)" Outputs="$(Ag1ProbePublishDirectory)ag1s-probe.exe">
-    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1ProbeProject)&quot; -c $(Configuration) -r win-x64 -o &quot;$(Ag1ProbePublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
+    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1ProbeProject)&quot; -c $(Configuration) -r $(Ag1TestRuntime) -o &quot;$(Ag1ProbePublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
   </Target>
 </Project>

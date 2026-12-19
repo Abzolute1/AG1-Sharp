@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="$(MSBuildThisFileDirectory)NativeTestRuntime.props" />
   <!--
     Publishes ag1s-mcpfixture with Native AOT, once per build, for the MCP tests (design spec P7.5; plan revision 105,
     design notes C4): the scripted stdio MCP server, which only the tests publish. Built like
@@ -8,7 +9,7 @@
     <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
     <Ag1Root>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</Ag1Root>
     <Ag1McpFixtureProject>$(Ag1Root)tests\Ag1.McpFixtureServer\Ag1.McpFixtureServer.csproj</Ag1McpFixtureProject>
-    <Ag1McpFixturePublishDirectory>$(Ag1Root)artifacts\mcpfixture\$(Configuration)\</Ag1McpFixturePublishDirectory>
+    <Ag1McpFixturePublishDirectory>$(Ag1Root)artifacts\mcpfixture\$(Configuration)\$(Ag1TestSubfolder)</Ag1McpFixturePublishDirectory>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +18,6 @@
   </ItemGroup>
 
   <Target Name="PublishMcpFixture" Inputs="@(Ag1McpFixtureInput)" Outputs="$(Ag1McpFixturePublishDirectory)ag1s-mcpfixture.exe">
-    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1McpFixtureProject)&quot; -c $(Configuration) -r win-x64 -o &quot;$(Ag1McpFixturePublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
+    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1McpFixtureProject)&quot; -c $(Configuration) -r $(Ag1TestRuntime) -o &quot;$(Ag1McpFixturePublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
   </Target>
 </Project>

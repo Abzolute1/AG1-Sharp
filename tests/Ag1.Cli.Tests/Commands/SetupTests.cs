@@ -82,6 +82,13 @@ public sealed class SetupTests : IDisposable
         Assert.Contains("build 22631", string.Concat(terminal.Errors), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void An_empty_manifest_cannot_describe_an_installable_release()
+    {
+        _machine.Release(new Dictionary<string, string>(StringComparer.Ordinal));
+        Assert.NotEmpty(PayloadManifest.Verify(_machine.PayloadDirectory).Problems);
+    }
+
     [Theory]
     [InlineData("changed")]
     [InlineData("extra")]

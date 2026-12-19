@@ -28,7 +28,7 @@ public sealed record GoalPreset(string Key, string Label, GoalBudgetBody Budgets
     /// <summary>A night of a model on this PC, where one request can take minutes: sixteen hours of work, so that the night ends before the time does.</summary>
     public static GoalPreset Overnight { get; } = new("overnight", "Overnight", new(20_000_000, 57_600_000, 5_000, 3_000));
 
-    /// <summary>No limit on anything (row D-P8-115): what a goal on a model that costs nothing starts with.</summary>
+    /// <summary>No budget limit when the owner explicitly requests one.</summary>
     public static GoalPreset NoLimit { get; } = new("unlimited", "No limit", new());
 
     /// <summary>The presets the menu offers, in its order; Custom follows them.</summary>
@@ -37,8 +37,8 @@ public sealed record GoalPreset(string Key, string Label, GoalBudgetBody Budgets
     /// <summary>The preset of <paramref name="key"/>; Standard for an unknown one.</summary>
     public static GoalPreset Of(string? key) => Offered.FirstOrDefault(preset => string.Equals(preset.Key, key, StringComparison.Ordinal)) ?? Standard;
 
-    /// <summary>The preset a new goal starts with by the Host's rule (row D-P8-115): Standard on a priced model, No limit otherwise.</summary>
-    public static GoalPreset DefaultFor(bool priced) => priced ? Standard : NoLimit;
+    /// <summary>The preset a new goal starts with by the Host's rule (row D-P8-115): Standard on a priced model, Overnight otherwise.</summary>
+    public static GoalPreset DefaultFor(bool priced) => priced ? Standard : Overnight;
 
     /// <summary>Its numbers in one line, as the menu shows them under its name.</summary>
     public string Line => ReferenceEquals(this, NoLimit) ? "Runs until it is done, paused or cancelled" : Describe(Budgets);

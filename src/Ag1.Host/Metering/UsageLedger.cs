@@ -39,7 +39,16 @@ internal sealed class UsageLedger(IUsageRows reader, UsageLimitStore limits, Tim
     /// <inheritdoc />
     public async ValueTask<string?> RefusalAsync(SessionId session, CancellationToken cancellationToken)
     {
-        UsageLimitsFile set = limits.Read();
+        UsageLimitsFile set;
+        try
+        {
+            set = limits.Read();
+        }
+        catch (Ag1Exception invalid) when (invalid.Code == ErrorCodes.SpendLimitsUnsaved)
+        {
+            return invalid.Message;
+        }
+
         if (set.SessionPicos is { } perSession)
         {
             SessionId root = await RootAsync(session, cancellationToken).ConfigureAwait(false);

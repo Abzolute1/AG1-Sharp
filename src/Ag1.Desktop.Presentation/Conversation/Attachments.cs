@@ -245,18 +245,39 @@ public sealed partial class Attachments : ObservableObject
         return pasted;
     }
 
-    /// <summary>Puts back long pastes a message that could not leave took off (row D-P8-120), ahead of any pasted since.</summary>
-    public void Restore(IReadOnlyList<AttachedFile> pasted)
+    /// <summary>Restore a failed send ahead of newer items. Keep a newer board selection if one was made.</summary>
+    public void Restore(IReadOnlyList<AttachedFile> pasted, AttachedFile? picked = null)
     {
         ArgumentNullException.ThrowIfNull(pasted);
         for (int at = pasted.Count - 1; at >= 0; at--)
         {
-            if (!Items.Contains(pasted[at]))
+            AttachedFile file = pasted[at];
+            if (file.IsMockup)
             {
-                Items.Insert(0, pasted[at]);
+                if (Referred is not null)
+                {
+                    continue;
+                }
+
+                Referred = file;
+            }
+            else if (ReferenceEquals(file, picked) && Picked is not null)
+            {
+                continue;
+            }
+
+            if (!Items.Contains(file))
+            {
+                if (ReferenceEquals(file, picked))
+                {
+                    Picked = file;
+                }
+
+                Items.Insert(0, file);
             }
         }
 
+        Problem = BlindProblem ?? Problem;
         OnPropertyChanged(nameof(IsShown));
     }
 

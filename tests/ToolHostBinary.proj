@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="$(MSBuildThisFileDirectory)NativeTestRuntime.props" />
   <!--
     Publishes ag1s-toolhost with Native AOT, once per build, for the tests that run it inside a containment tier:
     in a container there is no .NET runtime to load a managed executable from. Built like ProbeBinary.proj.
@@ -7,7 +8,7 @@
     <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
     <Ag1Root>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</Ag1Root>
     <Ag1ToolHostProject>$(Ag1Root)src\Ag1.ToolHost\Ag1.ToolHost.csproj</Ag1ToolHostProject>
-    <Ag1ToolHostPublishDirectory>$(Ag1Root)artifacts\toolhost\$(Configuration)\</Ag1ToolHostPublishDirectory>
+    <Ag1ToolHostPublishDirectory>$(Ag1Root)artifacts\toolhost\$(Configuration)\$(Ag1TestSubfolder)</Ag1ToolHostPublishDirectory>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +25,6 @@
   </ItemGroup>
 
   <Target Name="PublishToolHost" Inputs="@(Ag1ToolHostInput)" Outputs="$(Ag1ToolHostPublishDirectory)ag1s-toolhost.exe">
-    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1ToolHostProject)&quot; -c $(Configuration) -r win-x64 -o &quot;$(Ag1ToolHostPublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
+    <Exec Command="set &quot;PATH=$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;%PATH%&quot; &amp;&amp; dotnet publish &quot;$(Ag1ToolHostProject)&quot; -c $(Configuration) -r $(Ag1TestRuntime) -o &quot;$(Ag1ToolHostPublishDirectory.TrimEnd('\'))&quot; --no-restore -nologo -v quiet" />
   </Target>
 </Project>

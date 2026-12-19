@@ -1,18 +1,48 @@
 using System.Text.Json;
+using Ag1.Domain.Errors;
 
 namespace Ag1.Host.Providers;
 
 /// <summary>
 /// <c>provider-state.json</c> in the data folder (provider setup of 2026-12-03): the Host's own record of each provider (when its key
 /// was saved and checked, whether a turn has completed with it, the list of models it last gave) and the owner's on/off of each model
-/// in the picker. The Host alone writes it, whole and then moved into place; one it cannot read is as if empty, and is written again
-/// at the next change. It holds no key.
+/// in the picker. The Host alone writes it, whole and then moved into place; an unreadable file is preserved until repaired. It holds no key.
 /// </summary>
 internal sealed class ProviderStateStore
 {
     private readonly Lock _gate = new();
     private readonly string _path;
     private ProviderStateFile? _state;
+    private bool _damaged;
+
+    public string[] ServerIds()
+    {
+        lock (_gate)
+        {
+            return Read().Providers is { } all ? [.. all.Where(static pair => pair.Value.BaseUrl is not null && CustomServers.Named(pair.Key)).Select(static pair => pair.Key)] : [];
+        }
+    }
+
+    /// <summary>Check the complete atomic write path before touching a vault entry.</summary>
+    public void PrepareChange()
+    {
+        lock (_gate)
+        {
+            Write(Read());
+        }
+    }
+
+    public void EnsureWritable()
+    {
+        lock (_gate)
+        {
+            _ = Read();
+            if (_damaged)
+            {
+                throw new Ag1Exception(ErrorCodes.ProviderProfileInvalid, "The saved provider list is unreadable. Repair provider-state.json and restart the Host before changing providers.");
+            }
+        }
+    }
 
     /// <summary>A store in <paramref name="dataDirectory"/>.</summary>
     public ProviderStateStore(string dataDirectory)
@@ -39,7 +69,7 @@ internal sealed class ProviderStateStore
         }
     }
 
-    /// <summary>Changes the record of <paramref name="providerId"/>; a failed write leaves the change in memory, to be written with the next.</summary>
+    /// <summary>Changes the record of <paramref name="providerId"/>; publishes the change in memory only after the file is replaced.</summary>
     public ProviderRecord Update(string providerId, Func<ProviderRecord, ProviderRecord> change)
     {
         ArgumentNullException.ThrowIfNull(change);
@@ -74,12 +104,19 @@ internal sealed class ProviderStateStore
 
         try
         {
-            _state = File.Exists(_path) && JsonSerializer.Deserialize(File.ReadAllBytes(_path), ProviderStateJsonContext.Default.ProviderStateFile) is { Version: 1 } read
-                ? read
-                : new ProviderStateFile(1);
+            _state = JsonSerializer.Deserialize(File.ReadAllBytes(_path), ProviderStateJsonContext.Default.ProviderStateFile);
+            if (_state is not { Version: 1 } || _state.Providers?.Values.Any(static entry => entry is null) == true)
+            {
+                throw new JsonException("Invalid provider state.");
+            }
+        }
+        catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException)
+        {
+            _state = new ProviderStateFile(1);
         }
         catch (Exception unreadable) when (unreadable is JsonException or IOException or UnauthorizedAccessException)
         {
+            _damaged = true;
             _state = new ProviderStateFile(1);
         }
 
@@ -88,16 +125,17 @@ internal sealed class ProviderStateStore
 
     private void Write(ProviderStateFile state)
     {
-        _state = state;
+        EnsureWritable();
         try
         {
             string temporary = _path + ".new";
             File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(state, ProviderStateJsonContext.Default.ProviderStateFile));
             File.Move(temporary, _path, overwrite: true);
+            _state = state;
         }
         catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
         {
-            // The Host's own record: kept in memory, and written whole with the next change.
+            throw new Ag1Exception(ErrorCodes.ProviderProfileInvalid, "The provider list could not be saved. Check permissions and available disk space, then retry.", failed);
         }
     }
 }

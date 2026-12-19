@@ -83,7 +83,7 @@ public sealed class AccessLevelScenarioTests
     }
 
     [Fact]
-    public async Task In_full_access_nothing_asks_and_a_command_the_sandbox_blocked_runs_again_with_full_rights()
+    public async Task In_full_access_nothing_asks_and_a_command_starts_once_with_the_users_normal_rights()
     {
         await using KernelBench bench = await KernelBench.CreateAsync(
             ModelScript.Call(("c1", "write", Write), ("c2", "shell", Shell), ("c3", "web_fetch", Fetch)),
@@ -97,9 +97,8 @@ public sealed class AccessLevelScenarioTests
 
         Assert.Empty(bench.Presenter.Shown);
         Assert.Equal("new\n", bench.Tools.Files["out.txt"]);
-        Assert.Equal([ContainmentTier.Write, ContainmentTier.HostControl], bench.Tools.ToolCalls.Where(static call => string.Equals(call.Tool, "shell", StringComparison.Ordinal)).Select(static call => call.Tier));
+        Assert.Equal([ContainmentTier.HostControl], bench.Tools.ToolCalls.Where(static call => string.Equals(call.Tool, "shell", StringComparison.Ordinal)).Select(static call => call.Tier));
         Assert.Single(bench.Tools.ToolCalls, static call => string.Equals(call.Tool, "web_fetch", StringComparison.Ordinal));
-        Assert.Contains("note: the sandbox blocked this command, so it ran again with the user's full rights", ResultOf(bench, "shell"), StringComparison.Ordinal);
         Assert.Contains("exit code: 0", ResultOf(bench, "shell"), StringComparison.Ordinal);
     }
 
@@ -143,6 +142,26 @@ public sealed class AccessLevelScenarioTests
         Assert.Contains("named pipe", view.Fields[1].Value, StringComparison.Ordinal);
         Assert.Equal([ContainmentTier.Write, ContainmentTier.HostControl], bench.Tools.ToolCalls.Select(static call => call.Tier));
         Assert.Contains("note: the sandbox blocked this command, so it ran again with the user's full rights", ResultOf(bench, "shell"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_standard_a_blocked_command_never_runs_outside_the_sandbox_when_nobody_can_approve()
+    {
+        await using KernelBench bench = await KernelBench.CreateAsync(ModelScript.Call(("c1", "shell", Shell)), ModelScript.Say("Blocked."));
+        Blocked(bench);
+        bench.Presenter.IsAttached = false;
+        await bench.SetModeAsync(SessionMode.Standard);
+        SessionActor session = await bench.StartSessionAsync();
+
+        TurnResult result = await session.PromptAsync("build", Ct);
+
+        IReadOnlyList<EventPayload> events = await bench.EventsAsync(session.SessionId);
+        Assert.True(result.BlockedOnApproval);
+        Assert.Equal([ContainmentTier.Write], bench.Tools.ToolCalls.Select(static call => call.Tier));
+        Assert.Empty(bench.Presenter.Shown);
+        Assert.Empty(events.OfType<ApprovalRequested>());
+        Assert.Empty(events.OfType<ApprovalConsumed>());
+        Assert.Equal(nameof(DenyReason.Headless), Assert.Single(events.OfType<OpDenied>()).Reason);
     }
 
     [Fact]

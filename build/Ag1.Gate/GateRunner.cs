@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Ag1.Gate;
 
 /// <summary>
-/// Runs a phase gate (design spec §9.0): the steps in order, stopping at the first failure. Exit code 0 means
+/// Runs a phase gate (design spec §9.0): the steps in order, stopping at the first failure by default. Exit code 0 means
 /// every step passed, 1 means a step failed, 2 means the phase is unknown or has no steps - there is no
 /// placeholder pass.
 /// </summary>
@@ -25,7 +25,10 @@ internal sealed class GateRunner
         _log = log;
     }
 
-    public async Task<int> RunAsync(string phase, bool release, CancellationToken cancellationToken)
+    public Task<int> RunAsync(string phase, bool release, CancellationToken cancellationToken) =>
+        RunAsync(phase, release, keepGoing: false, cancellationToken);
+
+    public async Task<int> RunAsync(string phase, bool release, bool keepGoing, CancellationToken cancellationToken)
     {
         IReadOnlyList<GateStep> steps = [.. _registry.StepsFor(phase).Where(step => release || !step.ReleaseOnly)];
         if (steps.Count == 0)
@@ -44,6 +47,12 @@ internal sealed class GateRunner
         bool passed = true;
         foreach (GateStep step in steps)
         {
+            // Diagnostics may gather more evidence after a failure. Never produce a release from a failed run.
+            if (!passed && step is Steps.ReleasePackageStep)
+            {
+                continue;
+            }
+
             StepOutcome outcome = await RunStepAsync(step, context, cancellationToken).ConfigureAwait(false);
             context.Outcomes.Add(outcome);
             await _log.WriteLineAsync(string.Create(
@@ -52,7 +61,10 @@ internal sealed class GateRunner
             if (!outcome.Passed)
             {
                 passed = false;
-                break;
+                if (!keepGoing || step.Id is "G0" or "G1" or "G2" or "G3" or "G4")
+                {
+                    break;
+                }
             }
         }
 

@@ -128,8 +128,8 @@ public sealed class GoalChoiceTests
             GoalChoice free = choices.For("wsp_one", priced: false);
             GoalChoice priced = choices.For("wsp_one", priced: true);
 
-            // Row D-P8-115: a model that costs nothing starts with no limit, a priced one with Standard; the Host applies the same rule.
-            Assert.Equal((GoalPreset.NoLimit.Key, "No limit", true), (free.Preset, free.BudgetName, free.IsDefault));
+            // Implicit runs have limits. A saved choice still wins.
+            Assert.Equal((GoalPreset.Overnight.Key, "Overnight budget", true), (free.Preset, free.BudgetName, free.IsDefault));
             Assert.Equal((GoalPreset.Standard.Key, "Standard budget"), (priced.Preset, priced.BudgetName));
             Assert.Null(free.Budgets);
             Assert.Null(new GoalRequest([], free.Budgets).Body(new Ag1.Domain.Ids.SessionId(0x60a2), "x").Budgets);

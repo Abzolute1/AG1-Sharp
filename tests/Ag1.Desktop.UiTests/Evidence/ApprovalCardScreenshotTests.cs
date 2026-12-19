@@ -127,7 +127,8 @@ public sealed class ApprovalCardScreenshotTests
             new("Command line", "powershell.exe -NoLogo -NoProfile -NonInteractive -Command " + LongCommand, Detail: true),
             new("Working directory", "(workspace root)"),
             new("Time limit", "120000 ms"),
-        ]) with { Tainted = true, TaintSources = [.. Sites.Select(static site => "web:https://" + site)] }, "Run this outside the sandbox?", "Run a command outside the sandbox");
+        ]) with
+        { Tainted = true, TaintSources = [.. Sites.Select(static site => "web:https://" + site)] }, "Run this outside the sandbox?", "Run a command outside the sandbox");
 
         yield return ("about-you", Ask("memory", ToolEffect.StateOnly, ContainmentTier.ReadOnly, [AskReason.UserDurableState],
         [

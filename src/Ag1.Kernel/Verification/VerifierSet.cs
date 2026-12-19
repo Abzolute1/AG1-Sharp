@@ -113,7 +113,11 @@ internal sealed record VerifierSet(IReadOnlyList<VerifierDefinition> Definitions
 
         return new VerifierSet(definitions, unavailable)
         {
-            Awaiting = awaiting, AwaitingPrograms = awaitingPrograms, FileDigest = file?.Digest, IgnoreRules = ignore, RigorousOnly = rigorous,
+            Awaiting = awaiting,
+            AwaitingPrograms = awaitingPrograms,
+            FileDigest = file?.Digest,
+            IgnoreRules = ignore,
+            RigorousOnly = rigorous,
         };
     }
 

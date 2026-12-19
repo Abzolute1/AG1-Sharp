@@ -23,9 +23,16 @@ internal static class MutationSites
 {
     private static readonly Dictionary<string, string> Flips = new(StringComparer.Ordinal)
     {
-        ["==="] = "!==", ["!=="] = "===", ["=="] = "!=", ["!="] = "==",
-        ["<"] = ">=", [">="] = "<", [">"] = "<=", ["<="] = ">",
-        ["&&"] = "||", ["||"] = "&&",
+        ["==="] = "!==",
+        ["!=="] = "===",
+        ["=="] = "!=",
+        ["!="] = "==",
+        ["<"] = ">=",
+        [">="] = "<",
+        [">"] = "<=",
+        ["<="] = ">",
+        ["&&"] = "||",
+        ["||"] = "&&",
     };
 
     /// <summary>The names after which a <c>+</c> or <c>-</c> is unary: they end no operand.</summary>

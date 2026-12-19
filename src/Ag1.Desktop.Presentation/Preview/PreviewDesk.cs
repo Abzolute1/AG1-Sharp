@@ -26,6 +26,8 @@ public sealed partial class PreviewDesk : ObservableObject
 
     private readonly IUiDispatcher _ui;
     private readonly TimeProvider _time;
+    private readonly PreviewIdle _idle;
+    private readonly PreviewRunner _runner;
     private readonly Lock _gate = new();
     private HostConnection? _connection;
     private readonly BoardSaves _saves;
@@ -38,6 +40,8 @@ public sealed partial class PreviewDesk : ObservableObject
     {
         _ui = ui;
         _time = time ?? TimeProvider.System;
+        _idle = new PreviewIdle(this, ui, _time);
+        _runner = new PreviewRunner(this, _idle, ui, _time);
         _saves = new BoardSaves(() => _connection, _time);
         Mockup = new MockupDesk(this, ui, _time);
         Tabs = new PreviewTabs(this);
@@ -98,7 +102,7 @@ public sealed partial class PreviewDesk : ObservableObject
 
         if (connection is not null)
         {
-            _ = AttachAsync(connection);
+            _ = PreviewRunner.AttachAsync(connection);
         }
     }
 
@@ -113,7 +117,7 @@ public sealed partial class PreviewDesk : ObservableObject
 
         if (shown)
         {
-            _ = AttachAsync(connection);
+            _ = PreviewRunner.AttachAsync(connection);
         }
     }
 
@@ -126,7 +130,7 @@ public sealed partial class PreviewDesk : ObservableObject
         ArgumentNullException.ThrowIfNull(envelope);
         if (string.Equals(envelope.Method, PreviewMethods.Requested, StringComparison.Ordinal) && _connection is { } connection)
         {
-            _ = AnswerAsync(connection, IpcBody.Decode<PreviewRequestBody>(envelope.Body));
+            _ = _runner.AnswerAsync(connection, IpcBody.Decode<PreviewRequestBody>(envelope.Body));
         }
     }
 
@@ -337,217 +341,6 @@ public sealed partial class PreviewDesk : ObservableObject
         Page.Close();
     }
 
-    /// <summary>
-    /// Runs one action in the pane and its answer, on the UI thread, where every step goes on: the browser is called there alone. Internal for
-    /// the tests, which drive a fake browser. Each action starts the idle time again (<see cref="IdleTime"/>).
-    /// </summary>
-    internal async Task<PreviewAnswerBody> RunAsync(PreviewRequestBody request, CancellationToken cancellationToken)
-    {
-        try
-        {
-            bool woke = _browser is { } asleep && await WakeAsync(asleep, request, cancellationToken).ConfigureAwait(true);
-            string? back = _browser is { } shown ? await Tabs.RestoreAsync(shown, request, cancellationToken).ConfigureAwait(true) : null;
-            PreviewAnswerBody answer = await ActAsync(request, cancellationToken).ConfigureAwait(true);
-            Tabs.Acted(request, answer);
-            answer = back is null ? answer : PreviewTabs.Noted(answer, back);
-            return woke ? Woken(answer) : answer;
-        }
-        finally
-        {
-            Rest();
-        }
-    }
-
-    private async Task<PreviewAnswerBody> ActAsync(PreviewRequestBody request, CancellationToken cancellationToken)
-    {
-        if (_browser is not { } browser)
-        {
-            return Refused(request, PreviewWords.NoPane);
-        }
-
-        if (string.Equals(request.Action, PreviewActions.Mockup, StringComparison.Ordinal))
-        {
-            return await Mockup.CallAsync(browser, request, cancellationToken).ConfigureAwait(true);
-        }
-
-        if (string.Equals(request.Action, PreviewActions.Open, StringComparison.Ordinal))
-        {
-            if (!Uri.TryCreate(request.Location, UriKind.Absolute, out Uri? address) || request.Origin is not { } origin || request.Key is not { } key)
-            {
-                return Refused(request, PreviewWords.NoPane);
-            }
-
-            if (PrepareSessionAsync is { } prepare)
-            {
-                await prepare(request.SessionId.ToString(), cancellationToken).ConfigureAwait(true);
-            }
-
-            await LeaveBoardAsync().ConfigureAwait(true);
-            PreviewBoard? board = request.Board is { } folder ? new PreviewBoard(folder, address) : null;
-            Begin(request.SessionId.ToString(), address, origin, key, request.Name ?? address.AbsolutePath.TrimStart('/'), board, null);
-            return await LoadedAsync(request, "Opened", browser.LoadAsync(address, cancellationToken), cancellationToken).ConfigureAwait(true);
-        }
-
-        string? refusal = Page.SessionId is null ? PreviewWords.NothingOpen
-            : !string.Equals(Page.SessionId, request.SessionId.ToString(), StringComparison.Ordinal) ? PreviewWords.OtherChat
-            : !Page.IsOpen ? PreviewWords.Closed
-            : request.Name is { } asked && !string.Equals(Plain(asked), Plain(Page.Name), StringComparison.OrdinalIgnoreCase) ? PreviewWords.NotShown(asked, Page.Name)
-            : null;
-        if (refusal is not null)
-        {
-            return Refused(request, refusal);
-        }
-
-        if (Page.Board is { } shown)
-        {
-            return await OnBoardAsync(browser, shown, request, cancellationToken).ConfigureAwait(true);
-        }
-
-        if (request.Frame is not null)
-        {
-            return Refused(request, PreviewWords.NoBoard);
-        }
-
-        switch (request.Action)
-        {
-            case PreviewActions.Reload:
-                return await LoadedAsync(request, "Reloaded", browser.ReloadAsync(cancellationToken), cancellationToken).ConfigureAwait(true);
-            case PreviewActions.Text:
-                return Answered(request, await TextAsync(browser, cancellationToken).ConfigureAwait(true));
-            case PreviewActions.Tree:
-                return Answered(request, PreviewReads.ScriptResult(PreviewReads.Evaluated(await browser.EvaluateAsync(PreviewScripts.Tree, cancellationToken).ConfigureAwait(true)).Value));
-            case PreviewActions.Console:
-                (IReadOnlyList<PreviewLine> logged, int lost) = Page.TakeConsole();
-                return Answered(request, PreviewReads.Lines(logged, lost, "No console messages since the last read."));
-            case PreviewActions.Requests:
-                return Requests(request);
-            case PreviewActions.Script:
-                return Script(request, await browser.EvaluateAsync(PreviewScripts.Script(request.Code ?? string.Empty), cancellationToken).ConfigureAwait(true));
-            case PreviewActions.Picture:
-                return await PageShotAsync(browser, request, cancellationToken).ConfigureAwait(true);
-            default:
-                return Refused(request, "The preview does not know the action " + request.Action + ".");
-        }
-    }
-
-    /// <summary>An action on the board: the board's listing, or one frame read on its own, as a page is.</summary>
-    private async Task<PreviewAnswerBody> OnBoardAsync(IPreviewBrowser browser, PreviewBoard board, PreviewRequestBody request, CancellationToken cancellationToken)
-    {
-        switch (request.Action)
-        {
-            case PreviewActions.Reload:
-                return await LoadedAsync(request, "Reloaded", browser.ReloadAsync(cancellationToken), cancellationToken).ConfigureAwait(true);
-            case PreviewActions.Requests:
-                return Requests(request);
-            case PreviewActions.Text when request.Frame is null:
-                return Answered(request, board.Text());
-            case PreviewActions.Console when request.Frame is null:
-                (IReadOnlyList<PreviewLine> logged, int lost) = Page.TakeConsole();
-                return Answered(request, PreviewReads.Lines(logged, lost, "No console messages since the last read."));
-            case PreviewActions.Tree or PreviewActions.Script when request.Frame is null:
-                return Refused(request, PreviewWords.NeedsFrame(request.Action));
-            case PreviewActions.Picture when request.Frame is null:
-                return await PageShotAsync(browser, request, cancellationToken).ConfigureAwait(true);
-        }
-
-        if (board.FrameOf(request.Frame) is not { } file)
-        {
-            return Refused(request, board.IsMockups ? PreviewWords.NoMockup(request.Frame!) : PreviewWords.NoFrame(request.Frame!, board.Folder));
-        }
-
-        if (string.Equals(request.Action, PreviewActions.Console, StringComparison.Ordinal))
-        {
-            return Answered(request, PreviewReads.Lines(Page.TakeConsole(file), 0, "No console messages from " + file + " since the last read."));
-        }
-
-        if (string.Equals(request.Action, PreviewActions.Picture, StringComparison.Ordinal))
-        {
-            return await FrameShotAsync(browser, board, file, request, cancellationToken).ConfigureAwait(true);
-        }
-
-        string expression = request.Action switch
-        {
-            PreviewActions.Text => PreviewScripts.Text,
-            PreviewActions.Tree => PreviewScripts.Tree,
-            _ => PreviewScripts.Script(request.Code ?? string.Empty),
-        };
-        string? evaluated;
-        try
-        {
-            evaluated = await browser.EvaluateInFrameAsync(expression, address => string.Equals(board.MockupOf(address), file, StringComparison.OrdinalIgnoreCase), cancellationToken).ConfigureAwait(true);
-        }
-        catch (Exception gone) when (gone is not OperationCanceledException and not OutOfMemoryException)
-        {
-            // The frame's document went while the browser ran the read, as when the mockup's own script left its page.
-            return Refused(request, PreviewWords.FrameLeft(file));
-        }
-
-        if (evaluated is null)
-        {
-            return Refused(request, PreviewWords.FrameNotReady(file));
-        }
-
-        return request.Action switch
-        {
-            PreviewActions.Text => Answered(request, PreviewReads.Evaluated(evaluated) is ({ } facts, _) ? PreviewReads.Text(facts) : "The frame could not be read."),
-            PreviewActions.Tree => Answered(request, PreviewReads.ScriptResult(PreviewReads.Evaluated(evaluated).Value)),
-            _ => Script(request, evaluated),
-        };
-    }
-
-    private PreviewAnswerBody Requests(PreviewRequestBody request)
-    {
-        (IReadOnlyList<PreviewLine> requested, int dropped) = Page.TakeRequests();
-        return Answered(request, PreviewReads.Lines(requested, dropped, "No requests since the last read."));
-    }
-
-    private PreviewAnswerBody Script(PreviewRequestBody request, string evaluated)
-    {
-        (System.Text.Json.JsonElement? value, string? thrown) = PreviewReads.Evaluated(evaluated);
-        return thrown is null ? Answered(request, PreviewReads.ScriptResult(value)) : Refused(request, "The script threw: " + thrown);
-    }
-
-    private async Task<PreviewAnswerBody> LoadedAsync(PreviewRequestBody request, string verb, Task<string?> loading, CancellationToken cancellationToken)
-    {
-        if (await loading.ConfigureAwait(true) is { } failed)
-        {
-            return Refused(request, PreviewWords.NotLoaded(failed));
-        }
-
-        if (Page.Board is { } board)
-        {
-            await SettledAsync(cancellationToken).ConfigureAwait(true);
-            return Answered(request, $"{verb} {(board.IsMockups ? "the mockup board" : "the board of " + board.Folder + "/")}. {PreviewReads.ConsoleCount(Page.PeekConsole())}\n\n{board.Text()}");
-        }
-
-        string text = await TextAsync(_browser!, cancellationToken).ConfigureAwait(true);
-        return Answered(request, $"{verb} {Page.Name}. {PreviewReads.ConsoleCount(Page.PeekConsole())}\n\n{text}");
-    }
-
-    /// <summary>Waits until the board said every frame has loaded, or <see cref="SettleTime"/> passed, whichever is first.</summary>
-    private async Task SettledAsync(CancellationToken cancellationToken)
-    {
-        if (_settled is not { } settled)
-        {
-            return;
-        }
-
-        try
-        {
-            _ = await Task.WhenAny(settled.Task, Task.Delay(SettleTime, _time, cancellationToken)).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            // The request's own time is up; its caller answers for it.
-        }
-    }
-
-    private static async Task<string> TextAsync(IPreviewBrowser browser, CancellationToken cancellationToken)
-    {
-        (System.Text.Json.JsonElement? facts, string? thrown) = PreviewReads.Evaluated(await browser.EvaluateAsync(PreviewScripts.Text, cancellationToken).ConfigureAwait(true));
-        return facts is { } read ? PreviewReads.Text(read) : "The page could not be read: " + (thrown ?? "it returned nothing");
-    }
-
     /// <summary>A new page in the pane; for a board, a new wait for its frames.</summary>
     internal void Begin(string session, Uri address, string origin, string key, string name, PreviewBoard? board, PreviewBoard? returnTo)
     {
@@ -582,72 +375,27 @@ public sealed partial class PreviewDesk : ObservableObject
 
     internal static PreviewAnswerBody Refused(PreviewRequestBody request, string why) => new(request.RequestId, Refusal: why);
 
-    /// <summary>A page's name as it is compared with a target: forward slashes, none at either end; a board <c>mockups/</c> is <c>mockups</c>.</summary>
-    private static string Plain(string name) => name.Replace('\\', '/').Trim('/');
-
-    private static async Task AttachAsync(HostConnection connection)
-    {
-        try
-        {
-            _ = await connection.CallAsync<EmptyBody, EmptyBody>(PreviewMethods.Attach, new EmptyBody(), CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception refused) when (refused is HostCallException or IOException or ObjectDisposedException)
-        {
-            // A Host without previews, or a connection that ended: the sessions are not offered the tool, and say so themselves.
-        }
-    }
-
-    /// <summary>Runs the action on the UI thread, within its time, and sends the answer; an answer the Host no longer waits for is dropped.</summary>
-    private async Task AnswerAsync(HostConnection connection, PreviewRequestBody request)
-    {
-        using var time = new CancellationTokenSource(TimeSpan.FromMilliseconds(Math.Clamp(request.TimeoutMs, 1_000, 60_000)));
-        var answered = new TaskCompletionSource<PreviewAnswerBody>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _ui.Post(() => _ = RunIntoAsync(request, answered, time.Token));
-        PreviewAnswerBody answer = await answered.Task.ConfigureAwait(false);
-        try
-        {
-            _ = await connection.CallAsync<PreviewAnswerBody, PreviewAnswerResultBody>(PreviewMethods.Answer, answer, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception gone) when (gone is HostCallException or IOException or ObjectDisposedException)
-        {
-            // The connection ended meanwhile: the Host has already ended the call.
-        }
-    }
+    /// <summary>Delay before unloading a hidden page with no running turn.</summary>
+    public static readonly TimeSpan IdleTime = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// Runs one pane request, but always settles <paramref name="answered"/> within the request deadline even when the browser's
-    /// DevTools call ignores cancellation. WebView2 can leave an evaluation pending after its cancellation token is signalled;
-    /// waiting directly for that task would otherwise strand both the Host's preview request and the model turn.
+    /// What the model reads first in the answer of an action that loaded a let-go page again: what it did on the page before is gone, so it
+    /// does not act on state that no longer exists.
     /// </summary>
-    internal async Task RunIntoAsync(PreviewRequestBody request, TaskCompletionSource<PreviewAnswerBody> answered, CancellationToken cancellationToken)
-    {
-        TimeSpan limit = TimeSpan.FromMilliseconds(Math.Clamp(request.TimeoutMs, 1_000, 60_000));
-        try
-        {
-            Task<PreviewAnswerBody> running = RunAsync(request, cancellationToken);
-            Task deadline = Task.Delay(limit, _time, CancellationToken.None);
-            if (await Task.WhenAny(running, deadline).ConfigureAwait(true) != running)
-            {
-                Observe(running);
-                answered.TrySetResult(Refused(request, "The preview did not finish in time."));
-                return;
-            }
+    public const string WokenNote =
+        "note: this page had been let go while no turn ran and was loaded again before this action; what was on it before (clicks, typed text, script state) is gone.";
 
-            answered.TrySetResult(await running.ConfigureAwait(true));
-        }
-        catch (OperationCanceledException)
-        {
-            answered.TrySetResult(Refused(request, "The preview did not finish in time."));
-        }
-        catch (Exception failed) when (failed is not OutOfMemoryException)
-        {
-            // Whatever the browser threw, the call ends with its words and never waits for an answer that will not come.
-            answered.TrySetResult(Refused(request, "The preview failed: " + failed.Message));
-        }
-    }
+    internal bool Unseen { get => _idle.Unseen; set => _idle.Unseen = value; }
 
-    /// <summary>Observes a late browser failure after the Host was already given the bounded timeout result.</summary>
-    private static void Observe(Task task) =>
-        _ = task.ContinueWith(static completed => _ = completed.Exception, CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    internal Func<string, CancellationToken, Task<bool>>? TurnRunningAsync { get => _idle.TurnRunningAsync; set => _idle.TurnRunningAsync = value; }
+
+    internal bool Asleep => _idle.Asleep;
+
+    internal Task PendingBoard => _settled?.Task ?? Task.CompletedTask;
+
+    internal Task<PreviewAnswerBody> RunAsync(PreviewRequestBody request, CancellationToken cancellationToken) =>
+        _runner.RunAsync(request, cancellationToken);
+
+    internal Task RunIntoAsync(PreviewRequestBody request, TaskCompletionSource<PreviewAnswerBody> answered, CancellationToken cancellationToken) =>
+        _runner.RunIntoAsync(request, answered, cancellationToken);
 }

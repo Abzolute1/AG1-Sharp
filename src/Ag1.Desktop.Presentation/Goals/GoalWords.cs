@@ -127,6 +127,7 @@ public static class GoalWords
     private static (string, string) Stalled(GoalStateBody goal) => goal.StallReason switch
     {
         "budgetExhausted" => ("Paused at its limit", $"It reached its {SpentBudget(goal)} limit. Add more, or continue without limit; what it did stays."),
+        "continuationRefused" => ("Paused", "The next automatic turn could not start. Check the error, then resume the goal."),
         "paused" => ("Paused", "You paused it. Nothing runs until you resume it."),
         "noProgress" => ("Stalled", "Three turns in a row changed nothing. Resume to let it try again, or cancel it."),
         "repetition" => ("Stalled", "It kept repeating a step that was blocked. Resume to let it try again, or cancel it."),

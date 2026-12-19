@@ -22,12 +22,48 @@ public sealed class SettingsConnectionsBoardTests
     private static Dictionary<string, string> Samples => new(StringComparer.Ordinal) { ["AG1S_DESKTOP_SAMPLES"] = "1" };
 
     [Fact]
+    public async Task Models_exposes_the_custom_server_form_and_local_library_and_explains_an_invalid_address()
+    {
+        await using DesktopHost host = await OwnerApp.HostAsync(Ct);
+        await using DesktopApp app = await LaunchAsync(host);
+        (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
+        (await app.ElementAsync("settings.models", Ct)).Invoke();
+        await app.ElementAsync("models.search", Ct);
+        Keep(app, "models-menu");
+
+        await app.ElementAsync("models.add-provider", Ct);
+        (await app.ElementAsync("models.custom-server", Ct)).Invoke();
+        await app.ElementAsync("models.provider.address.save", Ct);
+        (await app.ElementAsync("models.provider.address.value", Ct)).SetValue("not an address");
+        (await app.ElementAsync("models.provider.address.save", Ct)).Invoke();
+        await UntilNamedAsync(app, "models.provider.address.note", "That is not an address");
+        Keep(app, "models-server-error");
+        (await app.ElementAsync("models.provider.address.value", Ct)).SetValue("http://127.0.0.1:8888/v1");
+        await app.UntilAsync(static visible => !visible.Any(static item =>
+            string.Equals(item.AutomationId, "models.provider.address.note", StringComparison.Ordinal)), "the old validation warning to clear", Ct);
+
+        (await app.ElementAsync("settings.topic.local", Ct)).Invoke();
+        try
+        {
+            await app.ElementAsync("localmodels.add", Ct);
+            (await app.ElementAsync("localmodels.model.qwen36-35b", Ct)).Invoke();
+            await app.ElementAsync("localmodels.setting.contextLength", Ct);
+        }
+        catch (TimeoutException)
+        {
+            Keep(app, "local-library-timeout");
+            throw;
+        }
+        Keep(app, "local-library");
+    }
+
+    [Fact]
     public async Task Connections_are_drawn_as_the_boards_draw_settings()
     {
         await using DesktopHost host = await OwnerApp.HostAsync(Ct);
         await using DesktopApp app = await LaunchAsync(host);
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
-        (await app.ElementAsync("settings.section.connections", Ct)).Invoke();
+        (await app.ElementAsync("settings.topic.mcp", Ct)).Invoke();
 
         // MCP servers: the list; one opened with its error output; tested; a failed test; Remove asking first.
         await app.ElementAsync("mcp.server.notes", Ct);
@@ -55,6 +91,7 @@ public sealed class SettingsConnectionsBoardTests
         (await app.ElementAsync("mcp.add.arguments", Ct)).SetValue("--project \"Team Alpha\"");
         (await app.ElementAsync("mcp.add.secret", Ct)).Invoke();
         await app.ElementAsync("mcp.add.secret.1.value", Ct);
+        await app.ElementAsync("mcp.add.folder", Ct);
         Keep(app, "mcp-add-program");
         (await app.ElementAsync("mcp.add.kind.address", Ct)).Select();
         await app.ElementAsync("mcp.add.address", Ct);
@@ -63,9 +100,24 @@ public sealed class SettingsConnectionsBoardTests
 
         // GitHub: connected; removed; the token's field opened.
         (await app.ElementAsync("settings.topic.github", Ct)).Invoke();
-        await UntilNamedAsync(app, "secrets.provider.github.state", "Connected");
+        await app.ElementAsync("github.account", Ct);
+        await app.ElementAsync("github.access.default", Ct);
         Keep(app, "github");
-        (await app.ElementAsync("secrets.provider.github.remove", Ct)).Invoke();
+        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("settings.scroll", Ct)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+        if (scroll.CurrentVerticallyScrollable != 0)
+        {
+            scroll.SetScrollPercent(-1, 15);
+        }
+
+        await app.ElementAsync("github.repos.search", Ct);
+        Keep(app, "github-repositories");
+        if (scroll.CurrentVerticallyScrollable != 0)
+        {
+            scroll.SetScrollPercent(-1, 0);
+        }
+
+        (await app.ElementAsync("github.disconnect", Ct)).Invoke();
+        (await app.ElementAsync("github.other", Ct)).Invoke();
         (await app.ElementAsync("secrets.provider.github.add", Ct)).Invoke();
         await app.ElementAsync("secrets.provider.github.value", Ct);
         Keep(app, "github-add");
@@ -87,14 +139,13 @@ public sealed class SettingsConnectionsBoardTests
         Assert.True((await app.ElementAsync("workspaces.grant", Ct)).Enabled);
         Keep(app, "folders");
 
-        (await app.ElementAsync("settings.topic.toolchains", Ct)).Invoke();
+        // Toolchains and tier disclosures share the folder page.
         await app.ElementAsync("toolchains.allow.node", Ct);
         Keep(app, "folders-toolchains");
         (await app.ElementAsync("toolchains.allow.node", Ct)).Invoke();
         await app.ElementAsync("toolchains.remove.node", Ct);
         Keep(app, "folders-toolchains-allowed");
 
-        (await app.ElementAsync("settings.topic.tiers", Ct)).Invoke();
         IUIAutomationElement tier = await app.Uia.UntilAsync(
             () => app.Window.FindFirst(TreeScope.TreeScope_Descendants, app.Uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_NamePropertyId, "T3 Web")),
             TimeSpan.FromSeconds(30),

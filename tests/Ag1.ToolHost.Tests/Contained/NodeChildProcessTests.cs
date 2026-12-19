@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Ag1.Domain.Containment;
 using Ag1.Domain.Tools;
 using Ag1.Security.Windows.Tests.Support;
@@ -122,7 +122,7 @@ public sealed class NodeChildProcessTests
         // Its own 2-second timeout never fired: the parent spun before any child existed, on the CPU all the while. A node that waits
         // uses a tenth of a second or two to start; one that spins gets a spinner's share, of which a third is asked, and never less
         // than half a second.
-        Assert.True(cpu > TimeSpan.FromSeconds(0.5) && cpu > spun / 3,$"The hanging node.exe used {cpu} of CPU in its eight seconds, a spinner beside it {spun}; it was waiting, not spinning.");
+        Assert.True(cpu > TimeSpan.FromSeconds(0.5) && cpu > spun / 3, $"The hanging node.exe used {cpu} of CPU in its eight seconds, a spinner beside it {spun}; it was waiting, not spinning.");
         Assert.Null(run.Data<ShellData>().Blocked);
     }
 

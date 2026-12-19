@@ -193,6 +193,12 @@ internal sealed class ShellRun : IDisposable
         string seen = _bytes > ToolLimits.ShellTailBytes && _head.Length > 0 ? HeadText(head) + "\n" + tail : tail;
         (string? note, string? blocked) = _context.Config.Tier == ContainmentTier.HostControl ? (null, null) : SandboxHints.Find(exitCode, seen, refusal);
 
+        if (exitCode == 1 && _shell is ShellInvocation.PowerShell or ShellInvocation.Pwsh && note is null)
+        {
+            note = "Exit 1 is the PowerShell process status. A native command may have returned a different nonzero code. "
+                + "To preserve its exact code, use shell cmd for a batch file or put exit $LASTEXITCODE immediately after the native command.";
+        }
+
         // The names the command lacked, for the Kernel to look for where a run with full rights would (2026-12-11).
         string[]? missing = string.Equals(blocked, SandboxHints.Program, StringComparison.Ordinal) ? [.. SandboxHints.MissingPrograms(seen)] : null;
         var data = new ShellData(

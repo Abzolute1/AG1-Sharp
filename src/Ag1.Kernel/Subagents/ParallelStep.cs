@@ -163,7 +163,7 @@ internal sealed class ParallelStep
             {
                 await new OperationExecutor(_scope).RunAsync(Goals.BudgetGate.Refused(skipped, member.Call.Id, new ToolException(ErrorCodes.SubagentClaimRefused, $"This subagent was not started: {EnoughSucceeded}.")), cancellationToken).ConfigureAwait(false);
             }
-            else if (member.Prepared is { } prepared && _scope.Ports.Spend is { } spend && await spend.RefusalAsync(_scope.Record.SessionId, cancellationToken).ConfigureAwait(false) is { } spent)
+            else if (member.Prepared is { } prepared && _scope.Options.Metered?.Price?.Free != true && _scope.Ports.Spend is { } spend && await spend.RefusalAsync(_scope.Record.SessionId, cancellationToken).ConfigureAwait(false) is { } spent)
             {
                 // The owner's spend limit starts no more children; one that runs is not stopped by it.
                 await new OperationExecutor(_scope).RunAsync(Goals.BudgetGate.Refused(prepared, member.Call.Id, new ToolException(ErrorCodes.SubagentClaimRefused, $"This subagent was not started: {spent}")), cancellationToken).ConfigureAwait(false);

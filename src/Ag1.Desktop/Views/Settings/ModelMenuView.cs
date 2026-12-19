@@ -17,7 +17,6 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
 {
     private readonly StackPanel _groups = new();
     private TextBox? _search;
-    private ProvidersViewModel? _providers;
 
     public ModelMenuView()
         : base("The models you can use, by provider. Switch on the ones the model menu under the message box offers.", "models.menu")
@@ -39,7 +38,6 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
         search.Margin = new Thickness(0, 24, 0, 0);
         Body.Children.Add(search);
         Body.Children.Add(_groups);
-        FollowProviders();
         Groups(model);
     }
 
@@ -93,18 +91,6 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
         }
     }
 
-    /// <summary>A key added, replaced or removed below or at a group's head changes the models: they are read again.</summary>
-    private void FollowProviders()
-    {
-        if (Context?.Shell.ModelsPage?.Providers is not { } providers || ReferenceEquals(providers, _providers))
-        {
-            return;
-        }
-
-        _providers = providers;
-        providers.ConnectedRows.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(() => Faults.Run(() => Model?.LoadAsync(CancellationToken.None) ?? Task.CompletedTask));
-    }
-
     /// <summary>A model and its switch; the switch shows what the Host holds after each change.</summary>
     private static Grid Row(ModelMenuViewModel model, ModelMenuRow row)
     {
@@ -134,7 +120,7 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
     /// </summary>
     private StackPanel? Key(string providerId)
     {
-        if (Context?.Shell.ModelsPage?.Providers is not { } providers || providers.ConnectedRows.FirstOrDefault(row => string.Equals(row.Id, providerId, StringComparison.Ordinal)) is not { } provider)
+        if (Context?.Shell.ModelsPage?.Providers is not { } providers || providers.ConnectedRows.FirstOrDefault(row => string.Equals(row.Id, providerId, StringComparison.Ordinal)) is not { } provider || provider.Info.NeedsAddress)
         {
             return null;
         }
@@ -180,6 +166,11 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
 
         void Send()
         {
+            if (provider.IsBusy)
+            {
+                return;
+            }
+
             string key = field.Password;
             field.Password = string.Empty;
             Faults.Run(async () =>
@@ -202,27 +193,22 @@ internal sealed class ModelMenuView : HostTopicView<ModelMenuViewModel>
         };
         cancel.Click += (_, _) => Close();
         save.Click += (_, _) => Send();
+        SendOnEnter(field, Send);
+        remove.Click += (_, _) => Faults.Run(() => providers.RemoveAsync(provider, CancellationToken.None));
+        AutomationProperties.SetAutomationId(block, provider.AutomationId + ".group");
+        return block;
+    }
+
+    private static void SendOnEnter(PasswordBox field, Action send)
+    {
         field.KeyDown += (_, args) =>
         {
             if (args.Key == Windows.System.VirtualKey.Enter)
             {
                 args.Handled = true;
-                Send();
+                send();
             }
         };
-        remove.Click += (_, _) => Faults.Run(() => RemoveAsync(providers, provider));
-        AutomationProperties.SetAutomationId(block, provider.AutomationId + ".group");
-        return block;
-    }
-
-    /// <summary>Removes the provider's key (the Host asks the owner first), then reads the models again.</summary>
-    private async Task RemoveAsync(ProvidersViewModel providers, ProviderRow provider)
-    {
-        await providers.RemoveAsync(provider, CancellationToken.None).ConfigureAwait(true);
-        if (Model is { } model)
-        {
-            await model.LoadAsync(CancellationToken.None).ConfigureAwait(true);
-        }
     }
 
     private static void Named(FrameworkElement element, string automationId, string name)

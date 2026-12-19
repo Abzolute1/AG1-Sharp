@@ -1,6 +1,3 @@
-using System.Buffers;
-using System.Text;
-using System.Text.Json;
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Preview;
 using Ag1.Domain.Preview;
@@ -36,20 +33,19 @@ internal sealed class PreviewWeb
         """;
 
     private readonly WebView2 _view;
+    private readonly PreviewDiagnostics _diagnostics;
     private readonly PreviewDesk _desk;
     private readonly HashSet<string> _refused = new(StringComparer.Ordinal);
-    private readonly List<CoreWebView2DevToolsProtocolEventReceiver> _receivers = [];
-    private readonly PreviewFrames _frames = new();
     private CoreWebView2Environment? _environment;
     private Task? _ready;
     private TaskCompletionSource<string?>? _loading;
-    private readonly string _key = PreviewKeys.NewKey();
     private bool _boardTrusted;
 
     public PreviewWeb(WebView2 view, PreviewDesk desk)
     {
         _view = view;
         _desk = desk;
+        _diagnostics = new PreviewDiagnostics(view, desk, Safely);
     }
 
     private PreviewPage Page => _desk.Page;
@@ -97,12 +93,12 @@ internal sealed class PreviewWeb
     public async Task<string?> EvaluateInFrameAsync(string expression, Func<string, bool> matches, CancellationToken cancellationToken)
     {
         CoreWebView2 core = await CoreAsync().ConfigureAwait(true);
-        if (_frames.ContextOf(matches) is not { } found)
+        if (_diagnostics.Frames.ContextOf(matches) is not { } found)
         {
             return null;
         }
 
-        string parameters = Evaluation(expression, found.Context);
+        string parameters = PreviewDiagnostics.Evaluation(expression, found.Context);
         Task<string> call = found.Session.Length == 0
             ? core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", parameters).AsTask()
             : core.CallDevToolsProtocolMethodForSessionAsync(found.Session, "Runtime.evaluate", parameters).AsTask();
@@ -139,7 +135,7 @@ internal sealed class PreviewWeb
     public async Task<string> EvaluateAsync(string expression, CancellationToken cancellationToken)
     {
         CoreWebView2 core = await CoreAsync().ConfigureAwait(true);
-        return await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", Evaluation(expression, null)).AsTask().WaitAsync(cancellationToken).ConfigureAwait(true);
+        return await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", PreviewDiagnostics.Evaluation(expression, null)).AsTask().WaitAsync(cancellationToken).ConfigureAwait(true);
     }
 
     /// <summary>The answer to <paramref name="method"/> of the DevTools protocol on the top document, as JSON: how a picture is taken (plan revision 183).</summary>
@@ -147,28 +143,6 @@ internal sealed class PreviewWeb
     {
         CoreWebView2 core = await CoreAsync().ConfigureAwait(true);
         return await core.CallDevToolsProtocolMethodAsync(method, parameters).AsTask().WaitAsync(cancellationToken).ConfigureAwait(true);
-    }
-
-    /// <summary>The parameters of <c>Runtime.evaluate</c>: awaited, by value, without a gesture, in <paramref name="context"/> when given.</summary>
-    private static string Evaluation(string expression, long? context)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("expression", expression);
-            writer.WriteBoolean("awaitPromise", true);
-            writer.WriteBoolean("returnByValue", true);
-            writer.WriteBoolean("userGesture", false);
-            if (context is { } id)
-            {
-                writer.WriteNumber("contextId", id);
-            }
-
-            writer.WriteEndObject();
-        }
-
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     /// <summary>The user closed the pane: the page goes, and its scripts stop.</summary>
@@ -257,96 +231,8 @@ internal sealed class PreviewWeb
         core.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
         core.SaveAsUIShowing += (_, args) => args.Cancel = true;
         _ = await core.AddScriptToExecuteOnDocumentCreatedAsync(NoPeerConnections).AsTask().ConfigureAwait(true);
-        _ = await core.AddScriptToExecuteOnDocumentCreatedAsync(PreviewKeys.Script(_key)).AsTask().ConfigureAwait(true);
-        await ListenAsync(core).ConfigureAwait(true);
-    }
-
-    /// <summary>Hears the page's console and follows its frames, through the DevTools protocol.</summary>
-    private async Task ListenAsync(CoreWebView2 core)
-    {
-        foreach (string name in PreviewDevTools.Events)
-        {
-            // Each receiver is kept for the browser's life: one the collector took would leave the browser calling into freed code, which
-            // ends the app (it did, at the first console line after a collection).
-            CoreWebView2DevToolsProtocolEventReceiver receiver = core.GetDevToolsProtocolEventReceiver(name);
-            receiver.DevToolsProtocolEventReceived += (_, args) => Safely(() =>
-            {
-                string json = args.ParameterObjectAsJson;
-                if (string.Equals(name, PreviewDevTools.ConsoleCalled, StringComparison.Ordinal) && PreviewKeys.Of(json, _key) is { } key)
-                {
-                    // The pane's own key, pressed in a page or frame (plan revision 179): acted on, and never a line of the page's console.
-                    _desk.KeyPressed(key);
-                }
-                else if (PreviewDevTools.Line(name, json) is { } line)
-                {
-                    Page.Logged(line with { Frame = FrameOf(args.SessionId ?? string.Empty, name, json) });
-                }
-            });
-            _receivers.Add(receiver);
-        }
-
-        foreach (string name in PreviewFrames.Events)
-        {
-            CoreWebView2DevToolsProtocolEventReceiver receiver = core.GetDevToolsProtocolEventReceiver(name);
-            receiver.DevToolsProtocolEventReceived += (_, args) => Safely(() => OnFrameEvent(args.SessionId ?? string.Empty, name, args.ParameterObjectAsJson));
-            _receivers.Add(receiver);
-        }
-
-        _ = await core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}").AsTask().ConfigureAwait(true);
-        _ = await core.CallDevToolsProtocolMethodAsync("Log.enable", "{}").AsTask().ConfigureAwait(true);
-        // The frames of the mockup board (plan revision 177): each frame's documents and script contexts are followed, and a frame that runs
-        // in a process of its own is attached as a session of its own, so its console is heard and the model's reads reach it.
-        _ = await core.CallDevToolsProtocolMethodAsync("Page.enable", "{}").AsTask().ConfigureAwait(true);
-        _ = await core.CallDevToolsProtocolMethodAsync("Target.setAutoAttach", """{"autoAttach":true,"waitForDebuggerOnStart":false,"flatten":true}""").AsTask().ConfigureAwait(true);
-    }
-
-    /// <summary>One event of the frames' map; a frame in a process of its own is heard as the page is, and a mockup's new document clears its marks.</summary>
-    private void OnFrameEvent(string session, string name, string json)
-    {
-        _frames.Seen(session, name, json);
-        using JsonDocument document = JsonDocument.Parse(json);
-        JsonElement root = document.RootElement;
-        if (string.Equals(name, "Target.attachedToTarget", StringComparison.Ordinal) && root.TryGetProperty("sessionId", out JsonElement attached) && attached.GetString() is { } child)
-        {
-            _ = HearAsync(child);
-        }
-        else if (string.Equals(name, "Runtime.executionContextCreated", StringComparison.Ordinal) && Page.Board is { } board && root.TryGetProperty("context", out JsonElement context)
-            && context.TryGetProperty("id", out JsonElement id) && id.TryGetInt64(out long created)
-            && board.MockupOf(_frames.AddressOf(session, created)) is { } file)
-        {
-            Page.FrameLoading(file);
-        }
-    }
-
-    /// <summary>Hears a frame's own process as the page's: its console, its documents and what the browser says of it.</summary>
-    private async Task HearAsync(string session)
-    {
-        try
-        {
-            CoreWebView2 core = _view.CoreWebView2;
-            _ = await core.CallDevToolsProtocolMethodForSessionAsync(session, "Runtime.enable", "{}").AsTask().ConfigureAwait(true);
-            _ = await core.CallDevToolsProtocolMethodForSessionAsync(session, "Log.enable", "{}").AsTask().ConfigureAwait(true);
-            _ = await core.CallDevToolsProtocolMethodForSessionAsync(session, "Page.enable", "{}").AsTask().ConfigureAwait(true);
-        }
-        catch (Exception gone) when (gone is not OutOfMemoryException)
-        {
-            // The frame went before it could be heard: a new document of it is attached again.
-            Faults.Record(gone, "preview");
-        }
-    }
-
-    /// <summary>The mockup a console line came from, on the board: by its script context, its frame's own process, or the address it names.</summary>
-    private string? FrameOf(string session, string name, string json)
-    {
-        if (Page.Board is not { } board)
-        {
-            return null;
-        }
-
-        (long? context, string? address) = PreviewDevTools.Source(name, json);
-        string? at = context is { } id ? _frames.AddressOf(session, id) : null;
-        at ??= session.Length > 0 ? _frames.AddressOf(session) : null;
-        return board.MockupOf(at ?? address);
+        _ = await core.AddScriptToExecuteOnDocumentCreatedAsync(PreviewKeys.Script(_diagnostics.Key)).AsTask().ConfigureAwait(true);
+        await _diagnostics.ListenAsync(core).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -373,7 +259,7 @@ internal sealed class PreviewWeb
     /// </summary>
     private void OnNavigating(CoreWebView2NavigationStartingEventArgs args)
     {
-        _frames.Reset();
+        _diagnostics.Frames.Reset();
         _boardTrusted = Page.Board is { } board && string.Equals(args.Uri, board.Address.AbsoluteUri, StringComparison.Ordinal);
         args.Cancel = Away(args.Uri);
         if (args.Cancel)

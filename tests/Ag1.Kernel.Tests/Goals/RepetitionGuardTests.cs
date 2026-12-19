@@ -170,6 +170,40 @@ public sealed class RepetitionGuardTests
     }
 
     [Fact]
+    public async Task Two_test_failures_survive_time_and_restart_but_a_new_selection_or_changed_source_can_run()
+    {
+        await using KernelBench bench = await KernelBench.CreateAsync();
+        var model = new ReactiveModel(
+            _ => Call("shell", """{"command":"npx playwright test --reporter=list","description":"Test once"}"""),
+            _ => Call("shell", """{"command":"npx playwright test --reporter dot","description":"Run again"}"""),
+            _ => ModelScript.Say("Looking at the failure."),
+            _ => Call("shell", """{"command":"npx playwright test --reporter=line"}"""),
+            _ => Call("shell", """{"command":"npx playwright test small.spec.ts"}"""),
+            _ => ModelScript.Say("Narrowed."),
+            _ => Call("shell", """{"command":"npx playwright test"}"""),
+            _ => ModelScript.Say("Verified."));
+        await ConfigureAsync(bench, model);
+        int runs = 0;
+        bench.Tools.On("shell", call => ScriptedToolHost.RunAsync(call, $"failure after {++runs} seconds\n", exitCode: 1));
+        SessionActor session = await bench.StartSessionAsync();
+        await session.StartGoalAsync(Goal, Ct);
+        Assert.Equal(2, runs);
+        bench.Journal.Clock.Advance(TimeSpan.FromMinutes(5));
+        await bench.CrashAndRestartAsync();
+        bench.ModelOverride = model;
+        SessionActor reopened = await bench.OpenSessionAsync(session.SessionId);
+        await reopened.ResumeAsync(Ct);
+        await reopened.PromptAsync("Diagnose it.", Ct);
+        Assert.Equal(3, runs);
+        Assert.Contains("already failed twice", Result(model, 4), StringComparison.Ordinal);
+        bench.Tools.Files["source.ts"] = "fixed";
+        await reopened.PromptAsync("Verify the change.", Ct);
+        Assert.Equal(4, runs);
+        Assert.Equal(GuardObserved.TestFailure, (await bench.EventsAsync(session.SessionId)).OfType<GuardBlocked>().Single().Tool);
+        Assert.True(bench.Journal.Verify().IsValid);
+    }
+
+    [Fact]
     public async Task The_same_call_with_different_results_is_never_blocked()
     {
         var outcomes = new Queue<Func<ScriptedCall, ValueTask<ToolHostResult>>>(

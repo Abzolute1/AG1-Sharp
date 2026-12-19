@@ -5,8 +5,7 @@ namespace Ag1.Host.Metering;
 
 /// <summary>
 /// <c>usage-limits.json</c> in the data folder (the cost meter of 2026-12-03): the owner's spend limits, none by default. The Host alone
-/// writes it, whole and then moved into place. One it cannot read holds no limit, which is what it had before any was set; a write that
-/// fails is the owner's error to see, and changes nothing.
+/// writes it, whole and then moved into place. Only an absent file means no stored policy. Failed reads are retried.
 /// </summary>
 internal sealed class UsageLimitStore
 {
@@ -24,6 +23,9 @@ internal sealed class UsageLimitStore
         _path = Path.Combine(dataDirectory, "usage-limits.json");
     }
 
+    private static bool Valid(long? value) => value is null
+        || (value > 0 && value <= UsageMoney.MaxLimit * UsageMoney.PicosPerUnit && value % (UsageMoney.PicosPerUnit / 100) == 0);
+
     /// <summary>The limits in force.</summary>
     public UsageLimitsFile Read()
     {
@@ -36,14 +38,22 @@ internal sealed class UsageLimitStore
 
             try
             {
-                _limits = File.Exists(_path) && JsonSerializer.Deserialize(File.ReadAllBytes(_path), UsageJsonContext.Default.UsageLimitsFile) is { Version: 1, Currency: Currency } read
-                    && read.SessionPicos is null or > 0 && read.DayPicos is null or > 0
-                        ? read
-                        : new UsageLimitsFile(1, Currency);
+                UsageLimitsFile? read = JsonSerializer.Deserialize(File.ReadAllBytes(_path), UsageJsonContext.Default.UsageLimitsFile);
+                if (read is not { Version: 1, Currency: Currency } || !Valid(read.SessionPicos) || !Valid(read.DayPicos))
+                {
+                    throw new JsonException("Invalid spend limits.");
+                }
+
+                _limits = read;
+            }
+            catch (FileNotFoundException)
+            {
+                _limits = new UsageLimitsFile(1, Currency);
             }
             catch (Exception unreadable) when (unreadable is JsonException or IOException or UnauthorizedAccessException)
             {
-                _limits = new UsageLimitsFile(1, Currency);
+                throw new Ag1Exception(ErrorCodes.SpendLimitsUnsaved,
+                    "AG1 could not read usage-limits.json. Paid requests are paused. Restore that file or replace both limits with ag1s usage limit --session <USD> --day <USD>.", unreadable);
             }
 
             return _limits;

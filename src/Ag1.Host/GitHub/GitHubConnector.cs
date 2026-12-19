@@ -22,6 +22,9 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
     private readonly Dictionary<string, GitHubFlow> _flows = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();
     private int _next;
+    private readonly Providers.StagingVault _staging = vault as Providers.StagingVault ?? new Providers.StagingVault(vault);
+
+    public int Account => tokens.Account;
 
     /// <summary>Told what changed (one of <see cref="GitHubChanges"/>); the Host sends <c>github.changed</c>.</summary>
     public Action<string>? Changed { get; set; }
@@ -98,13 +101,15 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
     /// <summary>Where a connection being made stands; once GitHub issued the token, it is checked and kept, and the flow ends.</summary>
     public async Task<GitHubConnectBody> PollAsync(string id, CancellationToken cancellationToken)
     {
+        int seen = tokens.Generation;
         GitHubFlow flow = Find(id);
         GitHubFlowStep step = await flow.PollAsync(cancellationToken).ConfigureAwait(false);
+        GitHubFlowStep issued = step;
         if (step.Token is { } token)
         {
             try
             {
-                await KeepAsync(token, step.Refresh, flow.Way, cancellationToken, step.AccessSeconds, step.RefreshSeconds, (flow as GitHubCliFlow)?.Workspace).ConfigureAwait(false);
+                await KeepAsync(token, step.Refresh, flow.Way, cancellationToken, step.AccessSeconds, step.RefreshSeconds, (flow as GitHubCliFlow)?.Workspace, seen, id).ConfigureAwait(false);
             }
             catch (Ag1Exception refused)
             {
@@ -112,7 +117,7 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
             }
             finally
             {
-                step.Clear();
+                issued.Clear();
             }
         }
 
@@ -140,7 +145,17 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
     {
         string? way = await ConnectedAsync(cancellationToken).ConfigureAwait(false) ? store.Connection?.Way ?? GitHubWays.Token : null;
         await tokens.ForgetAsync(cancellationToken).ConfigureAwait(false);
-        store.Keep(null);
+        string[] flows;
+        lock (_gate)
+        {
+            flows = [.. _flows.Keys];
+        }
+
+        foreach (string id in flows)
+        {
+            await EndAsync(id).ConfigureAwait(false);
+        }
+
         known.Clear();
         client.Forget();
         Changed?.Invoke(GitHubChanges.Disconnected);
@@ -157,12 +172,13 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
     /// how, until when, and for the GitHub CLI the folder it is read again in.
     /// </summary>
     /// <exception cref="Ag1Exception">GitHub did not accept it; nothing is kept.</exception>
-    public async Task KeepAsync(char[] token, char[]? refresh, string way, CancellationToken cancellationToken, int? accessSeconds = null, int? refreshSeconds = null, WorkspaceId? workspace = null)
+    public async Task KeepAsync(char[] token, char[]? refresh, string way, CancellationToken cancellationToken, int? accessSeconds = null, int? refreshSeconds = null, WorkspaceId? workspace = null, int? expected = null, string? flowId = null)
     {
         ArgumentNullException.ThrowIfNull(token);
-        known.Clear();
-        client.Forget();
-        string digest = await tokens.KeepAsync(token, refresh, cancellationToken).ConfigureAwait(false);
+        int seen = expected ?? tokens.Generation;
+        using var value = new Domain.Secrets.SecretValue(token);
+        using Providers.StagingVault.Staged candidate = _staging.Stage(value);
+        string digest = GitHubTokens.Digest(token);
         DateTimeOffset now = time.GetUtcNow();
         var fresh = new GitHubConnection(way, null, null, [], null, null, Iso(now), null, null)
         {
@@ -172,27 +188,44 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
             CliWorkspace = workspace?.ToString(),
             ClientId = string.Equals(way, GitHubWays.Device, StringComparison.Ordinal) ? store.ClientId : null,
         };
-        GitHubConnection checkedNow = await CheckAsync(fresh, cancellationToken).ConfigureAwait(false);
+        GitHubConnection checkedNow = await CheckAsync(fresh, cancellationToken, candidate.Reference).ConfigureAwait(false);
         if (checkedNow.Problem is { } problem)
         {
-            await tokens.ForgetAsync(CancellationToken.None).ConfigureAwait(false);
-            store.Keep(null);
             throw Failed(problem + " Nothing was kept.");
         }
+
+        if (flowId is not null)
+        {
+            _ = Find(flowId);
+        }
+
+        if (!await tokens.CommitAsync(seen, null, checkedNow, token, refresh, cancellationToken).ConfigureAwait(false))
+        {
+            throw Failed("Your GitHub connection changed. Start sign-in again.");
+        }
+
+        known.Clear();
+        client.Forget();
     }
 
     /// <summary>Asks GitHub who the vault's token belongs to, and records what it said with what was known of the connection.</summary>
-    private async Task<GitHubConnection> CheckAsync(GitHubConnection known, CancellationToken cancellationToken)
+    private async Task<GitHubConnection> CheckAsync(GitHubConnection known, CancellationToken cancellationToken, string? candidate = null)
     {
+        GitHubConnection? before = store.Connection;
         string now = Iso(time.GetUtcNow());
-        string? kind = await KindAsync(known.Way, cancellationToken).ConfigureAwait(false);
+        string? kind = await KindAsync(known.Way, candidate, cancellationToken).ConfigureAwait(false);
         GitHubConnection connection;
         try
         {
-            GitHubWho who = await account.WhoAsync(cancellationToken).ConfigureAwait(false);
+            GitHubWho who = await account.WhoAsync(cancellationToken, candidate).ConfigureAwait(false);
+            if (candidate is not null && who.Accepted && string.IsNullOrWhiteSpace(who.Login))
+            {
+                return known with { TokenKind = kind, Problem = "GitHub did not confirm the account name. Try signing in again." };
+            }
+
             connection = who.Accepted
                 ? known with { Login = who.Login, Name = who.Name, UserId = who.Id, Scopes = who.Scopes, TokenKind = kind, ExpiresAt = who.ExpiresAt, ConnectedAt = known.ConnectedAt ?? now, CheckedAt = now, Problem = null }
-                : known with { TokenKind = kind, ConnectedAt = known.ConnectedAt ?? now, CheckedAt = now, Problem = store.Connection?.Problem ?? "GitHub no longer accepts this token. Connect GitHub again." };
+                : known with { TokenKind = kind, ConnectedAt = known.ConnectedAt ?? now, CheckedAt = now, Problem = (candidate is null ? store.Connection?.Problem : null) ?? "GitHub no longer accepts this token. Connect GitHub again." };
         }
         catch (Ag1Exception unreachable)
         {
@@ -205,14 +238,18 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
             connection = connection with { TokenDigest = held?.Use(static span => GitHubTokens.Digest(span)) };
         }
 
-        store.Keep(connection);
+        if (candidate is null && !store.TryUpdate(before, connection))
+        {
+            return store.Connection ?? throw Failed("Your GitHub connection changed. Check again.");
+        }
+
         return connection;
     }
 
     /// <summary>The kind of the vault's token in words, from its prefix.</summary>
-    private async Task<string?> KindAsync(string way, CancellationToken cancellationToken)
+    private async Task<string?> KindAsync(string way, string? candidate, CancellationToken cancellationToken)
     {
-        using Domain.Secrets.SecretValue? token = await vault.TryGetAsync(GitHubApi.SecretRef, cancellationToken).ConfigureAwait(false);
+        using Domain.Secrets.SecretValue? token = await _staging.TryGetAsync(candidate ?? GitHubApi.SecretRef, cancellationToken).ConfigureAwait(false);
         string prefix = token?.Use(static span => span.Length >= 11 ? new string(span[..11]) : new string(span)) ?? string.Empty;
         return prefix switch
         {

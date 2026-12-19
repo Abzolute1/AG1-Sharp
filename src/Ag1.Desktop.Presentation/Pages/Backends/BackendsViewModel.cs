@@ -13,10 +13,13 @@ namespace Ag1.Desktop.Presentation.Pages;
 /// </summary>
 public sealed partial class BackendsViewModel : SettingsPageModel
 {
+    private readonly SettingsDownloads _downloads;
+
     public BackendsViewModel(ISettingsCalls calls, IUiDispatcher ui)
         : base(calls, ui)
     {
         Planner = new LlamaPlanner(calls, ui, Follow);
+        _downloads = new SettingsDownloads("llamacpp", calls, ui, Ready, DownloadsChanged, words => Note = words);
     }
 
     /// <summary>The page's lead: what a backend is, and that one started by its own command is added with the command line for now.</summary>
@@ -26,7 +29,7 @@ public sealed partial class BackendsViewModel : SettingsPageModel
     public ObservableCollection<BackendRow> Backends { get; } = [];
 
     /// <summary>The llama.cpp downloads not yet done: running, paused or failed.</summary>
-    public ObservableCollection<DownloadRow> Downloads { get; } = [];
+    public ObservableCollection<DownloadRow> Downloads => _downloads.Rows;
 
     /// <summary>"Download llama.cpp".</summary>
     public LlamaPlanner Planner { get; }
@@ -44,18 +47,21 @@ public sealed partial class BackendsViewModel : SettingsPageModel
     /// <inheritdoc />
     protected override async Task<bool> ReadAsync(CancellationToken cancellationToken)
     {
+        long started = _downloads.BeginRead();
         BackendListBody backends = await Calls.CallAsync<EmptyBody, BackendListBody>(LocalMethods.BackendList, new EmptyBody(), cancellationToken).ConfigureAwait(false);
         DownloadListBody downloads = await Calls.CallAsync<EmptyBody, DownloadListBody>(LocalMethods.DownloadList, new EmptyBody(), cancellationToken).ConfigureAwait(false);
         Ui.Post(() =>
         {
-            Show(backends);
-            foreach (DownloadBody download in downloads.Downloads.Where(static download => IsLlama(download) && !IsDone(download)))
+            if (_downloads.IsCurrent(started))
             {
-                Follow(download);
+                Show(backends);
+                _downloads.Reconcile(started, downloads);
             }
         });
-        return backends.Backends.Count == 0 && !downloads.Downloads.Any(static download => IsLlama(download) && !IsDone(download));
+        return backends.Backends.Count == 0;
     }
+
+    protected override bool EmptyAfterRead(bool empty) => Backends.Count == 0 && !HasDownloads;
 
     /// <summary>Opens or closes <paramref name="row"/>'s details in place; opening one closes any other.</summary>
     public void Toggle(BackendRow row)
@@ -121,6 +127,11 @@ public sealed partial class BackendsViewModel : SettingsPageModel
     public async Task RemoveAsync(BackendRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (!CanChange || row.IsBusy || !Backends.Contains(row))
+        {
+            return;
+        }
+
         if (!row.IsRemoving)
         {
             row.IsRemoving = true;
@@ -134,7 +145,7 @@ public sealed partial class BackendsViewModel : SettingsPageModel
     /// <summary>Adds the folder at <paramref name="path"/> (or its <c>llama-server.exe</c>) as a backend, used where it lies.</summary>
     public async Task AddAsync(string path, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (!CanChange || string.IsNullOrWhiteSpace(path))
         {
             return;
         }
@@ -155,36 +166,14 @@ public sealed partial class BackendsViewModel : SettingsPageModel
     public Task PauseOrResumeAsync(DownloadRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
-        string method = row.CanResume ? LocalMethods.DownloadResume : LocalMethods.DownloadCancel;
-        return Downloading(row, async () =>
-        {
-            DownloadBody now = await Calls.CallAsync<DownloadRefBody, DownloadBody>(method, new DownloadRefBody(row.Id), cancellationToken).ConfigureAwait(false);
-            Ui.Post(() => Follow(now));
-        });
+        return _downloads.PauseOrResumeAsync(row, cancellationToken);
     }
 
     /// <summary>Cancels <paramref name="row"/>: stops it if it runs, then forgets it and deletes what it fetched.</summary>
     public Task CancelAsync(DownloadRow row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
-        return Downloading(row, async () =>
-        {
-            if (row.IsRunning)
-            {
-                _ = await Calls.CallAsync<DownloadRefBody, DownloadBody>(LocalMethods.DownloadCancel, new DownloadRefBody(row.Id), cancellationToken).ConfigureAwait(false);
-            }
-
-            _ = await Calls.CallAsync<DownloadRefBody, DownloadListBody>(LocalMethods.DownloadDiscard, new DownloadRefBody(row.Id), cancellationToken).ConfigureAwait(false);
-            Ui.Post(() =>
-            {
-                _ = Downloads.Remove(row);
-                OnPropertyChanged(nameof(HasDownloads));
-                if (Downloads.Count == 0 && Backends.Count == 0)
-                {
-                    State = SettingsPageState.Empty;
-                }
-            });
-        });
+        return _downloads.CancelAsync(row, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -194,7 +183,7 @@ public sealed partial class BackendsViewModel : SettingsPageModel
         if (envelope.Kind == EnvelopeKind.Event && string.Equals(envelope.Method, LocalMethods.DownloadProgress, StringComparison.Ordinal))
         {
             DownloadBody progress = IpcBody.Decode<DownloadBody>(envelope.Body);
-            if (IsLlama(progress))
+            if (_downloads.Accepts(progress))
             {
                 Ui.Post(() => Follow(progress));
             }
@@ -211,41 +200,24 @@ public sealed partial class BackendsViewModel : SettingsPageModel
     public void Follow(DownloadBody download)
     {
         ArgumentNullException.ThrowIfNull(download);
-        if (!IsLlama(download))
-        {
-            return;
-        }
-
-        DownloadRow? row = Downloads.FirstOrDefault(shown => string.Equals(shown.Id, download.Id, StringComparison.Ordinal));
-        if (IsDone(download))
-        {
-            if (row is not null)
-            {
-                _ = Downloads.Remove(row);
-                Note = download.Reason is { Length: > 0 } words ? words : download.Title + " is ready as a backend.";
-                _made = download.Result;
-                _ = LoadAsync(CancellationToken.None);
-            }
-        }
-        else if (row is null)
-        {
-            Downloads.Insert(0, new DownloadRow(download));
-        }
-        else
-        {
-            row.Body = download;
-        }
-
-        OnPropertyChanged(nameof(HasDownloads));
-        if (State == SettingsPageState.Empty && Downloads.Count > 0)
-        {
-            State = SettingsPageState.Ready;
-        }
+        _downloads.Follow(download);
     }
 
-    private static bool IsLlama(DownloadBody download) => string.Equals(download.Kind, "llamacpp", StringComparison.Ordinal);
+    private void Ready(DownloadBody download)
+    {
+        Note = download.Reason is { Length: > 0 } words ? words : download.Title + " is ready as a backend.";
+        _made = download.Result;
+        _ = LoadAsync(CancellationToken.None);
+    }
 
-    private static bool IsDone(DownloadBody download) => string.Equals(download.Stage, DownloadStages.Ready, StringComparison.Ordinal);
+    private void DownloadsChanged()
+    {
+        OnPropertyChanged(nameof(HasDownloads));
+        if (State is SettingsPageState.Empty or SettingsPageState.Ready)
+        {
+            State = Backends.Count == 0 && !HasDownloads ? SettingsPageState.Empty : SettingsPageState.Ready;
+        }
+    }
 
     private void Show(BackendListBody list)
     {
@@ -273,6 +245,11 @@ public sealed partial class BackendsViewModel : SettingsPageModel
     /// <summary>Runs a change of <paramref name="row"/>; the note is <paramref name="done"/>, or the Host's own words when null.</summary>
     private async Task<bool> Change(BackendRow row, Func<Task<BackendListBody>> call, string? done)
     {
+        if (!CanChange || !Backends.Contains(row))
+        {
+            return false;
+        }
+
         Ui.Post(() => row.IsBusy = true);
         try
         {
@@ -312,19 +289,6 @@ public sealed partial class BackendsViewModel : SettingsPageModel
         {
             Ui.Post(() => Note = Plain(refused));
             return false;
-        }
-    }
-
-    private async Task Downloading(DownloadRow row, Func<Task> call)
-    {
-        Ui.Post(() => row.IsBusy = true);
-        try
-        {
-            _ = await SaveAsync(call, string.Empty).ConfigureAwait(false);
-        }
-        finally
-        {
-            Ui.Post(() => row.IsBusy = false);
         }
     }
 }

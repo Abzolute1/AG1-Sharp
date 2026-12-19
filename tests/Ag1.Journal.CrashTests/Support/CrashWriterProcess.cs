@@ -92,6 +92,12 @@ internal sealed class CrashWriterProcess : IDisposable
         }
 
         await _process.WaitForExitAsync(_guard.Token);
+        // On Windows an exit code can be visible before the process handle is signaled.
+        // Wait for teardown before the parent opens the killed writer's WAL files.
+        while (!await Task.Run(() => _process.WaitForExit(100), _guard.Token))
+        {
+            _guard.Token.ThrowIfCancellationRequested();
+        }
     }
 
     public async Task<string> ReadErrorAsync() => await _process.StandardError.ReadToEndAsync(_guard.Token);

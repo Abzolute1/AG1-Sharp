@@ -15,6 +15,10 @@ internal sealed class GuardWatch
     /// <summary>The next operation proposed under <paramref name="key"/>'s tool is the watched call.</summary>
     public void Expect(GuardKey key) => _expected = key;
 
+    /// <summary>A test failure in the same batch as the ordinary observation.</summary>
+    public GuardObserved? Failure(OperationId id, Contracts.Tools.ToolReceipt receipt) =>
+        _operations.TryGetValue(id, out GuardKey? key) ? TestRetry.Failure(key, receipt) : null;
+
     /// <summary>The call has been run; an operation not yet proposed for it will not be.</summary>
     public void Forget() => _expected = null;
 

@@ -8,7 +8,8 @@ namespace Ag1.Kernel.Execution;
 
 /// <summary>
 /// Takes a tool's output while it runs and stores each stream as a blob (design spec §7.1 CO-5). At most a
-/// megabyte of a stream waits in memory: when the blob store is slower than the tool, the write that would go
+/// megabyte of a stream waits in its pipe. Command output additionally buffers up to 8 MiB for redaction.
+/// For other streams, when the blob store is slower than the tool, the write that would go
 /// beyond it does not complete, the tool host is not read further, and the tool waits.
 /// </summary>
 /// <remarks>
@@ -26,6 +27,8 @@ internal sealed class OutputSpool : IToolOutputSink, IAsyncDisposable
     private readonly Dictionary<string, BlobReference> _lost = new(StringComparer.Ordinal);
     private long _nextSeq;
     private bool _completed;
+
+    public CommandOutput Command { get; } = new();
 
     public OutputSpool(IBlobStore blobs) => _blobs = blobs;
 
@@ -46,7 +49,7 @@ internal sealed class OutputSpool : IToolOutputSink, IAsyncDisposable
             }
 
             var pipe = new Pipe(new PipeOptions(pauseWriterThreshold: PauseBytes, resumeWriterThreshold: PauseBytes / 2, useSynchronizationContext: false));
-            stream = (pipe, StoreAsync(pipe.Reader));
+            stream = (pipe, StoreAsync(pipe.Reader, string.Equals(chunk.Stream, Contracts.Tools.ToolStreams.Output, StringComparison.Ordinal)));
             _streams[chunk.Stream] = stream;
         }
 
@@ -89,8 +92,17 @@ internal sealed class OutputSpool : IToolOutputSink, IAsyncDisposable
         }
     }
 
-    private async Task<(BlobReference Reference, bool Stored)> StoreAsync(PipeReader reader)
+    private async Task<(BlobReference Reference, bool Stored)> StoreAsync(PipeReader reader, bool command)
     {
+        if (command)
+        {
+            Stream input = reader.AsStream();
+            await using (input.ConfigureAwait(false))
+            {
+                return await Command.StoreAsync(input, _blobs).ConfigureAwait(false);
+            }
+        }
+
         var content = new HashingStream(reader.AsStream());
         await using (content.ConfigureAwait(false))
         {

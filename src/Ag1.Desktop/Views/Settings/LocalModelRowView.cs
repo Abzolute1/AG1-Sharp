@@ -19,6 +19,8 @@ namespace Ag1.Desktop.Views.Settings;
 internal sealed class LocalModelRowView : UserControl
 {
     private readonly LocalModelRow _row;
+    private TextBlock? _commandLine;
+    private bool _fillQueued;
     private readonly LocalModelsViewModel _models;
     private readonly Button _header = new() { Style = SettingsParts.Style("Ag1SettingsRow") };
     private readonly Polyline _chevron = new() { Width = 16, Height = 16, Stroke = SettingsParts.Brush("Ag1SubtleForegroundBrush"), StrokeThickness = 1.2, VerticalAlignment = VerticalAlignment.Center };
@@ -55,7 +57,7 @@ internal sealed class LocalModelRowView : UserControl
         Grid.SetColumn(_size, 2);
         head.Children.Add(_size);
         _header.Content = head;
-        _header.Click += (_, _) => Faults.Run(() => _models.ToggleAsync(_row, CancellationToken.None));
+        _header.Click += (_, _) => Faults.Run(ToggleAsync);
         AutomationProperties.SetAutomationId(_header, row.AutomationId);
 
         _main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -88,12 +90,36 @@ internal sealed class LocalModelRowView : UserControl
         whole.Children.Add(_header);
         whole.Children.Add(_panel);
         Content = whole;
-        row.PropertyChanged += OnRowChanged;
-        row.Main.CollectionChanged += OnSettingsChanged;
-        row.More.CollectionChanged += OnSettingsChanged;
-        row.Advanced.CollectionChanged += OnSettingsChanged;
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private async Task ToggleAsync()
+    {
+        _ = _header.Focus(FocusState.Programmatic);
+        await _models.ToggleAsync(_row, CancellationToken.None).ConfigureAwait(true);
+        if (_row.IsOpen && IsLoaded && _header.FocusState != FocusState.Unfocused)
+        {
+            _header.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.18, AnimationDesired = false });
+        }
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        _row.PropertyChanged += OnRowChanged;
+        _row.Main.CollectionChanged += OnSettingsChanged;
+        _row.More.CollectionChanged += OnSettingsChanged;
+        _row.Advanced.CollectionChanged += OnSettingsChanged;
         Show();
         Fill();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        _row.PropertyChanged -= OnRowChanged;
+        _row.Main.CollectionChanged -= OnSettingsChanged;
+        _row.More.CollectionChanged -= OnSettingsChanged;
+        _row.Advanced.CollectionChanged -= OnSettingsChanged;
     }
 
     /// <summary>
@@ -130,13 +156,39 @@ internal sealed class LocalModelRowView : UserControl
     private void OnRowChanged(object? sender, PropertyChangedEventArgs args) => DispatcherQueue.TryEnqueue(() =>
     {
         Show();
-        if (args.PropertyName is nameof(LocalModelRow.ShowsAll) or nameof(LocalModelRow.BackendId) or nameof(LocalModelRow.CommandLine))
+        if (args.PropertyName is nameof(LocalModelRow.ShowsAll) or nameof(LocalModelRow.BackendId))
         {
-            Fill();
+            ScheduleFill();
+        }
+        else if (args.PropertyName is nameof(LocalModelRow.CommandLine) && _row.ShowsAll)
+        {
+            if (_commandLine is not null && _row.CommandLine.Length != 0)
+            {
+                _commandLine.Text = "llama-server " + _row.CommandLine;
+            }
+            else
+            {
+                ScheduleFill();
+            }
         }
     });
 
-    private void OnSettingsChanged(object? sender, NotifyCollectionChangedEventArgs args) => DispatcherQueue.TryEnqueue(Fill);
+    private void OnSettingsChanged(object? sender, NotifyCollectionChangedEventArgs args) => ScheduleFill();
+
+    private void ScheduleFill()
+    {
+        if (!_fillQueued)
+        {
+            _fillQueued = DispatcherQueue.TryEnqueue(() =>
+            {
+                _fillQueued = false;
+                if (IsLoaded)
+                {
+                    Fill();
+                }
+            });
+        }
+    }
 
     private void Show()
     {
@@ -190,6 +242,7 @@ internal sealed class LocalModelRowView : UserControl
             _main.Children.Add(cells[index]);
         }
 
+        _commandLine = null;
         _more.Children.Clear();
         _more.Visibility = _row.ShowsAll ? Visibility.Visible : Visibility.Collapsed;
         if (!_row.ShowsAll)
@@ -209,6 +262,7 @@ internal sealed class LocalModelRowView : UserControl
             var command = new StackPanel();
             command.Children.Add(new TextBlock { Text = "What llama-server is given", Style = SettingsParts.Style("Ag1SettingsSmallLabel") });
             var line = new TextBlock { Text = "llama-server " + _row.CommandLine, Style = SettingsParts.Style("Ag1TextCode"), Foreground = SettingsParts.Brush("Ag1MutedForegroundBrush"), TextWrapping = TextWrapping.Wrap };
+            _commandLine = line;
             AutomationProperties.SetAutomationId(line, _row.AutomationId + ".command");
             command.Children.Add(line);
             command.Children.Add(new TextBlock { Text = "AG1 Sharp adds the model, its address and its port itself.", Style = SettingsParts.Style("Ag1SettingsHelp") });

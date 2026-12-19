@@ -47,23 +47,24 @@ internal sealed class DownloadFetcher(IEgressClient egress, TimeProvider time)
             return file;
         }
 
+        if (have > 0 && file.Sha256 is null
+            && (!System.Net.Http.Headers.EntityTagHeaderValue.TryParse(file.ETag, out var validator)
+                || validator.IsWeak || string.Equals(validator.Tag, "*", StringComparison.Ordinal)))
+        {
+            // Without a digest or strong validator, only a fresh copy can be trusted.
+            // Keep the existing part on disk until a full response actually arrives.
+            have = 0;
+        }
+
         for (int attempt = 0; ; attempt++)
         {
             EgressResponse response = await OpenAsync(file, have, hosts, cancellationToken).ConfigureAwait(false);
             await using (response.ConfigureAwait(false))
             {
-                (long? start, long? total) = Extent(response, have);
-                string? tag = response.Header("ETag");
-                bool changed = have > 0 && file.ETag is { } known && tag is not null && !string.Equals(known, tag, StringComparison.Ordinal);
-                if (response.Status == 416 && file.Bytes is { } expected && have >= expected)
+                if (response.Status == 416 && have > 0 && attempt == 0)
                 {
-                    return file;
-                }
-
-                if (attempt == 0 && have > 0 && (response.Status == 416 || start != have || changed))
-                {
-                    // The server will not continue this part: the file changed, or it ignored the range. It starts again.
-                    have = Truncate(file, 0);
+                    // Request a fresh copy without discarding the partial file until it arrives.
+                    have = 0;
                     continue;
                 }
 
@@ -72,15 +73,38 @@ internal sealed class DownloadFetcher(IEgressClient egress, TimeProvider time)
                     throw Status(response.Status, file.Name);
                 }
 
+                long? total = Extent(response, have);
+                string? tag = response.Header("ETag");
+                if (response.Status == 206)
+                {
+                    bool changed = file.ETag is not null && !string.Equals(file.ETag, tag, StringComparison.Ordinal);
+                    if (changed)
+                    {
+                        have = 0;
+                        continue;
+                    }
+                }
+                else
+                {
+                    // A server ignoring Range has already sent the full response. Use it once.
+                    have = 0;
+                }
+
                 if (file.Bytes is { } listed && total is { } offered && listed != offered)
                 {
                     Truncate(file, 0);
                     throw new DownloadFailure($"The server offers {offered:N0} bytes for {file.Name}, but its source lists {listed:N0}; nothing was kept. The source may have changed the file.", resumable: false);
                 }
 
-                file = file with { ETag = tag ?? file.ETag, Bytes = file.Bytes ?? total };
+                if (have == 0)
+                {
+                    // Never associate the old bytes with the replacement's entity tag.
+                    Truncate(file, 0);
+                }
+
+                file = file with { ETag = tag, Bytes = file.Bytes ?? total };
                 await remember(file).ConfigureAwait(false);
-                await CopyAsync(response.Body, file, start ?? 0, progress, cancellationToken).ConfigureAwait(false);
+                await CopyAsync(response.Body, file, have, progress, cancellationToken).ConfigureAwait(false);
                 return file;
             }
         }
@@ -175,6 +199,11 @@ internal sealed class DownloadFetcher(IEgressClient egress, TimeProvider time)
                 int read;
                 while ((read = await body.ReadAsync(buffer, linked.Token).ConfigureAwait(false)) > 0)
                 {
+                    if (file.Bytes is { } expected && read > expected - have)
+                    {
+                        throw new DownloadFailure($"The server sent more than the expected size of {file.Name}. Resume to try again.", resumable: true);
+                    }
+
                     await part.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                     have += read;
                     idle.CancelAfter(Idle);
@@ -197,19 +226,26 @@ internal sealed class DownloadFetcher(IEgressClient egress, TimeProvider time)
         }
     }
 
-    /// <summary>Where the body starts and the file's whole size: from <c>Content-Range</c> for a part, else <c>Content-Length</c>.</summary>
-    private static (long? Start, long? Total) Extent(EgressResponse response, long have)
+    /// <summary>Only append a response that covers exactly the requested suffix of the file.</summary>
+    private static long? Extent(EgressResponse response, long have)
     {
-        if (response.Status == 206 && response.Header("Content-Range") is { } range && range.StartsWith("bytes ", StringComparison.OrdinalIgnoreCase))
+        long? length = long.TryParse(response.Header("Content-Length"), NumberStyles.None, CultureInfo.InvariantCulture, out long given) ? given : null;
+        if (response.Status == 200)
         {
-            string[] parts = range[6..].Split('-', '/');
-            return parts.Length == 3 && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out long start)
-                ? (start, long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out long total) ? total : null)
-                : (have, null);
+            return length;
         }
 
-        long? length = long.TryParse(response.Header("Content-Length"), NumberStyles.None, CultureInfo.InvariantCulture, out long given) ? given : null;
-        return (response.Status == 200 ? 0 : null, length);
+        if (have > 0 && response.Header("Content-Range") is { } range && range.StartsWith("bytes ", StringComparison.OrdinalIgnoreCase)
+            && range[6..].Split('-', '/') is [string first, string last, string size]
+            && long.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out long start) && start == have
+            && long.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out long end) && end >= start
+            && long.TryParse(size, NumberStyles.None, CultureInfo.InvariantCulture, out long total) && end == total - 1
+            && (length is null || length == total - start))
+        {
+            return total;
+        }
+
+        throw new DownloadFailure("The server returned an inconsistent byte range. The partial file was preserved. Resume to try again.", resumable: true);
     }
 
     private static long Truncate(DownloadFile file, long length)

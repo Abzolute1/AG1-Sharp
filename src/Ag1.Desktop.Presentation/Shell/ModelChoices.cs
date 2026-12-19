@@ -24,6 +24,9 @@ public sealed record ModelChoices(IReadOnlyList<ModelChoice> Profiles, string? I
     /// <summary>What the picker offers when nothing was read.</summary>
     public static ModelChoices None { get; } = new([], null, null, null);
 
+    /// <summary>The Host enforces the new-chat default. An existing chat can still switch independently.</summary>
+    public bool FixedForNewChats { get; init; }
+
     /// <summary>The profile the session talks to; null with none.</summary>
     public ModelChoice? Current => Profiles.FirstOrDefault(profile => string.Equals(profile.Id, InUse, StringComparison.Ordinal));
 
@@ -81,7 +84,7 @@ public sealed record ModelChoices(IReadOnlyList<ModelChoice> Profiles, string? I
     }
 
     /// <summary>Everything the picker shows, in one string: two choices that show the same have the same signature.</summary>
-    public string Signature => string.Join('|', Profiles.Select(static profile => profile.ToString())) + "|" + InUse + "|" + Effort + "|" + Problem;
+    public string Signature => string.Join('|', Profiles.Select(static profile => profile.ToString())) + "|" + InUse + "|" + Effort + "|" + Problem + "|" + FixedForNewChats;
 
     /// <summary>What the menu names a local model by when its server runs none and no model is chosen for the menu.</summary>
     public const string NoLocalChosen = "No local model chosen";
@@ -95,14 +98,14 @@ public sealed record ModelChoices(IReadOnlyList<ModelChoice> Profiles, string? I
     {
         ArgumentNullException.ThrowIfNull(listed);
         ModelChoices choices = Of(listed);
-        if (plans is null || !listed.Profiles.Any(static profile => profile.Local && profile.Served is null)
+        if (plans is null || !listed.Profiles.Any(static profile => ModelChoice.UsesLibrary(profile) && profile.Served is null)
             || await plans(cancellationToken).ConfigureAwait(true) is not { } plan)
         {
             return choices;
         }
 
         string name = plan.Model.Length > 0 ? plan.Model : NoLocalChosen;
-        return choices with { Profiles = [.. choices.Profiles.Select(choice => choice.Local && listed.Profiles.Any(profile => profile.Local && profile.Served is null && string.Equals(profile.Id, choice.Id, StringComparison.Ordinal)) ? choice with { Name = name } : choice)] };
+        return choices with { Profiles = [.. choices.Profiles.Select(choice => choice.Local && listed.Profiles.Any(profile => ModelChoice.UsesLibrary(profile) && profile.Served is null && string.Equals(profile.Id, choice.Id, StringComparison.Ordinal)) ? choice with { Name = name } : choice)] };
     }
 
     /// <summary>The choices <paramref name="listed"/> states.</summary>
@@ -117,6 +120,9 @@ public sealed record ModelChoices(IReadOnlyList<ModelChoice> Profiles, string? I
             ],
             listed.InUse,
             listed.Effort,
-            listed.Problem is { Length: > 0 } problem ? problem : null);
+            listed.Problem is { Length: > 0 } problem ? problem : null)
+        {
+            FixedForNewChats = listed.Fixed == true && listed.SessionId is null,
+        };
     }
 }

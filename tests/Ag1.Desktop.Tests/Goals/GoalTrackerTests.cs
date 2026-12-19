@@ -69,6 +69,7 @@ public sealed class GoalTrackerTests
         Assert.Equal("It reached its request limit. Add more, or continue without limit; what it did stays.", GoalWords.State(spent).Line);
         Assert.Equal("request", GoalWords.SpentBudget(spent));
         Assert.Equal("tool call", GoalWords.SpentBudget(tools));
+        Assert.Equal(("Paused", "The next automatic turn could not start. Check the error, then resume the goal."), GoalWords.State(State("stalled", stall: "continuationRefused")));
         Assert.Equal(("Paused", "You paused it. Nothing runs until you resume it."), GoalWords.State(State("stalled", stall: "paused")));
         Assert.True(GoalWords.AtLimit(spent));
         Assert.False(GoalWords.AtLimit(State("stalled", stall: "paused")));

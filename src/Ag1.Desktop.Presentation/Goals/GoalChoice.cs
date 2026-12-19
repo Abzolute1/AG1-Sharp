@@ -20,7 +20,7 @@ public sealed record GoalChoice(string Criteria, string Preset, GoalBudgetBody C
     /// </summary>
     public bool IsDefault { get; init; }
 
-    /// <summary>The choice of a folder never chosen for: the preset the Host's rule gives the model, Standard when priced and No limit otherwise.</summary>
+    /// <summary>The choice of a folder never chosen for: the preset the Host's rule gives the model, Standard when priced and Overnight otherwise.</summary>
     public static GoalChoice DefaultFor(bool priced) => Default with { Preset = GoalPreset.DefaultFor(priced).Key, IsDefault = true };
 
     /// <summary>Whether the owner's own numbers are chosen.</summary>

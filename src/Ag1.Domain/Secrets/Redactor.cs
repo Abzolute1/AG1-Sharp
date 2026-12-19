@@ -21,12 +21,15 @@ public sealed class Redactor
     private static readonly TimeSpan Limit = TimeSpan.FromMilliseconds(100);
 
     // Known key shapes. The Anthropic shape comes before the general one so the whole key is taken.
-    private static readonly Regex[] Shapes =
+    // A required literal lets long, ordinary logs skip regex work without increasing the timeout.
+    // It must occur in every match of its expression, including mixed-case headers.
+    private static readonly (string Literal, Regex Pattern)[] Shapes =
     [
-        new(@"sk-ant-[A-Za-z0-9_\-]{8,}", RegexOptions.CultureInvariant, Limit),
-        new(@"sk-[A-Za-z0-9_\-]{16,}", RegexOptions.CultureInvariant, Limit),
-        new(@"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{8,}", RegexOptions.CultureInvariant, Limit),
-        new(@"(?im)\bx-api-key\s*[:=]\s*\S+", RegexOptions.CultureInvariant, Limit),
+        ("sk-ant-", new(@"sk-ant-[A-Za-z0-9_\-]{8,}", RegexOptions.CultureInvariant, Limit)),
+        ("sk-", new(@"sk-[A-Za-z0-9_\-]{16,}", RegexOptions.CultureInvariant, Limit)),
+        ("_", new(@"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{16,}", RegexOptions.CultureInvariant, Limit)),
+        ("bearer", new(@"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{8,}", RegexOptions.CultureInvariant, Limit)),
+        ("x-api-key", new(@"(?im)\bx-api-key\s*[:=]\s*\S+", RegexOptions.CultureInvariant, Limit)),
     ];
 
     private readonly Lock _gate = new();
@@ -79,9 +82,12 @@ public sealed class Redactor
 
         try
         {
-            foreach (Regex shape in Shapes)
+            foreach ((string literal, Regex shape) in Shapes)
             {
-                result = shape.Replace(result, Mark);
+                if (result.Contains(literal, StringComparison.OrdinalIgnoreCase))
+                {
+                    result = shape.Replace(result, Mark);
+                }
             }
         }
         catch (RegexMatchTimeoutException)

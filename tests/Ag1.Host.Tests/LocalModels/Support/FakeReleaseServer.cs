@@ -85,7 +85,7 @@ internal sealed class FakeReleaseServer : IEgressClient
 
         if (start > 0)
         {
-            headers.Add(new("Content-Range", $"bytes {start}-{content.Length - 1}/{content.Length}"));
+            headers.Add(new("Content-Range", asset.RangeOverride ?? $"bytes {start}-{content.Length - 1}/{content.Length}"));
         }
 
         return Task.FromResult(Answer(start > 0 ? 206 : 200, headers, new AssetStream(asset, start)));
@@ -103,6 +103,8 @@ internal sealed class FakeReleaseServer : IEgressClient
         public string? RedirectTo { get; init; }
 
         public int? Status { get; init; }
+
+        public string? RangeOverride { get; set; }
 
         /// <summary>Answers a range request with the whole file, as some servers do.</summary>
         public bool IgnoreRange { get; set; }

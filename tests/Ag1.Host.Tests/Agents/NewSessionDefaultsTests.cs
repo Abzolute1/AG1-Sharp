@@ -35,6 +35,42 @@ public sealed class NewSessionDefaultsTests : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("{\"version\":1,\"sessions\":{\"broken\":null}}")]
+    public async Task Damaged_choices_cannot_redirect_a_chat_or_be_overwritten(string damaged)
+    {
+        var store = new ModelStore(_folder);
+        var catalog = new ModelCatalog(store);
+        catalog.Choose(null, "anthropic", null);
+        SessionId session = SessionId.New(_ids);
+        await File.WriteAllTextAsync(store.ChoicesPath, damaged, Ct);
+        Assert.Throws<Ag1Exception>(() => catalog.For(session, pin: true));
+        Assert.Throws<Ag1Exception>(() => catalog.Choose(session, "anthropic", null));
+        Assert.Equal(damaged, await File.ReadAllTextAsync(store.ChoicesPath, Ct));
+    }
+
+    [Fact]
+    public void A_session_never_follows_a_missing_profile_to_a_default_or_a_new_endpoint()
+    {
+        var catalog = new ModelCatalog(new ModelStore(_folder));
+        var selected = Domain.Providers.ProviderProfile.LocalDefault with { Id = "chosen" };
+        catalog.Put(selected, makeDefault: true);
+        SessionId session = SessionId.New(_ids);
+        Assert.Equal(selected.Id, catalog.For(session, pin: true).Profile!.Id);
+        catalog.Choose(null, "anthropic", null);
+        catalog.Remove(selected.Id);
+        Assert.Null(catalog.For(session, pin: true).Profile);
+        Assert.Equal("anthropic", catalog.For(null).Profile!.Id);
+
+        var reopened = new ModelCatalog(new ModelStore(_folder));
+        reopened.Put(selected with { BaseUrl = new Uri("http://127.0.0.1:9080") }, makeDefault: false);
+        Assert.Null(reopened.For(session, pin: true).Profile);
+        reopened.Put(selected, makeDefault: false);
+        Assert.Equal(selected.Id, reopened.For(session).Profile!.Id);
+    }
+
     [Fact]
     public async Task A_new_session_takes_the_level_set_for_its_model_and_keeps_it_when_the_level_changes_later()
     {

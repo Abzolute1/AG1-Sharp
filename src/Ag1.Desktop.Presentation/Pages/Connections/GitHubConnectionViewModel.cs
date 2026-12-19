@@ -15,19 +15,25 @@ namespace Ag1.Desktop.Presentation.Pages;
 /// </summary>
 public sealed partial class GitHubConnectionViewModel : SettingsPageModel
 {
-    private readonly Lock _gate = new();
     private readonly TimeProvider _time;
-    private Task _saving = Task.CompletedTask;
-    private GitHubAccessBody? _table;
-    private int _asked;
+    private readonly GitHubSignIn _signIn;
+    private readonly GitHubAccessQueue _access;
+    private int _load;
+    private readonly GitHubRepositoryQuery _repositories;
     private bool _check;
 
     public GitHubConnectionViewModel(ISettingsCalls calls, IUiDispatcher ui, TimeProvider? time = null)
         : base(calls, ui)
     {
         _time = time ?? TimeProvider.System;
+        _repositories = new GitHubRepositoryQuery(calls, ui, Repositories, result => Page = result, words => Note = words);
+        _access = new GitHubAccessQueue(calls, ui, table => Access = table, words => Note = words);
+        _signIn = new GitHubSignIn(calls, ui, Follow, words => (Connecting, CodeCopied, Note) = (null, false, words));
         Activity = new GitHubActivityViewModel(calls, ui, _time, words => Ui.Post(() => Note = GitHubAccountWords.Clean(words, GitHubAccountWords.Refused)));
     }
+
+    /// <summary>The Host confirmed it removed this account's credentials.</summary>
+    public event EventHandler? Disconnected;
 
     /// <summary>The clipboard and the browser; the window sets them, a test records them.</summary>
     public IGitHubDesk? Desk { get; set; }
@@ -112,23 +118,19 @@ public sealed partial class GitHubConnectionViewModel : SettingsPageModel
             return false;
         }
 
-        try
+        GitHubConnectBody? started = await _signIn.StartAsync(chosen, cancellationToken).ConfigureAwait(false);
+        if (started is { State: "connected" })
         {
-            GitHubConnectBody started = await Calls.CallAsync<GitHubConnectStartBody, GitHubConnectBody>(GitHubMethods.ConnectStart, new GitHubConnectStartBody(chosen), cancellationToken).ConfigureAwait(false);
-            Ui.Post(() => Follow(started, first: true));
-            return true;
+            await LoadAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (HostCallException refused)
-        {
-            Ui.Post(() => Note = GitHubAccountWords.Clean(Plain(refused), GitHubAccountWords.Refused));
-            return false;
-        }
+
+        return started is not null;
     }
 
     /// <summary>Asks where the connection being made stands; true while it still waits for the owner on GitHub.</summary>
     public async Task<bool> PollAsync(CancellationToken cancellationToken)
     {
-        GitHubConnectBody? now = await StepAsync(GitHubMethods.ConnectPoll, cancellationToken).ConfigureAwait(false);
+        GitHubConnectBody? now = await _signIn.StepAsync(Connecting, cancel: false, cancellationToken).ConfigureAwait(false);
         if (string.Equals(now?.State, "connected", StringComparison.Ordinal))
         {
             await LoadAsync(cancellationToken).ConfigureAwait(false);
@@ -138,7 +140,7 @@ public sealed partial class GitHubConnectionViewModel : SettingsPageModel
     }
 
     /// <summary>Stops the connection being made.</summary>
-    public Task CancelAsync(CancellationToken cancellationToken) => StepAsync(GitHubMethods.ConnectCancel, cancellationToken);
+    public Task CancelAsync(CancellationToken cancellationToken) => _signIn.StepAsync(Connecting, cancel: true, cancellationToken);
 
     /// <summary>Puts the code on the clipboard again.</summary>
     public void CopyAgain()
@@ -173,12 +175,18 @@ public sealed partial class GitHubConnectionViewModel : SettingsPageModel
         bool done = await SaveAsync(async () => after = await Calls.CallAsync<EmptyBody, GitHubStatusBody>(GitHubMethods.Disconnect, new EmptyBody(), cancellationToken).ConfigureAwait(false), "Disconnected. Your other apps stay signed in to GitHub.").ConfigureAwait(false);
         if (done)
         {
-            _table = null;
+            Interlocked.Increment(ref _load);
+            _signIn.Reset();
+            InvalidateAccount();
             Ui.Post(() =>
             {
-                (Status, Access, Page) = (after, null, null);
-                Repositories.Clear();
-                Activity.Reset();
+                if (after is { Connected: false })
+                {
+                    Disconnected?.Invoke(this, EventArgs.Empty);
+                }
+
+                (Status, Connecting, CodeCopied) = (after, null, false);
+                ClearAccount();
             });
         }
 
@@ -196,12 +204,24 @@ public sealed partial class GitHubConnectionViewModel : SettingsPageModel
     public Task SearchAsync(string query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        Query = query.Trim();
-        return ReposAsync(1, cancellationToken);
+        if (!CanChange || !IsConnected)
+        {
+            return Task.CompletedTask;
+        }
+
+        string next = query.Trim();
+        if (!string.Equals(Query, next, StringComparison.Ordinal))
+        {
+            Query = next;
+            Page = null;
+            Repositories.Clear();
+        }
+
+        return _repositories.ReadAsync(Query, 1, cancellationToken);
     }
 
     /// <summary>The next page of repositories.</summary>
-    public Task MoreAsync(CancellationToken cancellationToken) => Page is { } page && page.Page < page.Pages ? ReposAsync(page.Page + 1, cancellationToken) : Task.CompletedTask;
+    public Task MoreAsync(CancellationToken cancellationToken) => CanChange && IsConnected && Page is { } page && page.Page < page.Pages ? _repositories.ReadAsync(Query, page.Page + 1, cancellationToken) : Task.CompletedTask;
 
     /// <summary>The level of every repository and every model without a rule of its own.</summary>
     public Task<bool> SetDefaultAsync(string level, CancellationToken cancellationToken) => SetAsync(table => GitHubTable.WithDefault(table, level), cancellationToken);
@@ -238,6 +258,20 @@ public sealed partial class GitHubConnectionViewModel : SettingsPageModel
         return SetRepositoryAsync(named, level, cancellationToken);
     }
 
+    private void InvalidateAccount()
+    {
+        _repositories.Reset();
+        _access.Reset();
+    }
+
+    private void ClearAccount()
+    {
+        (Access, Page, Query) = (null, null, string.Empty);
+        Repositories.Clear();
+        Activity.Reset();
+        Models = [GitHubModelChoice.OnThisPc, GitHubModelChoice.Cloud];
+    }
+
     /// <inheritdoc />
     public override void OnEvent(Envelope envelope)
     {
@@ -250,8 +284,8 @@ public sealed partial class GitHubConnectionViewModel : SettingsPageModel
         string? change = envelope.Body is null ? null : IpcBody.Decode<GitHubChangedBody>(envelope.Body).Change;
         _ = change switch
         {
-            GitHubChanges.Access => ReadAccessAsync(CancellationToken.None),
-            GitHubChanges.Activity => Activity.LoadAsync(CancellationToken.None),
+            GitHubChanges.Access => CanChange && IsConnected ? _access.RefreshAsync(CancellationToken.None) : Task.CompletedTask,
+            GitHubChanges.Activity => CanChange && IsConnected ? Activity.LoadAsync(CancellationToken.None) : Task.CompletedTask,
             GitHubChanges.Connecting => Task.CompletedTask,
             _ when Connecting is null => LoadAsync(CancellationToken.None),
             _ => Task.CompletedTask,
@@ -261,131 +295,71 @@ public sealed partial class GitHubConnectionViewModel : SettingsPageModel
     /// <inheritdoc />
     protected override async Task<bool> ReadAsync(CancellationToken cancellationToken)
     {
+        int load = Interlocked.Increment(ref _load);
         bool check = _check;
         _check = false;
         GitHubStatusBody status = await Calls.CallAsync<GitHubStatusRequestBody, GitHubStatusBody>(GitHubMethods.Status, new GitHubStatusRequestBody(check ? true : null), cancellationToken).ConfigureAwait(false);
-        Ui.Post(() => Status = status);
+        if (load != Volatile.Read(ref _load))
+        {
+            return false;
+        }
+
+        bool reset = !status.Connected || (Status is { Connected: true } previous && !string.Equals(previous.Login, status.Login, StringComparison.OrdinalIgnoreCase));
+        if (reset)
+        {
+            InvalidateAccount();
+        }
+
+        Ui.Post(() =>
+        {
+            if (load == Volatile.Read(ref _load))
+            {
+                if (reset)
+                {
+                    ClearAccount();
+                }
+
+                Status = status;
+            }
+        });
         if (status.Connected && CanChange)
         {
-            await ReadAccessAsync(cancellationToken).ConfigureAwait(false);
-            await ReposAsync(1, cancellationToken).ConfigureAwait(false);
-            await ModelsAsync(cancellationToken).ConfigureAwait(false);
-            await Activity.LoadAsync(cancellationToken).ConfigureAwait(false);
+            await _access.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            if (load == Volatile.Read(ref _load))
+            {
+                await _repositories.ReadAsync(Query, 1, cancellationToken, check).ConfigureAwait(false);
+            }
+
+            if (load == Volatile.Read(ref _load))
+            {
+                await ModelsAsync(load, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (load == Volatile.Read(ref _load))
+            {
+                await Activity.LoadAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return false;
     }
 
-    private async Task ReadAccessAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            GitHubAccessBody access = await Calls.CallAsync<EmptyBody, GitHubAccessBody>(GitHubMethods.AccessRead, new EmptyBody(), cancellationToken).ConfigureAwait(false);
-            _table = access;
-            Ui.Post(() => Access = access);
-        }
-        catch (HostCallException refused)
-        {
-            Ui.Post(() => Note = Plain(refused));
-        }
-    }
-
-    private async Task ModelsAsync(CancellationToken cancellationToken)
+    private async Task ModelsAsync(int load, CancellationToken cancellationToken)
     {
         if (await GitHubModelChoice.ReadAsync(Calls, cancellationToken).ConfigureAwait(false) is { } models)
         {
-            Ui.Post(() => Models = models);
-        }
-    }
-
-    private async Task ReposAsync(int page, CancellationToken cancellationToken)
-    {
-        int asked = Interlocked.Increment(ref _asked);
-        try
-        {
-            GitHubReposBody read = await Calls.CallAsync<GitHubReposListBody, GitHubReposBody>(GitHubMethods.ReposList, new GitHubReposListBody(Query.Length > 0 ? Query : null, page), cancellationToken).ConfigureAwait(false);
             Ui.Post(() =>
             {
-                if (asked != Volatile.Read(ref _asked))
+                if (load == Volatile.Read(ref _load))
                 {
-                    return;
+                    Models = models;
                 }
-
-                if (read.Page <= 1)
-                {
-                    Repositories.Clear();
-                }
-
-                foreach (GitHubRepoBody repository in read.Repositories)
-                {
-                    Repositories.Add(repository);
-                }
-
-                Page = read;
             });
         }
-        catch (HostCallException refused)
-        {
-            Ui.Post(() => Note = Plain(refused));
-        }
     }
 
-    /// <summary>Sends the whole table <paramref name="change"/> makes of the last one kept, one change after another, and shows the Host's answer.</summary>
-    private Task<bool> SetAsync(Func<GitHubAccessBody, GitHubAccessBody> change, CancellationToken cancellationToken)
-    {
-        if (!CanChange)
-        {
-            return Task.FromResult(false);
-        }
-
-        lock (_gate)
-        {
-            Task<bool> next = AfterAsync(_saving, change, cancellationToken);
-            _saving = next;
-            return next;
-        }
-    }
-
-    private async Task<bool> AfterAsync(Task before, Func<GitHubAccessBody, GitHubAccessBody> change, CancellationToken cancellationToken)
-    {
-        _ = await Task.WhenAny(before).ConfigureAwait(false);
-        if (_table is not { } table)
-        {
-            return false;
-        }
-
-        GitHubAccessBody? answer = null;
-        bool kept = await SaveAsync(async () => answer = await Calls.CallAsync<GitHubAccessBody, GitHubAccessBody>(GitHubMethods.AccessSet, change(table), cancellationToken).ConfigureAwait(false), "Saved. It applies to the next GitHub request of every chat.").ConfigureAwait(false);
-        if (kept && answer is not null)
-        {
-            _table = answer;
-            Ui.Post(() => Access = answer);
-        }
-
-        return kept;
-    }
-
-    /// <summary>Polls or cancels the connection being made, and follows the answer; null when none is made or the Host refused.</summary>
-    private async Task<GitHubConnectBody?> StepAsync(string method, CancellationToken cancellationToken)
-    {
-        if (Connecting is not { } flow)
-        {
-            return null;
-        }
-
-        try
-        {
-            GitHubConnectBody now = await Calls.CallAsync<GitHubFlowBody, GitHubConnectBody>(method, new GitHubFlowBody(flow.FlowId), cancellationToken).ConfigureAwait(false);
-            now = string.Equals(method, GitHubMethods.ConnectCancel, StringComparison.Ordinal) ? now with { State = "cancelled" } : now;
-            Ui.Post(() => Follow(now, first: false));
-            return now;
-        }
-        catch (HostCallException refused)
-        {
-            Ui.Post(() => (Connecting, CodeCopied, Note) = (null, false, GitHubAccountWords.Clean(Plain(refused), GitHubAccountWords.Refused)));
-            return null;
-        }
-    }
+    private Task<bool> SetAsync(Func<GitHubAccessBody, GitHubAccessBody> change, CancellationToken cancellationToken) =>
+        IsConnected ? _access.ChangeAsync(change, cancellationToken) : Task.FromResult(false);
 
     private void Follow(GitHubConnectBody flow, bool first)
     {

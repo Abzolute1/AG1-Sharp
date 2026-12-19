@@ -17,6 +17,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable,
     private readonly IUiDispatcher _ui;
     private readonly TimeProvider _time;
     private readonly ShellLink _link;
+    private readonly ShellSessions _sessions;
     private bool _disposed;
 
     public ShellViewModel(IHostConnector connector, IUiDispatcher ui, string buildId, TimeProvider? time = null)
@@ -24,21 +25,25 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable,
         _ui = ui;
         _time = time ?? TimeProvider.System;
         _link = new ShellLink(connector, ui, buildId, _time, this);
+        _sessions = new ShellSessions(this, _link, ui, Replace, words => Notice = words);
         State = ConnectionState.Connecting;
         Approvals = new Approvals.ApprovalDesk(ui, _time);
         Preview = new Preview.PreviewDesk(ui, _time);
         if (HeadlessNativeOwner)
         {
-            Preview.PrepareSessionAsync = PreparePreviewSessionAsync;
+            Preview.PrepareSessionAsync = _sessions.PreparePreviewSessionAsync;
             Preview.Unseen = true;
         }
 
-        Preview.TurnRunningAsync = TurnRunningAsync;
+        Preview.TurnRunningAsync = _sessions.TurnRunningAsync;
         Care = new SessionCare(() => _link.Connection, ui, _link.Refresh);
     }
 
     /// <summary>Rename, pin, archive, delete and the Ultra switch of a session, through the Host.</summary>
     public SessionCare Care { get; }
+
+    /// <summary>Unsent messages owned by the window, across conversation view lifetimes.</summary>
+    public ComposerDrafts Drafts { get; } = new();
 
     /// <summary>What the Host says a first screen needs (<see cref="FirstRun"/>); null when not connected or it does not say.</summary>
     public Task<HostSetupBody?> SetupAsync(CancellationToken cancellationToken) =>
@@ -130,72 +135,22 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable,
     /// The workspaces the Host has granted, read when a new session is asked for (C16): a new session needs one, and
     /// only an owner can grant one.
     /// </summary>
-    public async Task<IReadOnlyList<WorkspaceItem>> WorkspacesAsync(CancellationToken cancellationToken)
-    {
-        if (_link.Connection is not { } connection)
-        {
-            return [];
-        }
-
-        (IReadOnlyList<WorkspaceItem> workspaces, string? notice) = await SessionStarts.WorkspacesAsync(connection, cancellationToken).ConfigureAwait(false);
-        _ui.Post(() => Notice = notice);
-        return workspaces;
-    }
+    public Task<IReadOnlyList<WorkspaceItem>> WorkspacesAsync(CancellationToken cancellationToken) =>
+        _sessions.WorkspacesAsync(cancellationToken);
 
     /// <summary>
     /// Starts a session in <paramref name="workspaceId"/>, or a chat with no folder when null, and selects it once the Host lists it (C16);
     /// when one there has no message yet, that one is opened again instead (<see cref="BlankSessions"/>). Its id, or null when refused.
     /// </summary>
-    public async Task<string?> NewSessionAsync(string? workspaceId, CancellationToken cancellationToken)
-    {
-        if (BlankSessions.Reusable(Sessions, workspaceId, SelectedSession?.SessionId) is { } blank)
-        {
-            _ui.Post(() =>
-            {
-                SelectedSession = blank;
-                Notice = null;
-            });
-            return blank.SessionId;
-        }
-
-        if (_link.Connection is not { } connection)
-        {
-            return null;
-        }
-
-        (string? id, IReadOnlyList<SessionItem> sessions, string? notice) = await SessionStarts.CreateAsync(connection, workspaceId, cancellationToken).ConfigureAwait(false);
-        _ui.Post(() =>
-        {
-            if (id is not null)
-            {
-                Replace(sessions);
-                SelectedSession = Sessions.FirstOrDefault(session => string.Equals(session.SessionId, id, StringComparison.Ordinal)) ?? SelectedSession;
-            }
-
-            Notice = notice;
-        });
-        return id;
-    }
+    public Task<string?> NewSessionAsync(string? workspaceId, CancellationToken cancellationToken) =>
+        _sessions.NewSessionAsync(workspaceId, cancellationToken);
 
     /// <summary>
     /// Closes <paramref name="sessionId"/> through <c>session.close</c>: it keeps its history and takes no more messages. The list
     /// follows; a refusal is said in <see cref="Notice"/>.
     /// </summary>
-    public async Task CloseSessionAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        if (_link.Connection is not { } connection)
-        {
-            return;
-        }
-
-        if (await SessionStarts.CloseAsync(connection, sessionId, cancellationToken).ConfigureAwait(false) is { } refused)
-        {
-            _ui.Post(() => Notice = refused);
-            return;
-        }
-
-        _link.Refresh();
-    }
+    public Task CloseSessionAsync(string sessionId, CancellationToken cancellationToken) =>
+        _sessions.CloseSessionAsync(sessionId, cancellationToken);
 
     /// <summary>
     /// Connects to the Host, starting it first when <paramref name="startHost"/> is set and none serves the pipe; then
@@ -383,7 +338,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable,
         _ = Preview.RefreshOfferAsync(session?.SessionId, _link.Life);
         if (session is not null && connection is not null)
         {
-            var conversation = new ConversationViewModel(connection, _ui, session.SessionId);
+            var conversation = new ConversationViewModel(connection, _ui, session.SessionId) { Attachments = Drafts.FilesFor(session.SessionId) };
             SessionViews.Prepare(conversation, Thoughts, Preview.Mockup, _link.Life);
             SessionViews.Follow(conversation, Preview.Tabs);
             Conversation = conversation;
@@ -415,50 +370,8 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable,
         SelectedSession = Sessions.FirstOrDefault(session => string.Equals(session.SessionId, selected, StringComparison.Ordinal));
     }
 
-    // AG1-dev's headless-owner switch, never for the user's own default data directory: decided once, as the Host decides it.
+    // Headless-owner switch, never for the user's own default data directory: decided once, as the Host decides it.
     private static readonly bool HeadlessNativeOwner = Ag1.Hosting.DevSwitch.InEnvironment(HostEnvironment.DevHeadlessOwnerVariable, Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
-
-    /// <summary>
-    /// Selects the session a supervised native Preview request belongs to before its page opens. This is deliberately in the shell rather
-    /// than an automation layer: a headless owner has no person whose selection can be displaced, and WebView2 needs a real session view
-    /// to be arranged before its first compositor capture. The ordinary desktop never assigns this hook.
-    /// </summary>
-    /// <summary>Whether a turn of <paramref name="sessionId"/> runs, as the Host lists it: what keeps a page nobody sees (2026-12-12).</summary>
-    private async Task<bool> TurnRunningAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        if (_link.Connection is not { } connection)
-        {
-            return true;
-        }
-
-        IReadOnlyList<SessionItem> listed = await HostReads.SessionsAsync(connection, cancellationToken).ConfigureAwait(false);
-        return listed.FirstOrDefault(session => string.Equals(session.SessionId, sessionId, StringComparison.Ordinal)) is { IsRunning: true };
-    }
-
-    private async Task PreparePreviewSessionAsync(string sessionId, CancellationToken cancellationToken)
-    {
-        if (_link.Connection is not { } connection)
-        {
-            return;
-        }
-
-        IReadOnlyList<SessionItem> listed = await HostReads.SessionsAsync(connection, cancellationToken).ConfigureAwait(false);
-        var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _ui.Post(() =>
-        {
-            try
-            {
-                Replace(listed);
-                SelectedSession = Sessions.FirstOrDefault(session => string.Equals(session.SessionId, sessionId, StringComparison.Ordinal));
-                prepared.TrySetResult();
-            }
-            catch (InvalidOperationException failure)
-            {
-                prepared.TrySetException(failure);
-            }
-        });
-        await prepared.Task.WaitAsync(cancellationToken).ConfigureAwait(true);
-    }
 
     private void Show(ConnectionState state, string? detail) => _ui.Post(() =>
     {

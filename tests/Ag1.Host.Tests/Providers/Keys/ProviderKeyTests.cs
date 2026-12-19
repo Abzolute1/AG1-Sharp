@@ -29,6 +29,54 @@ public sealed class ProviderKeyTests : IAsyncDisposable
     public ValueTask DisposeAsync() => _server.DisposeAsync();
 
     [Fact]
+    public async Task Two_servers_on_the_same_origin_keep_separate_models_and_keys_through_restart_and_removal()
+    {
+        var received = new System.Collections.Concurrent.ConcurrentQueue<(string Target, string? Key)>();
+        _server.Respond(request =>
+        {
+            received.Enqueue((request.Target, request.Header("authorization")));
+            return FixtureAnswer.Text(200, """{"data":[{"id":"shared-model"}]}""", new KeyValuePair<string, string>("Content-Type", "application/json"));
+        });
+        var resolver = new ScriptedResolver();
+        for (int i = 0; i < 20; i++)
+        {
+            resolver.Answer("models.example.com", "93.184.215.14");
+        }
+
+        await using HostBench bench = await HostBench.StartAsync(offline: false, providers: new ProviderComposition(null, resolver, new FixtureConnector(_server), Vault: null, []));
+        TestClient owner = await bench.ConnectAsync();
+        var a = new Uri("https://models.example.com/A/v1");
+        var b = new Uri("https://models.example.com/B/v1");
+        Task<ProviderBody> SaveAsync(string id, Uri url, string key) => owner.CallAsync<ProviderSetKeyBody, ProviderBody>(
+            UiMethods.ProviderSetKey, new ProviderSetKeyBody(id, Encoding.UTF8.GetBytes(key), url));
+        ProviderBody first = await SaveAsync(ProviderWords.AddServer, a, Good);
+        ProviderBody second = await SaveAsync(ProviderWords.AddServer, b, Bad);
+        Assert.NotEqual(first.Id, second.Id, StringComparer.Ordinal);
+        string one = Assert.Single(first.Models).Id;
+        string two = Assert.Single(second.Models).Id;
+        Assert.NotEqual(one, two, StringComparer.Ordinal);
+        Assert.NotEqual(first.Models[0].DisplayName, second.Models[0].DisplayName, StringComparer.Ordinal);
+        await Assert.ThrowsAsync<HostCallException>(() => SaveAsync(ProviderWords.AddServer, new Uri(a.AbsoluteUri + "/"), Bad));
+        await Assert.ThrowsAsync<HostCallException>(() => SaveAsync(first.Id, b, Good));
+
+        await bench.RestartAsync();
+        owner = await bench.ConnectAsync();
+        Task<ModelListBody> ModelsAsync() => owner.CallAsync<ModelListRequestBody, ModelListBody>(UiMethods.ModelList, new ModelListRequestBody());
+        ModelListBody both = await ModelsAsync();
+        Assert.Contains(both.Models!, model => string.Equals(model.Id, one, StringComparison.Ordinal) && model.Available);
+        Assert.Contains(both.Models!, model => string.Equals(model.Id, two, StringComparison.Ordinal) && model.Available);
+        ProviderBody removed = await owner.CallAsync<ProviderRefBody, ProviderBody>(UiMethods.ProviderRemoveKey, new ProviderRefBody(first.Id));
+        Assert.False(removed.Connected);
+        ModelListBody remaining = await ModelsAsync();
+        Assert.DoesNotContain(remaining.Models!, model => string.Equals(model.Id, one, StringComparison.Ordinal) && model.Available);
+        Assert.Contains(remaining.Models!, model => string.Equals(model.Id, two, StringComparison.Ordinal) && model.Available);
+        ProviderBody checkedAgain = await owner.CallAsync<ProviderRefBody, ProviderBody>(UiMethods.ProviderCheck, new ProviderRefBody(second.Id));
+        Assert.Equal(ProviderWords.CheckOk, checkedAgain.Check);
+        Assert.Equal(3, received.Count);
+        Assert.All(received, request => Assert.Equal("Bearer " + (string.Equals(request.Target, "/A/v1/models", StringComparison.Ordinal) ? Good : Bad), request.Key));
+    }
+
+    [Fact]
     public async Task A_key_is_checked_stored_and_unlocks_its_models_and_no_frame_event_or_file_holds_it()
     {
         _server.Respond(Answer);

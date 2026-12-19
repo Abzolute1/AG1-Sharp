@@ -25,7 +25,9 @@ public sealed class ServedModelTests : IAsyncDisposable
     {
         _server.Respond(static request => request.Target.EndsWith("/v1/models", StringComparison.Ordinal)
             ? FixtureAnswer.Text(200, """{"object":"list","data":[{"id":"qwen3.6-35b-a3b-q4_k_m.gguf","object":"model"}]}""")
-            : FixtureAnswer.Text(404, "not found"));
+            : request.Target.EndsWith("/props", StringComparison.Ordinal)
+                ? FixtureAnswer.Text(200, """{"default_generation_settings":{"n_ctx":131072}}""")
+                : FixtureAnswer.Text(404, "not found"));
         ProviderProfile local = ProviderProfile.LocalDefault with { BaseUrl = new Uri(_server.Origin) };
         await using HostBench bench = await HostBench.StartAsync(providers: new ProviderComposition(local, new ScriptedResolver(), new ProviderConnector(), new EmptyVault(), [_server.Origin]));
         TestClient automation = await bench.ConnectAsync(IpcProtocol.AutomationRole);
@@ -35,6 +37,9 @@ public sealed class ServedModelTests : IAsyncDisposable
 
         Assert.Equal("qwen3.6-35b-a3b-q4_k_m.gguf", first.Profiles[0].Served);
         Assert.Equal("qwen3.6-35b-a3b-q4_k_m.gguf", second.Profiles[0].Served);
+        Assert.Equal(131_072, first.Profiles[0].ContextWindow);
+        Assert.Equal(131_072, second.Models!.Single(info => string.Equals(info.Id, first.Profiles[0].Id, StringComparison.Ordinal)).ContextWindow);
+        Assert.Single(_server.Requests, static request => request.Target.EndsWith("/props", StringComparison.Ordinal));
         Assert.All(first.Profiles.Skip(1), static profile => Assert.Null(profile.Served));
         Assert.Single(_server.Requests, static request => request.Target.EndsWith("/v1/models", StringComparison.Ordinal));
     }

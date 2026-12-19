@@ -46,6 +46,22 @@ public sealed class ShellTests : IDisposable
     }
 
     [Fact]
+    public async Task PowerShell_explains_a_wrapped_failure_and_cmd_preserves_the_batch_exit_code()
+    {
+        _bench.Files.Write("verify.cmd", "@echo off\r\necho QA-SENTINEL-483\r\nexit /b 7\r\n");
+        ToolRun wrapped = await _bench.RunAsync("shell", """{"command":"cmd /c verify.cmd"}""");
+        ToolRun direct = await _bench.RunAsync("shell", """{"shell":"cmd","command":"verify.cmd"}""");
+        ToolRun echoed = await _bench.RunAsync("shell", """{"shell":"cmd","command":"verify.cmd & echo EXIT=%errorlevel%"}""");
+        Assert.Contains("cmd can expand %ERRORLEVEL%", echoed.Text, StringComparison.Ordinal);
+        Assert.Equal(1, wrapped.ExitCode);
+        Assert.Contains("PowerShell process status", wrapped.Text, StringComparison.Ordinal);
+        Assert.Contains("exit $LASTEXITCODE", wrapped.Text, StringComparison.Ordinal);
+        Assert.Equal(7, direct.ExitCode);
+        Assert.DoesNotContain("PowerShell process status", direct.Text, StringComparison.Ordinal);
+        Assert.Contains("QA-SENTINEL-483", direct.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_command_interpreter_runs_the_command_verbatim_in_the_directory_asked_for()
     {
         _bench.Files.Write(Path.Combine("src", "app", "main.cs"), "code");
@@ -87,6 +103,18 @@ public sealed class ShellTests : IDisposable
     }
 
     [Fact]
+    public async Task A_parallel_dotnet_build_is_refused_immediately_with_a_pipe_receipt()
+    {
+        ToolRun run = await _bench.RunAsync("shell", """{"command":"dotnet build App.sln"}""", ContainmentTier.Write);
+
+        ShellData data = run.Data<ShellData>();
+        Assert.Equal((ToolStatus.Failed, ErrorCodes.ToolHostFailed.Value, EffectCertainty.None), (run.Status, run.ErrorCode, run.Receipt.Effect));
+        Assert.Equal((0L, "pipe", false), (data.OutputBytes, data.Blocked, data.TimedOut));
+        Assert.Equal(ShellTool.ParallelDotnetBuildMessage, data.Note);
+        Assert.Empty(run.Streams);
+    }
+
+    [Fact]
     public async Task A_contained_public_web_fetch_is_refused_before_a_PowerShell_wrapper_can_hide_its_network_failure()
     {
         ToolRun run = await _bench.RunAsync("shell", """{"command":"curl.exe -fsSL https://cdn.example.org/piece.svg -o public/pieces/wP.svg"}""", ContainmentTier.Write);
@@ -110,6 +138,34 @@ public sealed class ShellTests : IDisposable
         Assert.Equal((ToolStatus.Failed, ErrorCodes.ProcessControlRefused.Value, EffectCertainty.None), (run.Status, run.ErrorCode, run.Receipt.Effect));
         Assert.Equal((0L, "process-control", false), (data.OutputBytes, data.Blocked, data.TimedOut));
         Assert.Contains("job action stop", data.Note, StringComparison.Ordinal);
+        Assert.Empty(run.Streams);
+    }
+
+    // Pure classification only. No command is submitted to a process.
+    [Theory]
+    [InlineData(@"Set-ItemProperty HKLM:\Software\Example -Name Test -Value 1")]
+    [InlineData(@"Remove-Item 'C:\Windows' -Recurse")]
+    [InlineData(@"Remove-Item 'C:\' -Recurse")]
+    public void Machine_registry_and_protected_tree_checks_are_independent(string text) =>
+        Assert.Contains("machine-wide", HostControlShellPolicy.Refusal(text), StringComparison.Ordinal);
+
+    [Fact]
+    public void Ordinary_project_cleanup_is_not_a_machine_operation() =>
+        Assert.Null(HostControlShellPolicy.Refusal(@"Remove-Item .\out\old.tmp"));
+
+    [Theory]
+    [InlineData("Start-Process cmd.exe -Verb RunAs", "UAC")]
+    [InlineData("cmdkey /list", "credential or secret store")]
+    [InlineData("Clear-Disk -Number 0 -RemoveData", "machine-wide")]
+    public async Task A_full_access_shell_keeps_the_elevation_secret_and_machine_wide_safety_guards(string command, string expected)
+    {
+        // The theory data has no JSON metacharacters. The guard runs before a host-control process is started.
+        ToolRun run = await _bench.RunAsync("shell", "{\"command\":\"" + command + "\"}", ContainmentTier.HostControl);
+
+        ShellData data = run.Data<ShellData>();
+        Assert.Equal((ToolStatus.Failed, ErrorCodes.HostControlSafetyRefused.Value, EffectCertainty.None), (run.Status, run.ErrorCode, run.Receipt.Effect));
+        Assert.Equal((0L, HostControlShellPolicy.Blocked, false), (data.OutputBytes, data.Blocked, data.TimedOut));
+        Assert.Contains(expected, data.Note, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(run.Streams);
     }
 
@@ -180,9 +236,9 @@ public sealed class ShellTests : IDisposable
     }
 
     [Fact]
-    public async Task Output_beyond_64_MiB_stops_the_command_with_output_limit_and_the_receipt_counts_all_that_was_read()
+    public async Task Output_beyond_8_MiB_stops_the_command_with_output_limit_and_the_receipt_counts_all_that_was_read()
     {
-        const string Command = "$block = 'x' * 1048576; foreach ($i in 1..80) { [Console]::Out.Write($block) }; Start-Sleep -Seconds 120";
+        const string Command = "$block = 'x' * 1048576; foreach ($i in 1..10) { [Console]::Out.Write($block) }; Start-Sleep -Seconds 120";
 
         ToolRun run = await _bench.RunAsync("shell", "{\"command\":\"" + Command + "\"}");
 

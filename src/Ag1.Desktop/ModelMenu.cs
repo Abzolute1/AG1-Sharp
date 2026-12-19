@@ -26,6 +26,9 @@ internal sealed class ModelMenu
     private readonly MenuSheet _sheet;
     private ModelChoices _choices = ModelChoices.None;
     private string? _readFor;
+    private int _version;
+
+    private bool CurrentRead(string key, int version) => version == _version && string.Equals(key, Key(), StringComparison.Ordinal);
 
     public ModelMenu(ShellViewModel shell, ComposerParts parts, Action<string> showPage)
     {
@@ -75,7 +78,7 @@ internal sealed class ModelMenu
     /// <summary>The model the selected session talks to was read again or chosen (images of 2026-12-04: whether it sees).</summary>
     public Action? Changed { get; set; }
 
-    private bool CanChoose => _shell.ModelsPage is { CanChoose: true } && _shell.SelectedSession is { IsClosed: false };
+    private bool CanChoose => _shell.ModelsPage is { CanChoose: true } && _shell.SelectedSession is not { IsClosed: true };
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -83,12 +86,22 @@ internal sealed class ModelMenu
         bool otherSession = string.Equals(args.PropertyName, nameof(ShellViewModel.SelectedSession), StringComparison.Ordinal) && !string.Equals(_readFor, Key(), StringComparison.Ordinal);
         if (newPage || otherSession)
         {
+            // Close submenus too. A stale slider must never change a different session.
+            _sheet.Close();
+            _version++;
+            _readFor = null;
+            _choices = ModelChoices.None;
+            Show();
+            Changed?.Invoke();
             Faults.Run(() => ReadAsync(rebuild: false));
         }
     }
 
     /// <summary>Which session's model is read: the selected one's, or new sessions' when none is open or it is closed.</summary>
     private string Key() => _shell.SelectedSession is { IsClosed: false } session ? session.SessionId : string.Empty;
+
+    /// <summary>Reads the selected session's model, or the default for the chat that has not been created yet.</summary>
+    public void Refresh() => Faults.Run(() => ReadAsync(rebuild: false));
 
     private async Task ReadAsync(bool rebuild)
     {
@@ -98,18 +111,30 @@ internal sealed class ModelMenu
         }
 
         string key = Key();
-        _readFor = key;
+        int version = ++_version;
+        if (!string.Equals(_readFor, key, StringComparison.Ordinal))
+        {
+            _choices = ModelChoices.None;
+            _readFor = key;
+            Show();
+        }
         try
         {
             ModelListBody listed = await models.ReadAsync(key.Length == 0 ? null : SessionId.Parse(key), CancellationToken.None).ConfigureAwait(true);
-            if (!string.Equals(key, Key(), StringComparison.Ordinal))
+            if (!CurrentRead(key, version))
             {
                 // Another session was chosen meanwhile; its own read follows.
                 return;
             }
 
             ModelChoices before = _choices;
-            _choices = await ModelChoices.OfAsync(listed, Hosting.LocalModelServer.Plans, CancellationToken.None).ConfigureAwait(true);
+            ModelChoices choices = await ModelChoices.OfAsync(listed, Hosting.LocalModelServer.Plans, CancellationToken.None).ConfigureAwait(true);
+            if (!CurrentRead(key, version))
+            {
+                return;
+            }
+
+            _choices = choices;
             Show();
             Changed?.Invoke();
 
@@ -121,14 +146,23 @@ internal sealed class ModelMenu
         }
         catch (Exception refused) when (refused is HostCallException or IOException or ObjectDisposedException)
         {
-            // The session closed or the connection ended; the chip keeps what it said, and the next read corrects it.
+            if (CurrentRead(key, version))
+            {
+                _choices = ModelChoices.None with { Problem = "Could not read the current model. Reopen this menu to retry. " + refused.Message };
+                Show();
+                Changed?.Invoke();
+                if (rebuild)
+                {
+                    _sheet.Rebuild();
+                }
+            }
         }
     }
 
     /// <summary>The chip: the model's name, and the level in a muted word after it where the model has levels.</summary>
     private void Show()
     {
-        string label = Status ?? (_choices.Current is not null ? _choices.Label : _shell.ModelsPage?.Profiles.FirstOrDefault(static card => card.InUse)?.ShownModel ?? "No model");
+        string label = Status ?? (!Read ? "Loading model…" : _choices is { InUse: null, Problem: not null } ? "Check model" : _choices.Label);
         // A model whose thinking is a plain on and off says "Thinking" while it is on, and nothing while it is off: "On" alone
         // beside a model's name says nothing (the session view of 2026-12-03).
         string effort = Status is not null ? string.Empty
@@ -146,6 +180,9 @@ internal sealed class ModelMenu
     {
         var page = new StackPanel();
         bool canChoose = CanChoose;
+        string target = Key();
+        var pages = new ModelMenuPages(_sheet, _choices, (id, effort) => Faults.Run(() => ChooseAsync(target, id, effort)),
+            enabled => Faults.Run(() => SetUltraAsync(target, enabled)));
         foreach (TextBlock note in Notes())
         {
             page.Children.Add(note);
@@ -156,9 +193,9 @@ internal sealed class ModelMenu
         {
             ModelChoice choice = main[index];
             MenuRow row = MenuRow.Choice(choice.Name, choice.Where, choice.InUse, (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), choice.AutomationId, choice.AccessibleName);
-            row.IsEnabled = canChoose;
+            row.IsEnabled = canChoose && !_choices.FixedForNewChats;
             string id = choice.Id;
-            row.Run = () => _sheet.Close(() => Faults.Run(() => ChooseAsync(id, effort: null)));
+            row.Run = () => _sheet.Close(() => Faults.Run(() => ChooseAsync(target, id, effort: null)));
             page.Children.Add(row);
         }
 
@@ -174,25 +211,25 @@ internal sealed class ModelMenu
         {
             MenuRow effort = MenuRow.Opener("Effort", _choices.EffortLabel, "composer.model.effort", "Effort: " + _choices.EffortLabel);
             effort.IsEnabled = canChoose;
-            effort.Run = () => _sheet.Push(EffortPage());
+            effort.Run = () => _sheet.Push(pages.EffortPage(canChoose));
             page.Children.Add(effort);
         }
         else if (toggle)
         {
-            page.Children.Add(ThinkingSwitch(canChoose));
+            page.Children.Add(pages.ThinkingSwitch(canChoose));
         }
 
         if (_choices.Current is { Ultra: true } && _shell.SelectedSession is { IsClosed: false } session)
         {
             // Ultra (the owner's decision of 2026-12-03): only where the model offers it, never greyed out where it does not.
             page.Children.Add(MenuRow.Rule());
-            page.Children.Add(UltraSwitch(session, canChoose));
+            page.Children.Add(pages.UltraSwitch(session, canChoose));
         }
 
         if (more.Count > 0)
         {
             MenuRow opener = MenuRow.Opener("More models", string.Empty, "composer.model.more", "More models");
-            opener.Run = () => _sheet.Push(MorePage(more, canChoose));
+            opener.Run = () => _sheet.Push(pages.MorePage(more, canChoose && !_choices.FixedForNewChats));
             page.Children.Add(opener);
         }
 
@@ -214,6 +251,14 @@ internal sealed class ModelMenu
     private List<TextBlock> Notes()
     {
         var notes = new List<TextBlock>();
+        if (_shell.SelectedSession is null)
+        {
+            string note = _choices.FixedForNewChats
+                ? "AG1S_PROVIDER sets the model for new chats. You can switch models after the first message. To change the default, clear that setting and restart the background service."
+                : "These choices set the defaults for new chats.";
+            notes.Add(MenuRow.Note(note, "composer.model.defaults"));
+        }
+
         if (LocalProblem is { } local)
         {
             notes.Add(MenuRow.Note(local, "composer.model.problem"));
@@ -241,176 +286,65 @@ internal sealed class ModelMenu
         return notes;
     }
 
-    /// <summary>The effort popover, in place of the menu: the level's name over the model's, the slider, and its two ends in words.</summary>
-    private StackPanel EffortPage()
-    {
-        ReasoningLevels reasoning = _choices.Reasoning;
-        string model = _choices.Label;
-        var slider = new EffortSlider([.. reasoning.Levels.Select(static level => level.Label)], _choices.EffortIndex) { IsEnabled = CanChoose };
-        AutomationProperties.SetAutomationId(slider, "composer.model.effort.slider");
-        AutomationProperties.SetName(slider, "Effort for " + model);
-        TextBlock level = MenuRow.Text(slider.ValueText, "Ag1TextUiMedium", "Ag1ForegroundBrush");
-        level.FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["Ag1InterfaceFontSemiBold"];
-        level.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        level.HorizontalAlignment = HorizontalAlignment.Center;
-        AutomationProperties.SetAutomationId(level, "composer.model.effort.level");
-        AutomationProperties.SetLiveSetting(level, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        TextBlock name = MenuRow.Text(model, "Ag1TextCaption", "Ag1SubtleForegroundBrush");
-        name.HorizontalAlignment = HorizontalAlignment.Center;
-        var heading = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        heading.Children.Add(level);
-        heading.Children.Add(name);
-        var ends = new Grid();
-        ends.Children.Add(MenuRow.Text("Faster", "Ag1TextCaption", "Ag1SubtleForegroundBrush"));
-        TextBlock longer = MenuRow.Text("Thinks longer", "Ag1TextCaption", "Ag1SubtleForegroundBrush");
-        longer.HorizontalAlignment = HorizontalAlignment.Right;
-        ends.Children.Add(longer);
-        var page = new StackPanel { Spacing = 12, Padding = new Thickness(12, 8, 12, 4), Tag = slider };
-        AutomationProperties.SetName(page, "Effort");
-        page.Children.Add(heading);
-        page.Children.Add(slider);
-        page.Children.Add(ends);
-        slider.Moved += _ => level.Text = slider.ValueText;
-        slider.Committed += index =>
-        {
-            string key = reasoning.Levels[index].Key;
-            if (_choices.InUse is { } profile && !string.Equals(key, _choices.Effort, StringComparison.Ordinal))
-            {
-                Faults.Run(() => ChooseAsync(profile, key));
-            }
-        };
-        slider.KeyDown += (_, args) =>
-        {
-            if (args.Key == Windows.System.VirtualKey.Back)
-            {
-                _sheet.Pop();
-                args.Handled = true;
-            }
-        };
-        return page;
-    }
-
-    /// <summary>The page of the models not listed at the top, grouped by provider, with a row back.</summary>
-    private StackPanel MorePage(IReadOnlyList<(string Provider, IReadOnlyList<ModelChoice> Models)> more, bool canChoose)
-    {
-        var page = new StackPanel();
-        MenuRow back = MenuRow.Back("More models", "composer.model.more.back");
-        back.Run = _sheet.Pop;
-        page.Children.Add(back);
-        foreach ((string provider, IReadOnlyList<ModelChoice> models) in more)
-        {
-            page.Children.Add(MenuRow.Heading(provider));
-            foreach (ModelChoice choice in models)
-            {
-                MenuRow row = MenuRow.Choice(choice.Name, string.Empty, choice.InUse, string.Empty, choice.AutomationId, choice.AccessibleName);
-                row.IsEnabled = canChoose;
-                string id = choice.Id;
-                row.Run = () => _sheet.Close(() => Faults.Run(() => ChooseAsync(id, effort: null)));
-                page.Children.Add(row);
-            }
-        }
-
-        return page;
-    }
-
-    /// <summary>For a model whose thinking is a plain on and off: a row with a switch, which sends the level it turns to.</summary>
-    private Grid ThinkingSwitch(bool canChoose)
-    {
-        ReasoningLevels reasoning = _choices.Reasoning;
-        var toggle = new ToggleSwitch
-        {
-            Style = (Style)Application.Current.Resources["Ag1Switch"],
-            IsOn = _choices.EffortIndex == 1,
-            IsEnabled = canChoose,
-            OnContent = string.Empty,
-            OffContent = string.Empty,
-            HorizontalAlignment = HorizontalAlignment.Right,
-        };
-        AutomationProperties.SetAutomationId(toggle, "composer.model.thinking");
-        AutomationProperties.SetName(toggle, "Thinking");
-        toggle.Toggled += (_, _) =>
-        {
-            if (_choices.InUse is { } profile)
-            {
-                string key = reasoning.Levels[toggle.IsOn ? 1 : 0].Key;
-                Faults.Run(() => ChooseAsync(profile, key));
-            }
-        };
-        var row = new Grid { Height = 32, Padding = new Thickness(12, 0, 8, 0) };
-        row.Children.Add(MenuRow.Text("Thinking", "Ag1TextUi", "Ag1ForegroundBrush"));
-        row.Children.Add(toggle);
-        return row;
-    }
-
-    /// <summary>The Ultra switch: several agents plan, build and check the session's next turns; its one line of what it costs.</summary>
-    private StackPanel UltraSwitch(SessionItem session, bool canChoose)
-    {
-        var toggle = new ToggleSwitch
-        {
-            Style = (Style)Application.Current.Resources["Ag1Switch"],
-            IsOn = session.Facts.Ultra,
-            IsEnabled = canChoose,
-            OnContent = string.Empty,
-            OffContent = string.Empty,
-            HorizontalAlignment = HorizontalAlignment.Right,
-        };
-        AutomationProperties.SetAutomationId(toggle, "composer.model.ultra");
-        AutomationProperties.SetName(toggle, "Ultra: several agents plan, build and check the work. Uses more of your model.");
-        string id = session.SessionId;
-        toggle.Toggled += (_, _) => Faults.Run(() => _shell.Care.SetUltraAsync(id, toggle.IsOn));
-        var row = new Grid { Height = 32, Padding = new Thickness(12, 0, 8, 0) };
-        row.Children.Add(MenuRow.Text("Ultra", "Ag1TextUi", "Ag1ForegroundBrush"));
-        row.Children.Add(toggle);
-        TextBlock helper = MenuRow.Text("Several agents plan, build and check the work. Uses more of your model.", "Ag1TextCaption", "Ag1MutedForegroundBrush");
-        helper.TextWrapping = TextWrapping.Wrap;
-        helper.Margin = new Thickness(12, 0, 12, 8);
-        var block = new StackPanel();
-        block.Children.Add(row);
-        block.Children.Add(helper);
-        return block;
-    }
-
     /// <summary>1 to 9 choose the listed models while the menu is open.</summary>
     private bool Number(string key)
     {
-        if (KeySteps.Number(key) is not int index || index >= _choices.Main.Count || !CanChoose)
+        if (KeySteps.Number(key) is not int index || index >= _choices.Main.Count || !CanChoose || _choices.FixedForNewChats)
         {
             return false;
         }
 
+        string target = Key();
         string id = _choices.Main[index].Id;
-        _sheet.Close(() => Faults.Run(() => ChooseAsync(id, effort: null)));
+        _sheet.Close(() => Faults.Run(() => ChooseAsync(target, id, effort: null)));
         return true;
     }
 
-    /// <summary>Chooses <paramref name="profile"/> and <paramref name="effort"/> for the selected session through <c>model.set</c>.</summary>
-    private async Task ChooseAsync(string profile, string? effort)
+    private bool CanApply(string target) => CanChoose && string.Equals(target, Key(), StringComparison.Ordinal) && string.Equals(target, _readFor, StringComparison.Ordinal);
+
+    private async Task SetUltraAsync(string target, bool enabled)
     {
-        if (_shell.ModelsPage is not { } models || _shell.SelectedSession is not { IsClosed: false } session)
+        if (CanApply(target) && target.Length > 0 && _choices.Current is { Ultra: true } && !await _shell.Care.SetUltraAsync(target, enabled).ConfigureAwait(true) && CanApply(target))
+        {
+            _sheet.Rebuild();
+        }
+    }
+
+    private async Task ChooseAsync(string key, string profile, string? effort)
+    {
+        if (!CanApply(key) || _shell.ModelsPage is not { } models || (effort is null && _choices.FixedForNewChats)
+            || (effort is not null && (!string.Equals(profile, _choices.InUse, StringComparison.Ordinal) || string.Equals(effort, _choices.Effort, StringComparison.Ordinal))))
         {
             return;
         }
 
+        int version = ++_version;
         try
         {
-            ModelListBody listed = await models.UseAsync(profile, SessionId.Parse(session.SessionId), effort, CancellationToken.None).ConfigureAwait(true);
-            if (string.Equals(Key(), session.SessionId, StringComparison.Ordinal))
+            SessionId? session = key.Length == 0 ? null : SessionId.Parse(key);
+            ModelListBody listed = await models.UseAsync(profile, session, effort, CancellationToken.None).ConfigureAwait(true);
+            if (!CurrentRead(key, version))
             {
-                _choices = await ModelChoices.OfAsync(listed, Hosting.LocalModelServer.Plans, CancellationToken.None).ConfigureAwait(true);
+                return;
+            }
+
+            ModelChoices choices = await ModelChoices.OfAsync(listed, Hosting.LocalModelServer.Plans, CancellationToken.None).ConfigureAwait(true);
+            if (CurrentRead(key, version))
+            {
+                _choices = choices;
                 Show();
                 Changed?.Invoke();
-
-                // Choosing the model on this PC starts its server at once, so it is loading while the message is written.
                 MenuOpened?.Invoke();
             }
         }
-        catch (HostCallException refused)
+        catch (Exception failed) when (failed is HostCallException or IOException or ObjectDisposedException)
         {
-            PickerMenus.Refused(_parts.ModelButton, "The model was not changed.", refused.Message);
-        }
-        catch (Exception ended) when (ended is IOException or ObjectDisposedException)
-        {
-            PickerMenus.Refused(_parts.ModelButton, "The model was not changed.", "The connection to the background service ended before it answered.");
+            if (CurrentRead(key, version))
+            {
+                _sheet.Close();
+                PickerMenus.Refused(_parts.ModelButton, "Could not confirm the model choice. Checking it again.", failed.Message);
+                await ReadAsync(rebuild: true).ConfigureAwait(true);
+            }
         }
     }
 }

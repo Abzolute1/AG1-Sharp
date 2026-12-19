@@ -90,9 +90,16 @@ internal sealed class JobTool : ITool
             throw new ToolException(ErrorCodes.ToolArgumentsInvalid, "A job runs in the write tier only.");
         }
 
-        if (context.Config.Tier != ContainmentTier.HostControl && SandboxHints.IsNetworkCommand(call.Command ?? string.Empty))
+        if (context.Config.Tier != ContainmentTier.HostControl && CommandRequirements.IsNetworkCommand(call.Command ?? string.Empty))
         {
             const string message = "A background job has no network and is never run again with the user's rights, so this command was not started. Run it with shell.";
+            var data = new JobData("start", call.JobId!, "blocked", Pid: null, ExitCode: null, OutputBytes: 0, Tail: message);
+            return ToolOutcome.Failed(new ToolFailure(ErrorCodes.ToolHostFailed.Value, ErrorCodes.ToolHostFailed.Class, message), data: ToolJson.WriteData(data));
+        }
+
+        if (context.Config.Tier != ContainmentTier.HostControl && CommandRequirements.IsDotnetBuildThatNeedsHostControl(call.Command ?? string.Empty))
+        {
+            const string message = "The sandbox cannot start parallel MSBuild workers. Add -m:1 to the build command and start the job again.";
             var data = new JobData("start", call.JobId!, "blocked", Pid: null, ExitCode: null, OutputBytes: 0, Tail: message);
             return ToolOutcome.Failed(new ToolFailure(ErrorCodes.ToolHostFailed.Value, ErrorCodes.ToolHostFailed.Class, message), data: ToolJson.WriteData(data));
         }
@@ -102,6 +109,12 @@ internal sealed class JobTool : ITool
             const string message = "AG1 does not start a background shell job that stops or kills operating-system processes; nothing was started. Use job action stop with the jobId of the AG1 background command that needs to end.";
             var data = new JobData("start", call.JobId!, "blocked", Pid: null, ExitCode: null, OutputBytes: 0, Tail: message);
             return ToolOutcome.Failed(new ToolFailure(ErrorCodes.ProcessControlRefused.Value, ErrorCodes.ProcessControlRefused.Class, message), data: ToolJson.WriteData(data));
+        }
+
+        if (context.Config.Tier == ContainmentTier.HostControl && HostControlShellPolicy.Refusal(call.Command ?? string.Empty) is { } safety)
+        {
+            var data = new JobData("start", call.JobId!, "blocked", Pid: null, ExitCode: null, OutputBytes: 0, Tail: safety);
+            return ToolOutcome.Failed(new ToolFailure(ErrorCodes.HostControlSafetyRefused.Value, ErrorCodes.HostControlSafetyRefused.Class, safety), data: ToolJson.WriteData(data));
         }
 
         string shell = call.Shell ?? ShellInvocation.PowerShell;

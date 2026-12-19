@@ -54,6 +54,9 @@ public static class ToolLimits
     /// <summary>How much of the end of a command's output its receipt keeps: 64 KiB.</summary>
     public const int ShellTailBytes = 64 * 1024;
 
-    /// <summary>The most output one command may produce before it is stopped: 64 MiB.</summary>
-    public const long ShellOutputLimitBytes = 64L * 1024 * 1024;
+    /// <summary>
+    /// The most output one command may produce before it is stopped: 8 MiB. This returns control promptly when a
+    /// broken command repeats an error, while still leaving ample room for useful build and diagnostic output.
+    /// </summary>
+    public const long ShellOutputLimitBytes = 8L * 1024 * 1024;
 }

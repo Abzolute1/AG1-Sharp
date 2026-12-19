@@ -19,6 +19,7 @@ namespace Ag1.Host.GitHub;
 /// first one's tokens. A token the owner pasted since is never overwritten. When the refresh token itself has ended, the connection says
 /// so and nothing is renewed. No token is ever written to a file or a log.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "Host-lifetime async semaphore. No wait handle is created and renewal tasks may outlive their callers.")]
 internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore secrets, ISecretVault vault, IEgressClient egress, IUserPrograms programs, Func<string, string?> find, TimeProvider time)
 {
     /// <summary>The vault's name for the refresh token.</summary>
@@ -28,7 +29,13 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
     public static readonly TimeSpan Early = TimeSpan.FromMinutes(5);
 
     private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _commit = new(1, 1);
     private Task<bool>? _renewing;
+    private int _renewingAt;
+    private int _account;
+    private int _lastSignIn;
+
+    public int Account => Volatile.Read(ref _account);
     private int _generation;
 
     /// <summary>Told when renewing failed and the owner must connect again; the Host sends <c>github.changed</c>.</summary>
@@ -57,14 +64,15 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
         {
             if (Generation != seen)
             {
-                return Task.FromResult(true);
+                return Task.FromResult(store.Connection is not null && seen >= Volatile.Read(ref _lastSignIn));
             }
 
             // One renewal at a time; a caller that comes while one runs waits for it and takes its outcome. The renewal itself is not
             // cancelled by any one caller, since the others wait for it; each caller stops waiting when its own token is cancelled.
-            if (_renewing is not { IsCompleted: false })
+            if (_renewingAt != seen || _renewing is not { IsCompleted: false })
             {
-                _renewing = RenewOnceAsync();
+                _renewingAt = seen;
+                _renewing = RenewOnceAsync(seen);
             }
 
             renewing = _renewing;
@@ -73,33 +81,97 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
         return renewing.WaitAsync(cancellationToken);
     }
 
-    private async Task<bool> RenewOnceAsync()
+    private async Task<bool> RenewOnceAsync(int seen)
     {
         await Task.Yield();
-        if (store.Connection is not { } connection || !await KeptAsync(connection, CancellationToken.None).ConfigureAwait(false))
+        if (store.Connection is not { } connection || Generation != seen || !await KeptAsync(connection, CancellationToken.None).ConfigureAwait(false))
         {
             return false;
         }
 
-        bool renewed = connection.Way switch
+        return connection.Way switch
         {
-            GitHubWays.Device => await RefreshAsync(connection, CancellationToken.None).ConfigureAwait(false),
-            GitHubWays.Cli => await RereadAsync(connection, CancellationToken.None).ConfigureAwait(false),
+            GitHubWays.Device => await RefreshAsync(connection, seen, CancellationToken.None).ConfigureAwait(false),
+            GitHubWays.Cli => await RereadAsync(connection, seen, CancellationToken.None).ConfigureAwait(false),
             _ => false,
         };
-        if (renewed)
-        {
-            Interlocked.Increment(ref _generation);
-        }
-
-        return renewed;
     }
 
-    /// <summary>Keeps <paramref name="access"/> and, for an expiring sign-in, <paramref name="refresh"/>; the refresh token first, so a pair is never half old.</summary>
-    /// <returns>The start of the access token's digest, which the connection records.</returns>
-    public async Task<string> KeepAsync(char[] access, char[]? refresh, CancellationToken cancellationToken)
+    // Never wait on GitHub or gh while holding the commit lock. Recheck the exact
+    // credential after the round trip and serialize the vault and metadata writes.
+    public async Task<bool> CommitAsync(int seen, GitHubConnection? previous, GitHubConnection next, char[] access, char[]? refresh, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(access);
+        await _commit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (Generation != seen || (previous is not null &&
+                (!string.Equals(store.Connection?.TokenDigest, previous.TokenDigest, StringComparison.Ordinal) || !await KeptAsync(previous, cancellationToken).ConfigureAwait(false))))
+            {
+                return false;
+            }
+
+            // A refresh and an access token are one local identity. Retain the old pair
+            // only in disposable memory until the new metadata has reached disk.
+            using SecretValue? oldAccess = await vault.TryGetAsync(GitHubApi.SecretRef, cancellationToken).ConfigureAwait(false);
+            using SecretValue? oldRefresh = await vault.TryGetAsync(RefreshRef, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await WriteAsync(access, refresh, CancellationToken.None).ConfigureAwait(false);
+                store.Keep(next);
+            }
+            catch (Exception failed)
+            {
+                bool restored = await RestoreAsync(GitHubApi.SecretRef, oldAccess).ConfigureAwait(false);
+                restored &= await RestoreAsync(RefreshRef, oldRefresh).ConfigureAwait(false);
+                if (!restored)
+                {
+                    Interlocked.Increment(ref _account);
+                    Volatile.Write(ref _lastSignIn, Interlocked.Increment(ref _generation));
+                    throw new Ag1Exception(ErrorCodes.VaultFailed, "GitHub sign-in failed and the vault could not restore the previous credentials. Reconnect GitHub before using it.", failed);
+                }
+
+                throw;
+            }
+
+            if (previous is null)
+            {
+                Interlocked.Increment(ref _account);
+                Volatile.Write(ref _lastSignIn, seen + 1);
+            }
+
+            Interlocked.Increment(ref _generation);
+            return true;
+        }
+        finally
+        {
+            _commit.Release();
+        }
+    }
+
+    private async Task<bool> RestoreAsync(string reference, SecretValue? prior)
+    {
+        try
+        {
+            if (prior is null)
+            {
+                _ = await secrets.DeleteAsync(SecretNames.ProviderKind, reference, CancellationToken.None).ConfigureAwait(false);
+            }
+            else
+            {
+                _ = await secrets.SetAsync(SecretNames.ProviderKind, reference, prior, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+        catch (Exception failure) when (failure is Ag1Exception or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private async Task WriteAsync(char[] access, char[]? refresh, CancellationToken cancellationToken)
+    {
         if (refresh is not null)
         {
             using var held = new SecretValue(refresh);
@@ -114,17 +186,24 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
         {
             _ = await secrets.SetAsync(SecretNames.ProviderKind, GitHubApi.SecretRef, value, cancellationToken).ConfigureAwait(false);
         }
-
-        Interlocked.Increment(ref _generation);
-        return Digest(access);
     }
 
     /// <summary>Deletes both tokens.</summary>
     public async Task ForgetAsync(CancellationToken cancellationToken)
     {
-        _ = await secrets.DeleteAsync(SecretNames.ProviderKind, GitHubApi.SecretRef, cancellationToken).ConfigureAwait(false);
-        _ = await secrets.DeleteAsync(SecretNames.ProviderKind, RefreshRef, cancellationToken).ConfigureAwait(false);
-        Interlocked.Increment(ref _generation);
+        await _commit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            Interlocked.Increment(ref _account);
+            Volatile.Write(ref _lastSignIn, Interlocked.Increment(ref _generation));
+            _ = await secrets.DeleteAsync(SecretNames.ProviderKind, GitHubApi.SecretRef, CancellationToken.None).ConfigureAwait(false);
+            _ = await secrets.DeleteAsync(SecretNames.ProviderKind, RefreshRef, CancellationToken.None).ConfigureAwait(false);
+            store.Keep(null);
+        }
+        finally
+        {
+            _commit.Release();
+        }
     }
 
     /// <summary>Whether the vault's access token is the one AG1 Sharp kept, not one the owner pasted since.</summary>
@@ -153,7 +232,7 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
     public static DateTimeOffset? Parse(string? text) =>
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset at) ? at : null;
 
-    private async Task<bool> RefreshAsync(GitHubConnection connection, CancellationToken cancellationToken)
+    private async Task<bool> RefreshAsync(GitHubConnection connection, int seen, CancellationToken cancellationToken)
     {
         string? clientId = connection.ClientId ?? store.ClientId;
         if (clientId is null || Parse(connection.RefreshExpiresAt) is { } ends && ends <= time.GetUtcNow())
@@ -202,16 +281,15 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
 
         try
         {
-            string digest = await KeepAsync(access, issued.Refresh, cancellationToken).ConfigureAwait(false);
+            string digest = Digest(access);
             DateTimeOffset now = time.GetUtcNow();
-            store.Keep(connection with
+            return await CommitAsync(seen, connection, connection with
             {
                 Problem = null,
                 TokenDigest = digest,
                 AccessExpiresAt = issued.AccessSeconds is { } lasts ? Iso(now.AddSeconds(lasts)) : null,
                 RefreshExpiresAt = issued.RefreshSeconds is { } stays ? Iso(now.AddSeconds(stays)) : connection.RefreshExpiresAt,
-            });
-            return true;
+            }, access, issued.Refresh, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -219,7 +297,7 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
         }
     }
 
-    private async Task<bool> RereadAsync(GitHubConnection connection, CancellationToken cancellationToken)
+    private async Task<bool> RereadAsync(GitHubConnection connection, int seen, CancellationToken cancellationToken)
     {
         if (find("gh.exe") is not { } gh || !WorkspaceId.TryParse(connection.CliWorkspace, out WorkspaceId workspace))
         {
@@ -244,9 +322,7 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
                 return false;
             }
 
-            _ = await KeepAsync(token, null, cancellationToken).ConfigureAwait(false);
-            store.Keep(connection with { Problem = null, TokenDigest = digest });
-            return true;
+            return await CommitAsync(seen, connection, connection with { Problem = null, TokenDigest = digest }, token, null, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -256,8 +332,10 @@ internal sealed class GitHubTokens(GitHubConnectionStore store, ISecretStore sec
 
     private void SignedOut(GitHubConnection connection, string why)
     {
-        store.Keep(connection with { Problem = why });
-        Changed?.Invoke(GitHubChanges.Connected);
+        if (store.TryUpdate(connection, connection with { Problem = why }))
+        {
+            Changed?.Invoke(GitHubChanges.Connected);
+        }
     }
 
     /// <summary>The refresh form; null when the refresh token is not the letters, digits and underscores GitHub's tokens are made of.</summary>

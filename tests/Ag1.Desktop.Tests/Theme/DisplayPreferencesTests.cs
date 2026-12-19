@@ -14,6 +14,20 @@ public sealed class DisplayPreferencesTests : IDisposable
     public void Dispose() => TestManifest.DeleteFolder(_folder);
 
     [Fact]
+    public void A_failed_save_is_reported_and_a_retry_persists_the_preference()
+    {
+        string file = DisplayPreferences.FileIn(_folder);
+        DisplayPreferences preferences = DisplayPreferences.Load(file);
+        Directory.CreateDirectory(file);
+        preferences.HideFromCapture = true;
+        Assert.True(preferences.SaveFailed);
+        Directory.Delete(file);
+        preferences.PanelOpen = true;
+        Assert.False(preferences.SaveFailed);
+        Assert.True(DisplayPreferences.Load(file).HideFromCapture);
+    }
+
+    [Fact]
     public void A_chosen_theme_is_kept_and_read_back()
     {
         string file = DisplayPreferences.FileIn(_folder);

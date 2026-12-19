@@ -170,7 +170,10 @@ internal static class Timeline
                     Bump(_retryCodes, retry.Code);
                     Add(New(stored, TimelineKinds.Retry, string.Create(CultureInfo.InvariantCulture, $"request {Where(retry.TurnId, retry.Request)} failed ({Camel(retry.Class.ToString())} {retry.Code}); attempt {retry.Attempt} after {Durations.Text(retry.DelayMs)}"), retry.TurnId, retry.Request) with
                     {
-                        Attempt = retry.Attempt, DelayMs = retry.DelayMs, ErrorClass = Camel(retry.Class.ToString()), Code = retry.Code,
+                        Attempt = retry.Attempt,
+                        DelayMs = retry.DelayMs,
+                        ErrorClass = Camel(retry.Class.ToString()),
+                        Code = retry.Code,
                     });
                     break;
                 case TurnEnded ended:
@@ -241,7 +244,9 @@ internal static class Timeline
             long took = Math.Max(0, (long)(stored.OccurredUtc - at).TotalMilliseconds);
             Add(New(stored, TimelineKinds.TurnEnded, string.Create(CultureInfo.InvariantCulture, $"turn {number} ended {outcome} after {Durations.Text(took)} and {requests} request{(requests == 1 ? string.Empty : "s")}: {Why(ended.Outcome)}"), ended.TurnId) with
             {
-                DurationMs = took, Outcome = outcome, Requests = requests,
+                DurationMs = took,
+                Outcome = outcome,
+                Requests = requests,
             });
         }
 
@@ -253,7 +258,10 @@ internal static class Timeline
             string lost = rebased.Rewrite is { } rewrite ? string.Create(CultureInfo.InvariantCulture, $"; about {N(rewrite.CacheLostTokens)} tokens the cache lost ({Camel(rewrite.Trigger.ToString())})") : string.Empty;
             Add(New(stored, TimelineKinds.Rebased, string.Create(CultureInfo.InvariantCulture, $"request {Where(rebased.TurnId, rebased.Request)} rewrites what was sent ({reason}): history {N(rebased.TokensBefore)} > {N(rebased.TokensAfter)} tokens, {rebased.FirstChangedIndex} messages unchanged{lost}"), rebased.TurnId, rebased.Request) with
             {
-                Reason = reason, TokensBefore = rebased.TokensBefore, TokensAfter = rebased.TokensAfter, CacheLostTokens = rebased.Rewrite?.CacheLostTokens,
+                Reason = reason,
+                TokensBefore = rebased.TokensBefore,
+                TokensAfter = rebased.TokensAfter,
+                CacheLostTokens = rebased.Rewrite?.CacheLostTokens,
             });
         }
 
@@ -278,6 +286,7 @@ internal static class Timeline
                 GoalCommitRejected rejected => (TimelineKinds.GoalCommitRejected, $"goal's completion refused ({Camel(rejected.Reason.ToString())}): back at work", Camel(rejected.Reason.ToString())),
                 GoalStalled stalled => (TimelineKinds.GoalStalled, "goal stalled: " + GoalStates.Reason(Camel(stalled.Reason.ToString())) + (stalled.Needed is { } needed ? $" (its next request needed {N(needed)} tokens)" : string.Empty), Camel(stalled.Reason.ToString())),
                 GoalResumed resumed => (TimelineKinds.GoalResumed, "goal resumed by the owner" + (resumed.Budgets is null ? string.Empty : ", with new limits"), null),
+                GoalPaused { ContinuationRefused: true } => (TimelineKinds.GoalPaused, "goal paused because the next automatic turn could not start", null),
                 GoalPaused => (TimelineKinds.GoalPaused, "goal paused by the owner", null),
                 GoalReviewAccepted => (TimelineKinds.GoalReviewAccepted, "goal accepted by the owner's review: completed", null),
                 GoalReviewReturned => (TimelineKinds.GoalReviewReturned, "goal returned to the work by the owner's review", null),

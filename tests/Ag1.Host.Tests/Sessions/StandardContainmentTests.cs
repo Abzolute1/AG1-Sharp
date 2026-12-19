@@ -42,16 +42,28 @@ public sealed class StandardContainmentTests
         Assert.Equal(Domain.StateMachines.AuthorizationBasis.Policy, Assert.Single(events.OfType<OpAuthorized>(), authorized => authorized.OperationId == shellOperation).Basis);
     }
 
-    [Fact]
-    public async Task In_standard_a_command_the_sandbox_blocked_runs_with_the_user_s_rights_after_one_yes_and_not_before()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task In_standard_a_blocked_command_runs_with_the_user_s_rights_once_only_after_explicit_approval(bool approve)
     {
         await using HostBench bench = await HostBench.StartAsync();
         string root = bench.NewDirectory();
-        TestClient owner = (await bench.ConnectAsync()).ApproveEverything();
+        TestClient owner = await bench.ConnectAsync();
+        string marker = Path.Combine(root, "ran-as-user.txt");
+        bool? ranBeforeAnswer = null;
+        owner.OnApproval = asked =>
+        {
+            ranBeforeAnswer = File.Exists(marker);
+            return approve
+                ? new ApprovalAnswerBody(asked.ApprovalId, asked.ActionDigest, ApprovalDecision.Approve, asked.DisplayDigests())
+                : new ApprovalAnswerBody(asked.ApprovalId, asked.ActionDigest, ApprovalDecision.Deny);
+        };
+
         WorkspaceInfoBody workspace = await owner.GrantAsync(root);
 
         // The output a restore without network prints: the sandbox's hint names the network, which the user's own rights have.
-        const string Command = "if ($env:AG1S_TIER -eq 'T4') { Set-Content -LiteralPath ran-as-user.txt -Value x; 'ok' } else { 'error NU1301: Unable to load the service index'; exit 1 }";
+        const string Command = "if ($env:AG1S_TIER -eq 'T4') { Add-Content -LiteralPath ran-as-user.txt -Value x; 'ok' } else { 'error NU1301: Unable to load the service index'; exit 1 }";
         string transcript = HostBench.Script(ModelScript.Call(("c1", "shell", "{\"command\":\"" + Command.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"}")), ModelScript.Say("Done."));
         SessionInfoBody session = await owner.CreateSessionAsync(workspace.WorkspaceId, transcript);
 
@@ -61,8 +73,17 @@ public sealed class StandardContainmentTests
         ApprovalRequestedBody asked = Assert.Single(owner.EventsOf<ApprovalRequestedBody>(UiMethods.ApprovalRequested));
         Assert.Equal(TurnOutcome.EndTurn, result.Outcome);
         Assert.Equal(("shell", ContainmentTier.HostControl, Domain.Policy.AskReason.FullRights), (asked.Tool, asked.Tier, Assert.Single(asked.Reasons)));
-        Assert.True(File.Exists(Path.Combine(root, "ran-as-user.txt")));
-        Assert.Contains(events.OfType<ContainmentLaunched>(), static launched => launched.Tier == ContainmentTier.HostControl && launched.CapabilitySids.Count == 0);
+        Assert.False(ranBeforeAnswer);
+        ContainmentLaunched[] replays = [.. events.OfType<ContainmentLaunched>().Where(static launched => launched.Tier == ContainmentTier.HostControl)];
+        if (!approve)
+        {
+            Assert.Empty(replays);
+            Assert.False(File.Exists(marker));
+            return;
+        }
+
+        Assert.Empty(Assert.Single(replays).CapabilitySids);
+        Assert.Equal(["x"], await File.ReadAllLinesAsync(marker, TestContext.Current.CancellationToken));
 
         var conversations = new ConversationReader(bench.Reader, bench.Blobs, ToolCatalog.CreateDefault());
         ConversationCallBody shown = Assert.Single(Assert.Single((await conversations.ReadAsync(new ConversationReadBody(session.SessionId, 1), TestContext.Current.CancellationToken)).Turns).Answers.SelectMany(static answer => answer.Calls ?? []));

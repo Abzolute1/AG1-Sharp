@@ -1,16 +1,21 @@
 # AG1 Sharp
 
-AG1 Sharp is a Windows-native coding agent harness written in C#/.NET. It treats the model as untrusted: every action
-the model asks for is journaled before it runs, authorised by a single-use ticket, and executed inside an
-operating-system sandbox.
+AG1 Sharp is a Windows coding agent built with C# and .NET. Its WinUI 3 app and command-line client,
+`ag1s`, share sessions through a background service called the Host. The Host checks tool requests
+against your permissions and records actions in a session journal.
 
-It works with a provider's API (Anthropic, OpenAI, Google, xAI, DeepSeek, Mistral, Moonshot, OpenRouter, or any
-OpenAI-compatible server) or with a local model (llama.cpp, Ollama, LM Studio, vLLM, or a model file the app runs
-itself). It has a WinUI 3 desktop app and a command-line client, `ag1s`; both talk to the same background Host and see
-the same sessions. It also supports MCP servers and web search and fetch.
+Choose a local model using llama.cpp, Ollama, LM Studio or vLLM, or run a GGUF file from the app. You
+can also connect Anthropic, OpenAI, Google, xAI, DeepSeek, Mistral, Moonshot, OpenRouter or an
+OpenAI-compatible endpoint. GitHub, MCP servers, web tools and preview are optional.
 
-- User guide: `docs/user-guide.md`
-- Website: https://znapfile.com
+**Standard** runs ordinary commands in a Windows sandbox. You can approve a blocked command to run with
+your Windows account permissions. **Locked down** keeps shell commands in the sandbox. **Full access** can
+start shell commands and background jobs directly with your account permissions, including network access.
+Use it only with projects and tools you trust. [Read about access levels](docs/user-guide.md#how-much-it-may-do-without-asking).
+
+- [User guide](docs/user-guide.md)
+- [Download for Windows](https://znapfile.com/)
+- [Releases and checksums](https://github.com/Abzolute1/AG1-Sharp/releases)
 
 ## Requirements
 
@@ -24,13 +29,20 @@ To build from source you also need:
 
 ## Install
 
-From a release: download `AG1Sharp-Setup.exe` from the Releases page and run it, or download the release zip, extract
-it and run `ag1s-setup.exe`.
+Download **AG1Sharp-Setup.exe** and **SHA256SUMS.txt** from the same
+[release](https://github.com/Abzolute1/AG1-Sharp/releases). The installer is unsigned.
+Compare the SHA-256 before opening it. In the download folder, run
 
-From source: `build/Install-Local.ps1` builds a release and installs it, then checks the result: the files, the
-Start-menu entry, the `PATH` and that `ag1s --version` names the commit just built.
+```powershell
+Get-FileHash .\AG1Sharp-Setup.exe -Algorithm SHA256
+```
 
-The user guide, `docs/user-guide.md`, covers installing, removing, choosing a model and working with the app.
+The result should match the entry for the installer. If it differs, stop and download the file again.
+You can also extract the release ZIP after checking its hash and run `ag1s-setup.exe`.
+
+For a source install, review `build/Install-Local.ps1` before running it from the repository root.
+The script builds and installs the app. It checks the files, the Start menu entry, `PATH` and the commit
+reported by `ag1s --version`. See the [user guide](docs/user-guide.md) for model setup and removal.
 
 ## Running a turn
 
@@ -87,7 +99,10 @@ Each of these is proven by tests:
 
 ## What containment guarantees
 
-Each of these is proven by tests. There are three tiers: T1 read-only, T2 write, T3 write and network. All three are
+These checks cover contained execution. Commands running with your Windows account permissions and
+MCP servers configured for full rights can access files and the network outside these limits.
+
+The three contained tiers are T1 read-only, T2 write and T3 write with mediated network access. All three are
 AppContainer processes in a Job Object, never elevated. Each tier of a workspace is its own AppContainer (and verifiers
 a fourth), each with its own scratch folder, and contained processes run on a desktop of their own, so they cannot read
 the screen.
@@ -100,7 +115,7 @@ the screen.
 - It cannot outgrow its job's memory or process limits, leave the job, open the Host process, read the
   clipboard, hear input through a hook, or write to the user's registry; and its whole tree is gone within two
   seconds of the job handle closing.
-- Every launch fails closed: the job limits and the token are read back and compared before the child's first
+- Each contained launch checks the job limits and the token before the child's first
   instruction, and the executable is pinned from hashing to process creation.
 - A revoke puts back the security descriptor that was there before the grant, byte for byte.
 - A path is resolved one component at a time from a handle; 50 hostile path strings are refused and 10,000 reads
@@ -133,11 +148,12 @@ Each of these is proven by tests:
 Once per machine, online (downloads the pinned packages and the SBOM tool):
 
 ```
-dotnet restore Ag1.slnx
+dotnet restore Ag1.slnx --locked-mode
+dotnet restore tests/Ag1.AnalyzerCanary/Ag1.AnalyzerCanary.csproj --locked-mode
 dotnet tool restore
 ```
 
-Then the whole repository is verified by one command, which runs offline:
+Run the offline checks from a non-elevated terminal in an interactive Windows session.
 
 ```
 dotnet run --project build/Ag1.Gate -c Release -- run P8
@@ -148,6 +164,16 @@ formatting and the source rules, proves the analyzers are loaded, runs every tes
 tests, publishes the Native AOT executables, runs the containment probes in all three tiers, checks the supply chain
 (lock files, exact pins, SBOM, pinned CI actions, notices) and the coverage thresholds, and writes a report under
 `artifacts/gates/`. Exit code 0 means every step passed.
+
+For a release, first run `.\build\Get-ReleaseTestDriver.ps1` online. It downloads the pinned
+test driver and checks its SHA-256. Then run
+
+```powershell
+dotnet run --project build/Ag1.Gate -c Release -- run P8 --release
+```
+
+This adds the timed parser checks and creates the ZIP under `artifacts/release/`. A package alone
+does not show that verification passed. Check the final status in `artifacts/gates/P8/gate-report.md`.
 
 The containment tests start real AppContainer processes. They are never elevated, they grant only directories
 they create themselves, and they remove their profiles, grants and canaries again. They need an interactive
@@ -199,8 +225,10 @@ never sleep on the wall clock.
 
 ## Code signing policy
 
-The programs of release 0.1.0 are not code-signed, so Windows may warn before running them. Signing is being arranged
-through SignPath Foundation's programme for open-source projects. Once it is granted, this is the policy:
+Current Windows downloads are unsigned. Windows may warn before running them. A matching SHA-256
+shows that the file matches the published checksum. It does not establish publisher identity.
+
+The following policy will apply if SignPath Foundation approves code signing for this project.
 
 - Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
   [SignPath Foundation](https://signpath.org).
@@ -211,10 +239,11 @@ through SignPath Foundation's programme for open-source projects. Once it is gra
 
 ### Privacy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or
-the person installing or operating it. AG1 Sharp contacts only the services you set up: the model provider you choose
-(your prompts, and what the model reads, go there), web search if you turn it on, GitHub if you connect it, and any MCP
-server you add. With a local model, the conversation stays on your PC.
+Your chosen model provider receives prompts and context, which can include project files and tool results.
+Using a local model keeps inference local. Network features can still contact other services, including GitHub,
+MCP servers, search providers, websites for page content and icons, and model or backend download hosts.
+Commands run with your Windows account permissions can also use the network. Review the
+[privacy details](docs/user-guide.md#privacy) before working with sensitive files.
 
 To remove AG1 Sharp, run `ag1s setup uninstall`; the user guide says what it removes and what it keeps.
 

@@ -72,7 +72,8 @@ public sealed class OfferEchoTests
                 PromptTruncated: false,
                 [new ConversationAnswerBody(1, Answer, TextTruncated: false, string.Empty, ThinkingTruncated: false, [], Ag1.Contracts.Model.StopReason.EndTurn, 10, 5, 200)],
                 TurnOutcome.EndTurn,
-                11) { Offer = new ConversationOfferBody(question, explanation, ["Install now", "Wait for 2.1"], OfferStates.Open) };
+                11)
+            { Offer = new ConversationOfferBody(question, explanation, ["Install now", "Wait for 2.1"], OfferStates.Open) };
             await using ScriptedConnection host = await ScriptedConnection.OpenAsync(script => script.Answer(UiMethods.ConversationRead, new ConversationBody([turn], More: false)));
             var ui = new InlineUi();
             await using var conversation = new ConversationViewModel(host.Connection, ui, TypedId.Format(Session));

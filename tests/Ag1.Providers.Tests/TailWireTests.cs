@@ -210,6 +210,29 @@ public sealed class TailWireTests
         Assert.Equal(Third, (string?)bodies[2][^1]!["content"]);
     }
 
+    [Fact]
+    public void A_tail_only_change_leaves_every_other_byte_of_both_requests_untouched()
+    {
+        static ModelRequest WithTail(string marker) => Request(
+            [new UserMessage("Read a."), new TailMessage(First), Calls("c1"), new ToolResultMessage("c1", "alpha", IsError: false),
+                new TailMessage(Second.Replace("a.txt current", marker, StringComparison.Ordinal))]);
+
+        ModelRequest before = WithTail("inspection-before");
+        ModelRequest after = WithTail("inspection-after");
+        Check(AnthropicRequest.Body(before, ProviderProfile.AnthropicDefault), AnthropicRequest.Body(after, ProviderProfile.AnthropicDefault));
+        Check(OpenAiRequest.Body(before, ProviderProfile.LocalDefault), OpenAiRequest.Body(after, ProviderProfile.LocalDefault));
+        ProviderProfile hosted = ProviderProfile.LocalDefault with { Local = false, Private = false };
+        Check(OpenAiRequest.Body(before, hosted), OpenAiRequest.Body(after, hosted));
+
+        static void Check(byte[] before, byte[] after)
+        {
+            int at = before.AsSpan().IndexOf("inspection-before"u8);
+            Assert.True(at > 0);
+            Assert.True(before.AsSpan(at + "inspection-before"u8.Length).IndexOf("inspection-before"u8) < 0);
+            Assert.Equal<byte>([.. before.AsSpan(0, at), .. "inspection-after"u8, .. before.AsSpan(at + "inspection-before"u8.Length)], after);
+        }
+    }
+
     private static JsonArray Messages(byte[] body)
     {
         JsonArray messages = JsonNode.Parse(body)!["messages"]!.AsArray();

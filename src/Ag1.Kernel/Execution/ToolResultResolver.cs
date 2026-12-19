@@ -207,7 +207,7 @@ internal sealed class ToolResultResolver
                 rendered = ReceiptLine(operation) + rendered;
             }
 
-            return new ToolResult(Mcp.McpCalls.EnvelopeSource(entry.Name, receipt) ?? GitHub.GitHubCalls.EnvelopeSource(entry.Name, receipt) ?? Envelope.ToolSource(entry.Name), operation.Id, rendered, IsError: operation.State == OperationState.Failed)
+            return new ToolResult(Mcp.McpCalls.EnvelopeSource(entry.Name, receipt) ?? GitHub.GitHubCalls.EnvelopeSource(entry.Name, receipt) ?? Envelope.ToolSource(entry.Name), operation.Id, rendered, IsError: operation.State == OperationState.Failed || receipt.ShellExitCode() is < 0 or > 0)
             {
                 Tool = entry.Name,
                 BudgetBytes = entry.ResultBudgetBytes,

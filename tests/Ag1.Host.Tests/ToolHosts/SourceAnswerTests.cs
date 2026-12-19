@@ -14,7 +14,7 @@ public sealed class SourceAnswerTests
     [Fact]
     public void An_answer_is_taken()
     {
-        ToolHostConnection.RequireAnswer(new Envelope(EnvelopeKind.Response, 1, ToolHostMethods.WorkspaceManifest), "the manifest");
+        SourceAnswer.RequireAnswer(new Envelope(EnvelopeKind.Response, 1, ToolHostMethods.WorkspaceManifest), "the manifest");
     }
 
     [Theory]
@@ -28,7 +28,7 @@ public sealed class SourceAnswerTests
     {
         Envelope refusal = new(EnvelopeKind.Error, 1, Body: IpcBody.Encode(new ErrorBody(code, "The workspace's revision cannot be certified: why.")));
 
-        ToolException raised = Assert.Throws<ToolException>(() => ToolHostConnection.RequireAnswer(refusal, "the workspace revision"));
+        ToolException raised = Assert.Throws<ToolException>(() => SourceAnswer.RequireAnswer(refusal, "the workspace revision"));
 
         Assert.Equal((code, "The workspace's revision cannot be certified: why."), (raised.Code.Value, raised.Message));
     }
@@ -39,8 +39,8 @@ public sealed class SourceAnswerTests
         Envelope other = new(EnvelopeKind.Error, 1, Body: IpcBody.Encode(new ErrorBody("AG1-IPC-001", "x")));
         Envelope odd = new(EnvelopeKind.Event, 1, ToolHostMethods.Output);
 
-        Assert.Equal(ErrorCodes.ToolHostFailed, Assert.Throws<ToolException>(() => ToolHostConnection.RequireAnswer(other, "the manifest")).Code);
-        Assert.Contains("(AG1-IPC-001)", Assert.Throws<ToolException>(() => ToolHostConnection.RequireAnswer(other, "the manifest")).Message, StringComparison.Ordinal);
-        Assert.Equal(ErrorCodes.ToolHostFailed, Assert.Throws<ToolException>(() => ToolHostConnection.RequireAnswer(odd, "the manifest")).Code);
+        Assert.Equal(ErrorCodes.ToolHostFailed, Assert.Throws<ToolException>(() => SourceAnswer.RequireAnswer(other, "the manifest")).Code);
+        Assert.Contains("(AG1-IPC-001)", Assert.Throws<ToolException>(() => SourceAnswer.RequireAnswer(other, "the manifest")).Message, StringComparison.Ordinal);
+        Assert.Equal(ErrorCodes.ToolHostFailed, Assert.Throws<ToolException>(() => SourceAnswer.RequireAnswer(odd, "the manifest")).Code);
     }
 }

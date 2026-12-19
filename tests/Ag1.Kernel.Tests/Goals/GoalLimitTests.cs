@@ -99,10 +99,10 @@ public sealed class GoalLimitTests
     [Fact]
     public async Task The_default_follows_what_the_model_costs_and_an_explicit_choice_wins()
     {
-        // Priced: Standard. Free, or with no known price: no limit. Not known to the kernel at all: Standard, as before.
+        // Priced: Standard. Free, or with no known price: Overnight. Not known to the kernel at all: Standard, as before.
         Assert.Equal(GoalSpec.DefaultBudgets, await StartedWithAsync(metered: true, Priced, budgets: null));
-        Assert.Equal(GoalBudgets.Unlimited, await StartedWithAsync(metered: true, ModelPrice.Nothing, budgets: null));
-        Assert.Equal(GoalBudgets.Unlimited, await StartedWithAsync(metered: true, price: null, budgets: null));
+        Assert.Equal(GoalSpec.OvernightBudgets, await StartedWithAsync(metered: true, ModelPrice.Nothing, budgets: null));
+        Assert.Equal(GoalSpec.OvernightBudgets, await StartedWithAsync(metered: true, price: null, budgets: null));
         Assert.Equal(GoalSpec.DefaultBudgets, await StartedWithAsync(metered: false, price: null, budgets: null));
         GoalBudgets chosen = GoalSpec.DefaultBudgets with { ToolCalls = 40 };
         Assert.Equal(chosen, await StartedWithAsync(metered: true, ModelPrice.Nothing, chosen));

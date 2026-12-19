@@ -86,7 +86,9 @@ internal sealed class DesktopApp : IAsyncDisposable
         // runs from a linked install whose ag1s-host.exe is this process's image (LinkedInstall).
         (string? linked, string executable) = DesktopHost.Serves(dataDirectory) ? LinkedInstall.Create(Executable()) : (null, Executable());
         var uia = new Uia();
-        var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+        // WinUI and its helpers may hold their current directory past window close.
+        // Neither the disposable install nor the disposable data folder can serve as that directory.
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
         start.Environment[HostEnvironment.DataDirectoryVariable] = dataDirectory;
         start.Environment.Remove(HostEnvironment.ProviderVariable);
         foreach ((string name, string value) in environment ?? new Dictionary<string, string>(StringComparer.Ordinal))
@@ -122,8 +124,11 @@ internal sealed class DesktopApp : IAsyncDisposable
         }
         catch
         {
-            End(process);
             uia.Dispose();
+            using (process)
+            {
+                _ = End(process);
+            }
             if (linked is not null)
             {
                 Ag1.Testing.Manifest.TestManifest.DeleteFolder(linked);
@@ -144,21 +149,29 @@ internal sealed class DesktopApp : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Uia.Dispose();
-        _process.CloseMainWindow();
-        using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        try
+        if (!_process.HasExited)
         {
-            await _process.WaitForExitAsync(bound.Token);
+            _process.Refresh();
+            _process.CloseMainWindow();
         }
-        catch (OperationCanceledException)
+        bool forced = false;
+        int id = _process.Id;
+        using (_process)
         {
-            End(_process);
+            if (!await Task.Run(() => _process.WaitForExit(10_000), CancellationToken.None))
+            {
+                forced = await Task.Run(() => End(_process), CancellationToken.None);
+            }
         }
 
-        _process.Dispose();
         if (_linked is not null)
         {
             Ag1.Testing.Manifest.TestManifest.DeleteFolder(_linked);
+        }
+
+        if (forced)
+        {
+            throw new TimeoutException($"Desktop process {id} had to be stopped after its window did not close.");
         }
     }
 
@@ -170,12 +183,22 @@ internal sealed class DesktopApp : IAsyncDisposable
     private static IUIAutomationElement? WindowOf(Uia uia, int processId) =>
         uia.Root.FindFirst(TreeScope.TreeScope_Children, uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_ProcessIdPropertyId, processId));
 
-    private static void End(Process process)
+    private static bool End(Process process)
     {
-        if (!process.HasExited)
+        bool alreadyExited = process.HasExited;
+        if (!alreadyExited)
         {
             process.Kill(entireProcessTree: true);
-            process.WaitForExit(10_000);
         }
+
+        // Windows can publish the exit code while the final thread still holds the
+        // linked files. Give only an already exited app the longer drain interval.
+        int releaseMs = alreadyExited ? 120_000 : 45_000;
+        if (!process.WaitForExit(releaseMs))
+        {
+            throw new TimeoutException($"Desktop process {process.Id} did not release its resources after {releaseMs} ms (already exited: {alreadyExited}).");
+        }
+
+        return !alreadyExited;
     }
 }

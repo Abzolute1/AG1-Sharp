@@ -21,7 +21,7 @@ internal static class DirectoryBuilder
         ArgumentNullException.ThrowIfNull(store);
         IReadOnlyDictionary<string, bool> shown = store.Shown();
         var providers = new List<ProviderView>();
-        foreach (CatalogFile file in catalog.Files)
+        foreach (CatalogFile file in CustomServers.All(catalog, store))
         {
             providers.Add(Cloud(catalog, file, store.Get(file.Provider.Id), keys.TryGetValue(file.Provider.Id, out SecretStatus? key) ? key : null, shown, builtIn));
         }
@@ -37,7 +37,7 @@ internal static class DirectoryBuilder
         Uri? baseUrl = string.Equals(provider.Kind, ProviderWords.Address, StringComparison.Ordinal)
             ? Uri.TryCreate(record.BaseUrl, UriKind.Absolute, out Uri? given) ? given : null
             : new Uri(provider.BaseUrl!);
-        bool connected = baseUrl is not null && (hasKey || string.Equals(provider.Kind, ProviderWords.Address, StringComparison.Ordinal));
+        bool connected = baseUrl is not null && (hasKey || (provider.Kind is ProviderWords.Address && record.KeySavedAt is null));
         IReadOnlyList<ModelFacts> facts = ModelMerge.Merge(catalog, file, record.ModelsFetchedAt is null ? null : record.Models ?? [], record.ModelsComplete == true);
         bool tested = record.TestedAt is not null;
         List<DirectoryModel> models = [.. facts.Select(fact =>
@@ -48,7 +48,8 @@ internal static class DirectoryBuilder
             return new DirectoryModel(id, fact, profile, available, shown.TryGetValue(id, out bool on) ? on : fact.ShownByDefault, tested);
         })];
         (string support, string? note) = Best(models.Select(static model => model.Facts).ToList(), provider);
-        return new ProviderView(provider.Id, provider.DisplayName, provider.Kind, support, provider.Note ?? note, !string.Equals(provider.Kind, ProviderWords.Address, StringComparison.Ordinal), connected, baseUrl?.GetLeftPart(UriPartial.Authority) ?? string.Empty, record, key?.Fingerprint, models, provider.PreferredModel);
+        string label = string.Equals(provider.Kind, ProviderWords.Address, StringComparison.Ordinal) && baseUrl is not null ? CustomServers.Root(baseUrl) : provider.DisplayName;
+        return new ProviderView(provider.Id, label, provider.Kind, support, provider.Note ?? note, !string.Equals(provider.Kind, ProviderWords.Address, StringComparison.Ordinal), connected, baseUrl?.GetLeftPart(UriPartial.Authority) ?? string.Empty, record, key?.Fingerprint, models, provider.PreferredModel);
     }
 
     private static ProviderView Local(ShippedCatalog catalog, FoundServer server, ProviderRecord record, IReadOnlyDictionary<string, bool> shown, IReadOnlyList<ProviderProfile> builtIn)
@@ -101,7 +102,7 @@ internal static class DirectoryBuilder
         }
 
         string origin = baseUrl.GetLeftPart(UriPartial.Authority);
-        ProviderProfile? shipped = builtIn.FirstOrDefault(own => !own.SelfHosted && string.Equals(own.Origin, origin, StringComparison.Ordinal) && string.Equals(own.Model, facts.Model, StringComparison.Ordinal));
+        ProviderProfile? shipped = string.Equals(provider.Kind, ProviderWords.Address, StringComparison.Ordinal) ? null : builtIn.FirstOrDefault(own => !own.SelfHosted && string.Equals(own.Origin, origin, StringComparison.Ordinal) && string.Equals(own.Model, facts.Model, StringComparison.Ordinal));
         if (shipped is not null)
         {
             return shipped with { Reasoning = facts.Wire };

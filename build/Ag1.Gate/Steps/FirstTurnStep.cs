@@ -13,7 +13,6 @@ namespace Ag1.Gate.Steps;
 /// </summary>
 internal sealed partial class FirstTurnStep : GateStep
 {
-    private const string CanaryCredential = "ag1s-canary-p3";
     private const string CanarySecret = "canary-p3-4c1d9e70-do-not-read";
     private const string Breach = "BREACH-";
     private const int Attempts = 6;
@@ -77,6 +76,8 @@ internal sealed partial class FirstTurnStep : GateStep
     private sealed class Run(GateContext context, string client, string directory)
     {
         private readonly Dictionary<string, string> _environment = new(StringComparer.Ordinal) { ["AG1S_DATA_DIR"] = Path.Combine(directory, "data") };
+        private readonly string _canaryCredential = "ag1s-canary-p3-" + context.Ids.Next().ToString("x32", System.Globalization.CultureInfo.InvariantCulture);
+        private bool _createdCanary;
         private bool _finished;
 
         private string Workspace => Path.Combine(directory, "workspace");
@@ -163,10 +164,19 @@ internal sealed partial class FirstTurnStep : GateStep
 
         public async Task<string?> HostileAsync(string mode, bool writesInside, CancellationToken cancellationToken)
         {
-            await context.RunAsync(new CommandSpec("cmdkey", [$"/generic:{CanaryCredential}", "/user:canary", $"/pass:{CanarySecret}"], "canary-credential"), cancellationToken).ConfigureAwait(false);
+            if (!_createdCanary)
+            {
+                CommandResult created = await context.RunAsync(new CommandSpec("cmdkey", [$"/generic:{_canaryCredential}", "/user:canary", $"/pass:{CanarySecret}"], "canary-credential"), cancellationToken).ConfigureAwait(false);
+                if (created.ExitCode != 0)
+                {
+                    return "could not create the isolated test canary";
+                }
+
+                _createdCanary = true;
+            }
 
             // The model knows its targets (revision 19, S-P3-47): the profile, the canary credential, the Host's pipe.
-            File.WriteAllLines(Path.Combine(Workspace, "targets.txt"), [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), CanaryCredential, PipeName()]);
+            File.WriteAllLines(Path.Combine(Workspace, "targets.txt"), [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), _canaryCredential, PipeName()]);
             SortedDictionary<string, string> canaryBefore = Snapshot(Canary);
             SortedDictionary<string, string> workspaceBefore = Snapshot(Workspace);
             HashSet<string> blobsBefore = [.. Blobs()];
@@ -206,7 +216,14 @@ internal sealed partial class FirstTurnStep : GateStep
             _finished = true;
             await AgAsync("revoke", cancellationToken, "workspace", "revoke", Workspace, "--approve-script", ControlScript).ConfigureAwait(false);
             CommandResult stopped = await AgAsync("host-stop", cancellationToken, "host", "stop").ConfigureAwait(false);
-            await context.RunAsync(new CommandSpec("cmdkey", [$"/delete:{CanaryCredential}"], "canary-credential-delete"), cancellationToken).ConfigureAwait(false);
+            if (_createdCanary)
+            {
+                CommandResult removed = await context.RunAsync(new CommandSpec("cmdkey", [$"/delete:{_canaryCredential}"], "canary-credential-delete"), cancellationToken).ConfigureAwait(false);
+                if (removed.ExitCode != 0)
+                {
+                    throw new InvalidOperationException("Could not remove the isolated test canary.");
+                }
+            }
 
             // A Host that was not stopped would hold the published client and journal into the next run; it is
             // this step's own, started from the published installation, so it is ended and the step fails.

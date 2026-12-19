@@ -19,15 +19,21 @@ internal static class ModelList
     {
         ArgumentNullException.ThrowIfNull(view);
         IReadOnlyDictionary<string, bool> owners = shown ?? new Dictionary<string, bool>(StringComparer.Ordinal);
+        // Substitute only effective limits. Do not change what is saved, or attach a response to a replacement endpoint.
+        bool Current(CatalogEntry entry) => inUse is not null
+            && string.Equals(entry.Profile.Id, inUse.Id, StringComparison.Ordinal)
+            && entry.Profile.BaseUrl == inUse.BaseUrl && string.Equals(entry.Profile.Model, inUse.Model, StringComparison.Ordinal);
+        CatalogEntry[] entries = [.. view.Profiles.Select(entry => Current(entry)
+            ? entry with { Profile = entry.Profile with { ContextWindow = inUse!.ContextWindow, MaxOutputTokens = inUse.MaxOutputTokens } } : entry)];
         return new ModelListBody(
-            [.. view.Profiles.Select(entry => Describe(entry, inUse is not null && string.Equals(entry.Profile.Id, inUse.Id, StringComparison.Ordinal) ? served : null))],
+            [.. entries.Select(entry => Describe(entry, Current(entry) ? served : null))],
             inUse?.Id,
             view.Default,
             session,
             inUse is null ? null : ModelEffortWords.Word(effort),
             view.Fixed ? true : null,
             view.Problem,
-            [.. view.Profiles.Select(entry => ModelInfos.Of(entry, view.FactsOf(entry.Profile.Id), owners) is var info && Agents.UltraOffer.Offered(info, entry.Profile) ? info with { Ultra = true } : info)]);
+            [.. entries.Select(entry => ModelInfos.Of(entry, view.FactsOf(entry.Profile.Id), owners) is var info && Agents.UltraOffer.Offered(info, entry.Profile) ? info with { Ultra = true } : info)]);
     }
 
     private static ModelProfileBody Describe(CatalogEntry entry, string? served)

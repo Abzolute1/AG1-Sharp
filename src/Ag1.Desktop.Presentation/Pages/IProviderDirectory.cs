@@ -33,6 +33,6 @@ public interface IProviderDirectory
     /// Sets up the owner's own OpenAI-compatible server at <paramref name="address"/>, with <paramref name="key"/> when it takes one
     /// (empty when not). The caller lets go of the key as soon as this returns. A directory without the provider setup cannot.
     /// </summary>
-    Task<ProviderAnswer> SetAddressAsync(Uri address, string key, CancellationToken cancellationToken) =>
+    Task<ProviderAnswer> SetAddressAsync(Uri address, string key, string? existing, CancellationToken cancellationToken) =>
         Task.FromResult(new ProviderAnswer(false, "This version of the background service cannot add an address yet."));
 }

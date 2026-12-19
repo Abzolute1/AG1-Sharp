@@ -21,6 +21,16 @@ public sealed class JobTests : IDisposable
     public void Dispose() => _bench.Dispose();
 
     [Fact]
+    public async Task A_contained_parallel_build_job_explains_how_to_run_in_one_process()
+    {
+        ToolRun run = await StartAsync(NewJob(), "dotnet build App.sln");
+        JobData data = run.Data<JobData>();
+        Assert.Equal("blocked", data.State);
+        Assert.Null(data.Pid);
+        Assert.Contains("-m:1", data.Tail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_job_outlives_its_start_and_a_later_call_sees_its_output_and_its_exit()
     {
         string job = NewJob();

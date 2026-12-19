@@ -53,7 +53,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         // back a server an earlier run kept.
         Hosting.LocalModelServer.Follow(preferences);
         InitializeComponent();
-        _start = new ChatStartPresenter(Shell, Nav, preferences, StartScreen, ui, Composer.Composer);
+        _start = new ChatStartPresenter(Shell, Nav, preferences, StartScreen, ui, this, Composer);
         Context = new ShellContext(Shell, Nav, preferences, new Presentation.TaskPane.SessionOverview(), this) { Start = _start };
         _placement = WindowPlacement.Apply(this, preferences);
         _theme = new ThemeApplier(Application.Current.Resources, Root, preferences.Theme);
@@ -378,23 +378,10 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
         }
     }
 
-    private static bool IsWithin(DependencyObject element, DependencyObject ancestor)
-    {
-        for (DependencyObject? current = element; current is not null; current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current))
-        {
-            if (ReferenceEquals(current, ancestor))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>F6 and Shift+F6 move between the sidebar and the main region (batch C6); with two regions both go across.</summary>
     private void NextRegion()
     {
-        bool inSidebar = FocusManager.GetFocusedElement(Root.XamlRoot) is DependencyObject focused && IsWithin(focused, Sidebar);
+        bool inSidebar = FocusManager.GetFocusedElement(Root.XamlRoot) is DependencyObject focused && FocusTree.IsWithin(focused, Sidebar);
         if (!inSidebar && Split.DisplayMode == SplitViewDisplayMode.Overlay)
         {
             Split.IsPaneOpen = true;

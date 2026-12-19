@@ -19,7 +19,7 @@ internal static class UserTier
         "SystemRoot", "windir", "ComSpec", "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "SystemDrive",
         "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
         "ProgramData", "ALLUSERSPROFILE", "PUBLIC", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "USERNAME",
-        "USERDOMAIN", "COMPUTERNAME", "TEMP", "TMP", "DOTNET_ROOT", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+        "USERDOMAIN", "COMPUTERNAME", "TEMP", "TMP", "DOTNET_ROOT", "JAVA_HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
     ];
 
     /// <summary>

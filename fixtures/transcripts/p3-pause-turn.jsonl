@@ -1,3 +1,3 @@
 {"format":"ag1s-transcript","version":1,"seed":1}
-{"expectRequestDigest":"sha256:9db3b695022b1590d712e4a858fc2e18897e7e5e886ce843c206ce4f70351c34","respond":[{"event":"text-delta","text":"Let me think about that."},{"event":"stop","reason":"PauseTurn"}]}
-{"expectRequestDigest":"sha256:e1c45dc6d3ce2550d291d982ddf1cce9b077bb412f629083d63f0d598b86b55b","respond":[{"event":"text-delta","text":"Here is the answer."},{"event":"usage","input":100,"output":10},{"event":"stop","reason":"EndTurn"}]}
+{"expectRequestDigest":"sha256:a6cfc6272fd19f79822a3a0f67b72e067befe413ea1f9d68e8851df7baa02e86","respond":[{"event":"text-delta","text":"Let me think about that."},{"event":"stop","reason":"PauseTurn"}]}
+{"expectRequestDigest":"sha256:e0c7c059855ca5af6ce73c9b35db84c53cbdc880fc910378e547f7242cbb0078","respond":[{"event":"text-delta","text":"Here is the answer."},{"event":"usage","input":100,"output":10},{"event":"stop","reason":"EndTurn"}]}

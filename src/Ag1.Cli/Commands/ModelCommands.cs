@@ -78,7 +78,7 @@ internal static class ModelCommands
             }
 
             return Admin.WithHostAsync(context, start: true, async link =>
-                Show(context, await link.CallAsync<ModelSetBody, ModelListBody>(UiMethods.ModelSet, new ModelSetBody(profile, chosen, parsed.GetValue(effort)), token).ConfigureAwait(false)), token);
+                Show(context, await link.CallAsync<ModelSetBody, ModelListBody>(UiMethods.ModelSet, new ModelSetBody(profile, chosen, parsed.GetValue(effort)), token).ConfigureAwait(false), chosen is null ? profile : null), token);
         }));
         return command;
     }
@@ -125,7 +125,7 @@ internal static class ModelCommands
                 parsed.GetValue(effort),
                 parsed.GetValue(makeDefault));
             return Admin.WithHostAsync(context, start: true, async link =>
-                Show(context, await link.CallAsync<ModelAddBody, ModelListBody>(UiMethods.ModelAdd, body, token).ConfigureAwait(false)), token);
+                Show(context, await link.CallAsync<ModelAddBody, ModelListBody>(UiMethods.ModelAdd, body, token).ConfigureAwait(false), parsed.GetValue(makeDefault) ? parsed.GetValue(id) : null), token);
         });
         return command;
     }
@@ -169,11 +169,16 @@ internal static class ModelCommands
         return isPrivate ? ModelNetworks.Private : ModelNetworks.Public;
     }
 
-    private static int Show(CliContext context, ModelListBody listed)
+    private static int Show(CliContext context, ModelListBody listed, string? requestedDefault = null)
     {
         foreach (string line in Lines(listed))
         {
             context.Terminal.Write(line + "\n");
+        }
+
+        if (requestedDefault is not null && listed.Fixed == true && !string.Equals(requestedDefault, listed.InUse, StringComparison.Ordinal))
+        {
+            context.Terminal.Write($"Saved {Sanitizer.Clean(requestedDefault)} for future use. AG1S_PROVIDER still controls new chats. Clear that setting and restart the background service to use the saved default.\n");
         }
 
         return ExitCodes.Success;

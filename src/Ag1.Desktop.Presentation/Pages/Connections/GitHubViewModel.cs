@@ -13,6 +13,11 @@ namespace Ag1.Desktop.Presentation.Pages;
 /// </summary>
 public sealed partial class GitHubViewModel : SettingsPageModel
 {
+    private int _revision;
+
+    /// <summary>Refresh the account after a token write, including replacement of an existing token.</summary>
+    public event EventHandler? TokenChanged;
+
     private const string Kind = "provider";
     private const string Name = "github";
 
@@ -59,8 +64,15 @@ public sealed partial class GitHubViewModel : SettingsPageModel
     /// <inheritdoc />
     protected override async Task<bool> ReadAsync(CancellationToken cancellationToken)
     {
+        int revision = Interlocked.Increment(ref _revision);
         SecretStatusBody status = await Calls.CallAsync<SecretRefBody, SecretStatusBody>(UiMethods.SecretStatus, new SecretRefBody(Kind, Name), cancellationToken).ConfigureAwait(false);
-        Ui.Post(() => Take(status));
+        Ui.Post(() =>
+        {
+            if (revision == Volatile.Read(ref _revision))
+            {
+                Take(status);
+            }
+        });
         return false;
     }
 
@@ -100,11 +112,11 @@ public sealed partial class GitHubViewModel : SettingsPageModel
             bool kept = await SaveAsync(
                 async () =>
                 {
-                    SecretStatusBody status = await Calls.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, new SecretSetBody(Kind, Name, bytes), cancellationToken).ConfigureAwait(false);
+                    SecretStatusBody status = await Calls.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, new SecretSetBody(Kind, Name, bytes) { CheckGitHub = true }, cancellationToken).ConfigureAwait(false);
                     Ui.Post(() =>
                     {
-                        Take(status);
                         IsAdding = false;
+                        Written(status);
                     });
                 },
                 "Saved. Sessions you start from now on can use GitHub.").ConfigureAwait(false);
@@ -132,7 +144,7 @@ public sealed partial class GitHubViewModel : SettingsPageModel
                 async () =>
                 {
                     SecretStatusBody status = await Calls.CallAsync<SecretRefBody, SecretStatusBody>(UiMethods.SecretDelete, new SecretRefBody(Kind, Name), cancellationToken).ConfigureAwait(false);
-                    Ui.Post(() => Take(status));
+                    Ui.Post(() => Written(status));
                 },
                 "Removed. Sessions you start from now on cannot use GitHub.").ConfigureAwait(false);
         }
@@ -140,6 +152,22 @@ public sealed partial class GitHubViewModel : SettingsPageModel
         {
             Ui.Post(() => IsBusy = false);
         }
+    }
+
+    /// <summary>Only after the Host has removed its own credentials on disconnect.</summary>
+    public void Disconnected()
+    {
+        Interlocked.Increment(ref _revision);
+        IsAdding = false;
+        ClearNote();
+        Take(new SecretStatusBody(Kind, Name, Present: false));
+    }
+
+    private void Written(SecretStatusBody status)
+    {
+        Interlocked.Increment(ref _revision);
+        Take(status);
+        TokenChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void Take(SecretStatusBody status)

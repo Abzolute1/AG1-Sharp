@@ -164,28 +164,7 @@ internal sealed class TurnRunner
     /// </summary>
     private async Task<ExecutionScope> AdmitAsync(string prompt, CancellationToken cancellationToken)
     {
-        if (Record.State != SessionState.Active)
-        {
-            throw new Ag1Exception(ErrorCodes.SessionNotActive, $"Session {Record.SessionId} is {Record.State}; it takes no prompt until it is resumed.");
-        }
-
-        if (Record.ActiveGoal is { Phase: GoalPhase.Stalled } stalled)
-        {
-            // A turn of a stalled goal would spend outside any reservation and act under it (plan revision 47, R2).
-            // A goal the owner paused, or one paused at a limit, is called paused (row D-P8-115).
-            string state = stalled.StallReason is null or StallReason.BudgetExhausted ? "paused" : "stalled";
-            throw new Ag1Exception(ErrorCodes.GoalPhaseInvalid, $"Goal {TypedId.Format(stalled.Id)} is {state} ({BudgetGate.Explain(stalled.StallReason)}); the session takes no prompt until the user resumes the goal or cancels it.");
-        }
-
-        if (Record.OpenTurn is not null)
-        {
-            throw new Ag1Exception(ErrorCodes.TurnInProgress, $"Session {Record.SessionId} already has a turn in progress.");
-        }
-
-        if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > MaxPromptChars)
-        {
-            throw new MalformedValueException(ErrorCodes.TextMalformed, $"A prompt is 1 to {MaxPromptChars} characters.");
-        }
+        TurnAdmission.Validate(Record, prompt);
 
         ToolHostEnvironment environment = await _ports.ToolHost.DescribeAsync(Record.SessionId, Record.WorkspaceId, cancellationToken).ConfigureAwait(false);
         (PolicyDocument policy, _) = await PolicyReader.LoadAsync(_ports.Reader, cancellationToken).ConfigureAwait(false);
@@ -316,7 +295,10 @@ internal sealed class TurnRunner
         }
 
         // The owner's spend limits hold back a request that would start beyond them, before anything of it is compiled or sent.
-        await UsageMeter.CheckAsync(_ports, Record.SessionId, cancellationToken).ConfigureAwait(false);
+        if (_options.Metered?.Price?.Free != true)
+        {
+            await UsageMeter.CheckAsync(_ports, Record.SessionId, cancellationToken).ConfigureAwait(false);
+        }
         CompiledContext compiled = await CompileAsync(scope, calls, number, cancellationToken).ConfigureAwait(false);
 
         // Every byte of the request is in the blob store before the journal names it and before it is sent (CV-8).
@@ -431,5 +413,6 @@ internal sealed class TurnRunner
         TailProjections.Leases(Record.Shelf),
         [.. TailProjections.SuspendedChildren(Record.Subagents), .. _answers?.Ultra?.Lines() ?? []],
         _notes.Checkpoint, _notes.Plan,
-        TailProjections.Budget(Record.ActiveGoal, Record.ActiveGoal is { } goal ? BudgetGate.Elapsed(goal, _ports.Time) : 0)) { Skills = Skills.SkillSection.Lines(_options.Skills, Record.Context.Skills.Names, Record.Context.Skills.Suggested), Owner = memory.Owner };
+        TailProjections.Budget(Record.ActiveGoal, Record.ActiveGoal is { } goal ? BudgetGate.Elapsed(goal, _ports.Time) : 0))
+    { Skills = Skills.SkillSection.Lines(_options.Skills, Record.Context.Skills.Names, Record.Context.Skills.Suggested), Owner = memory.Owner };
 }

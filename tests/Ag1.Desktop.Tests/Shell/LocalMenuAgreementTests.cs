@@ -42,6 +42,23 @@ public sealed class LocalMenuAgreementTests
     }
 
     [Fact]
+    public async Task Other_loopback_servers_keep_their_name_and_never_launch_the_library_server()
+    {
+        ModelListBody listed = Listed(served: null);
+        var other = listed.Profiles[0] with { Id = "custom", Model = "local-test", Origin = "http://127.0.0.1:11434" };
+        ModelChoices choices = await ModelChoices.OfAsync(listed with { Profiles = [other], InUse = "custom", Fixed = true },
+            static _ => throw new InvalidOperationException("The library must not be consulted."), Ct);
+        Assert.True(choices.FixedForNewChats);
+        Assert.False(ModelChoices.Of(listed with { Fixed = true, SessionId = new Ag1.Domain.Ids.SessionId(1) }).FixedForNewChats);
+        Assert.Equal("local-test", choices.Current!.Name);
+        Assert.True(choices.Current.Local);
+        Assert.False(choices.Current.ManagedLocal);
+        var starter = new LocalModelStarter(static (_, _, _) => throw new InvalidOperationException(), static () => null);
+        var launch = new LocalModelLaunch(starter, TimeProvider.System);
+        Assert.True(await launch.EnsureAsync(choices.Current, Path.GetTempPath(), static _ => throw new InvalidOperationException(), Ct));
+    }
+
+    [Fact]
     public async Task With_an_older_Host_the_desktops_choice_of_no_local_model_is_said_and_starts_nothing()
     {
         var host = new SampleSettingsCalls();

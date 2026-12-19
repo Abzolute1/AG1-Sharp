@@ -63,7 +63,7 @@ internal sealed class SessionRequests
                 IReadOnlyDictionary<WorkspaceId, string>? folders = _grants is null ? null
                     : (await _grants.ListAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(static grant => grant.WorkspaceId, static grant => grant.RootPath);
                 // What waits for the owner only to a client that asks for it (2026-12-11): any other is answered as before.
-                var view = new SessionListView(_sessions.IsAsking, _sessions.Turns.IsRunning, _labels.Of, asked.IncludeArchived == true, Agents: Agents, Folders: folders, Asked: asked.Waiting == true ? _sessions.Asked : null);
+                var view = new SessionListView(_sessions.Owners.IsAsking, _sessions.Turns.IsRunning, _labels.Of, asked.IncludeArchived == true, Agents: Agents, Folders: folders, Asked: asked.Waiting == true ? _sessions.Owners.Asked : null);
                 return IpcBody.Encode(new SessionListBody(await _facts.ListAsync(view, cancellationToken).ConfigureAwait(false)));
             case UiMethods.PromptSend:
                 PromptSendBody prompt = IpcBody.Decode<PromptSendBody>(request.Body);
@@ -94,7 +94,8 @@ internal sealed class SessionRequests
                     goal.Rigorous == true,
                     goal.Specs,
                     goal.PlanByRule == true,
-                    goal.NoPlanOffer == true) { Invoked = invoked };
+                    goal.NoPlanOffer == true)
+                { Invoked = invoked };
                 return IpcBody.Encode(await TurnAsync(from, goal.SessionId, (actor, stop) => actor.StartGoalAsync(spec, from.IsOwner, stop), cancellationToken).ConfigureAwait(false));
             case UiMethods.TurnStop:
                 return IpcBody.Encode(new TurnStopResultBody(_sessions.StopTurn(IpcBody.Decode<SessionRefBody>(request.Body).SessionId)));
@@ -224,7 +225,7 @@ internal sealed class SessionRequests
             }
         }
 
-        var view = new SessionListView(_sessions.IsAsking, _sessions.Turns.IsRunning, _labels.Of, IncludeArchived: true, IncludeDeleted: true);
+        var view = new SessionListView(_sessions.Owners.IsAsking, _sessions.Turns.IsRunning, _labels.Of, IncludeArchived: true, IncludeDeleted: true);
         return await _retention.PlanAsync(_facts, view, _sessions.Time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
     }
 
@@ -232,7 +233,7 @@ internal sealed class SessionRequests
     private async Task<SessionInfoBody> RequireListedAsync(SessionId sessionId, CancellationToken cancellationToken)
     {
         RequireNotDeleted(sessionId);
-        var view = new SessionListView(_sessions.IsAsking, _sessions.Turns.IsRunning, _labels.Of, IncludeArchived: true);
+        var view = new SessionListView(_sessions.Owners.IsAsking, _sessions.Turns.IsRunning, _labels.Of, IncludeArchived: true);
         return (await _facts.ListAsync(view, cancellationToken).ConfigureAwait(false)).FirstOrDefault(one => one.SessionId == sessionId)
             ?? throw new Ag1Exception(ErrorCodes.EntityNotFound, $"There is no session {sessionId}.");
     }

@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 
 namespace Ag1.Desktop.Views;
 
@@ -138,6 +137,18 @@ internal sealed partial class SettingsPage : UserControl
         ISettingsTopicView view = ViewFor(section.Page);
         if (moved || _current is null)
         {
+            // An automation invocation can change pages while focus is still in the
+            // outgoing form. Hiding it first lets XAML pick an arbitrary control in
+            // the next page and scroll that control into view after the top reset.
+            if (_current is { } previous && XamlRoot is { } root
+                && FocusManager.GetFocusedElement(root) is DependencyObject focused
+                && (FocusTree.IsWithin(focused, previous.View) || FocusTree.IsWithin(focused, TitleActions)))
+            {
+                Button? selected = SettingsSearch.Rows(PageList).FirstOrDefault(button =>
+                    string.Equals(AutomationProperties.GetAutomationId(button), section.AutomationId, StringComparison.Ordinal));
+                _ = selected?.Focus(FocusState.Programmatic);
+            }
+
             _current?.Left();
             foreach (ISettingsTopicView made in _views.Values)
             {
@@ -148,13 +159,29 @@ internal sealed partial class SettingsPage : UserControl
             TitleActions.Content = view.TitleActions;
             _viewport = 0;
             Lay(SectionScroll.ActualWidth);
+            // Finish measuring the replacement content before changing the shared
+            // viewport. Otherwise a scroll from the previous form can survive the swap.
+            SectionScroll.UpdateLayout();
             SectionScroll.ChangeView(null, 0, null, disableAnimation: true);
+            if (reveal.Length == 0 && string.IsNullOrWhiteSpace(_query))
+            {
+                _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (ReferenceEquals(view, _current) && string.Equals(Context?.Nav.Page, page, StringComparison.Ordinal)
+                        && XamlRoot is { } attached && FocusManager.GetFocusedElement(attached) is DependencyObject item && FocusTree.IsWithin(item, PageList))
+                    {
+                        SectionScroll.UpdateLayout();
+                        ContentColumn.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+                        SectionScroll.ChangeView(null, 0, null, disableAnimation: true);
+                    }
+                });
+            }
             MotionMoves.TopicIn(TopicHost);
         }
 
         ShowConnection();
         await view.ShowAsync(section.Page).ConfigureAwait(true);
-        if (reveal.Length > 0)
+        if (reveal.Length > 0 && ReferenceEquals(view, _current) && string.Equals(section.Page, _shown, StringComparison.Ordinal))
         {
             Reveal(reveal);
         }
@@ -187,47 +214,15 @@ internal sealed partial class SettingsPage : UserControl
         // neither jumps into the page with a ring nobody asked for nor leaves a keyboard user's place in the list.
         (string Id, FocusState State)? focused = XamlRoot is { } root
             && FocusManager.GetFocusedElement(root) is Button { FocusState: not FocusState.Unfocused } had
-            && IsIn(had, PageList)
+            && FocusTree.IsWithin(had, PageList)
             ? (AutomationProperties.GetAutomationId(had), had.FocusState)
             : null;
         Fill();
-        SettingsNav.Narrow(Rows(PageList), _narrow);
-        if (focused is { } was && Rows(PageList).FirstOrDefault(button => string.Equals(AutomationProperties.GetAutomationId(button), was.Id, StringComparison.Ordinal)) is { } successor)
+        SettingsNav.Narrow(SettingsSearch.Rows(PageList), _narrow);
+        if (focused is { } was && SettingsSearch.Rows(PageList).FirstOrDefault(button => string.Equals(AutomationProperties.GetAutomationId(button), was.Id, StringComparison.Ordinal)) is { } successor)
         {
             _ = successor.Focus(was.State);
         }
-    }
-
-    /// <summary>The buttons of the list, those inside its groups as well.</summary>
-    private static IEnumerable<Button> Rows(Panel panel)
-    {
-        foreach (UIElement child in panel.Children)
-        {
-            if (child is Button button)
-            {
-                yield return button;
-            }
-            else if (child is Panel inner)
-            {
-                foreach (Button row in Rows(inner))
-                {
-                    yield return row;
-                }
-            }
-        }
-    }
-
-    private static bool IsIn(DependencyObject element, DependencyObject ancestor)
-    {
-        for (DependencyObject? at = element; at is not null; at = VisualTreeHelper.GetParent(at))
-        {
-            if (ReferenceEquals(at, ancestor))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private void Fill()
@@ -270,7 +265,7 @@ internal sealed partial class SettingsPage : UserControl
     /// <summary>Brings the row named <paramref name="name"/>, or the group labelled so, into view near the top of the column.</summary>
     private void Reveal(string name)
     {
-        if (_current?.View is not { } view || Find(view, name) is not { } found)
+        if (_current?.View is not { } view || SettingsSearch.Find(view, name) is not { } found)
         {
             return;
         }
@@ -280,30 +275,6 @@ internal sealed partial class SettingsPage : UserControl
         {
             control.Focus(FocusState.Keyboard);
         }
-    }
-
-    private static FrameworkElement? Find(DependencyObject root, string name)
-    {
-        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            DependencyObject child = VisualTreeHelper.GetChild(root, index);
-            if (child is FrameworkElement { Tag: string mark } element && string.Equals(mark, SettingsParts.SettingMark + name, StringComparison.Ordinal))
-            {
-                return element;
-            }
-
-            if (child is Border { Child: TextBlock label } heading && string.Equals(label.Text, name, StringComparison.Ordinal) && heading.Style == SettingsParts.Style("Ag1SettingsSection"))
-            {
-                return heading;
-            }
-
-            if (Find(child, name) is { } inner)
-            {
-                return inner;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>A page's count in the list: the library's models for Local models; none for the others.</summary>
@@ -344,7 +315,7 @@ internal sealed partial class SettingsPage : UserControl
 
         NavColumn.Width = new GridLength(narrow ? ListNarrow : ListWide);
         SearchHost.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
-        SettingsNav.Narrow(BackHost.Content is Button back ? [back, .. Rows(PageList)] : Rows(PageList), narrow);
+        SettingsNav.Narrow(BackHost.Content is Button back ? [back, .. SettingsSearch.Rows(PageList)] : SettingsSearch.Rows(PageList), narrow);
         ListWidthChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -415,7 +386,15 @@ internal sealed partial class SettingsPage : UserControl
     }
 
     /// <summary>Refreshes the list's counts, as a page's view learns them.</summary>
-    internal void Recount() => FillList();
+    internal void Recount()
+    {
+        if (string.IsNullOrWhiteSpace(_query) && SettingsSection.Of("models.local") is { } section
+            && SettingsSearch.Rows(PageList).FirstOrDefault(row => string.Equals(AutomationProperties.GetAutomationId(row), section.AutomationId, StringComparison.Ordinal)) is { } local)
+        {
+            SettingsNav.SetCount(local, section, Count(section.Page));
+            SettingsNav.Narrow([local], _narrow);
+        }
+    }
 
     private void Back()
     {

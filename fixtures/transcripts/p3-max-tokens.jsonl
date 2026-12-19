@@ -1,2 +1,2 @@
 {"format":"ag1s-transcript","version":1,"seed":1}
-{"expectRequestDigest":"sha256:57a9c720b45f3de85c654accd3859e65415e5d396764074498698dfce11f6001","respond":[{"event":"text-delta","text":"It begins with a calculator and"},{"event":"stop","reason":"MaxTokens"}]}
+{"expectRequestDigest":"sha256:da3e7567f80bfb389567040ec18878d30e4809b9dbc473676723481f0d1e1b86","respond":[{"event":"text-delta","text":"It begins with a calculator and"},{"event":"stop","reason":"MaxTokens"}]}

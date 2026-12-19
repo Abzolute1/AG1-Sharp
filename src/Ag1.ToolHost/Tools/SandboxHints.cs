@@ -49,6 +49,15 @@ internal static class SandboxHints
         + "without an administrator's setup. Run a script by its path in the workspace (node <file> works here); a tool that resolves real paths "
         + "itself cannot run in the sandbox: ask the user to run it, or to enable the optional setup for the folders above the workspace.";
 
+    /// <summary>
+    /// What the model is told when PowerShell itself could not enumerate a folder. Unlike the item cmdlets below, listing does
+    /// not have a real-path spelling that works in the contained session: it is the read boundary itself, so the Kernel may offer
+    /// the exact command with the owner's full rights.
+    /// </summary>
+    internal const string FolderListNote =
+        "The contained session could not list that folder. This is a folder-access boundary, not evidence that the folder is missing; "
+        + "with Full access, AG1 can repeat this exact command with your Windows account.";
+
     /// <summary>Added to <see cref="FoldersNote"/> when Node's JavaScript realpath asked (2026-12-10, measured in shell and verifier containers).</summary>
     internal const string RealpathNote =
         " In Node, fs.realpathSync(p) asks for every folder from the volume root down and fails here; "
@@ -173,9 +182,20 @@ internal static class SandboxHints
         (string? note, string? blocked) = Rest(exitCode, tail, refusal);
         string? item = itemRefused ? (exitCode == 0 ? ItemHiddenLead : string.Empty) + ItemNote : null;
 
+        // Get-ChildItem's bare refusal is different from the mutating item cmdlets: there is no alternate in-sandbox spelling
+        // of the folder it can enumerate. It is only a folder-boundary result when the command itself failed; a later successful
+        // statement may hide it behind exit code 0, and must never cause the whole compound command to run outside containment.
+        bool listRefused = exitCode != 0 && (tail.Contains("Get-ChildItem : Access is denied", StringComparison.Ordinal)
+            || tail.Contains("Get-ChildItem: Access is denied", StringComparison.Ordinal));
+        string? list = listRefused && blocked is null ? FolderListNote : null;
+        if (list is not null)
+        {
+            blocked = Folders;
+        }
+
         // A .NET method given a ws: path is told whatever the exit code, and blocks nothing: the real path works in the sandbox (2026-12-11).
         string? drive = tail.Contains("path's format is not supported", StringComparison.Ordinal) && Any(tail, "$PWD", "ws:") ? DriveNote : null;
-        string? told = string.Join(' ', ((string?[])[note, item, drive]).OfType<string>());
+        string? told = string.Join(' ', ((string?[])[note, item, list, drive]).OfType<string>());
         return (told.Length == 0 ? null : told, blocked);
     }
 
@@ -250,166 +270,6 @@ internal static class SandboxHints
             ? (UnreadNote, null)
             : (null, null);
     }
-
-    /// <summary>
-    /// Whether any unquoted shell operation is a package-manager action that normally
-    /// needs egress. This deliberately excludes local package scripts and publishing:
-    /// it exists only to avoid starting a known-offline restore/install inside a contained
-    /// process and then making the model poll a silent job. A compound command must be
-    /// examined operation by operation: <c>npm config get registry; npm ping</c> still
-    /// needs a network receipt even though its first operation does not.
-    /// </summary>
-    public static bool IsPackageNetworkCommand(string command)
-    {
-        return Operations(command).Any(IsPackageNetworkOperation);
-    }
-
-    /// <summary>
-    /// Whether a command is known to need egress before a contained shell starts it. Package
-    /// bootstraps and explicit public HTTP(S) fetches take this route. The latter avoids a
-    /// PowerShell wrapper reporting exit code zero after its child <c>curl</c> failed DNS,
-    /// which otherwise hides the sandbox block and leaves a model guessing whether to retry.
-    /// Loopback URLs and local commands remain contained.
-    /// </summary>
-    public static bool IsNetworkCommand(string command) =>
-        IsPackageNetworkCommand(command) || (ContainsPublicHttpAddress(command) && ContainsWebFetcher(command));
-
-    private static bool IsPackageNetworkOperation(string text)
-    {
-        return Starts(text, "npm install") || Starts(text, "npm ci") || Starts(text, "npm view") || Starts(text, "npm ping")
-            || Starts(text, "npm create") || Starts(text, "npm init") || Starts(text, "npm exec")
-            || Starts(text, "npm.cmd install") || Starts(text, "npm.cmd ci") || Starts(text, "npm.cmd view") || Starts(text, "npm.cmd ping")
-            || Starts(text, "npm.cmd create") || Starts(text, "npm.cmd init") || Starts(text, "npm.cmd exec")
-            || Starts(text, "npx") || Starts(text, "npx.cmd")
-            || Starts(text, "pnpm install") || Starts(text, "pnpm add") || Starts(text, "pnpm fetch") || Starts(text, "pnpm view") || Starts(text, "pnpm create") || Starts(text, "pnpm dlx")
-            || Starts(text, "yarn install") || Starts(text, "yarn add") || Starts(text, "yarn info") || Starts(text, "yarn create") || Starts(text, "yarn dlx")
-            || Starts(text, "dotnet restore")
-            || Starts(text, "pip install") || Starts(text, "pip download")
-            || Starts(text, "python -m pip install") || Starts(text, "python -m pip download")
-            || Starts(text, "py -m pip install") || Starts(text, "py -m pip download");
-    }
-
-    private static bool ContainsWebFetcher(string command)
-    {
-        string[] fetchers = ["invoke-webrequest", "invoke-restmethod", "curl.exe", "wget.exe", "curl", "wget", "iwr", "irm"];
-        char quote = '\0';
-        for (int index = 0; index < command.Length; index++)
-        {
-            char character = command[index];
-            if (quote != '\0')
-            {
-                if (character == quote)
-                {
-                    quote = '\0';
-                }
-
-                continue;
-            }
-
-            if (character is '\'' or '"')
-            {
-                quote = character;
-                continue;
-            }
-
-            foreach (string fetcher in fetchers)
-            {
-                if (ProgramAt(command, index, fetcher))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool ProgramAt(string command, int index, string program) =>
-        (index == 0 || !ProgramCharacter(command[index - 1]))
-        && index + program.Length <= command.Length
-        && command.AsSpan(index, program.Length).Equals(program, StringComparison.OrdinalIgnoreCase)
-        && (index + program.Length == command.Length || !ProgramCharacter(command[index + program.Length]));
-
-    private static bool ProgramCharacter(char character) => char.IsLetterOrDigit(character) || character is '.' or '-' or '_';
-
-    private static bool ContainsPublicHttpAddress(string command)
-    {
-        int start = 0;
-        while (start < command.Length)
-        {
-            int https = command.IndexOf("https://", start, StringComparison.OrdinalIgnoreCase);
-            int http = command.IndexOf("http://", start, StringComparison.OrdinalIgnoreCase);
-            int address = https < 0 ? http : http < 0 ? https : Math.Min(https, http);
-            if (address < 0)
-            {
-                return false;
-            }
-
-            int end = address;
-            while (end < command.Length && !char.IsWhiteSpace(command[end]) && command[end] is not '\'' and not '"' and not ';' and not '|' and not '&' and not ')' and not '}' )
-            {
-                end++;
-            }
-
-            if (Uri.TryCreate(command[address..end], UriKind.Absolute, out Uri? parsed)
-                && (string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-                && !parsed.IsLoopback)
-            {
-                return true;
-            }
-
-            start = Math.Max(end, address + 1);
-        }
-
-        return false;
-    }
-
-    private static IEnumerable<string> Operations(string command)
-    {
-        int start = 0;
-        char quote = '\0';
-        for (int index = 0; index < command.Length; index++)
-        {
-            char character = command[index];
-            if (quote != '\0')
-            {
-                if (character == quote)
-                {
-                    quote = '\0';
-                }
-
-                continue;
-            }
-
-            if (character is '\'' or '"')
-            {
-                quote = character;
-                continue;
-            }
-
-            if (character is ';' or '|' or '&' or '\r' or '\n')
-            {
-                string operation = command[start..index].Trim();
-                if (!string.IsNullOrEmpty(operation))
-                {
-                    yield return operation;
-                }
-
-                start = index + 1;
-            }
-        }
-
-        string last = command[start..].Trim();
-        if (!string.IsNullOrEmpty(last))
-        {
-            yield return last;
-        }
-    }
-
-    private static bool Starts(string text, string operation) =>
-        text.StartsWith(operation, StringComparison.OrdinalIgnoreCase)
-        && (text.Length == operation.Length || char.IsWhiteSpace(text[operation.Length]) || text[operation.Length] is '|' or ';' or '&');
 
     private static bool Any(string text, params string[] markers) => markers.Any(marker => text.Contains(marker, StringComparison.Ordinal));
 }

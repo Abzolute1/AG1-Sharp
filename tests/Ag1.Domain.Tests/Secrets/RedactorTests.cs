@@ -52,6 +52,8 @@ public sealed class RedactorTests
     [InlineData("authorization: bearer abcdefghij", "authorization: [redacted]")]
     [InlineData("x-api-key: anything-at-all\nnext line", "[redacted]\nnext line")]
     [InlineData("X-Api-Key=whatever", "[redacted]")]
+    [InlineData("repo ghp_0123456789abcdefghijklmnop", "repo [redacted]")]
+    [InlineData("key github_pat_1234567890_abcefghij", "key [redacted]")]
     [InlineData("sk-short and bearer tiny", "sk-short and bearer tiny")]
     public void The_shapes_of_known_keys_are_removed_whoever_told_of_them(string text, string expected)
     {

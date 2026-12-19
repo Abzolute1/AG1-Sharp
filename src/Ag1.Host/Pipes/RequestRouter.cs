@@ -5,7 +5,6 @@ using Ag1.Domain.Errors;
 using Ag1.Domain.Ids;
 using Ag1.Domain.Policy;
 using Ag1.Domain.Ports;
-using Ag1.Domain.Primitives;
 using Ag1.Host.Control;
 using Ag1.Host.Events;
 using Ag1.Host.Logging;
@@ -23,7 +22,6 @@ namespace Ag1.Host.Pipes;
 /// </summary>
 internal sealed class RequestRouter
 {
-    private const int MaxEventsPerRead = 1_024;
     private const int MaxErrorMessage = 2_048;
 
     private readonly HostOptions _options;
@@ -55,7 +53,7 @@ internal sealed class RequestRouter
     private readonly Images.ImageReads _images;
 
     public RequestRouter(
-        HostOptions options, SessionDirectory sessions, IWorkspaceGrantStore grants, IJournalWriter writer, JournalReader reader, HostControl control, IIdSource ids, EventHub hub, Action stop, Func<WorkspaceId, CancellationToken, Task> revoke, ConversationReader conversations, ISecretStore secrets, Ag1.Host.Mcp.McpCatalog mcp, Control.UninstallRequest uninstall, Func<JournalStatus> journal, HostLog log)
+        HostOptions options, SessionDirectory sessions, IWorkspaceGrantStore grants, IJournalWriter writer, JournalReader reader, HostControl control, IIdSource ids, EventHub hub, Action stop, Func<WorkspaceId, CancellationToken, Task> revoke, ConversationReader conversations, ISecretStore secrets, Ag1.Host.Mcp.McpCatalog mcp, Control.UninstallRequest uninstall, Func<JournalStatus> journal, HostLog log, GitHub.GitHubConnector? gitHub = null)
     {
         _options = options;
         _sessions = sessions;
@@ -75,7 +73,7 @@ internal sealed class RequestRouter
         sessions.Working?.OnChanged = hub.OnContextMode;
         _work = new WorkReader(reader, conversations);
         _outputs = new OutputReader(reader, conversations, () => Preview);
-        _secrets = new SecretMethods(secrets, new SecretRequests(control, reader, secrets), reader, hub);
+        _secrets = new SecretMethods(secrets, new SecretRequests(control, reader, secrets, gitHub), reader, hub);
         _mcp = new McpMethods(new McpRequests(control, reader), reader, mcp);
         _toolchains = new ToolchainMethods(new ToolchainRequests(control, grants, reader, ids), grants);
         _uninstall = uninstall;
@@ -156,7 +154,7 @@ internal sealed class RequestRouter
                 await _decisions.DispatchAsync(from, method, request, cancellationToken).ConfigureAwait(false),
             UiMethods.WorkspaceGrant or UiMethods.WorkspaceRevoke or UiMethods.WorkspaceList or UiMethods.PolicyGet or UiMethods.PolicySet =>
                 await ControlAsync(from, method, request, cancellationToken).ConfigureAwait(false),
-            UiMethods.JournalRead or SessionMethods.Events => await ReadJournalAsync(method, request, cancellationToken).ConfigureAwait(false),
+            UiMethods.JournalRead or SessionMethods.Events => await JournalQueries.ReadAsync(_reader, _hub, method, request, cancellationToken).ConfigureAwait(false),
             UiMethods.ConversationRead => IpcBody.Encode(await _conversations.ReadAsync(IpcBody.Decode<ConversationReadBody>(request.Body), cancellationToken).ConfigureAwait(false)),
             UiMethods.ConversationResult => IpcBody.Encode(await _conversations.Results.ReadAsync(IpcBody.Decode<CallResultReadBody>(request.Body), cancellationToken).ConfigureAwait(false)),
             UiMethods.TaskRead or UiMethods.GoalRead => await _tasks.DispatchAsync(method, request.Body, cancellationToken).ConfigureAwait(false),
@@ -335,7 +333,7 @@ internal sealed class RequestRouter
             default:
                 // A host-control question is answered by the connection it was asked of; any other, by a session's.
                 ApprovalAnswerBody answer = IpcBody.Decode<ApprovalAnswerBody>(request.Body);
-                return IpcBody.Encode(new ApprovalAnswerResultBody(_control.TryAnswer(from, answer) ?? _sessions.TryAnswer(from, answer)));
+                return IpcBody.Encode(new ApprovalAnswerResultBody(_control.TryAnswer(from, answer) ?? _sessions.Owners.TryAnswer(from, answer)));
         }
     }
 
@@ -374,38 +372,6 @@ internal sealed class RequestRouter
         }
     }
 
-    private async Task<JsonElement> ReadJournalAsync(JournalReadBody read, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<JournalEvent> events = await _reader.ReadAsync(new Seq(Math.Max(1, read.FromSeq)), Math.Clamp(read.Max, 1, MaxEventsPerRead), cancellationToken).ConfigureAwait(false);
-        return IpcBody.Encode(new JournalReadResultBody([.. events.Select(Subscription.ToBody)], _hub.Head));
-    }
-
-    /// <summary>
-    /// <c>session.events</c> (2026-12-10): a page of one session's events in stream order, read from its stream alone; refused for a
-    /// session the journal does not have. It writes nothing.
-    /// </summary>
-    internal static async Task<SessionEventsBody> ReadSessionEventsAsync(JournalReader reader, SessionEventsReadBody read, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(read);
-        if (read.AfterStreamSeq < 0 || read.Max is < 1 or > SessionEventsBody.MostEvents)
-        {
-            throw new MalformedValueException(ErrorCodes.TextMalformed, $"A page of a session's events starts after position 0 or later and holds 1 to {SessionEventsBody.MostEvents} events.");
-        }
-
-        if (await reader.FindSessionAsync(read.SessionId, cancellationToken).ConfigureAwait(false) is null)
-        {
-            throw new Ag1Exception(ErrorCodes.EntityNotFound, $"Session {read.SessionId} does not exist.");
-        }
-
-        IReadOnlyList<JournalEvent> events = await reader.ReadStreamAsync(StreamId.ForSession(read.SessionId), new StreamVersion(read.AfterStreamSeq), read.Max, cancellationToken).ConfigureAwait(false);
-        return new SessionEventsBody([.. events.Select(Subscription.ToBody)], events.Count == read.Max);
-    }
-
-    /// <summary><c>journal.read</c>, or a session's own events (<c>session.events</c>).</summary>
-    private async Task<JsonElement> ReadJournalAsync(string method, Envelope request, CancellationToken cancellationToken) => string.Equals(method, SessionMethods.Events, StringComparison.Ordinal)
-        ? IpcBody.Encode(await ReadSessionEventsAsync(_reader, IpcBody.Decode<SessionEventsReadBody>(request.Body), cancellationToken).ConfigureAwait(false))
-        : await ReadJournalAsync(IpcBody.Decode<JournalReadBody>(request.Body), cancellationToken).ConfigureAwait(false);
-
     /// <summary>The refusal of an owner-only method from another connection: what is the owner's, and where to do it (row D-P8-115 for goals).</summary>
     private static Ag1Exception NotOwner(ClientConnection from, string method)
     {
@@ -440,7 +406,7 @@ internal sealed class RequestRouter
         if (from.IsOwner)
         {
             // Once the subscription is answered, an owner is shown the questions that wait for one (audit 2026-12-02, P7).
-            ClientConnection.AfterResponse(() => _sessions.AdoptOrphaned(from));
+            ClientConnection.AfterResponse(() => _sessions.Owners.AdoptOrphaned(from));
         }
 
         return IpcBody.Encode(new SubscribedBody(head));

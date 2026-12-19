@@ -111,11 +111,9 @@ internal sealed class App : Application, IXamlMetadataProvider
         }
         else
         {
-            // Only when the user asked for it: contained programs cannot read the screen either way, and hiding the window
-            // costs the user's own screenshots and recordings (audit 2026-12-02, C5).
             if (preferences.HideFromCapture)
             {
-                CaptureExclusion.Apply(window);
+                preferences.CaptureUnavailable = !CaptureExclusion.Apply(window);
             }
 
             window.Activate();
@@ -126,7 +124,8 @@ internal sealed class App : Application, IXamlMetadataProvider
 
         // The owner role asks for a window a person can see (plan revision 82, C27), and a window before its first frame may
         // still be cloaked: the connection waits for it.
-        await FirstFrameAsync().ConfigureAwait(true);
+        await ShowFirstFrameAsync(window, preferences).ConfigureAwait(true);
+
         await window.Shell.ConnectAsync(startHost: true, CancellationToken.None).ConfigureAwait(true);
 
         // The first screen: the two ways to get a model when there is none, else straight into a chat when there is no session yet.
@@ -137,6 +136,22 @@ internal sealed class App : Application, IXamlMetadataProvider
 
         // The local model in use is started with the app when its server is not running (plan revision 139).
         await window.EnsureLocalModelAsync().ConfigureAwait(true);
+    }
+
+    private static async Task ShowFirstFrameAsync(Window window, DisplayPreferences preferences)
+    {
+        await FirstFrameAsync().ConfigureAwait(true);
+        if (preferences.CaptureUnavailable)
+        {
+            var warning = new Microsoft.UI.Xaml.Controls.ContentDialog
+            {
+                XamlRoot = window.Content.XamlRoot,
+                Title = "Screenshot protection is off",
+                Content = "Windows could not exclude AG1 Sharp from screen captures. This window may appear in screenshots and recordings. You can retry in Settings, Appearance.",
+                CloseButtonText = "Continue",
+            };
+            _ = await warning.ShowAsync();
+        }
     }
 
     /// <summary>Completes once the window's content has been drawn: on the second frame, so that the first was presented.</summary>

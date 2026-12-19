@@ -1,4 +1,5 @@
 using Ag1.Contracts.Events;
+using Ag1.Contracts.Model;
 using Ag1.Domain.Primitives;
 using Ag1.Kernel.Context.Compiler;
 
@@ -29,6 +30,22 @@ internal sealed class PendingRecords
 
     /// <summary>Whether there is nothing to store and nothing to journal.</summary>
     public bool IsEmpty => _blobs.Count == 0 && Artifacts.Count == 0 && Recorded.Count == 0;
+
+    /// <summary>The digests of the projection's stored forms, added to this batch, and their bytes.</summary>
+    public (List<Sha256Digest> Digests, long Bytes) AddForms(FormStore store, IReadOnlyList<ModelMessage> projection, UserMessage? skillsKept)
+    {
+        long bytes = 0;
+        var digests = new List<Sha256Digest>(projection.Count + 1);
+        foreach (ModelMessage message in projection)
+        {
+            Projected form = store.Sent(message, skillsKept);
+            Add(form);
+            digests.Add(form.Encoded.Digest);
+            bytes += form.Encoded.Bytes;
+        }
+
+        return (digests, bytes);
+    }
 
     /// <summary>Adds an artifact with its content.</summary>
     public void Add(ArtifactRecorded artifact, byte[] content)

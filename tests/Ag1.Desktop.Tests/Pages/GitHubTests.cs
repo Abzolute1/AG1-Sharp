@@ -23,6 +23,31 @@ public sealed class GitHubTests
     }
 
     [Fact]
+    public async Task Replacing_a_token_refreshes_the_account_and_disconnect_clears_the_panel_without_a_second_delete()
+    {
+        (GitHubViewModel token, SampleSettingsCalls host) = Make(kept: true);
+        var account = new GitHubConnectionViewModel(host, new InlineUi());
+        account.Disconnected += (_, _) => token.Disconnected();
+        int changes = 0;
+        token.TokenChanged += (_, _) => changes++;
+        await token.LoadAsync(Ct);
+        await account.LoadAsync(Ct);
+        Assert.Equal(0, changes);
+        Assert.True(await token.SaveAsync(Canary, Ct));
+        Assert.Equal(1, changes);
+
+        token.Toggle();
+        Assert.True(await account.DisconnectAsync(Ct));
+        Assert.False(token.Present);
+        Assert.False(token.IsAdding);
+        Assert.Null(token.Fingerprint);
+        Assert.Equal(1, changes);
+        Assert.DoesNotContain(host.Sent, static sent => string.Equals(sent.Method, UiMethods.SecretDelete, StringComparison.Ordinal));
+        await token.LoadAsync(Ct);
+        Assert.False(token.Present);
+    }
+
+    [Fact]
     public async Task A_kept_token_reads_Connected_and_none_reads_Not_connected()
     {
         (GitHubViewModel connected, SampleSettingsCalls host) = Make(kept: true);
@@ -53,6 +78,7 @@ public sealed class GitHubTests
         Assert.True(await page.SaveAsync("\t" + Canary + "\r\n", Ct));
 
         var set = (SecretSetBody)host.Sent.Single(static sent => string.Equals(sent.Method, UiMethods.SecretSet, StringComparison.Ordinal)).Body;
+        Assert.True(set.CheckGitHub);
         Assert.Equal(("provider", "github", Canary.Length), (set.Kind, set.Name, set.ValueBase64.Length));
         Assert.All(set.ValueBase64.ToArray(), static b => Assert.Equal(0, b));
         Assert.Equal((true, "Connected", false, false), (page.Present, page.StateLine, page.IsAdding, page.IsBusy));

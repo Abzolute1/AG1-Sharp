@@ -36,6 +36,8 @@ internal sealed class JobsRecord
     /// <summary>Whether the session started <paramref name="job"/>.</summary>
     public bool Has(JobId job) => _jobs.ContainsKey(job);
 
+    public OperationId StartedBy(JobId job) => _starts[job];
+
     /// <summary>Whether <paramref name="job"/> is recorded as running, so that its exit is still to be recorded.</summary>
     public bool IsRunning(JobId job) => _jobs.TryGetValue(job, out Phase phase) && phase == Phase.Running;
 

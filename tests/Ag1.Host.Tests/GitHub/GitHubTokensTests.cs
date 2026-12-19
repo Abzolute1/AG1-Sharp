@@ -32,6 +32,67 @@ public sealed class GitHubTokensTests
     private static Task<GitHubAnswer> ReadAsync(GitHubRig rig) =>
         rig.Parts.Client.SendAsync("GET", "/repos/octo/hello", "application/vnd.github+json", body: null, GitHubActionClass.Read, "octo/hello", Ct);
 
+    [Theory]
+    [InlineData("github")]
+    [InlineData("github-refresh")]
+    [InlineData("metadata")]
+    public async Task An_incomplete_sign_in_keeps_the_old_local_pair_and_identity(string failure)
+    {
+        using GitHubRig rig = await AppAsync();
+        GitHubTokens tokens = rig.Parts.Tokens;
+        GitHubConnection old = Assert.IsType<GitHubConnection>(rig.Parts.Store.Connection);
+        int seen = tokens.Generation;
+        int account = tokens.Account;
+        if (string.Equals(failure, "metadata", StringComparison.Ordinal))
+        {
+            Directory.CreateDirectory(Path.Combine(rig.Folder.Path, "github.json.partial"));
+        }
+        else
+        {
+            rig.Secrets.LoseNextWriteFor = failure;
+        }
+
+        Exception? error = await Record.ExceptionAsync(() => tokens.CommitAsync(seen, null, old with { TokenDigest = GitHubTokens.Digest(NewAccess) }, NewAccess.ToCharArray(), NewRefresh.ToCharArray(), Ct));
+        Assert.True(error is IOException or UnauthorizedAccessException);
+        Assert.Equal(Access, rig.Token);
+        Assert.Equal(Refresh, rig.Refresh);
+        Assert.Same(old, rig.Parts.Store.Connection);
+        Assert.Equal(old.TokenDigest, new GitHubConnectionStore(rig.Folder.Path, ClientId).Connection?.TokenDigest);
+        Assert.Equal((seen, account), (tokens.Generation, tokens.Account));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Disconnect_wins_over_a_late_refresh(bool success)
+    {
+        using GitHubRig rig = await AppAsync();
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        rig.Web.Serve(RefreshPage, _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+            return new ScriptedWeb.Answer(200, success ? Refreshed : "{}", []);
+        });
+
+        Task<bool> renewing = rig.Parts.Tokens.RenewAsync(rig.Parts.Tokens.Generation, Ct);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(30), Ct));
+            _ = await rig.Parts.Connector.DisconnectAsync(Ct);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.False(await renewing);
+        Assert.Null(rig.Token);
+        Assert.Null(rig.Refresh);
+        Assert.Null(rig.Parts.Store.Connection);
+    }
+
     [Fact]
     public async Task Two_renewals_at_once_make_one_refresh_and_both_take_its_tokens()
     {

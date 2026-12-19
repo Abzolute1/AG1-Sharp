@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Json;
 using Ag1.Contracts.Events;
 using Ag1.Contracts.Model;
@@ -76,22 +76,38 @@ public sealed class SandboxRefusalTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task In_full_access_a_structured_network_preflight_block_runs_once_with_full_rights_and_the_model_sees_that_result()
+    [Theory]
+    [InlineData(SessionMode.Standard)]
+    [InlineData(SessionMode.FullAccess)]
+    public async Task A_download_runs_once_with_full_rights_and_only_standard_needs_an_approved_retry(SessionMode mode)
     {
         await using KernelBench bench = await KernelBench.CreateAsync(ModelScript.Call(("c1", "shell", Shell)), ModelScript.Say("Downloaded."));
         bench.Tools.Environment = bench.Tools.Environment with { Tiers = [.. bench.Tools.Environment.Tiers.Union([ContainmentTier.HostControl])] };
         bench.Tools.On("shell", static call => call.Call.Tier == ContainmentTier.HostControl
             ? ValueTask.FromResult(ScriptedToolHost.Succeeded(call, ShellData("download succeeded"), EffectCertainty.Committed))
             : ValueTask.FromResult(NetworkPreflight()));
-        await bench.SetModeAsync(SessionMode.FullAccess);
+        if (mode == SessionMode.Standard)
+        {
+            bench.Presenter.Approve();
+        }
+
+        await bench.SetModeAsync(mode);
         SessionActor session = await bench.StartSessionAsync();
 
         await session.PromptAsync("Download.", Ct);
 
-        Assert.Empty(bench.Presenter.Shown);
-        Assert.Equal([ContainmentTier.Write, ContainmentTier.HostControl], bench.Tools.ToolCalls.Select(static call => call.Tier));
         string told = bench.Model.Requests[^1].ToolResults().Single().Content;
+        Assert.Contains("download succeeded", told, StringComparison.Ordinal);
+        if (mode == SessionMode.FullAccess)
+        {
+            Assert.Empty(bench.Presenter.Shown);
+            Assert.Equal(ContainmentTier.HostControl, Assert.Single(bench.Tools.ToolCalls).Tier);
+            Assert.DoesNotContain("ran again", told, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Equal(AskReason.FullRights, Assert.Single(Assert.Single(bench.Presenter.Shown).Reasons));
+        Assert.Equal([ContainmentTier.Write, ContainmentTier.HostControl], bench.Tools.ToolCalls.Select(static call => call.Tier));
         Assert.Contains("note: the sandbox blocked this command, so it ran again with the user's full rights", told, StringComparison.Ordinal);
 
         // 2026-12-10: that a check gets no such run is said where the pass is read, above the output.
@@ -100,7 +116,6 @@ public sealed class SandboxRefusalTests
             + "check runs in the sandbox and is never run again, so a check that needs what was blocked fails.\n",
             told,
             StringComparison.Ordinal);
-        Assert.Contains("download succeeded", told, StringComparison.Ordinal);
     }
 
     /// <summary>

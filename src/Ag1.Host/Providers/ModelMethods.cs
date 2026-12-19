@@ -28,8 +28,16 @@ internal sealed class ModelMethods(SessionModels models, JournalReader reader)
 
         await models.RefreshAsync(cancellationToken).ConfigureAwait(false);
         (ProviderProfile? inUse, ModelEffort effort) = models.Catalog.For(request.SessionId);
-        string? served = inUse is { SelfHosted: true } ? await models.ServedAsync(inUse, cancellationToken).ConfigureAwait(false) : null;
-        return ModelList.Of(models.Catalog.View(), inUse, effort, request.SessionId, served, models.Catalog.Directory?.Store.Shown());
+        string? served = null;
+        if (inUse is { SelfHosted: true })
+        {
+            (inUse, served) = await models.ServedAsync(inUse, cancellationToken).ConfigureAwait(false);
+        }
+
+        ModelListBody list = ModelList.Of(models.Catalog.View(), inUse, effort, request.SessionId, served, models.Catalog.Directory?.Store.Shown());
+        return inUse is null && request.SessionId is { } id && models.Catalog.HasChoice(id)
+            ? list with { Problem = "This chat's model is unavailable or its destination changed. Restore it or choose a model to continue." }
+            : list;
     }
 
     /// <summary>The owner's on/off of a model in the picker (provider setup of 2026-12-03).</summary>

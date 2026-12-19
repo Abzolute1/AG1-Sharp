@@ -4,7 +4,12 @@ name: release
 
 on:
   push:
+    branches: ['release/**']
     tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 permissions:
   contents: read
@@ -13,7 +18,7 @@ jobs:
   package:
     name: gate and package
     runs-on: windows-latest
-    timeout-minutes: 240
+    timeout-minutes: 340
     permissions:
       contents: read
     steps:
@@ -27,26 +32,80 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The only online step: fills the package cache. Everything after it runs offline.
+      # Online bootstrap for the package cache and the pinned test driver. Everything after it runs offline.
       - name: Bootstrap restore
         run: |
-          dotnet restore Ag1.slnx
+          dotnet restore Ag1.slnx --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet restore tests/Ag1.AnalyzerCanary/Ag1.AnalyzerCanary.csproj --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet tool restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./build/Get-ReleaseTestDriver.ps1
 
       # The release gate: every step, the release-only ones too (the timed fuzzing and G13's package).
       - name: Run the P8 gate with its release-only steps
-        run: dotnet run --project build/Ag1.Gate -c Release -- run P8 --release
+        shell: pwsh
+        run: ./build/Invoke-HostedGate.ps1 -Release
 
-      - name: Keep the package and the SBOM
+      - name: Report the failed checks
+        if: failure()
+        shell: pwsh
+        run: |
+          $report = 'artifacts/gates/P8/gate-report.json'
+          if (Test-Path -LiteralPath $report) {
+            $results = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
+            foreach ($step in $results.steps | Where-Object { !$_.passed }) {
+              "$($step.id) $($step.title) - $($step.detail)"
+              foreach ($command in $step.commands | Where-Object { $_.exitCode -ne 0 -and $_.outputFile -match '/[0-9]+-(test-|build|format|restore|publish)' }) {
+                if (Test-Path -LiteralPath $command.outputFile) {
+                  Get-Content -LiteralPath $command.outputFile -Tail 60
+                }
+              }
+            }
+          }
+
+      - name: Build and verify the installer from the gated ZIP
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Select-Xml -Path Directory.Build.props -XPath '//Version' | Select-Object -First 1).Node.InnerText
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:RELEASE_TAG -cne "v$version") { throw 'The release tag must match the project version.' }
+          $zips = @(Get-ChildItem -LiteralPath artifacts/release -File -Filter '*.zip')
+          if ($zips.Count -ne 1) { throw 'Expected exactly one gated archive.' }
+          $out = (New-Item -ItemType Directory -Path artifacts/release/distribution).FullName
+          $zip = Join-Path $out "AG1Sharp-$version-win-x64.zip"
+          Copy-Item -LiteralPath $zips[0].FullName -Destination $zip
+          $exe = Join-Path $out 'AG1Sharp-Setup.exe'
+          ./build/New-SingleFileInstaller.ps1 -Zip $zip -Out $exe
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
+          $folder = Join-Path $env:RUNNER_TEMP ('unpacked-' + [guid]::NewGuid().ToString('N'))
+          $run = Start-Process -FilePath $exe -ArgumentList ('--extract-to "' + $folder + '"') -WindowStyle Hidden -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw 'Installer extraction failed.' }
+          $payload = (Resolve-Path artifacts/release/payload).Path
+          $files = @(Get-ChildItem -LiteralPath $payload -Recurse -Force -File)
+          if (!$files.Count -or $files.Count -ne @(Get-ChildItem -LiteralPath $folder -Recurse -Force -File).Count) { throw 'Installer file count differs.' }
+          foreach ($file in $files) {
+            $relative = [IO.Path]::GetRelativePath($payload, $file.FullName)
+            $other = Join-Path $folder $relative
+            if (!(Test-Path -LiteralPath $other -PathType Leaf) -or (Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $other).Hash) { throw "Installer mismatch in $relative" }
+          }
+          Copy-Item -LiteralPath artifacts/gates/P8/sbom/bom.json -Destination $out
+          $sums = Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant(), $_.Name }
+          Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Value $sums -Encoding ascii
+
+      - name: Keep the verified release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
-          path: |
-            artifacts/release/*.zip
-            artifacts/gates/P8/sbom/bom.json
+          path: artifacts/release/distribution/
+          if-no-files-found: error
 
   publish:
     name: attest and publish
+    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
     needs: package
     runs-on: windows-latest
     timeout-minutes: 30
@@ -61,15 +120,36 @@ jobs:
           name: release
           path: release
 
+      - name: Verify the release files before requesting an attestation
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') { throw 'Unexpected version tag.' }
+          $expected = @("AG1Sharp-$($env:RELEASE_TAG.Substring(1))-win-x64.zip", 'AG1Sharp-Setup.exe', 'bom.json')
+          $sums = @(Get-Content -LiteralPath release/SHA256SUMS.txt)
+          if ($sums.Count -ne $expected.Count) { throw 'Unexpected checksum count.' }
+          foreach ($name in $expected) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path release $name)).Hash.ToLowerInvariant()
+            if ($sums -cnotcontains "$hash  $name") { throw "Checksum mismatch for $name" }
+          }
+
       - name: Attest the build's provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: release/artifacts/release/*.zip
+          subject-path: |
+            release/*.zip
+            release/AG1Sharp-Setup.exe
+            release/SHA256SUMS.txt
+            release/bom.json
 
       # Unsigned unless a certificate is supplied (contract 6); G13 refuses to package when signing is asked for and not built.
       - name: Publish the release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "AG1 Sharp ${{ github.ref_name }}" --notes "Unsigned: the executables carry no Authenticode signature, so SmartScreen may warn. The SBOM and the build-provenance attestation are attached." (Get-ChildItem release/artifacts/release/*.zip).FullName release/artifacts/gates/P8/sbom/bom.json
+          $zip = "release/AG1Sharp-$($env:RELEASE_TAG.Substring(1))-win-x64.zip"
+          gh release create $env:RELEASE_TAG --verify-tag --repo $env:GITHUB_REPOSITORY --title "AG1 Sharp $env:RELEASE_TAG" --notes "Unsigned Windows build. Windows may display a warning. SHA256SUMS.txt includes the installer, ZIP and software bill of materials." $zip release/AG1Sharp-Setup.exe release/SHA256SUMS.txt release/bom.json

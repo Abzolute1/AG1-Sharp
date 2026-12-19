@@ -95,7 +95,15 @@ internal static class ContextReplay
         for (int index = 0; index < written.Count; index++)
         {
             long seq = index + 1;
-            digests.AddRange(parts.Markers.Where(marker => marker.BeforeSeq == seq).Select(static marker => marker.Digest));
+            foreach (MarkerRecord marker in parts.Markers.Where(marker => marker.BeforeSeq == seq))
+            {
+                digests.Add(marker.Digest);
+                if (marker.KeptSkills is { } skills)
+                {
+                    digests.Add(skills);
+                }
+            }
+
             if (!forms.TryGetValue(seq, out Sha256Digest? form))
             {
                 digests.Add(written[index]);

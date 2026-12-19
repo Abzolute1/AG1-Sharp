@@ -70,6 +70,15 @@ public sealed partial class ProvidersViewModel : ObservableObject
         }
     }
 
+    /// <summary>A successful key or endpoint change can replace the roster even if the provider row stays connected.</summary>
+    public event EventHandler? RosterChanged;
+
+    private async Task ReloadAfterChangeAsync(CancellationToken cancellationToken)
+    {
+        await LoadAsync(cancellationToken).ConfigureAwait(false);
+        _ui.Post(() => RosterChanged?.Invoke(this, EventArgs.Empty));
+    }
+
     /// <summary>Opens <paramref name="row"/>'s key field, and closes any other.</summary>
     public void Open(ProviderRow row)
     {
@@ -98,6 +107,11 @@ public sealed partial class ProvidersViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(key);
+        if (!CanChange || row.IsBusy)
+        {
+            return false;
+        }
+
         string trimmed = key.Trim();
         if (trimmed.Length < SecretsViewModel.MinLength)
         {
@@ -115,7 +129,7 @@ public sealed partial class ProvidersViewModel : ObservableObject
         });
         if (answer.Ok)
         {
-            await LoadAsync(cancellationToken).ConfigureAwait(false);
+            await ReloadAfterChangeAsync(cancellationToken).ConfigureAwait(false);
         }
 
         return answer.Ok;
@@ -128,9 +142,45 @@ public sealed partial class ProvidersViewModel : ObservableObject
     [ObservableProperty]
     public partial bool OthersOpen { get; set; }
 
+    /// <summary>Match the complete API root. Different paths on one host can serve different accounts.</summary>
+    public ProviderRow? ServerAt(string address)
+    {
+        if (ProviderFacts.ReadAddress(address).Address is not { } url)
+        {
+            return null;
+        }
+
+        string root = url.AbsoluteUri.TrimEnd('/');
+        return ConnectedRows.FirstOrDefault(row => row.Info.NeedsAddress &&
+            string.Equals(row.Info.ServerUrl?.AbsoluteUri.TrimEnd('/'), root, StringComparison.Ordinal));
+    }
+
     /// <summary>What became of the last address set up, in plain words; empty otherwise.</summary>
     [ObservableProperty]
     public partial string AddressNote { get; private set; } = string.Empty;
+
+    private const string AddressChanged = "The address changed. Paste the API key again if this server needs one.";
+
+    public void ClearAddressNote()
+    {
+        if (!AddressBusy)
+        {
+            AddressNote = string.Empty;
+        }
+    }
+
+    /// <summary>Do not carry a draft key over to a different endpoint.</summary>
+    public void AddressEdited(bool keyCleared)
+    {
+        if (keyCleared)
+        {
+            AddressNote = AddressChanged;
+        }
+        else if (!AddressBusy && !string.Equals(AddressNote, AddressChanged, StringComparison.Ordinal))
+        {
+            AddressNote = string.Empty;
+        }
+    }
 
     /// <summary>Whether an address is being checked.</summary>
     [ObservableProperty]
@@ -147,9 +197,17 @@ public sealed partial class ProvidersViewModel : ObservableObject
     /// none): the address is checked here first and said plainly when it is not one; the Host checks the server before keeping it.
     /// </summary>
     /// <returns>Whether the Host kept it.</returns>
-    public async Task<bool> SaveAddressAsync(string address, string key, CancellationToken cancellationToken)
+    public Task<bool> SaveAddressAsync(string address, string key, CancellationToken cancellationToken) =>
+        SaveAddressAsync(address, key, null, cancellationToken);
+
+    public async Task<bool> SaveAddressAsync(string address, string key, string? confirmed, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
+        if (!CanChange || AddressBusy)
+        {
+            return false;
+        }
+
         (Uri? read, string problem) = ProviderFacts.ReadAddress(address);
         if (read is null)
         {
@@ -157,12 +215,18 @@ public sealed partial class ProvidersViewModel : ObservableObject
             return false;
         }
 
+        if (!string.Equals(ServerAt(address)?.Id, confirmed, StringComparison.Ordinal))
+        {
+            _ui.Post(() => AddressNote = "The saved server changed. Review the address and try again.");
+            return false;
+        }
+
         _ui.Post(() => (AddressBusy, AddressNote) = (true, string.Empty));
-        ProviderAnswer answer = await Answer(() => _directory.SetAddressAsync(read, key.Trim(), cancellationToken)).ConfigureAwait(false);
+        ProviderAnswer answer = await Answer(() => _directory.SetAddressAsync(read, key.Trim(), confirmed, cancellationToken)).ConfigureAwait(false);
         _ui.Post(() => (AddressBusy, AddressNote) = (false, answer.Ok ? "Added. Its models are in the model menu." : "Not added: " + answer.Words));
         if (answer.Ok)
         {
-            await LoadAsync(cancellationToken).ConfigureAwait(false);
+            await ReloadAfterChangeAsync(cancellationToken).ConfigureAwait(false);
         }
 
         return answer.Ok;
@@ -247,5 +311,9 @@ public sealed partial class ProvidersViewModel : ObservableObject
         ProviderAnswer answer = await Answer(send).ConfigureAwait(false);
         _ui.Post(() => (row.IsBusy, row.Note) = (false, answer.Ok ? answer.Words : failed + answer.Words));
         await LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (answer.Ok)
+        {
+            _ui.Post(() => RosterChanged?.Invoke(this, EventArgs.Empty));
+        }
     }
 }

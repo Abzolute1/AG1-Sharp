@@ -12,6 +12,9 @@ namespace Ag1.Contracts.Ipc;
 /// <param name="ValueBase64">The value's UTF-8 bytes; base64 on the wire, as <c>valueBase64</c>.</param>
 public sealed record SecretSetBody(string Kind, string Name, ReadOnlyMemory<byte> ValueBase64)
 {
+    /// <summary>For a pasted GitHub sign-in, check the candidate with GitHub before replacing the installed credential.</summary>
+    public bool? CheckGitHub { get; init; }
+
     /// <summary>Names the secret and nothing of its value.</summary>
     public override string ToString() => $"secret.set {Kind}/{Name}";
 }

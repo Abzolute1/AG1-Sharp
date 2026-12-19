@@ -64,7 +64,8 @@ internal sealed class HostBench : IAsyncDisposable
         // The Host's containers come from the tests' shared pool (2026-12-03): no bench starts a container that never ran before.
         var containers = PooledContainers.Shared(static stem => Ag1.Security.Windows.ContainmentMaintenance.DeleteContainers(stem));
         var options = (environment ?? new HostOptions(Path.Combine(container, "data"), pipe, AppContext.BaseDirectory, ProbeToolchain.Directory, offline, "test-host"))
-            with { InstallDirectory = AppContext.BaseDirectory, ContainedDirectory = ProbeToolchain.Directory, Offline = offline, BuildId = "test-host", RecordDirectory = record ? Path.Combine(container, "records") : null, Containers = containers, TraverseFloor = container, BundledSkills = bundledSkills ?? environment?.BundledSkills };
+            with
+        { InstallDirectory = AppContext.BaseDirectory, ContainedDirectory = ProbeToolchain.Directory, Offline = offline, BuildId = "test-host", RecordDirectory = record ? Path.Combine(container, "records") : null, Containers = containers, TraverseFloor = container, BundledSkills = bundledSkills ?? environment?.BundledSkills };
         if (boundaryKey is not null)
         {
             // The Host takes a key it finds in its data directory, and makes one only when there is none.

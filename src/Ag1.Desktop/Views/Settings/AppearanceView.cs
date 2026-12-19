@@ -76,7 +76,7 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
             "Layout and motion",
             SettingsParts.Setting("Width of the conversation", "How wide messages may grow in a large window.", WidthChoice()),
             SettingsParts.Setting("Reduce motion", "Turn off animations. Windows' own setting for less motion is followed either way.", SettingsControls.Switch(Look.ReduceMotion, "settings.reduce-motion", "Reduce motion", on => Change(Look with { ReduceMotion = on }))),
-            SettingsParts.Setting("Hide this window from screenshots", "Screen captures and recordings show the window as black, your own included.", Capture())));
+            SettingsParts.Setting("Hide this window from screenshots", "Ask Windows to exclude this window from supported screen captures and recordings.", Capture())));
         _page.Children.Add(_captureNote);
         _page.Children.Add(SettingsParts.Heading("Preview"));
         _page.Children.Add(Preview());
@@ -202,19 +202,38 @@ internal sealed class AppearanceView : UserControl, ISettingsTopicView
     }
 
     /// <summary>"Hide this window from screenshots": kept with the display preferences and applied to this window at once.</summary>
-    private ToggleSwitch Capture() => SettingsControls.Switch(Preferences.HideFromCapture, "access.capture", "Hide this window from screenshots and recordings", on =>
+    private ToggleSwitch Capture()
     {
-        if (_context is not { } context || context.Preferences.HideFromCapture == on)
+        ToggleSwitch? toggle = null;
+        bool Effective() => Preferences.HideFromCapture && !Preferences.CaptureUnavailable;
+        toggle = SettingsControls.Switch(Effective(), "access.capture", "Hide this window from screenshots and recordings", on =>
         {
-            return;
-        }
+            if (_context is not { } context || Effective() == on)
+            {
+                return;
+            }
 
-        context.Preferences.HideFromCapture = on;
-        bool unseen = UnseenWindow.Requested(Environment.GetEnvironmentVariable(Ag1.Contracts.Ipc.HostEnvironment.DataDirectoryVariable), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
-        bool applied = !unseen && CaptureExclusion.Set(context.Commands.Handle, on);
-        _captureNote.Text = applied ? "Saved. It applies to this window now." : "Saved. It applies the next time AG1 Sharp starts.";
-        _captureNote.Visibility = Visibility.Visible;
-    });
+            bool unseen = UnseenWindow.Requested(Environment.GetEnvironmentVariable(Ag1.Contracts.Ipc.HostEnvironment.DataDirectoryVariable), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+            if (!unseen && !CaptureExclusion.Set(context.Commands.Handle, on))
+            {
+                toggle!.IsOn = Effective();
+                _captureNote.Text = on
+                    ? "Windows could not hide this window. It may appear in screenshots and recordings."
+                    : "Windows could not turn off screenshot protection. The previous setting is unchanged.";
+            }
+            else
+            {
+                Preferences.CaptureUnavailable = false;
+                Preferences.HideFromCapture = on;
+                _captureNote.Text = Preferences.SaveFailed ? "The change could not be saved for next time."
+                    : unseen ? "Saved. This hidden window cannot verify screenshot protection."
+                    : "Saved. It applies to this window now.";
+            }
+
+            _captureNote.Visibility = Visibility.Visible;
+        });
+        return toggle;
+    }
 
     /// <summary>A message, a work line and an answer with code, in the conversation's own type: each change shows here at once.</summary>
     private static Border Preview()

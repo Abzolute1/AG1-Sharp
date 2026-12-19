@@ -1,4 +1,3 @@
-using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Model;
 using Ag1.Contracts.Tools;
 using Ag1.Domain.Errors;
@@ -8,7 +7,6 @@ using Ag1.Domain.Ports;
 using Ag1.Domain.Secrets;
 using Ag1.Domain.StateMachines;
 using Ag1.Host.Events;
-using Ag1.Host.Pipes;
 using Ag1.Host.Providers;
 using Ag1.Host.ToolHosts;
 using Ag1.Kernel;
@@ -25,7 +23,6 @@ internal sealed class SessionDirectory : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Lock _map = new();
     private readonly Dictionary<SessionId, SessionEntry> _sessions = [];
-    private readonly OwnerWatchers _watchers = new();
     private readonly IJournalWriter _writer;
     private readonly IJournalReader _reader;
     private readonly IBlobStore _blobs;
@@ -44,9 +41,12 @@ internal sealed class SessionDirectory : IAsyncDisposable
     private readonly Mcp.IMcpSessions? _mcp;
     private readonly Func<SessionId, string?, CancellationToken, Task<IGitHub?>>? _gitHub;
 
+    public OwnerWatchers Owners { get; }
+
     public SessionDirectory(
         IJournalWriter writer, IJournalReader reader, IBlobStore blobs, PipeToolHostClient tools, IToolCatalog catalog, IWorkspaceGrantStore grants, EventHub hub, KernelOptions kernel, TimeProvider time, IIdSource ids, bool offline, IEgressGate? egress = null, Control.HostControl? control = null, string? record = null, SessionModels? models = null, Mcp.IMcpSessions? mcp = null, Func<SessionId, string?, CancellationToken, Task<IGitHub?>>? gitHub = null)
     {
+        Owners = new OwnerWatchers(Loaded);
         _mcp = mcp;
         _gitHub = gitHub;
         _models = models;
@@ -114,7 +114,7 @@ internal sealed class SessionDirectory : IAsyncDisposable
             throw new Ag1Exception(ErrorCodes.EntityNotFound, $"Workspace {workspaceId} is not granted.");
         }
 
-        var presenter = new RemoteApprovalPresenter(HelloRequiredAsync, _time, _watchers.Now);
+        var presenter = new RemoteApprovalPresenter(HelloRequiredAsync, _time, Owners.Now);
 
         // The session's id is drawn now, so that it is given the default model as its own before its first turn (P1), and its MCP
         // servers are its own (audit T3).
@@ -149,7 +149,7 @@ internal sealed class SessionDirectory : IAsyncDisposable
                 return loaded;
             }
 
-            var presenter = new RemoteApprovalPresenter(HelloRequiredAsync, _time, _watchers.Now);
+            var presenter = new RemoteApprovalPresenter(HelloRequiredAsync, _time, Owners.Now);
             presenter.Bind(sessionId);
             string? root = await SessionCatalogs.RootOfAsync(_reader, _grants, sessionId, cancellationToken).ConfigureAwait(false);
             (IMcpServers? mcp, IGitHub? gitHub) = await ReachAsync(sessionId, root, cancellationToken).ConfigureAwait(false);
@@ -197,12 +197,6 @@ internal sealed class SessionDirectory : IAsyncDisposable
         _models?.Forget(sessionId);
     }
 
-    /// <summary>Whether a loaded session has a question open for an owner (plan revision 83, C28).</summary>
-    public bool IsAsking(SessionId sessionId) => Loaded().Any(entry => entry.Actor.SessionId == sessionId && entry.Presenter.IsAsking);
-
-    /// <summary>The plan or approval the session waits on, with what it is (2026-12-11); null when it is not loaded or asks nothing.</summary>
-    public (string Kind, string For)? Asked(SessionId sessionId) => Loaded().FirstOrDefault(entry => entry.Actor.SessionId == sessionId)?.Presenter.Waiting;
-
     /// <summary>Stops the child <paramref name="child"/> of the loaded session <paramref name="sessionId"/> at once (C34); false when it does not run.</summary>
     public bool StopChild(SessionId sessionId, SubagentId child) => Loaded().FirstOrDefault(entry => entry.Actor.SessionId == sessionId) is { } loaded && loaded.Actor.StopChild(child);
 
@@ -228,42 +222,6 @@ internal sealed class SessionDirectory : IAsyncDisposable
     /// <summary>Whether the policy in force requires Windows Hello (C36), read when a question is asked.</summary>
     private async Task<bool> HelloRequiredAsync(CancellationToken cancellationToken) =>
         (await PolicyStore.ReadAsync(_reader, cancellationToken).ConfigureAwait(false)).HelloRequired;
-
-    /// <summary>Offers an answer to every loaded session; at most one has that approval open.</summary>
-    public bool TryAnswer(ClientConnection from, ApprovalAnswerBody body)
-    {
-        bool accepted = false;
-        foreach (SessionEntry entry in Loaded())
-        {
-            accepted |= entry.Presenter.TryAnswer(from, body);
-        }
-
-        return accepted;
-    }
-
-    /// <summary>
-    /// Lets an owner connection that has just subscribed attend every loaded session whose questions wait for an owner, the last
-    /// one having left: a window that restarts is shown them again within the grace period (audit 2026-12-02, P7). It watches the
-    /// Host from now on: a question a turn asks after every owner of its session left is shown to it.
-    /// </summary>
-    public void AdoptOrphaned(ClientConnection owner)
-    {
-        _watchers.Add(owner);
-        foreach (SessionEntry entry in Loaded().Where(static entry => entry.Presenter.IsOrphaned))
-        {
-            entry.Presenter.Attach(owner);
-        }
-    }
-
-    /// <summary>Removes a closed connection from every session it attended.</summary>
-    public void Detach(ClientConnection connection)
-    {
-        _watchers.Remove(connection);
-        foreach (SessionEntry entry in Loaded())
-        {
-            entry.Presenter.Detach(connection);
-        }
-    }
 
     /// <summary>The turns the Host runs for its clients, which outlive the connection that sent them (P7).</summary>
     public SessionTurns Turns { get; } = new();

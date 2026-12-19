@@ -153,7 +153,7 @@ internal sealed class PipeToolHostClient : IToolHostClient, IAsyncDisposable
     }
 
     /// <summary>
-    /// The owner's stop of a background job (plan revision 95, C39): its tool host, the session's write tier where jobs run, is
+    /// The owner's stop of a background job (plan revision 95, C39): the live process that started it is
     /// told to end the job's process tree at once. Like <see cref="ReleaseSessionAsync"/> it is the Host's, not an operation's:
     /// it only takes something away. False when the session has no such tool host, whose jobs ended with it; none is started.
     /// </summary>
@@ -163,7 +163,8 @@ internal sealed class PipeToolHostClient : IToolHostClient, IAsyncDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            connection = _connections.TryGetValue((sessionId, ContainmentTier.Write, ContainerRole.Tier), out ToolHostConnection? found) && !found.HasExited ? found : null;
+            connection = _connections.FirstOrDefault(pair => pair.Key.Session == sessionId && pair.Key.Role == ContainerRole.Tier
+                && !pair.Value.HasExited && pair.Value.OwnsJob(job)).Value;
         }
         finally
         {

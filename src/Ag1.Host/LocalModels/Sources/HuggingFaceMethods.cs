@@ -76,11 +76,7 @@ internal sealed class HuggingFaceMethods(HuggingFaceHub hub, ModelLibrary librar
     private DownloadBody Start(string repository, string title, IReadOnlyList<HfPart> parts, string folder)
     {
         string first = Path.Combine(folder, Path.GetFileName(parts[0].Path));
-        if (File.Exists(first))
-        {
-            library.Add(first, "downloaded");
-            throw Refused($"{Path.GetFileName(first)} is already in {folder}; it is in the library now, with nothing downloaded.");
-        }
+        // Even an existing file must pass the download job's checks for every part.
 
         DownloadFile[] files = [.. parts.Select(part => new DownloadFile(HuggingFaceHub.Url(repository, part.Path), Path.GetFileName(part.Path), Path.Combine(folder, Path.GetFileName(part.Path)), part.Bytes, part.Sha256))];
         return engine.Start(new DownloadRecord(

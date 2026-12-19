@@ -37,6 +37,42 @@ public sealed class GoalDriverTests
 
     private static string Said(ModelRequest request) => request.Messages.OfType<UserMessage>().Last().Text;
 
+    private sealed class SwitchableConfiguration(KernelOptions options) : ISessionConfiguration
+    {
+        public bool Refuse { get; set; }
+
+        public ValueTask<KernelOptions> OptionsAsync(Domain.Ids.SessionId session, CancellationToken cancellationToken) =>
+            Refuse ? throw new Ag1Exception(ErrorCodes.GoalPhaseInvalid, "The requested model is unavailable.") : ValueTask.FromResult(options);
+    }
+
+    [Fact]
+    public async Task A_refused_automatic_turn_preserves_the_error_and_records_a_resumable_pause()
+    {
+        await using KernelBench bench = await KernelBench.CreateAsync();
+        bench.Options = bench.Options with { ContinueGoals = true };
+        var settings = new SwitchableConfiguration(bench.Options);
+        bench.Configuration = settings;
+        var model = new ReactiveModel(_ =>
+        {
+            settings.Refuse = true;
+            return ModelScript.Say("Still working.");
+        });
+        await AutonomousAsync(bench, model, "dotnet.exe");
+        SessionActor session = await bench.StartSessionAsync();
+        Ag1Exception error = await Assert.ThrowsAsync<Ag1Exception>(() => session.StartGoalAsync(new GoalSpec("Check it", [], GoalMode.Direct), Ct));
+        Assert.Equal("The requested model is unavailable.", error.Message);
+        var events = await bench.EventsAsync(session.SessionId);
+        Assert.True(Assert.Single(events.OfType<GoalPaused>()).ContinuationRefused);
+        Assert.Single(events.OfType<TurnEnded>());
+        Assert.True(bench.Journal.Verify().IsValid);
+        settings.Refuse = false;
+        await bench.CrashAndRestartAsync();
+        SessionActor reopened = await bench.OpenSessionAsync(session.SessionId);
+        await reopened.ResumeAsync(Ct);
+        Ag1Exception paused = await Assert.ThrowsAsync<Ag1Exception>(() => reopened.PromptAsync("More.", Ct));
+        Assert.Contains("the next automatic turn could not start", paused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_goal_whose_model_never_completes_runs_past_one_turn_until_its_request_budget_stalls_it()
     {

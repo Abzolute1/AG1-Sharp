@@ -1,10 +1,9 @@
 # AG1 Sharp user guide
 
-AG1 Sharp is a coding agent for Windows 11 that works only in the folders you grant it. A model proposes; the Host, a
-background program, decides, runs every tool inside a Windows sandbox, records everything in its journal, and asks you
-whenever its policy says to. There are two ways to use it: the desktop app ("AG1 Sharp" in the Start menu) and the `ag1s`
-command in a terminal. Both talk to the same Host and see the same sessions. Every command below is checked against the
-client's own help by the gate (`run P8`, the documentation step).
+AG1 Sharp is a coding agent for Windows 11. The desktop app and the `ag1s` command share sessions
+through a background service called the Host. The Host checks tool requests against your settings, asks
+for approval when required and records actions in the journal. Start with Standard access.
+[Review what each level allows](#how-much-it-may-do-without-asking) before using Full access.
 
 ## What you need
 
@@ -14,7 +13,13 @@ client's own help by the gate (`run P8`, the documentation step).
 
 ## Install
 
-From an extracted release, in a terminal:
+Get the installer from the [download page](https://znapfile.com/) or a
+[GitHub release](https://github.com/Abzolute1/AG1-Sharp/releases). The installer is unsigned.
+Check its SHA-256 against the matching release before you open it. The download page can compare the file
+locally in your browser. If the checksum differs, discard that download.
+
+If you chose the ZIP, check its SHA-256 and extract it. Open `ag1s-setup.exe` or run this command
+from the extracted folder.
 
 ```
 ag1s setup install
@@ -166,16 +171,17 @@ The access level decides what is asked. There are three, and Standard is where y
 ag1s policy mode standard
 ```
 
-- `standard`: reading, editing and commands inside the folder run without asking; commands run in a sandbox that can write
-  only that folder and has no network. Web searches and reading web pages run too, for any site. You are asked before a
-  protected file (`.git`, `.ag1s`) is changed, and before a command the sandbox stopped runs again with your own rights (once,
-  or for the rest of the session). After the session has read content from outside (a web page, an MCP server's answer),
-  anything else that could send data out asks again, and so does a web search or page address long enough to carry data out
-  (a search of more than 512 characters, a page address whose query is more than 256).
-- `full-access`: nothing is asked except MCP tools you marked to ask and what your GitHub settings mark "Ask first". A command
-  the sandbox stops runs again with your own rights. Everything is still recorded and can be stopped.
-- `locked-down`: every change and every command is asked about, every GitHub request too (reads included), and commands never
-  leave the sandbox.
+- **Standard** (`standard`) lets the agent read and edit files in the workspace and run ordinary commands
+  in a sandbox without network access. Protected writes can require approval. If the sandbox blocks a command,
+  you can approve a retry with your Windows account permissions once or for the session. Review the exact
+  command first. Web search and fetch use separate permissions. After the session reads outside content,
+  the Host can ask before sending data out, including for long searches or URL queries.
+- **Full access** (`full-access`) can start shell commands and background jobs directly with your normal
+  Windows account permissions. They can reach files outside the project and use the network without first
+  trying a sandbox. This does not request administrator rights. Some actions still need approval, including
+  changes to user memory and actions marked to ask in GitHub or MCP settings.
+- **Locked down** (`locked-down`) keeps shell commands in the sandbox and asks before changes and commands
+  under the default rules. GitHub requests, including reads, need approval.
 
 On GitHub, `standard` and `full-access` follow your GitHub settings (below): what is allowed runs and shows in the chat, what is
 set to ask asks, what is off is refused with a sentence saying where to change it. One question stays at every level: after a
@@ -539,7 +545,9 @@ repositories, with its own sign-in and without these rules.
 
 ## What the sandbox allows
 
-Every command the agent runs, and every MCP server, runs in a Windows sandbox (an AppContainer) with its own desktop:
+The following limits apply to a sandboxed command or a local MCP server configured for contained access.
+They do not apply to commands you approve to run with your account permissions, direct shell commands and
+jobs in Full access, or MCP servers configured for full rights. A remote MCP server runs on its own host.
 
 - It can read the granted folder and, when the session may change it, write there and in a scratch folder of its own. It
   cannot read your other files, your keys or your browser's data.
@@ -567,7 +575,9 @@ Every command the agent runs, and every MCP server, runs in a Windows sandbox (a
 
 ## Privacy
 
-- Nothing leaves this PC unless a tool you allowed asks for it, or the Host talks to the model provider you chose.
+- The chosen model receives your prompts, context and tool results. These can include project files. If you choose
+  a local model, network features such as GitHub, MCP, web tools and downloads can still contact other services.
+  Review the permissions of tools, commands and servers before using them with sensitive files.
 - `web_search` sends the search words to DuckDuckGo (`html.duckduckgo.com`, then `lite.duckduckgo.com`) and, when DuckDuckGo
   cannot answer or the question is about something recent, to Bing (`www.bing.com`). With a Brave Search key you added under
   Settings → Web search, Brave (`api.search.brave.com`) is asked first; the key stays in Windows' credential store and is sent

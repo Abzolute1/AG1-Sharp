@@ -22,7 +22,7 @@ internal static class SettingsViews
         {
             "settings" => new GeneralView(frame.Facts),
             "appearance" => new AppearanceView(),
-            "models" => new StackedTopicView(new ModelMenuView(), new DefaultsView(), new ProvidersView { ShowsConnected = false }),
+            "models" => Models(),
             "models.local" => new StackedTopicView(new LocalModelsView(frame), new BackendsView()),
             "models.usage" => new UsageView(),
             "access" => new AccessView(),
@@ -39,5 +39,14 @@ internal static class SettingsViews
             "gallery" when Presentation.Pages.SettingsSection.GalleryShown => new GalleryView(),
             _ => new PendingTopicView(key),
         };
+    }
+
+    private static StackedTopicView Models()
+    {
+        var providers = new ProvidersView { ShowsConnected = false };
+        var menu = new ModelMenuView();
+        var defaults = new DefaultsView(providers.OpenProviders);
+        providers.RosterChanged += (_, _) => Faults.Run(() => Task.WhenAll(menu.ShowAsync("models"), defaults.ShowAsync("models")));
+        return new StackedTopicView(menu, defaults, providers);
     }
 }

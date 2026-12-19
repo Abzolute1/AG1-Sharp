@@ -37,19 +37,17 @@ internal sealed class ToolHostConnection : IAsyncDisposable
     /// </summary>
     public static readonly TimeSpan RevisionCeiling = TimeSpan.FromMinutes(30);
 
-    // The refusals a revision or a manifest gives, raised with their own codes (plan revision 39, V6).
-    private static readonly ErrorCode[] SourceErrors =
-    [
-        ErrorCodes.SourceTooLargeToCertify, ErrorCodes.IgnoreFileInvalid, ErrorCodes.ToolArgumentsInvalid,
-        ErrorCodes.PathNotFound, ErrorCodes.PathIoFailed, ErrorCodes.PathLimitExceeded,
-    ];
-
     private readonly IContainedProcess _process;
     private readonly FrameChannel _channel;
     private readonly TimeProvider _time;
     private readonly Task _errors;
     private readonly EgressCaller _caller;
     private readonly IEgressHandler? _egress;
+    // The process owns its jobs. A replacement process in the same tier owns none of them.
+    private readonly ConcurrentDictionary<Domain.Ids.JobId, bool> _jobs = new();
+
+    public bool OwnsJob(Domain.Ids.JobId job) => _jobs.ContainsKey(job);
+
     private readonly ConcurrentDictionary<Task, bool> _egressTasks = new();
     private ulong _nextId;
     private int _disposed;
@@ -131,7 +129,18 @@ internal sealed class ToolHostConnection : IAsyncDisposable
                 }
             }
 
-            return await reading.ConfigureAwait(false);
+            ToolHostResult result = await reading.ConfigureAwait(false);
+            if (call.Tool is "job" && call.CommandDigest is not null && result.Status == ToolStatus.Succeeded)
+            {
+                using var arguments = System.Text.Json.JsonDocument.Parse(call.ArgsCanonical);
+                if (arguments.RootElement.GetProperty("action").GetString() is "start"
+                    && Domain.Ids.JobId.TryParse(arguments.RootElement.GetProperty("jobId").GetString(), out Domain.Ids.JobId job))
+                {
+                    _jobs[job] = true;
+                }
+            }
+
+            return result;
         }
         finally
         {
@@ -152,7 +161,7 @@ internal sealed class ToolHostConnection : IAsyncDisposable
         ulong id = ++_nextId;
         await SendAsync(new Envelope(EnvelopeKind.Request, id, ToolHostMethods.WorkspaceRevision, IpcBody.Encode(new WorkspaceRevisionBody(mode)))).ConfigureAwait(false);
         Envelope response = await AnswerWhileReadingAsync(id, "report the workspace revision").ConfigureAwait(false);
-        RequireAnswer(response, "the workspace revision");
+        SourceAnswer.RequireAnswer(response, "the workspace revision");
 
         WorkspaceRevisionResultBody body = IpcBody.Decode<WorkspaceRevisionResultBody>(response.Body);
         return new WorkspaceRevision(body.Revision, body.FileCount, body.Bytes);
@@ -164,32 +173,9 @@ internal sealed class ToolHostConnection : IAsyncDisposable
         ulong id = ++_nextId;
         await SendAsync(new Envelope(EnvelopeKind.Request, id, ToolHostMethods.WorkspaceManifest, IpcBody.Encode(new WorkspaceManifestBody(globs)))).ConfigureAwait(false);
         Envelope response = await AnswerWhileReadingAsync(id, "report the manifest").ConfigureAwait(false);
-        RequireAnswer(response, "the manifest");
+        SourceAnswer.RequireAnswer(response, "the manifest");
         WorkspaceManifestResultBody body = IpcBody.Decode<WorkspaceManifestResultBody>(response.Body);
         return new WorkspaceManifest([.. body.Files.Select(static file => new ManifestEntry(file.Path, file.Sha256))], body.Bytes);
-    }
-
-    /// <summary>
-    /// An answer, or the tool host's refusal raised with its own code when it is one a revision or a manifest gives
-    /// (plan revision 39, V6); anything else is <c>ToolHostFailed</c>.
-    /// </summary>
-    internal static void RequireAnswer(Envelope response, string what)
-    {
-        if (response.Kind == EnvelopeKind.Response)
-        {
-            return;
-        }
-
-        if (response.Kind == EnvelopeKind.Error && IpcBody.Decode<ErrorBody>(response.Body) is { } error)
-        {
-            // ErrorCode is a value: an index says whether the code is one of these, a default would not.
-            int known = Array.FindIndex(SourceErrors, code => string.Equals(code.Value, error.Code, StringComparison.Ordinal));
-            throw known >= 0
-                ? new ToolException(SourceErrors[known], error.Message)
-                : new ToolException(ErrorCodes.ToolHostFailed, $"The tool host refused to report {what} ({error.Code}).");
-        }
-
-        throw new ToolException(ErrorCodes.ToolHostFailed, $"The tool host did not report {what}.");
     }
 
     /// <summary>Ends the whole process tree and closes the channel.</summary>

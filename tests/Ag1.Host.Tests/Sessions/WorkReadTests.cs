@@ -42,8 +42,10 @@ public sealed class WorkReadTests
         Assert.False(notRunning.Stopped);
     }
 
-    [Fact]
-    public async Task A_running_background_task_is_stopped_at_once_its_exit_recorded_and_a_second_stop_finds_it_ended()
+    [Theory]
+    [InlineData("autonomous")]
+    [InlineData("full-access")]
+    public async Task A_running_background_task_is_stopped_at_once_its_exit_recorded_and_a_second_stop_finds_it_ended(string mode)
     {
         // C39: the process tree ends in the contained tool host, and the session, with no turn running, records the exit at once.
         await using HostBench bench = await HostBench.StartAsync();
@@ -52,7 +54,7 @@ public sealed class WorkReadTests
         string script = HostBench.Script(
             ModelScript.Call(("c1", "job", """{"action":"start","command":"Write-Output 'watching'; Start-Sleep 600"}""")),
             ModelScript.Say("Started."));
-        SessionInfoBody session = await owner.CallAsync<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, new SessionCreateBody(workspace.WorkspaceId, script, "autonomous"));
+        SessionInfoBody session = await owner.CallAsync<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, new SessionCreateBody(workspace.WorkspaceId, script, mode));
         await owner.PromptAsync(session.SessionId, "Start it.");
         TestClient automation = await bench.ConnectAsync(IpcProtocol.AutomationRole);
         _ = await automation.SubscribeAsync();

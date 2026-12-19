@@ -1,4 +1,4 @@
-﻿using Ag1.Domain.Containment;
+using Ag1.Domain.Containment;
 using Ag1.Security.Windows.Tests.Support;
 using Ag1.ToolHost.Tests.Support;
 using Ag1.ToolHost.Tools;

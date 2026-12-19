@@ -98,7 +98,7 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
             }
             else
             {
-                store.Keep(connection with { Problem = problem });
+                _ = store.TryUpdate(connection, connection with { Problem = problem });
             }
         }
 
@@ -138,16 +138,21 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
         }
     }
 
-    private async Task<GitHubAnswer> SendOnceAsync(string method, string pathAndQuery, string accept, ReadOnlyMemory<byte>? body, bool read, CancellationToken cancellationToken)
+    // A staged credential must never use an installed token's ETag, renewal or error state.
+    public Task<GitHubAnswer> CheckCandidateAsync(string reference, CancellationToken cancellationToken) =>
+        SendOnceAsync("GET", "/user", "application/vnd.github+json", null, true, cancellationToken, reference);
+
+    private async Task<GitHubAnswer> SendOnceAsync(string method, string pathAndQuery, string accept, ReadOnlyMemory<byte>? body, bool read, CancellationToken cancellationToken, string? candidate = null)
     {
-        string key = accept + " " + pathAndQuery;
+        int account = tokens.Account;
+        string key = account.ToString(CultureInfo.InvariantCulture) + " " + accept + " " + pathAndQuery;
         GitHubAnswer? kept = null;
         List<KeyValuePair<string, string>> headers = [new("Accept", accept), new("X-GitHub-Api-Version", ApiVersion)];
         if (read)
         {
             lock (_gate)
             {
-                kept = _kept.GetValueOrDefault(key);
+                kept = candidate is null ? _kept.GetValueOrDefault(key) : null;
             }
 
             if (kept?.Header("ETag") is { } tag)
@@ -160,7 +165,7 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
             headers.Add(new("Content-Type", "application/json"));
         }
 
-        var request = new EgressRequest(method, new Uri(Origin + pathAndQuery), headers, [new SecretHeader("Authorization", GitHubApi.SecretRef, "Bearer ")], read ? null : body, Scope);
+        var request = new EgressRequest(method, new Uri(Origin + pathAndQuery), headers, [new SecretHeader("Authorization", candidate ?? GitHubApi.SecretRef, "Bearer ")], read ? null : body, Scope);
         EgressResponse response = await egress.SendAsync(request, cancellationToken).ConfigureAwait(false);
         await using (response.ConfigureAwait(false))
         {
@@ -171,7 +176,12 @@ internal sealed class GitHubClient(IEgressClient egress, GitHubTokens tokens, Gi
 
             (byte[] bytes, bool truncated) = await ReadAsync(response.Body, cancellationToken).ConfigureAwait(false);
             var answer = new GitHubAnswer(response.Status, response.Headers, bytes, truncated);
-            if (read && answer.Succeeded && !truncated && bytes.Length <= MaxKeptBytes && answer.Header("ETag") is not null)
+            if (candidate is null && account != tokens.Account)
+            {
+                throw new Ag1Exception(ErrorCodes.GitHubUnavailable, "The GitHub account changed during the request. Try again.");
+            }
+
+            if (candidate is null && read && answer.Succeeded && !truncated && bytes.Length <= MaxKeptBytes && answer.Header("ETag") is not null)
             {
                 Keep(key, answer);
             }

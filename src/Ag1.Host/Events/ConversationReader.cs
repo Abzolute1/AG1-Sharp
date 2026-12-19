@@ -310,12 +310,18 @@ internal sealed class ConversationReader
     {
         ToolLevel? said = receipt is null ? null : _catalog.LevelOf(receipt);
         IReadOnlyList<WebPageSource> sources = receipt is null ? [] : _catalog.WebSourcesOf(receipt);
+        if (call.Outcome is CallOutcomes.Done && receipt?.ShellExitCode() is { } exit && exit != 0)
+        {
+            string reason = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Command exited with code {exit}.");
+            call = call with { Outcome = CallOutcomes.Failed, Detail = call.Detail is null ? reason : call.Detail + " · " + reason };
+        }
+
         string? level = LevelOf(call.Outcome, receipt?.Error?.Class, said);
         return call with
         {
             Level = level,
             Detail = said is { } note && string.Equals(call.Outcome, CallOutcomes.Done, StringComparison.Ordinal)
-                ? note.Note
+                ? call.Detail is null ? note.Note : call.Detail + " · " + note.Note
                 : receipt?.Error is { } error && string.Equals(call.Outcome, CallOutcomes.Failed, StringComparison.Ordinal) ? $"{error.Message} ({error.Code})" : call.Detail,
             Sources = sources.Count == 0 ? call.Sources : sources,
         };

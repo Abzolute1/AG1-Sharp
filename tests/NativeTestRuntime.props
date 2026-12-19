@@ -1,0 +1,9 @@
+<Project>
+  <!-- Tests launch these native processes locally. Match the SDK host and keep ARM64 output
+       separate from the existing x64 cache when an emulated SDK is also installed. -->
+  <PropertyGroup>
+    <Ag1TestRuntime Condition="'$(PROCESSOR_ARCHITECTURE)' == 'ARM64'">win-arm64</Ag1TestRuntime>
+    <Ag1TestRuntime Condition="'$(Ag1TestRuntime)' == ''">win-x64</Ag1TestRuntime>
+    <Ag1TestSubfolder Condition="'$(Ag1TestRuntime)' == 'win-arm64'">arm64\</Ag1TestSubfolder>
+  </PropertyGroup>
+</Project>

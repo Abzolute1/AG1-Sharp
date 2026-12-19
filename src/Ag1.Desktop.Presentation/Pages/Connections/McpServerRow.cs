@@ -59,6 +59,10 @@ public sealed partial class McpServerRow : ObservableObject
     [ObservableProperty]
     public partial int FolderIndex { get; set; }
 
+    partial void OnFolderIndexChanged(int value) => ClearTest();
+
+    internal void ClearTest() => (LastTest, TestProblem) = (null, string.Empty);
+
     /// <summary>Its name, its key.</summary>
     public string Name => Body.Name;
 

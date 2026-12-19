@@ -90,8 +90,19 @@ internal sealed class RepetitionGuard
         // A call with no file target is about the workspace: any change to it lets the call run again (R12); and a call the harness
         // judges by its own record of the goal's checks, by what that record holds as well (2026-12-11).
         Sha256Digest target = file ?? Judged(prepared.Entry.Name, goal, await WorkspaceTargetAsync(goal, cancellationToken).ConfigureAwait(false));
-        var key = new GuardKey(prepared.Entry.Name, Sha256Digest.Compute(prepared.ArgsCanonical.Span), target, IsFile: file is not null);
+        var key = new GuardKey(prepared.Entry.Name, Sha256Digest.Compute(prepared.ArgsCanonical.Span), target, IsFile: file is not null)
+        {
+            TestRun = TestRetry.Identity(prepared.Entry.Name, arguments.RootElement, goal.Id),
+        };
         DateTimeOffset now = _scope.Ports.Time.GetUtcNow();
+        if (key.TestRun is { } test && _scope.Record.Guard.SeenTwice(GuardObserved.TestFailure, test, target, now + Margin))
+        {
+            var repeat = new GuardKey(GuardObserved.TestFailure, test, target, IsFile: false);
+            var why = new ToolException(ErrorCodes.RepetitionBlocked, "These tests already failed twice with the same status on this workspace revision. Changing the reporter or description does not justify another run. Inspect the earlier output, narrow the selection or fix the cause first. A second block can stall the goal.");
+            await BlockAsync(goal, repeat, prepared, call.Id, why, cancellationToken).ConfigureAwait(false);
+            return (null, true);
+        }
+
         if (!_scope.Record.Guard.SeenTwice(key.Tool, key.Args, key.Target, now + Margin))
         {
             return (key, false);

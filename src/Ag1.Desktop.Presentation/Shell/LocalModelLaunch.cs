@@ -16,6 +16,10 @@ public sealed partial class LocalModelLaunch : ObservableObject
     private readonly LocalModelStarter _starter;
     private readonly TimeProvider _time;
     private Task<bool>? _running;
+    private Action? _cancel;
+
+    /// <summary>Withdraws pending sends sharing this startup wait. A server already launched is left running.</summary>
+    public void CancelWait() => _cancel?.Invoke();
 
     /// <summary>A launch that starts the server with <paramref name="starter"/>, waiting by <paramref name="time"/>.</summary>
     public LocalModelLaunch(LocalModelStarter starter, TimeProvider time) => (_starter, _time) = (starter, time);
@@ -49,7 +53,7 @@ public sealed partial class LocalModelLaunch : ObservableObject
     public Task<bool> EnsureAsync(ModelChoice? model, string desktopDirectory, Func<CancellationToken, Task<bool>> answers, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(answers);
-        if (model is not { Local: true })
+        if (model is not { ManagedLocal: true })
         {
             Problem = null;
             LogPath = null;
@@ -58,11 +62,33 @@ public sealed partial class LocalModelLaunch : ObservableObject
 
         if (_running is { IsCompleted: false } running)
         {
-            return running;
+            return cancellationToken.CanBeCanceled ? running.WaitAsync(cancellationToken) : running;
         }
 
-        _running = RunAsync(model.Name, desktopDirectory, answers, cancellationToken);
+        _running = WaitForServerAsync(model.Name, desktopDirectory, answers, cancellationToken);
         return _running;
+    }
+
+    private async Task<bool> WaitForServerAsync(string name, string desktopDirectory, Func<CancellationToken, Task<bool>> answers, CancellationToken cancellationToken)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _cancel = wait.Cancel;
+        try
+        {
+            bool ready = await RunAsync(name, desktopDirectory, answers, wait.Token).ConfigureAwait(true);
+            wait.Token.ThrowIfCancellationRequested();
+            return ready;
+        }
+        catch (OperationCanceledException) when (wait.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            Problem = "Stopped waiting. No message was sent. The server may still be loading.";
+            LogPath = null;
+            return false;
+        }
+        finally
+        {
+            _cancel = null;
+        }
     }
 
     private async Task<bool> RunAsync(string name, string desktopDirectory, Func<CancellationToken, Task<bool>> answers, CancellationToken cancellationToken)

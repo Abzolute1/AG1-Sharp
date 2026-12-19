@@ -87,6 +87,7 @@ internal sealed class DownloadEngine : IAsyncDisposable
             }
 
             DownloadsFile state = _file.Value;
+            RequireExclusive(template, state.Downloads ?? []);
             DownloadRecord record = template with { Id = "d" + state.Next.ToString(CultureInfo.InvariantCulture), Stage = DownloadStages.Resolving, CreatedUtc = _time.GetUtcNow() };
             Save(state with { Downloads = [.. state.Downloads ?? [], record], Next = state.Next + 1 });
             return Launch(record);
@@ -134,7 +135,28 @@ internal sealed class DownloadEngine : IAsyncDisposable
                 throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, $"Another download of {record.Title} is running; one runs at a time.");
             }
 
+            RequireExclusive(record, _file.Value.Downloads ?? []);
             return Launch(record);
+        }
+    }
+
+    private static IEnumerable<string> Paths(DownloadRecord record) =>
+        record.Files.SelectMany(static file => new[] { Path.GetFullPath(file.Destination), Path.GetFullPath(file.PartPath()) });
+
+    private static void RequireExclusive(DownloadRecord record, IReadOnlyList<DownloadRecord> others)
+    {
+        var paths = Paths(record).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (paths.Count != record.Files.Count * 2)
+        {
+            throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, "Two files in this download have the same destination. Choose a different source.");
+        }
+
+        foreach (DownloadRecord other in others)
+        {
+            if (other.Stage is not DownloadStages.Ready && !string.Equals(other.Id, record.Id, StringComparison.Ordinal) && Paths(other).Any(paths.Contains))
+            {
+                throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, $"{other.Title} already uses this location. Resume or discard that download first.");
+            }
         }
     }
 
@@ -147,15 +169,32 @@ internal sealed class DownloadEngine : IAsyncDisposable
         {
             record = Find(id);
             DownloadsFile state = _file.Value;
-            Save(state with { Downloads = [.. (state.Downloads ?? []).Where(one => !string.Equals(one.Id, id, StringComparison.Ordinal))] });
+            if (_running.ContainsKey(id))
+            {
+                throw new Ag1Exception(ErrorCodes.LocalDownloadRefused, "The download resumed. Stop it before discarding it.");
+            }
+
+            DownloadRecord[] remaining = [.. (state.Downloads ?? []).Where(one => !string.Equals(one.Id, id, StringComparison.Ordinal))];
+            var shared = remaining.SelectMany(Paths).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            DeleteUnshared(record, shared);
+            Save(state with { Downloads = remaining });
         }
 
+        return List();
+    }
+
+    private void DeleteUnshared(DownloadRecord record, HashSet<string> shared)
+    {
         // Its parts; and what it fetched into the staging folder, which nothing else uses. A model fetched into its folder stays.
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Staging)) + Path.DirectorySeparatorChar;
         foreach (DownloadFile file in record.Files)
         {
-            File.Delete(file.PartPath());
-            if (Path.GetFullPath(file.Destination).StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            if (!shared.Contains(Path.GetFullPath(file.PartPath())))
+            {
+                File.Delete(file.PartPath());
+            }
+
+            if (!shared.Contains(Path.GetFullPath(file.Destination)) && Path.GetFullPath(file.Destination).StartsWith(root, StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(file.Destination);
             }
@@ -168,8 +207,6 @@ internal sealed class DownloadEngine : IAsyncDisposable
                 Directory.Delete(folder);
             }
         }
-
-        return List();
     }
 
     /// <summary>Stops every running download, keeping what each fetched, as the Host stops.</summary>

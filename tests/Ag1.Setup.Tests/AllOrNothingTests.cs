@@ -34,6 +34,7 @@ public sealed class AllOrNothingTests : IDisposable
         }
 
         points.Add("verify");
+        points.Add("replaced-manifest");
         points.Add("contained");
         points.Add("move:1");
         points.Add("move:2");
@@ -336,6 +337,18 @@ public sealed class AllOrNothingTests : IDisposable
             }
 
             base.Copy(from, to);
+            if (Is(point, "replaced-manifest") && string.Equals(Path.GetFileName(to), SetupLayout.ManifestFile, StringComparison.Ordinal))
+            {
+                // The staged release still passes its own hashes. It must match the manifest first verified.
+                string program = Path.Combine(Path.GetDirectoryName(to)!, "ag1s.exe");
+                string before = PayloadManifest.Hash(program);
+                File.AppendAllText(program, " substituted");
+                string revised = File.ReadAllText(to).Replace(before, PayloadManifest.Hash(program), StringComparison.Ordinal);
+                File.WriteAllText(to, revised);
+                Assert.Empty(PayloadManifest.Verify(Path.GetDirectoryName(to)!).Problems);
+                Struck = true;
+            }
+
             if (Is(point, "verify") && _copies == 2)
             {
                 // A copy that did not come out as its source: the check of the staged copy must find it.

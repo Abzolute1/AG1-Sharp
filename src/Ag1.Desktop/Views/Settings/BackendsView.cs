@@ -118,27 +118,30 @@ internal sealed class BackendsView : UserControl, ISettingsTopicView
         if (_model is { } old)
         {
             old.PropertyChanged -= OnModelChanged;
+            old.Backends.CollectionChanged -= OnBackendsChanged;
+            old.Downloads.CollectionChanged -= OnDownloadsChanged;
         }
 
         _model = wanted;
         if (wanted is not null)
         {
             wanted.PropertyChanged += OnModelChanged;
-            wanted.Backends.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(ShowBackends);
-            wanted.Downloads.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(ShowDownloads);
+            wanted.Backends.CollectionChanged += OnBackendsChanged;
+            wanted.Downloads.CollectionChanged += OnDownloadsChanged;
             _planSection.Follow(wanted);
         }
 
         ShowAll();
     }
 
+    private void OnBackendsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) => DispatcherQueue.TryEnqueue(ShowBackends);
+
+    private void OnDownloadsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) => DispatcherQueue.TryEnqueue(ShowDownloads);
+
     private void OnModelChanged(object? sender, PropertyChangedEventArgs args) => DispatcherQueue.TryEnqueue(() =>
     {
         switch (args.PropertyName)
         {
-            case nameof(BackendsViewModel.HasDownloads):
-                ShowDownloads();
-                break;
             case nameof(BackendsViewModel.State):
                 ShowBackends();
                 break;
@@ -216,7 +219,7 @@ internal sealed class BackendsView : UserControl, ISettingsTopicView
         }
 
         _downloads.Children.Add(SettingsParts.Heading("Downloading"));
-        Border frame = SettingsParts.Frame(model.Downloads.Select(row => (UIElement)new DownloadRowView(row, shown => model.PauseOrResumeAsync(shown, CancellationToken.None), shown => model.CancelAsync(shown, CancellationToken.None))));
+        Border frame = SettingsParts.Frame(model.Downloads.Select(row => (UIElement)new DownloadRowView(row, model.CanChange, shown => model.PauseOrResumeAsync(shown, CancellationToken.None), shown => model.CancelAsync(shown, CancellationToken.None))));
         AutomationProperties.SetAutomationId(frame, "backends.downloads");
         AutomationProperties.SetName(frame, "Downloading");
         _downloads.Children.Add(frame);

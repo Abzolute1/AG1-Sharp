@@ -85,9 +85,12 @@ public sealed record GoalSpec(
 
     /// <summary>
     /// The default budgets, Standard (R2): 2,000,000 tokens, 4 h, 500 tool calls, 300 model requests. A goal on a priced model starts with
-    /// them when none are given; one on a model that costs nothing starts with no limit (<see cref="WithDefault"/>, row D-P8-115).
+    /// them when none are given; a local or unpriced model starts with the Overnight preset (<see cref="WithDefault"/>, row D-P8-115).
     /// </summary>
     public static readonly GoalBudgets DefaultBudgets = new(2_000_000, 14_400_000, 500, 300);
+
+    /// <summary>The Overnight preset for a local or unpriced model. Unlimited operation remains an explicit choice.</summary>
+    public static readonly GoalBudgets OvernightBudgets = new(20_000_000, 57_600_000, 5_000, 3_000);
 
     /// <summary>The budgets the goal runs with.</summary>
     public GoalBudgets EffectiveBudgets => Budgets ?? DefaultBudgets;
@@ -104,10 +107,10 @@ public sealed record GoalSpec(
     }
 
     /// <summary>
-    /// The spec with the default rule applied when it names no budgets (row D-P8-115): no limit on a model that costs nothing
+    /// The spec with the default rule applied when it names no budgets (row D-P8-115): Overnight on a local or unpriced model
     /// (<paramref name="priced"/> false), Standard on a priced one or one whose cost is not known. An explicit choice always wins.
     /// </summary>
-    public GoalSpec WithDefault(bool? priced) => Budgets is not null ? this : this with { Budgets = priced == false ? GoalBudgets.Unlimited : DefaultBudgets };
+    public GoalSpec WithDefault(bool? priced) => Budgets is not null ? this : this with { Budgets = priced == false ? OvernightBudgets : DefaultBudgets };
 
     /// <summary>Refuses a spec outside the limits, saying which.</summary>
     /// <exception cref="MalformedValueException">The spec is outside its limits.</exception>

@@ -20,6 +20,24 @@ public sealed class PromptPrefixTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task A_16k_goal_uses_short_guidance_without_losing_tools_or_changing_schemas()
+    {
+        PrefixBench.Run small = await PrefixBench.RunAsync(5, Ct, window: 16_384);
+        PrefixBench.Run normal = await PrefixBench.RunAsync(5, Ct, window: 32_768);
+        Assert.Equal(5, small.Requests.Count);
+        Assert.Equal(5, normal.Requests.Count);
+        for (int i = 0; i < small.Requests.Count; i++)
+        {
+            IReadOnlyList<ToolDefinition> compact = small.Requests[i].Request.Tools;
+            IReadOnlyList<ToolDefinition> full = normal.Requests[i].Request.Tools;
+            Assert.Equal(full.Select(static tool => (tool.Name, tool.InputSchema.GetRawText())),
+                compact.Select(static tool => (tool.Name, tool.InputSchema.GetRawText())));
+            Assert.True(compact.Sum(static tool => tool.Description.Length) < full.Sum(static tool => tool.Description.Length));
+            Assert.All(compact, static tool => Assert.NotEmpty(tool.Description));
+        }
+    }
+
+    [Fact]
     public async Task Over_a_long_goal_each_request_between_rewrite_points_extends_the_one_before()
     {
         PrefixBench.Run run = await PrefixBench.RunAsync(requests: 120, Ct);
@@ -65,18 +83,14 @@ public sealed class PromptPrefixTests
     }
 
     /// <summary>
-    /// The sweep behind <c>ProviderProfile.KeepsStatesFromWindow</c>, run by hand: with <c>AG1_PREFIX_SWEEP</c> naming the wire of the build
-    /// (for example <c>keep</c> or <c>live</c>), the bench's goal at windows of 16k, 32k, 64k and 131k, one line each, appended to the file
-    /// <c>AG1_PREFIX_BENCH_OUT</c> names.
+    /// Run the same goal at the four window sizes used for the state retention rule.
+    /// AG1_PREFIX_BENCH_OUT and AG1_PREFIX_SAMPLE_DIR opt in to diagnostic files only.
     /// </summary>
     [Fact]
-    public async Task Sweep_over_windows_when_asked()
+    public async Task A_long_goal_reaches_120_requests_at_each_supported_window()
     {
-        if (Environment.GetEnvironmentVariable("AG1_PREFIX_SWEEP") is not { Length: > 0 } wire || Environment.GetEnvironmentVariable("AG1_PREFIX_BENCH_OUT") is not { Length: > 0 } path)
-        {
-            Assert.Skip("Set AG1_PREFIX_SWEEP and AG1_PREFIX_BENCH_OUT to run the sweep.");
-            return;
-        }
+        string wire = Environment.GetEnvironmentVariable("AG1_PREFIX_SWEEP") ?? "default";
+        string? path = Environment.GetEnvironmentVariable("AG1_PREFIX_BENCH_OUT");
 
         // AG1_PREFIX_WINDOWS narrows the sweep to the windows it lists (comma-separated); AG1_PREFIX_WORKING fixes the working ceiling in
         // tokens instead of Auto (the real runs of 2026-12-11 worked at Auto's prior of 48,000 on a 131,072 window).
@@ -87,7 +101,24 @@ public sealed class PromptPrefixTests
         foreach (int window in windows)
         {
             PrefixBench.Run run = await PrefixBench.RunAsync(requests: 120, Ct, window, working);
-            await File.AppendAllTextAsync(path, run.SweepLine(wire) + Environment.NewLine + (run.Requests.Count > 1 ? run.Breakdown(wire) : string.Empty), Ct);        }
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await File.AppendAllTextAsync(path, run.SweepLine(wire) + Environment.NewLine + (run.Requests.Count > 1 ? run.Breakdown(wire) : string.Empty), Ct);
+            }
+
+            // Opt in to the largest synthetic request per window for checking a real
+            // tokenizer independently of the character estimate. No live sessions enter this bench.
+            if (Environment.GetEnvironmentVariable("AG1_PREFIX_SAMPLE_DIR") is { Length: > 0 } samples
+                && run.Requests.MaxBy(static sent => sent.Prompt.Length) is { } largest)
+            {
+                Directory.CreateDirectory(samples);
+                string file = Path.Combine(samples, window.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".json");
+                ProviderProfile profile = PrefixBench.Profile with { ContextWindow = window, MaxOutputTokens = Math.Min(65_536, window / 4) };
+                await File.WriteAllBytesAsync(file, Ag1.Providers.OpenAi.OpenAiRequest.Body(largest.Request, profile), Ct);
+            }
+
+            Assert.True(run.Requests.Count == 120 && !run.Outcomes.Contains(TurnOutcome.Failed), run.SweepLine(wire));
+        }
     }
 
     [Fact]

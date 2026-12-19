@@ -104,7 +104,8 @@ public sealed class BlankChatTests
         await shell.ConnectAsync(startHost: false, Ct);
         Assert.Equal("Sort the notes by date", Assert.Single(ui.Read(() => shell.Sessions.ToArray())).Name);
 
-        await shell.NewSessionAsync(folder, Ct);
+        string?[] started = await Task.WhenAll(shell.NewSessionAsync(folder, Ct), shell.NewSessionAsync(folder, Ct));
+        Assert.Equal(started[0], started[1]);
         string made = Assert.IsType<string>(shell.SelectedSession?.SessionId);
         shell.SelectedSession = null;
         await shell.NewSessionAsync(folder, Ct);

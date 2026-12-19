@@ -9,17 +9,26 @@ correct solution) and check.ps1 (a program that decides passed or not from the f
 
 Otherwise it runs every task -Runs times through tests/Ag1.LiveSmoke (--local), a Host built from this tree with a scratch data folder
 and a fresh scratch workspace per task and run, against the model server already listening on 127.0.0.1:<Port>; it starts no server.
-Each run writes artifacts/tasks/<Name>/run-<n>/results.json and a summary.md. Note: checkers run the code the model wrote, outside the
-sandbox, with the current user's rights; run it only against scratch tasks like these.
+Each run writes artifacts/tasks/<Name>/run-<n>/results.json and a summary.md. Reusing a run directory is refused so earlier evidence stays intact.
+Use -Only with find-fact, csv-edit, many-reads, todo-job or long-recall for data-only checks.
+Other tasks can execute generated code under the current user's rights. Run those only in a disposable
+environment with -AllowHostChecks. Approvals are denied unless -Approval task explicitly opts into each task's policy.
 
 .EXAMPLE
 powershell -File tests/tasks/run-tasks.ps1 -SelfTest
-powershell -File tests/tasks/run-tasks.ps1 -Name qwen36-before -Model Qwen3.6-35B-A3B-UD-Q4_K_XL -Port 8080 -Runs 3
+powershell -File tests/tasks/run-tasks.ps1 -Only find-fact -Name qwen36-before -Model Qwen3.6-35B-A3B-UD-Q4_K_XL -Port 8080 -Runs 3
 #>
 param(
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9._-]*$')]
     [string]$Name,
+    [ValidateSet('none', 'edits', 'task')]
+    [string]$Approval = 'none',
+    [switch]$AllowHostChecks,
     [string]$Model = 'local',
     [int]$Port = 8080,
+    [ValidateRange(1024, 10000000)]
+    [int]$ContextWindow,
+    [ValidateRange(1, 999)]
     [int]$Runs = 3,
     [string[]]$Only,
     [switch]$SelfTest,
@@ -36,26 +45,39 @@ $repo = (Resolve-Path (Join-Path $here '..\..')).Path
 if (-not $Artifacts) { $Artifacts = Join-Path $repo 'artifacts' }
 $tasks = @(Get-ChildItem $here -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'task.json') } | Where-Object { -not $Only -or $Only -contains $_.Name })
 
+if (-not $tasks.Count) { throw 'No matching tasks.' }
+foreach ($requested in $Only) {
+    if ($requested -notin $tasks.Name) { throw "Unknown task: $requested" }
+}
+$readOnlyChecks = 'find-fact', 'csv-edit', 'many-reads', 'todo-job', 'long-recall'
+if (-not $SelfTest -and -not $AllowHostChecks -and @($tasks | Where-Object { $_.Name -notin $readOnlyChecks }).Count) {
+    throw "Some checkers execute model-written code outside the sandbox. Use -Only with data-only tasks ($readOnlyChecks), or -AllowHostChecks in a disposable environment."
+}
+
 function Copy-Tree([string]$from, [string]$to) {
     if (Test-Path $from) { Copy-Item -Recurse -Force (Join-Path $from '*') $to }
     Get-ChildItem $to -Recurse -Filter '.keep' -File -Force | Remove-Item -Force
 }
 
 function Invoke-Check([string]$task, [string]$workspace, [string]$final) {
-    $global:LASTEXITCODE = 0
-    $out = & (Join-Path $task 'check.ps1') -Workspace $workspace -Task $task -Final $final 2>&1
-    [pscustomobject]@{ Passed = ($LASTEXITCODE -eq 0); Why = (($out | Out-String).Trim()) }
+    $ErrorActionPreference = 'Stop'
+    try {
+        $global:LASTEXITCODE = 1
+        $out = & (Join-Path $task 'check.ps1') -Workspace $workspace -Task $task -Final $final 2>&1
+        [pscustomobject]@{ Passed = ($LASTEXITCODE -eq 0); Why = (($out | Out-String).Trim()) }
+    } catch {
+        [pscustomobject]@{ Passed = $false; Why = "Checker error: $($_.Exception.Message)" }
+    }
 }
 
-$scratch = Join-Path $Artifacts 'tasks\scratch'
+$scratch = Join-Path $Artifacts ('tasks\scratch\' + [Guid]::NewGuid().ToString('N'))
 
 if ($SelfTest) {
     $bad = 0
     foreach ($t in $tasks) {
         foreach ($case in 'start', 'reference') {
             $ws = Join-Path $scratch "selftest-$($t.Name)-$case"
-            if (Test-Path $ws) { Remove-Item -Recurse -Force $ws }
-            New-Item -ItemType Directory -Force $ws | Out-Null
+            New-Item -ItemType Directory -Path $ws -ErrorAction Stop | Out-Null
             Copy-Tree (Join-Path $t.FullName 'workspace') $ws
             $final = ''
             if ($case -eq 'reference') {
@@ -81,15 +103,21 @@ try { $client.Connect('127.0.0.1', $Port) } catch { throw "no server listens on 
 $exe = if ($Exe) { $Exe } else { Join-Path $repo 'tests\Ag1.LiveSmoke\bin\Debug\net10.0-windows10.0.26100.0\Ag1.LiveSmoke.exe' }
 if (-not (Test-Path $exe)) { throw "build tests/Ag1.LiveSmoke first: $exe" }
 $props = Invoke-RestMethod "http://127.0.0.1:$Port/props" -TimeoutSec 10
-$server = @(Get-CimInstance Win32_Process -Filter "Name = 'llama-server.exe'" | Where-Object { $_.CommandLine -match "--port\s+$Port\b" } | Select-Object -First 1)
+$advertised = [int]$props.default_generation_settings.n_ctx
+if ($advertised -lt 1024) { throw 'The server did not report a usable context size.' }
+if (-not $ContextWindow) { $ContextWindow = [Math]::Min(200000, $advertised) }
+if ($ContextWindow -gt $advertised) { throw 'The requested window exceeds the server context size.' }
 $sampling = $props.default_generation_settings.params | Select-Object temperature, top_k, top_p, min_p, seed, repeat_penalty, presence_penalty
 $meta = [ordered]@{
     commit = (git -C $repo rev-parse HEAD).Trim()
     dirty = [bool](git -C $repo status --porcelain --untracked-files=no)
     model = $Model
-    modelFile = $props.model_path
-    serverFlags = $(if ($server) { $server[0].CommandLine } else { $null })
-    contextSize = $props.default_generation_settings.n_ctx
+    modelFile = [IO.Path]::GetFileName($props.model_path)
+    approvalPolicy = $Approval
+    allowHostChecks = [bool]$AllowHostChecks
+    contextSize = $ContextWindow
+    serverContextSize = $advertised
+    maxOutput = [Math]::Min(32768, [Math]::Floor($ContextWindow / 4))
     sampling = $sampling
     port = $Port
     started = (Get-Date).ToString('o')
@@ -109,13 +137,15 @@ function Read-Usage([string]$file) {
 # The data folder's path is kept short (2026-12-04): a contained process's TEMP lies about 140 characters below it
 # (sessions\<id>\scratch-t2\profile\AppData\Local\Packages\<container>\AC\Temp), and once that passes 260 characters every
 # Windows PowerShell command in the sandbox hangs until its time limit while cmd still works.
-$short = Join-Path $Artifacts 'tasks\s'
-$longest = (Join-Path $short '999\d').Length + 140
+$short = Join-Path $Artifacts ('tasks\s' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+$longest = (Join-Path $short '99999\d').Length + 140
 if ($longest -ge 255) { throw "the worktree's path is too long for the sandbox's temp folder ($longest characters); run from a shorter checkout" }
 
+$failures = 0
 for ($run = 1; $run -le $Runs; $run++) {
     $runDir = Join-Path $Artifacts "tasks\$Name\run-$run"
-    New-Item -ItemType Directory -Force $runDir | Out-Null
+    if (Test-Path -LiteralPath $runDir) { throw "Run already exists. Choose a new -Name to preserve $runDir" }
+    New-Item -ItemType Directory -Path $runDir -ErrorAction Stop | Out-Null
     $results = @()
     $index = 0
     foreach ($t in $tasks) {
@@ -124,19 +154,29 @@ for ($run = 1; $run -le $Runs; $run++) {
         $out = Join-Path $runDir $t.Name
         $ws = Join-Path $short ('{0}{1:d2}\w' -f $run, $index)
         $data = Join-Path $short ('{0}{1:d2}\d' -f $run, $index)
-        foreach ($d in $ws, $data, $out) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
+        foreach ($d in $ws, $data, $out) { if (Test-Path -LiteralPath $d) { throw "Scratch path already in use: $d" } }
 
         # The Host makes its data folder itself.
-        foreach ($d in $ws, $out) { New-Item -ItemType Directory -Force $d | Out-Null }
+        foreach ($d in $ws, $out) { New-Item -ItemType Directory -Path $d -ErrorAction Stop | Out-Null }
         Copy-Tree (Join-Path $t.FullName 'workspace') $ws
         $prompts = Join-Path $out 'prompt.txt'
         [IO.File]::WriteAllText($prompts, $spec.prompt)
+        $policy = if ($Approval -eq 'task') { $spec.approve } else { $Approval.ToLowerInvariant() }
         $started = Get-Date
-        & $exe --local --data $data --workspace $ws --prompts $prompts --out $out --access $spec.access --approve $spec.approve --max-minutes $spec.minutes --base-url "http://127.0.0.1:$Port" --model $Model *> (Join-Path $out 'trial.log')
+        $global:LASTEXITCODE = 1
+        & $exe --local --data $data --workspace $ws --prompts $prompts --out $out --access $spec.access --approve $policy --max-minutes $spec.minutes --base-url "http://127.0.0.1:$Port" --model $Model --context-window $ContextWindow *> (Join-Path $out 'trial.log')
+        $trialExit = $LASTEXITCODE
         $wall = [int]((Get-Date) - $started).TotalSeconds
         $final = if (Test-Path (Join-Path $out 'final.txt')) { [IO.File]::ReadAllText((Join-Path $out 'final.txt')) } else { '' }
-        $check = Invoke-Check $t.FullName $ws $final
-        $turn = Select-String -Path (Join-Path $out 'turns.txt') -Pattern '^turn 1: (\w+), (\d+) requests' -ErrorAction SilentlyContinue | Select-Object -First 1
+        $turn = Select-String -LiteralPath (Join-Path $out 'turns.txt') -Pattern '^turn 1: (\w+), (\d+) requests, \d+ s, error (\S+)' -ErrorAction SilentlyContinue | Select-Object -Last 1
+        $check = if ($trialExit -ne 0) {
+            [pscustomobject]@{ Passed = $false; Why = "Trial exited with code $trialExit" }
+        } elseif (-not $turn -or $turn.Matches[0].Groups[1].Value -ne 'EndTurn' -or $turn.Matches[0].Groups[3].Value -ne 'none') {
+            [pscustomobject]@{ Passed = $false; Why = 'Trial did not complete a clean turn' }
+        } else {
+            Invoke-Check $t.FullName $ws $final
+        }
+        if (-not $check.Passed) { $failures++ }
         $events = @(if (Test-Path (Join-Path $out 'journal.jsonl')) { Get-Content (Join-Path $out 'journal.jsonl') | ForEach-Object { $_ | ConvertFrom-Json } })
         $usages = @(Get-ChildItem (Join-Path $out 'responses') -Filter *.sse -ErrorAction SilentlyContinue | ForEach-Object { Read-Usage $_.FullName })
         $calls = [ordered]@{}; $events | Where-Object { $_.type -eq 'op.proposed' } | Group-Object { $_.payload.kind } | Sort-Object Name | ForEach-Object { $calls[$_.Name] = $_.Count }
@@ -144,6 +184,8 @@ for ($run = 1; $run -le $Runs; $run++) {
         $denied = @($events | Where-Object { $_.type -match 'denied|refused' }).Count
         $results += [pscustomobject][ordered]@{
             task = $t.Name
+            approval = $policy
+            exitCode = $trialExit
             passed = $check.Passed
             why = $(if ($check.Passed) { $null } else { $check.Why })
             ended = $(if ($turn) { $turn.Matches[0].Groups[1].Value } else { 'no end' })
@@ -151,13 +193,16 @@ for ($run = 1; $run -le $Runs; $run++) {
             toolCalls = $calls
             failedByCode = $refused
             deniedOrRefusedEvents = $denied
-            tokensIn = ($usages | Measure-Object In -Sum).Sum
-            tokensOut = ($usages | Measure-Object Out -Sum).Sum
-            largestRequest = ($usages | Measure-Object In -Maximum).Maximum
+            tokensIn = $(if ($usages.Count) { ($usages | Measure-Object In -Sum).Sum } else { 0 })
+            tokensOut = $(if ($usages.Count) { ($usages | Measure-Object Out -Sum).Sum } else { 0 })
+            missingUsage = @($usages | Where-Object { $_.In -eq 0 }).Count
+            insufficientOutputRoom = @($usages | Where-Object { $_.In + $meta.maxOutput -gt $ContextWindow }).Count
+            exceededWindow = @($usages | Where-Object { $_.In + $_.Out -gt $ContextWindow }).Count
+            largestRequest = $(if ($usages.Count) { ($usages | Measure-Object In -Maximum).Maximum } else { 0 })
             cutAtLimit = @($usages | Where-Object { $_.Finish -eq 'length' }).Count
             compactions = @($events | Where-Object { $_.type -eq 'compaction.completed' }).Count
             reductions = @($events | Where-Object { $_.type -eq 'context.reduced' }).Count
-            setAsideResults = @(Get-ChildItem (Join-Path $out 'requests') -Filter *.json -ErrorAction SilentlyContinue | Select-Object -Last 1 | Select-String -Pattern 'artifact: art_' -AllMatches | ForEach-Object { $_.Matches.Count } | Measure-Object -Sum).Sum
+            setAsideResults = (Get-ChildItem (Join-Path $out 'requests') -Filter *.json -ErrorAction SilentlyContinue | Select-Object -Last 1 | Select-String -Pattern 'artifact: art_' -AllMatches | ForEach-Object { $_.Matches.Count } | Measure-Object -Sum).Sum
             retries = @($events | Where-Object { $_.type -eq 'turn.retry_scheduled' }).Count
             wallSeconds = $wall
         }
@@ -165,8 +210,9 @@ for ($run = 1; $run -le $Runs; $run++) {
     }
     $doc = [ordered]@{ run = $run; meta = $meta; tasks = $results }
     [IO.File]::WriteAllText((Join-Path $runDir 'results.json'), ($doc | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
-    $lines = @("# $Name run $run", '', "commit $($meta.commit), model file $($meta.modelFile)", '', '| task | passed | ended | requests | tool calls | failed | tokens in/out | largest | wall s |', '|---|---|---|---|---|---|---|---|---|')
-    foreach ($r in $results) { $lines += '| {0} | {1} | {2} | {3} | {4} | {5} | {6}/{7} | {8} | {9} |' -f $r.task, $r.passed, $r.ended, $r.requests, (($r.toolCalls.Values | Measure-Object -Sum).Sum), (($r.failedByCode.Values | Measure-Object -Sum).Sum), $r.tokensIn, $r.tokensOut, $r.largestRequest, $r.wallSeconds }
+    $lines = @("# $Name run $run", '', "commit $($meta.commit), model file $($meta.modelFile)", '', '| task | passed | ended | requests | tool calls | failed | tokens in/out | largest | short of output reserve | exceeded window | wall s |', '|---|---|---|---|---|---|---|---|---|---|---|')
+    foreach ($r in $results) { $lines += '| {0} | {1} | {2} | {3} | {4} | {5} | {6}/{7} | {8} | {9} | {10} | {11} |' -f $r.task, $r.passed, $r.ended, $r.requests, (($r.toolCalls.Values | Measure-Object -Sum).Sum), (($r.failedByCode.Values | Measure-Object -Sum).Sum), $r.tokensIn, $r.tokensOut, $r.largestRequest, $r.insufficientOutputRoom, $r.exceededWindow, $r.wallSeconds }
     [IO.File]::WriteAllText((Join-Path $runDir 'summary.md'), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 }
+if ($failures) { "$failures trials failed"; exit 1 }
 'done'

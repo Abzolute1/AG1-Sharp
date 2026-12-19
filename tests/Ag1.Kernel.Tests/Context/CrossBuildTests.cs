@@ -160,7 +160,8 @@ public sealed class CrossBuildTests
 
         await bench.CrashAndRestartAsync();
         bench.BecomeALaterBuild();
-        bench.Answer([.. Enumerable.Range(30, 4).Select(static file => ModelScript.Call(($"n{file}", "read", $$"""{"path":"f{{file}}.txt"}"""))), ModelScript.Say("More.")]);
+        // Keep reading through a second reduction. Four reads can still fit after the previous pass reached low water.
+        bench.Answer([.. Enumerable.Range(30, 10).Select(static file => ModelScript.Call(($"n{file}", "read", $$"""{"path":"f{{file}}.txt"}"""))), ModelScript.Say("More.")]);
         SessionActor reopened = await bench.OpenSessionAsync(id);
         await reopened.ResumeAsync(Ct);
         await reopened.PromptAsync("more", Ct);

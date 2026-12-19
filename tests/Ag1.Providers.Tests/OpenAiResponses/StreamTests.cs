@@ -7,6 +7,7 @@ using Ag1.Providers.OpenAiResponses;
 using Ag1.Providers.Sse;
 using Ag1.Testing.Providers;
 using Microsoft.Extensions.Time.Testing;
+using static Ag1.Providers.Tests.OpenAiResponses.ResponseStreamFixture;
 
 namespace Ag1.Providers.Tests.OpenAiResponses;
 
@@ -18,17 +19,6 @@ namespace Ag1.Providers.Tests.OpenAiResponses;
 /// </summary>
 public sealed class StreamTests
 {
-    private const string Created = """{"type":"response.created","response":{"id":"resp_1","object":"response","status":"in_progress","output":[],"usage":null},"sequence_number":0}""";
-    private const string Message = """{"type":"response.output_item.added","output_index":0,"item":{"id":"msg_1","status":"in_progress","type":"message","role":"assistant","content":[]},"sequence_number":1}""";
-    private const string MessageDone = """{"type":"response.output_item.done","output_index":0,"item":{"id":"msg_1","status":"completed","type":"message","role":"assistant","content":[]},"sequence_number":9}""";
-    private const string Usage = """{"input_tokens":12,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0},"output_tokens":3,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":15}""";
-    private const string ReasoningDone = """{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"Look first."},{"type":"summary_text","text":"Then act."}],"encrypted_content":"gAAAAB+/x=="}""";
-
-    private static readonly ModelRequest Request = new("s", [new UserMessage("Hi.")], [], 1_000, ModelEffort.None);
-    private static readonly ProviderProfile OpenAi = new("openai", ProviderProtocol.OpenAiResponses, new Uri("https://api.openai.com/v1"), "gpt-6.2-astra", 400_000, 128_000, SecretRef: "openai");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     public static TheoryData<int> Chunkings() => [1, 3, 7, 64, int.MaxValue];
 
     [Fact]
@@ -44,7 +34,7 @@ public sealed class StreamTests
             """{"type":"response.output_text.done","item_id":"msg_1","output_index":0,"content_index":0,"text":"Hello.","sequence_number":5,"logprobs":[]}""",
             """{"type":"response.content_part.done","item_id":"msg_1","output_index":0,"content_index":0,"part":{"type":"output_text","text":"Hello.","annotations":[]},"sequence_number":6}""",
             MessageDone,
-            Completed(Usage));
+            Completed(UsageJson));
 
         (List<ModelEvent> events, int ignored) = await ReadAsync(body);
 
@@ -79,7 +69,7 @@ public sealed class StreamTests
             .. deltas,
             """{"type":"response.function_call_arguments.done","item_id":"fc_1","output_index":1,"arguments":"{\"path\":\"src/a.txt\",\"limit\":40}","sequence_number":90}""",
             """{"type":"response.output_item.done","output_index":1,"item":{"id":"fc_1","type":"function_call","status":"completed","arguments":"{\"path\":\"src/a.txt\",\"limit\":40}","call_id":"call_1","name":"read"},"sequence_number":91}""",
-            Completed(Usage),
+            Completed(UsageJson),
         ]);
 
         (List<ModelEvent> events, int ignored) = await ReadAsync(body, () => chunk);
@@ -111,7 +101,7 @@ public sealed class StreamTests
             """{"type":"response.function_call_arguments.delta","item_id":"fc_b","output_index":1,"delta":"\"b\"}","sequence_number":4}""",
             CallDone(0, "fc_a", "call_a", "ls", """{\"dir\":\".\"}"""),
             CallDone(1, "fc_b", "call_b", "read", """{\"path\":\"b\"}"""),
-            Completed(Usage));
+            Completed(UsageJson));
 
         (List<ModelEvent> events, _) = await ReadAsync(body);
 
@@ -136,7 +126,7 @@ public sealed class StreamTests
             """{"type":"response.refusal.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"help with that.","sequence_number":4}""",
             """{"type":"response.refusal.done","item_id":"msg_1","output_index":0,"content_index":0,"refusal":"I can't help with that.","sequence_number":5}""",
             MessageDone,
-            Completed(Usage));
+            Completed(UsageJson));
 
         (List<ModelEvent> events, _) = await ReadAsync(body);
 
@@ -150,7 +140,7 @@ public sealed class StreamTests
     [InlineData("null", StopReason.EndTurn, 1)]
     public async Task An_incomplete_answer_stops_by_its_reason_and_one_not_known_never_discards_the_answer(string details, StopReason reason, int ignored)
     {
-        string body = Stream(Created, Message, Text("Long"), Incomplete(details, Usage));
+        string body = Stream(Created, Message, Text("Long"), Incomplete(details, UsageJson));
 
         (List<ModelEvent> events, int counted) = await ReadAsync(body);
 
@@ -186,71 +176,6 @@ public sealed class StreamTests
         Assert.Equal([new Stop(StopReason.EndTurn)], none);
     }
 
-    [Theory]
-    [InlineData("server_error", "The model failed to generate a response.", "AG1-PRV-017", ErrorClass.Transient)]
-    [InlineData("rate_limit_exceeded", "Rate limit reached.", "AG1-PRV-017", ErrorClass.Transient)]
-    [InlineData("context_length_exceeded", "Your input exceeds the context window of this model.", "AG1-PRV-018", ErrorClass.Capacity)]
-    [InlineData("invalid_prompt", "Invalid prompt.", "AG1-PRV-019", ErrorClass.External)]
-    public async Task A_failed_response_is_one_error_classified_by_its_code_with_its_words(string code, string message, string expected, ErrorClass errorClass)
-    {
-        string failed = "{\"type\":\"response.failed\",\"response\":{\"id\":\"resp_1\",\"status\":\"failed\",\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\"},\"usage\":null},\"sequence_number\":3}";
-
-        (List<ModelEvent> events, _) = await ReadAsync(Stream(Created, Message, Text("x"), failed, Completed(Usage)));
-
-        Assert.Equal([new TextDelta("x"), new Error(errorClass, expected, Message: message)], events);
-    }
-
-    [Fact]
-    public async Task An_error_event_mid_stream_is_one_error_with_its_words_and_the_request_id_its_headers_gave_and_nothing_after_it()
-    {
-        string body = Stream(
-            Created,
-            Message,
-            Text("Hel"),
-            """{"type":"error","code":"rate_limit_exceeded","message":"Rate limit\nreached.","param":null,"sequence_number":4}""",
-            Text("lo."),
-            Completed(Usage));
-        var egress = new ScriptedEgress((_, _) => Task.FromResult(ScriptedEgress.Response(new ChunkedStream(Encoding.UTF8.GetBytes(body), static () => 5), headers: [new("x-request-id", "req_7f3a")])));
-
-        List<ModelEvent> events = await CollectAsync(egress);
-
-        Assert.Equal([new TextDelta("Hel"), new Error(ErrorClass.Transient, "AG1-PRV-017", Message: "Rate limit reached.", RequestId: "req_7f3a")], events);
-    }
-
-    [Fact]
-    public async Task A_stream_that_ends_before_the_answer_does_is_one_truncation_error_wherever_it_is_cut()
-    {
-        byte[] whole = Encoding.UTF8.GetBytes(Stream(Created, Message, Text("Hel"), Text("lo."), MessageDone, Completed(Usage)));
-        int end = Encoding.UTF8.GetString(whole).IndexOf("event: response.completed", StringComparison.Ordinal);
-        for (int cut = 0; cut <= end; cut++)
-        {
-            (List<ModelEvent> events, _) = await ReadAsync(Encoding.UTF8.GetString(whole[..cut]));
-
-            Assert.Equal(new Error(ErrorClass.External, "AG1-PRV-010"), events[^1]);
-            Assert.Single(events.OfType<Error>());
-            Assert.Empty(events.OfType<Stop>());
-        }
-    }
-
-    [Fact]
-    public async Task Events_and_items_of_kinds_not_known_are_ignored_and_counted()
-    {
-        string body = Stream(
-            Created,
-            """{"type":"response.future_event","sequence_number":1}""",
-            """{"type":"response.output_item.added","output_index":0,"item":{"id":"ws_1","type":"web_search_call","status":"in_progress"},"sequence_number":2}""",
-            """{"type":"response.output_item.done","output_index":0,"item":{"id":"ws_1","type":"web_search_call","status":"completed"},"sequence_number":3}""",
-            """{"type":"response.output_item.added","output_index":1,"item":{"id":"msg_1","status":"in_progress","type":"message","role":"assistant","content":[]},"sequence_number":4}""",
-            Text("x", index: 1),
-            """{"type":"response.output_item.done","output_index":1,"item":{"id":"msg_1","status":"completed","type":"message","role":"assistant","content":[]},"sequence_number":6}""",
-            Completed(Usage));
-
-        (List<ModelEvent> events, int ignored) = await ReadAsync(body);
-
-        Assert.Equal([new TextDelta("x"), new Usage(12, 3), new Stop(StopReason.EndTurn)], events);
-        Assert.Equal(2, ignored);
-    }
-
     [Fact]
     public async Task An_image_the_image_generation_tool_made_is_its_image_output_in_its_format_when_its_item_is_done()
     {
@@ -266,7 +191,7 @@ public sealed class StreamTests
             """{"type":"response.output_item.added","output_index":2,"item":{"id":"msg_1","status":"in_progress","type":"message","role":"assistant","content":[]},"sequence_number":6}""",
             Text("Two pictures.", index: 2),
             """{"type":"response.output_item.done","output_index":2,"item":{"id":"msg_1","status":"completed","type":"message","role":"assistant","content":[]},"sequence_number":8}""",
-            Completed(Usage));
+            Completed(UsageJson));
 
         (List<ModelEvent> events, int ignored) = await ReadAsync(body);
 
@@ -299,7 +224,7 @@ public sealed class StreamTests
     [InlineData("event: response.completed\ndata: {\"type\":\"response.completed\"}\n\n")]
     public async Task An_event_that_does_not_fit_is_one_malformed_error_and_nothing_after_it(string after)
     {
-        string body = "event: response.created\ndata: " + Created + "\n\n" + "event: response.output_item.added\ndata: " + Message + "\n\n" + after + "event: response.completed\ndata: " + Completed(Usage) + "\n\n";
+        string body = "event: response.created\ndata: " + Created + "\n\n" + "event: response.output_item.added\ndata: " + Message + "\n\n" + after + "event: response.completed\ndata: " + Completed(UsageJson) + "\n\n";
 
         (List<ModelEvent> events, _) = await ReadAsync(body);
 
@@ -311,8 +236,8 @@ public sealed class StreamTests
     [Fact]
     public async Task A_completed_answer_with_a_call_still_open_or_a_call_that_changes_its_id_is_malformed()
     {
-        (List<ModelEvent> open, _) = await ReadAsync(Stream(Created, Call(0, "fc_a", "call_a", "ls"), Completed(Usage)));
-        (List<ModelEvent> changed, _) = await ReadAsync(Stream(Created, Call(0, "fc_a", "call_a", "ls"), CallDone(0, "fc_a", "call_b", "ls", "{}"), Completed(Usage)));
+        (List<ModelEvent> open, _) = await ReadAsync(Stream(Created, Call(0, "fc_a", "call_a", "ls"), Completed(UsageJson)));
+        (List<ModelEvent> changed, _) = await ReadAsync(Stream(Created, Call(0, "fc_a", "call_a", "ls"), CallDone(0, "fc_a", "call_b", "ls", "{}"), Completed(UsageJson)));
 
         Assert.Equal([new ToolCallStart("call_a", "ls"), new Error(ErrorClass.External, "AG1-PRV-002")], open);
         Assert.Equal([new ToolCallStart("call_a", "ls"), new Error(ErrorClass.External, "AG1-PRV-002")], changed);
@@ -340,9 +265,9 @@ public sealed class StreamTests
         var provider = new ResponsesProvider(egress, new FakeTimeProvider());
         var prefill = new ModelRequest("s", [new UserMessage("Hi."), new AssistantMessage([new TextBlock("Sure")])], [], 10, ModelEffort.None);
 
-        Assert.Equal(ErrorCodes.ProviderProfileInvalid, Assert.Throws<Ag1Exception>(() => provider.StreamAsync(Request, OpenAi with { Protocol = ProviderProtocol.OpenAiCompat }, Ct)).Code);
-        Assert.Equal(ErrorCodes.ProviderProfileInvalid, Assert.Throws<Ag1Exception>(() => provider.StreamAsync(Request, OpenAi with { Model = string.Empty }, Ct)).Code);
-        Assert.Equal(ErrorCodes.ProviderRequestInvalid, Assert.Throws<Ag1Exception>(() => provider.StreamAsync(prefill, OpenAi, Ct)).Code);
+        Assert.Equal(ErrorCodes.ProviderProfileInvalid, Assert.Throws<Ag1Exception>(() => provider.StreamAsync(Request, ResponsesProfile with { Protocol = ProviderProtocol.OpenAiCompat }, Ct)).Code);
+        Assert.Equal(ErrorCodes.ProviderProfileInvalid, Assert.Throws<Ag1Exception>(() => provider.StreamAsync(Request, ResponsesProfile with { Model = string.Empty }, Ct)).Code);
+        Assert.Equal(ErrorCodes.ProviderRequestInvalid, Assert.Throws<Ag1Exception>(() => provider.StreamAsync(prefill, ResponsesProfile, Ct)).Code);
         Assert.Empty(egress.Sent);
         Assert.Throws<ArgumentNullException>(() => new ResponsesProvider(null!, TimeProvider.System));
         Assert.Throws<ArgumentNullException>(() => new ResponsesProvider(egress, null!));
@@ -351,77 +276,13 @@ public sealed class StreamTests
     [Fact]
     public async Task The_provider_sends_the_built_request_and_a_failed_status_is_one_classified_error()
     {
-        var egress = ScriptedEgress.Serving(Encoding.UTF8.GetBytes(Stream(Created, Message, Text("x"), MessageDone, Completed(Usage))));
+        var egress = ScriptedEgress.Serving(Encoding.UTF8.GetBytes(Stream(Created, Message, Text("x"), MessageDone, Completed(UsageJson))));
         var refused = ScriptedEgress.Serving("""{"error":{"message":"Incorrect API key provided.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}"""u8.ToArray(), status: 401, contentType: "application/json");
 
         Assert.Equal([new TextDelta("x"), new Usage(12, 3), new Stop(StopReason.EndTurn)], await CollectAsync(egress));
         EgressRequest sent = Assert.Single(egress.Sent);
-        Assert.Equal(ResponsesRequest.Body(Request, OpenAi), sent.Body!.Value.ToArray());
+        Assert.Equal(ResponsesRequest.Body(Request, ResponsesProfile), sent.Body!.Value.ToArray());
         Assert.Equal("https://api.openai.com/v1/responses", sent.Uri.AbsoluteUri);
         Assert.Equal([new Error(ErrorClass.External, "AG1-PRV-020", Message: "Incorrect API key provided.")], await CollectAsync(refused));
-    }
-
-    /// <summary>Each JSON event as an SSE event named by its type.</summary>
-    private static string Stream(params string[] events)
-    {
-        var body = new StringBuilder();
-        foreach (string data in events)
-        {
-            using JsonDocument parsed = JsonDocument.Parse(data);
-            body.Append("event: ").Append(parsed.RootElement.GetProperty("type").GetString()).Append('\n').Append("data: ").Append(data).Append("\n\n");
-        }
-
-        return body.ToString();
-    }
-
-    private static string Text(string delta, int index = 0) =>
-        "{\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":" + index + ",\"content_index\":0,\"delta\":\"" + Escaped(delta) + "\",\"sequence_number\":3,\"logprobs\":[]}";
-
-    /// <summary>Text as the inside of a JSON string.</summary>
-    private static string Escaped(string text) => JsonEncodedText.Encode(text).ToString();
-
-    private static string Call(int index, string itemId, string callId, string name) =>
-        "{\"type\":\"response.output_item.added\",\"output_index\":" + index + ",\"item\":{\"id\":\"" + itemId + "\",\"type\":\"function_call\",\"status\":\"in_progress\",\"arguments\":\"\",\"call_id\":\"" + callId + "\",\"name\":\"" + name + "\"},\"sequence_number\":2}";
-
-    private static string CallDone(int index, string itemId, string callId, string name, string escapedArguments) =>
-        "{\"type\":\"response.output_item.done\",\"output_index\":" + index + ",\"item\":{\"id\":\"" + itemId + "\",\"type\":\"function_call\",\"status\":\"completed\",\"arguments\":\"" + escapedArguments + "\",\"call_id\":\"" + callId + "\",\"name\":\"" + name + "\"},\"sequence_number\":8}";
-
-    private static string Completed(string usage) =>
-        "{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\",\"status\":\"completed\",\"error\":null,\"incomplete_details\":null,\"store\":false,\"usage\":" + usage + "},\"sequence_number\":99}";
-
-    private static string Incomplete(string details, string usage) =>
-        "{\"type\":\"response.incomplete\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\",\"status\":\"incomplete\",\"error\":null,\"incomplete_details\":" + details + ",\"usage\":" + usage + "},\"sequence_number\":99}";
-
-    private static async Task<(List<ModelEvent> Events, int Ignored)> ReadAsync(string body, Func<int>? chunks = null)
-    {
-        ScriptedEgress egress = ScriptedEgress.Serving(Encoding.UTF8.GetBytes(body), chunks);
-        var events = new List<ModelEvent>();
-        await using var reader = new ProviderStream(egress, ResponsesRequest.Build(Request, OpenAi), new ResponsesEvents(), OpenAi, new FakeTimeProvider(), Ct);
-        while (await reader.NextAsync() is { } next)
-        {
-            // The digest of the body that left is the first event of every answer; the tests of the answer itself leave it aside (V15).
-            if (next is not RequestSent)
-            {
-                events.Add(next);
-            }
-        }
-
-        return (events, reader.Ignored);
-    }
-
-    private static async Task<List<ModelEvent>> CollectAsync(ScriptedEgress egress)
-    {
-        var provider = new ResponsesProvider(egress, new FakeTimeProvider());
-        var events = new List<ModelEvent>();
-        await foreach (ModelEvent one in provider.StreamAsync(Request, OpenAi, Ct))
-        {
-            // The digest of the body that left is the first event of every answer; the tests of the answer itself leave it aside (V15).
-            if (one is not RequestSent)
-            {
-                events.Add(one);
-            }
-        }
-
-        return events;
     }
 }

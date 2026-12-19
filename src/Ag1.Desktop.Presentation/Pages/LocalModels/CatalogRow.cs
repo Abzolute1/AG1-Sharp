@@ -13,6 +13,7 @@ public sealed partial class CatalogRow : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(body);
         Body = body;
+        InLibrary = body.InLibrary;
     }
 
     /// <summary>What the Host said of it.</summary>
@@ -42,10 +43,12 @@ public sealed partial class CatalogRow : ObservableObject
     public string Line => string.Join(" · ", new[] { (Body.Summary ?? string.Empty).TrimEnd('.'), Body.Publisher, Body.Licence is { } licence ? "Licence: " + licence : string.Empty }.Where(static part => part.Length > 0));
 
     /// <summary>Whether a file of its name is in the models folder already.</summary>
-    public bool InLibrary => Body.InLibrary;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDownload), nameof(AccessibleName))]
+    public partial bool InLibrary { get; internal set; }
 
     /// <summary>Whether Download is offered.</summary>
-    public bool CanDownload => !Body.InLibrary && !IsStarted;
+    public bool CanDownload => !InLibrary && !IsStarted;
 
     /// <summary>The automation id of its row; its button adds <c>.download</c>.</summary>
     public string AutomationId => "localmodels.catalog." + Body.Id.Replace('/', '.');

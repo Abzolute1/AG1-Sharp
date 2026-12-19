@@ -24,7 +24,7 @@ internal static class RunCommand
         var mode = new Option<string?>("--mode", "--access") { Description = "The access level of this run's session only: standard, full-access or locked-down. One looser than the default is asked about first." };
         var transcript = new Option<string?>("--transcript") { Description = "Offline: replay this transcript as the model." };
         var approveScript = new Option<string?>("--approve-script") { Description = "Offline: answer approvals from this file, one 'approve' or 'deny' per line." };
-        var goal = new Option<string?>("--goal") { Description = "Start a goal with this objective in the run's first turn." };
+        var goal = new Option<string?>("--goal") { Description = "Start a goal in the first turn. Sessions waiting on your review, plan decision or resumption stay open." };
         var goalFile = new Option<string?>("--goal-file") { Description = "Start a goal whose objective is this file's text, for one longer than a command line takes." };
         var criterion = new Option<string[]>("--criterion") { Description = "An acceptance criterion of the goal; give it once for each.", AllowMultipleArgumentsPerToken = false };
         var requirement = new Option<string[]>("--requirement") { Description = "A non-negotiable requirement in id=verifier:text form; completion needs a fresh passing receipt from that pinned verifier. Give it once for each.", AllowMultipleArgumentsPerToken = false };
@@ -34,7 +34,7 @@ internal static class RunCommand
         var spec = new Option<string[]>("--spec") { Description = "A file of the workspace that is the goal's specification; a plan-first goal reads it whole before its plan is submitted, and its steps cite its lines. Give it once for each.", AllowMultipleArgumentsPerToken = false };
         var allowTestChanges = new Option<bool>("--allow-test-changes") { Description = "Let the goal change the files its verifiers protect, such as tests." };
         var rigorous = new Option<bool>("--rigorous") { Description = "Complete the goal only once its tests are shown to notice small changes of the code it tests (a strength check; Node projects) and an independent review of its work finds nothing that stands. Slower: the tests run many times, and a reviewer reads the work." };
-        var noLimit = new Option<bool>("--no-limit") { Description = "Give the goal no limit on tokens, time, tool calls or requests; it runs until it is done, paused or cancelled. Without it a goal on a paid model has the Standard limits and one on a free model none." };
+        var noLimit = new Option<bool>("--no-limit") { Description = "Give the goal no limit on tokens, time, tool calls or requests; it runs until it is done, paused or cancelled. The default is Standard for paid models and Overnight for local or unpriced models (16 hours, 20 million tokens, 5,000 tool calls, 3,000 requests)." };
         var ultra = new Option<bool>("--ultra") { Description = "Run each turn as Ultra: scouts map the task, several agents build it at once, and a fresh agent checks each part. Cloud models only." };
         var agents = new Option<int?>("--agents") { Description = "How many agents may work at the same time in this session, 1 to 16. The default is the one set for new sessions." };
         var detach = new Option<bool>("--detach") { Description = "Return as soon as the turn has started; it keeps running in the Host. 'ag1s session stop' stops it." };
@@ -211,9 +211,36 @@ internal static class RunCommand
         }
         finally
         {
-            // The session of a run ends with the run; its tool hosts are stopped with it.
-            await link.CallAsync<SessionRefBody, EmptyBody>(UiMethods.SessionClose, new SessionRefBody(session.SessionId), CancellationToken.None).ConfigureAwait(false);
+            // Closing a session permanently rules out review and resumption. A foreground run
+            // still stops its tools on exit and never silently detaches active work.
+            if (request.Goal is null || !await WaitingAsync(context, link, session).ConfigureAwait(false))
+            {
+                await link.CallAsync<SessionRefBody, EmptyBody>(UiMethods.SessionClose, new SessionRefBody(session.SessionId), CancellationToken.None).ConfigureAwait(false);
+            }
         }
+    }
+
+    private static async Task<bool> WaitingAsync(CliContext context, HostLink link, SessionInfoBody session)
+    {
+        var id = session.SessionId;
+        GoalStatusBody status = await link.CallAsync<GoalReadBody, GoalStatusBody>(
+            UiMethods.GoalRead, new GoalReadBody(id), CancellationToken.None).ConfigureAwait(false);
+        string? next = status.Goal switch
+        {
+            { Phase: "reviewRequired" } => $"Review required. Read 'ag1s session read {id}' and choose 'ag1s goal review {id} accept' or 'ag1s goal review {id} return'.",
+            { Phase: "planSubmitted" } => $"Plan awaiting approval. Run 'ag1s plan show {id}'.",
+            { Phase: "stalled", StallReason: "budgetExhausted" } => $"Budget reached. Check 'ag1s goal resume --help' before resuming {id} with new limits.",
+            { Phase: "stalled" } => $"Goal stopped. Check 'ag1s session read {id}' before running 'ag1s goal resume {id}'.",
+            { Phase: "executing", TurnOpen: false } => $"Turn stopped. Run 'ag1s goal continue {id}' to continue.",
+            _ => null,
+        };
+        if (next is null)
+        {
+            return false;
+        }
+
+        context.Terminal.WriteError($"Session {id} remains open. {next}");
+        return true;
     }
 
     /// <summary>

@@ -1,5 +1,5 @@
-using Ag1.Contracts.Model;
 using Ag1.Contracts.Events;
+using Ag1.Contracts.Model;
 using Ag1.Domain.Policy;
 using Ag1.Domain.StateMachines;
 using Ag1.Kernel.Goals;

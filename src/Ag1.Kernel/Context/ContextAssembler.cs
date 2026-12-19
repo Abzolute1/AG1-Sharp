@@ -37,14 +37,7 @@ internal sealed class ContextAssembler
 
     private readonly SessionRecord _record;
     private readonly Dictionary<string, int> _budgets;
-    private IReadOnlyList<ToolDefinition> _tools = [];
-    private byte[] _encodedTools = [];
-    private Sha256Digest _toolsDigest;
-    private int _headBytes;
-    private int _headUnits;
-    private long[] _headParts = [];
-    private readonly string? _instructions;
-    private readonly Sha256Digest? _instructionsDigest;
+    private ContextHead _head;
     private readonly string _boundary;
     private readonly KernelOptions _options;
     private readonly IFormRenderer _renderer;
@@ -75,48 +68,28 @@ internal sealed class ContextAssembler
         _catalog = catalog;
         _budgets = catalog.Entries.ToDictionary(static entry => entry.Name, static entry => entry.ResultBudgetBytes, StringComparer.Ordinal);
         _boundary = Boundary.For(options.BoundaryKey.Span, record.SessionId);
-        // The project's instructions stand in the head after the system prompt (2026-12-10): counted, stored and sent with it.
-        _instructions = options.Instructions?.Framed();
-        _instructionsDigest = _instructions is null ? null : ModelCodec.SystemDigest(_instructions);
-        Hidden = ShownTools.Nothing;
-        Shows(hidden ?? ShownTools.Nothing);
         _options = options;
-        (_budget, _key, _) = Calibration.Choose(options, _toolsDigest, record);
+        _head = new ContextHead(catalog, options, hidden ?? ShownTools.Nothing);
+        (_budget, _key, _) = Calibration.Choose(options, ToolSurface, record);
         _renderer = options.Renderer;
         _linker = new ArtifactLinker(record, catalog, ids);
         Cold = cold;
     }
 
     /// <summary>The digest of the tool definitions offered to the model.</summary>
-    public Sha256Digest ToolSurface => _toolsDigest;
+    public Sha256Digest ToolSurface => _head.ToolSurface;
 
-    /// <summary>The catalog's tools the model is not shown, and whose calls are refused with the reason (row D-P8-102).</summary>
-    public IReadOnlySet<string> Hidden { get; private set; }
+    /// <summary>Tools hidden from the current model, whose calls must also be refused.</summary>
+    public IReadOnlySet<string> Hidden => _head.Hidden;
 
-    /// <summary>
-    /// Shows the model the catalog's tools but <paramref name="hidden"/> from the next compile on (2026-12-11): the head's tool definitions
-    /// are worded again, and so is the configuration key, so the next request rewrites the conversation once under the new head, as a
-    /// change of model does. A turn does this only when its goal's plan is accepted within it (<see cref="ShownTools.AfterAcceptance"/>).
-    /// </summary>
+    /// <summary>Changing tool visibility replaces the head and rekeys the next compile.</summary>
     public void Show(IReadOnlySet<string> hidden)
     {
         ArgumentNullException.ThrowIfNull(hidden);
         if (!ShownTools.Same(hidden, Hidden))
         {
-            Shows(hidden);
+            _head = new ContextHead(_catalog, _options, hidden);
         }
-    }
-
-    /// <summary>The head's tool definitions, and what the head counts, for the tools but <paramref name="hidden"/>.</summary>
-    private void Shows(IReadOnlySet<string> hidden)
-    {
-        Hidden = hidden;
-        _tools = [.. _catalog.Entries.Where(entry => !Hidden.Contains(entry.Name)).Select(static entry => entry.ToDefinition())];
-        _encodedTools = ModelCodec.EncodeTools(_tools);
-        _toolsDigest = Sha256Digest.Compute(_encodedTools);
-        _headBytes = Encoding.UTF8.GetByteCount(SystemPrompt.Text) + _encodedTools.Length + (_instructions is null ? 0 : Encoding.UTF8.GetByteCount(_instructions));
-        _headUnits = SystemPrompt.Text.Length + Encoding.UTF8.GetCharCount(_encodedTools) + (_instructions?.Length ?? 0);
-        _headParts = ContextParts.Head(_tools, _encodedTools, _instructions?.Length ?? 0);
     }
 
     /// <summary>The configuration key this assembler compiles under: the one of its last compile, which its calibration can change.</summary>
@@ -321,7 +294,7 @@ internal sealed class ContextAssembler
 
         // The factor the token estimates are multiplied by, and with it the profile's budget and the key (P5.4 contract 10). The key is the
         // profile's: the working memory is not part of it (context pass 2B), so choosing another never discards the provider's cache.
-        (ContextBudget profile, _key, int? calibrated) = Calibration.Choose(_options, _toolsDigest, _record);
+        (ContextBudget profile, _key, int? calibrated) = Calibration.Choose(_options, ToolSurface, _record);
 
         // A key other than the one the session's ledger was written under: nothing sent before can be kept.
         bool rekeyed = _record.ContextKey is { } known && known != _key;
@@ -331,19 +304,19 @@ internal sealed class ContextAssembler
         int margin = pairs is null ? WorkingMemory.DefaultMargin(_options.Context.WindowTokens) : WorkingMemory.MarginFrom(pairs, _options.Context.WindowTokens, floor);
         // A factor above 1 with no provider's count behind it is a prior (a seed): it never alone makes a request too large to send.
         decimal? unproven = _options.CalibrateTokens && !_record.Calibration.Proven && profile.Calibration > 1m ? profile.Calibration : null;
-        int head = (unproven is null ? profile : profile with { Calibration = 1m }).EstimateTokens(_headUnits);
+        int head = (unproven is null ? profile : profile with { Calibration = 1m }).EstimateTokens(_head.Units);
         WorkingChoice working = WorkingPolicy.Choose(_options with { MaxOutputTokens = floor }, _record.Working, profile, head, margin, number);
         _budget = profile.WithMarks(working.Ceiling, working.LowWater);
         WorkingMemory.RequireRoom(head, _budget, _options);
         var pending = new PendingRecords(_held);
         Projected last = _compiledTail = Projected.Written(_renderer.Tail(tail));
-        int fixedTokens = _budget.EstimateTokens(_headUnits + last.Units);
+        int fixedTokens = _budget.EstimateTokens(_head.Units + last.Units);
         var memory = new WorkingMemory(_options.Context.WindowTokens, floor, _budget.Target, _budget.LowWater, margin) { Ceiling = maxOutputTokens };
         WireCounter wire = WireCounter.For(_options.Provider);
         var options = new CompileOptions(
             _budget, fixedTokens, _boundary, _admitted, Canonical: rekeyed, _store, _renderer, _summary, wire, ChangedFrom: rekeyed ? 0 : _record.Context.PendingRebase)
         {
-            Live = wire.WritesChangedLines && last.Message is TailMessage live ? new LiveState(live, _headUnits) : null, // F: the live state as sent (LiveState).
+            Live = wire.WritesChangedLines && last.Message is TailMessage live ? new LiveState(live, _head.Units) : null, // F: the live state as sent (LiveState).
             Room = wire.WritesChangedLines ? (long)memory.Window - memory.Output - memory.Margin : long.MaxValue, // States off the target: the whole fits the window.
             // The markers of the last compile stand while what they cover does (V16); a new key starts the ledger, and them, again.
             Markers = rekeyed ? [] : _record.Markers,
@@ -356,9 +329,9 @@ internal sealed class ContextAssembler
         CompileResult result = ContextCompiler.Compile(WithLeases(), rekeyed ? Summarised() : _record.Ledger, options);
         _store.ForgetMarkersExcept([.. result.Markers.Select(static marker => marker.Form)]);
 
-        (List<Sha256Digest> digests, long historyBytes) = Forms(result.Projection, result.SkillsKept, pending);
+        (List<Sha256Digest> digests, long historyBytes) = pending.AddForms(_store, result.Projection, result.SkillsKept);
         pending.Add(last);
-        AddHead(pending);
+        _head.Record(pending);
         digests.Add(last.Encoded.Digest);
         ModelMessage[] messages = [.. result.Projection, last.Message!];
 
@@ -366,16 +339,9 @@ internal sealed class ContextAssembler
         long figure = unproven is { } seeded ? (long)Math.Ceiling(result.Stats.InView / seeded) : result.Stats.InView;
         int limit = memory.LimitFor(figure);
         Sha256Digest messagesDigest = ModelCodec.MessagesDigest(digests);
-        Sha256Digest requestDigest = Sha256Digest.Compute(ModelCodec.EncodeSummary(effort, limit, messages.Length, messagesDigest, SystemPrompt.Digest, _toolsDigest, _instructionsDigest));
-        var stats = new ContextStats(result.Projection.Count, _headBytes, historyBytes, last.Encoded.Bytes, result.Stats.InView);
-        var parts = new RequestParts(
-            SystemPrompt.Digest,
-            _toolsDigest,
-            last.Encoded.Digest,
-            limit,
-            effort,
-            [.. result.Markers.Select(static marker => new MarkerRecord(marker.Kind, marker.BeforeSeq, marker.Form.Encoded.Digest, marker.State))],
-            InstructionsPart);
+        Sha256Digest requestDigest = _head.RequestDigest(effort, limit, messages.Length, messagesDigest);
+        var stats = new ContextStats(result.Projection.Count, _head.Bytes, historyBytes, last.Encoded.Bytes, result.Stats.InView);
+        RequestParts parts = _head.PartsFor(result, last.Encoded.Digest, limit, effort);
         List<EventPayload> events = new CompileEvents(_branch, _store, _renderer, _boundary, _record).Changes(turn, number, result, rekeyed ? (Cold ? RebaseReason.Resumed : RebaseReason.ConfigurationChanged) : null, _key, plan, pending);
         if (calibrated is { } factor)
         {
@@ -383,9 +349,9 @@ internal sealed class ContextAssembler
         }
 
         // The panel's figures add up to what the gate decides by: without a factor that is only a prior.
-        ViewReport view = ViewBreakdown.Of(ContextParts.Fixed(_headParts, tail, result.Stats.LiveUnits ?? last.Units, last.Units), result.Stats, figure, memory, limit);
+        ViewReport view = ViewBreakdown.Of(ContextParts.Fixed(_head.Parts, tail, result.Stats.LiveUnits ?? last.Units, last.Units), result.Stats, figure, memory, limit);
         events.Add(new ContextCompiled(turn, number, requestDigest, stats, CompileReporting.Report(result.Stats, _key, rekeyed, _record.Context.PendingRebase, working, view), parts));
-        return new CompiledContext(new ModelRequest(SystemPrompt.Text, messages, _tools, limit, effort, _instructions), requestDigest, pending, events, result.Stats.ProtectedTokens)
+        return new CompiledContext(_head.Request(messages, limit, effort), requestDigest, pending, events, result.Stats.ProtectedTokens)
         {
             Memory = memory,
             Result = result,
@@ -393,38 +359,6 @@ internal sealed class ContextAssembler
             UnprovenFactor = unproven,
             MessagesDigest = messagesDigest,
         };
-    }
-
-    /// <summary>The project's instructions the request is sent with, as its parts name them; null when there are none.</summary>
-    private InstructionsRecord? InstructionsPart => _options.Instructions is { } instructions && _instructionsDigest is { } digest
-        ? new InstructionsRecord(instructions.File, digest, instructions.Bytes, instructions.Cut)
-        : null;
-
-    /// <summary>The head's stored parts: the system prompt, the tool definitions, and the project's instructions when there are any.</summary>
-    private void AddHead(PendingRecords pending)
-    {
-        pending.Add(SystemPrompt.Digest, Encoding.UTF8.GetBytes(SystemPrompt.Text));
-        pending.Add(_toolsDigest, _encodedTools);
-        if (_instructions is not null && _instructionsDigest is { } digest)
-        {
-            pending.Add(digest, Encoding.UTF8.GetBytes(_instructions));
-        }
-    }
-
-    /// <summary>The digests of the projection's stored forms, each added to <paramref name="pending"/>, and their bytes.</summary>
-    private (List<Sha256Digest> Digests, long Bytes) Forms(IReadOnlyList<ModelMessage> projection, UserMessage? skillsKept, PendingRecords pending)
-    {
-        long bytes = 0;
-        var digests = new List<Sha256Digest>(projection.Count + 1);
-        foreach (ModelMessage message in projection)
-        {
-            Projected form = _store.Sent(message, skillsKept);
-            pending.Add(form);
-            digests.Add(form.Encoded.Digest);
-            bytes += form.Encoded.Bytes;
-        }
-
-        return (digests, bytes);
     }
 
     /// <summary>

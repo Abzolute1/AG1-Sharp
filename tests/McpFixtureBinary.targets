@@ -5,7 +5,7 @@
     design notes C4).
   -->
   <PropertyGroup>
-    <Ag1McpFixturePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\mcpfixture\$(Configuration)\ag1s-mcpfixture.exe</Ag1McpFixturePublished>
+    <Ag1McpFixturePublished>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))artifacts\mcpfixture\$(Configuration)\$(Ag1TestSubfolder)ag1s-mcpfixture.exe</Ag1McpFixturePublished>
   </PropertyGroup>
 
   <Target Name="CopyMcpFixtureForTests" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">

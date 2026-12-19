@@ -27,10 +27,18 @@ public sealed class ExamMapTests
     }
 
     [Fact]
-    public void Only_ids_with_their_reason_stated_are_open()
+    public void Every_scenario_has_evidence_and_the_real_host_is_exercised_for_continuity_and_approval()
     {
-        Assert.Equal(["EX-A7", "EX-C4"], Exam.Items.Where(static item => item.Gap is not null).Select(static item => item.Id), StringComparer.Ordinal);
-        Assert.StartsWith("not built: waits for", Exam.Items.Single(static item => item.Id is "EX-A7").Gap!, StringComparison.Ordinal);
-        Assert.StartsWith("blocked, B-P8-02", Exam.Items.Single(static item => item.Id is "EX-C4").Gap!, StringComparison.Ordinal);
+        Assert.All(Exam.Items, static item =>
+        {
+            Assert.Null(item.Gap);
+            Assert.NotEmpty(item.Evidence);
+        });
+        ExamItem continuity = Assert.Single(Exam.Items, static item => item.Id is "EX-A7");
+        Assert.Contains(("Ag1.Host.Tests", "Ag1.Host.Tests.Providers.EndToEnd.CacheContinuityTests"), continuity.Evidence);
+        Assert.Contains(("Ag1.Providers.Tests", "Ag1.Providers.Tests.TailWireTests"), continuity.Evidence);
+        ExamItem approval = Assert.Single(Exam.Items, static item => item.Id is "EX-C4");
+        Assert.Contains(("Ag1.Host.Tests", "Ag1.Host.Tests.Sessions.StandardContainmentTests"), approval.Evidence);
+        Assert.Contains(("Ag1.Kernel.Tests", "Ag1.Kernel.Tests.Policy.AccessLevelScenarioTests"), approval.Evidence);
     }
 }
