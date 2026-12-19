@@ -288,7 +288,9 @@ internal static class PolishCapture
         try
         {
             double dpi = UiNative.GetDpiForWindow(window) is var value and > 0 ? value / 96.0 : 1.0;
-            Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, (int)Math.Round(size.Width * dpi), (int)Math.Round(size.Height * dpi), SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE));
+            // Simulated large screens extend past the edge of a small test monitor.
+            Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, (int)Math.Round(size.Width * dpi), (int)Math.Round(size.Height * dpi),
+                SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         }
         finally
         {

@@ -20,20 +20,20 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Native
-            label: Preview console
+          - phase: Gallery
+            label: Windows 11 scaled mockups
             os: windows-11-arm
-          - phase: Boards
-            label: Windows 11 chat and connections
+          - phase: Interface
+            label: Windows 11 evidence and previews
             os: windows-11-arm
-          - phase: Boards
-            label: Native chat and connections
+          - phase: Chat
+            label: Native image and transcript journeys
             os: windows-latest
-          - phase: Platform
-            label: Native containment controls
-            os: windows-latest
+          - phase: Installer
+            label: Installer and scale checks
+            os: windows-11-arm
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

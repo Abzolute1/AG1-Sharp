@@ -123,6 +123,14 @@ switch ($Group) {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
         }
+        $root = Join-Path (Get-Location).Path 'artifacts/screenshots'
+        $env:AG1_APPROVAL_OUT = Join-Path $root 'approval'
+        $env:AG1_KEEP_SERVER_OUT = Join-Path $root 'keep-server'
+        $env:AG1_MEMORY_OUT = Join-Path $root 'memory'
+        $env:AG1_PREVIEW_TABS_OUT = Join-Path $root 'preview-tabs'
+        foreach ($name in 'approval','keep-server','memory','preview-tabs') {
+            $null = [IO.Directory]::CreateDirectory((Join-Path $root $name))
+        }
         $cases = @{
             Shell = @(
                 'Accessibility.AutomationTreeTests',
@@ -160,40 +168,35 @@ switch ($Group) {
                 'Approvals.ApprovalDialogTests'
             )
             Gallery = @(
-                'Evidence.AnswerPictureScreenshotTests',
-                'Evidence.ApprovalCardScreenshotTests',
-                'Evidence.ApprovalScreenshotTests',
                 'Evidence.BoardSurfaceReviewTests',
                 'Evidence.ChromeScreenshotTests',
                 'Evidence.DecisionCardReviewTests',
-                'Evidence.KeepServerScreenshotTests',
-                'Evidence.LongTranscriptTests',
-                'Evidence.MemoriesScreenshotTests',
-                'Evidence.MenuScreenshotTests',
-                'Evidence.MockupReviewTests'
+                'Evidence.MockupReviewTests',
+                'Evidence.SettingsBoardTests',
+                'Evidence.PolishAuditTests',
+                'Evidence.TodoReviewTests'
             )
             Interface = @(
-                'Evidence.OutputsPanelTests',
-                'Evidence.PastedTextUiTests',
-                'Evidence.PlanOfferReviewTests',
-                'Evidence.PlanTabReviewTests',
-                'Evidence.PolishAuditTests',
-                'Evidence.PreviewTabsReviewTests',
-                'Evidence.SheetScreenshotTests',
-                'Evidence.ShellScreenshotTests',
-                'Evidence.SkillsReviewTests',
-                'Evidence.StartScreenshotTests',
-                'Evidence.TodoReviewTests',
-                'Evidence.TranscriptScreenshotTests'
+                'Evidence.ApprovalCardScreenshotTests',
+                'Evidence.KeepServerScreenshotTests',
+                'Evidence.MemoriesScreenshotTests',
+                'Evidence.PreviewTabsReviewTests'
             )
         }
         if ($Group -eq 'Boards') {
             Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..2] connections
             Invoke-RegressionCheck Desktop.Ui $cases[$Group][3..5] chat
         } elseif ($Group -eq 'Chat') {
-            Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..3] Chat
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][1] Calm
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][3] Editor
             Invoke-RegressionCheck Desktop.Ui $cases[$Group][4..6] Images
             Invoke-RegressionCheck Desktop.Ui $cases[$Group][7..9] Transcript
+        } elseif ($Group -eq 'Gallery') {
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..3] Windows
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][4..6] Tasks
+        } elseif ($Group -eq 'Interface') {
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][0..1] Cards
+            Invoke-RegressionCheck Desktop.Ui $cases[$Group][2..3] Panels
         } else {
             Invoke-RegressionCheck Desktop.Ui $cases[$Group] $Group
         }

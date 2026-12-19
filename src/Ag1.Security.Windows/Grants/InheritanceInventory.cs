@@ -120,6 +120,7 @@ internal sealed class InheritanceInventory
         }
 
         string prefix = Path.TrimEndingDirectorySeparator(grant.RootPath) + Path.DirectorySeparatorChar;
+        var pathBuffer = new char[NtFile.MaxPathChars];
         using var reader = new BinaryReader(File.OpenRead(path));
         while (reader.BaseStream.Length - reader.BaseStream.Position >= RecordBytes)
         {
@@ -131,7 +132,7 @@ internal sealed class InheritanceInventory
             // is no longer ours to correct. Never follow a link or modify a shared file.
             using SafeFileHandle handle = HardLinks.OpenById(volume, id, directoryAllowed: true);
             if (handle.IsInvalid || NtFile.IsReparsePoint(handle) || (!NtFile.Standard(handle).IsDirectory && NtFile.Links(handle) > 1)
-                || !NtFile.FinalPath(handle).StartsWith(prefix, StringComparison.Ordinal))
+                || !NtFile.FinalPath(handle, pathBuffer).StartsWith(prefix, StringComparison.Ordinal))
             {
                 continue;
             }

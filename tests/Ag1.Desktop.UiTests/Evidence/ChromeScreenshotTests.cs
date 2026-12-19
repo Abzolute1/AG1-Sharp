@@ -35,6 +35,16 @@ public sealed class ChromeScreenshotTests
         (await app.ElementAsync("details.toggle", Ct)).Invoke();
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Not started: Sort them by date.", StringComparison.Ordinal)), "the todo over the message box", Ct);
         await app.ElementAsync("details.environment", Ct);
+        // The narrow layout places the panel above the composer. The wide layout
+        // gives it its own column. Exercise both independent of the runner's monitor.
+        PolishCapture.Resize(app, ("compact", 1024, 768));
+        WindowCapture compact = Keep(app, "desktop-graphite-panel-compact");
+        Element smallPanel = await app.ElementAsync("details.pane", Ct);
+        Element input = await app.ElementAsync("composer.input", Ct);
+        Assert.True(smallPanel.Native.CurrentBoundingRectangle.bottom <= input.Native.CurrentBoundingRectangle.top, "The overlay covers the composer.");
+        Assert.True(compact.Colours > 16, "The compact window was blank.");
+
+        PolishCapture.Resize(app, ("wide", 1440, 900));
         WindowCapture capture = Keep(app, "desktop-graphite-panel");
 
         // The panel lies beside the conversation and the composer, covering neither.

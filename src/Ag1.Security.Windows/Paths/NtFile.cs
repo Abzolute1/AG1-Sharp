@@ -28,7 +28,7 @@ internal static unsafe class NtFile
     public const int DeletePending = unchecked((int)0xC0000056);
 
     private const uint ReparsePointAttribute = 0x400;
-    private const int MaxPathChars = 33_000;
+    internal const int MaxPathChars = 33_000;
 
     /// <summary>
     /// Opens or creates <paramref name="name"/> inside <paramref name="parent"/>. The name itself is never followed:
@@ -195,16 +195,18 @@ internal static unsafe class NtFile
     }
 
     /// <summary>The final DOS path of the object behind the handle, without the <c>\\?\</c> prefix.</summary>
-    public static string FinalPath(SafeFileHandle handle)
+    public static string FinalPath(SafeFileHandle handle) => FinalPath(handle, new char[MaxPathChars]).ToString();
+
+    /// <summary>The same final path in a buffer the caller can reuse while walking a tree.</summary>
+    internal static ReadOnlySpan<char> FinalPath(SafeFileHandle handle, char[] buffer)
     {
-        char[] buffer = new char[MaxPathChars];
         uint length = PInvoke.GetFinalPathNameByHandle(handle, buffer, GETFINALPATHNAMEBYHANDLE_FLAGS.VOLUME_NAME_DOS);
         if (length == 0 || length >= buffer.Length)
         {
             throw IoFailure("GetFinalPathNameByHandle");
         }
 
-        string path = new(buffer, 0, (int)length);
+        ReadOnlySpan<char> path = buffer.AsSpan(0, (int)length);
         return path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
     }
 

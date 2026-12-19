@@ -173,11 +173,11 @@ public sealed class TodoReviewTests
         Keep(app, $"05-with-plan-strip-{run.Tone}");
 
         HWND window = app.Window.CurrentNativeWindowHandle;
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1000, 820, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1000, 820, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         await app.UntilAsync(visible => visible.Any(static element => string.Equals(element.AutomationId, "composer.todo", StringComparison.Ordinal)) && Bounds(app).right - Bounds(app).left <= 1010, "the narrow window", Ct);
         Apart(app, run.Notes);
         Keep(app, $"06-narrow-window-{run.Tone}");
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1800, 1125, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, 1800, 1125, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
 
         await SessionBoardTests.OpenPanelAsync(app);
         IReadOnlyList<Element> panel = await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "details.workers", StringComparison.Ordinal)), "the panel", Ct);

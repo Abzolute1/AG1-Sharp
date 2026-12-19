@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Ag1.Domain.Errors;
+using Ag1.Security.Windows.Paths;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
 using Windows.Win32.Security;
@@ -112,7 +113,7 @@ internal static unsafe class ObjectAcl
     }
 
     /// <summary>Undo only inheritance changes that reproduce the original owner and access list.</summary>
-    internal static void RestoreInheritanceMark(string path, string preGrantSddl)
+    internal static void RestoreInheritanceMark(string path, string preGrantSddl, (ulong VolumeSerial, UInt128 FileId)? expected = null)
     {
         var before = new RawSecurityDescriptor(preGrantSddl);
         if (before.Owner is null)
@@ -121,6 +122,11 @@ internal static unsafe class ObjectAcl
         }
 
         using SafeFileHandle handle = OpenToChange(path);
+        if (NtFile.IsReparsePoint(handle) || (expected.HasValue && NtFile.Identity(handle) != expected.Value))
+        {
+            return;
+        }
+
         InheritanceStamp.Of(before).Restore(handle, path);
     }
 

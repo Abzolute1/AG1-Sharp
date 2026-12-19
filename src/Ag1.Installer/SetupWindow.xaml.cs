@@ -4,11 +4,11 @@ using Ag1.Cli.Setup;
 using Ag1.Installer.Views;
 using Ag1.Setup;
 using Ag1.Setup.Art;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
 
@@ -22,9 +22,7 @@ namespace Ag1.Installer;
 /// </summary>
 internal sealed partial class SetupWindow : Window
 {
-    private const double WindowWidth = 920;
-    private const double WindowHeight = 600;
-
+    private SetupPage? _lastPage;
     private readonly SetupWindowModel _model;
     private readonly SetupSandbox? _sandbox;
     private readonly List<(StepRow Row, Grid Line, StepMark Mark, TextBlock Title, TextBlock Detail)> _rows = [];
@@ -65,7 +63,16 @@ internal sealed partial class SetupWindow : Window
         }
 
         Root.SizeChanged += (_, args) => Fit(args.NewSize);
-        Chrome(factor);
+        SetupLayout.Chrome(this, DragBar, factor, sandbox is not null);
+        AppWindow.Closing += (_, args) =>
+        {
+            if (_model.Page == SetupPage.Installing)
+            {
+                args.Cancel = true;
+                Dismiss();
+            }
+        };
+
         BuildSteps();
         Fill();
         _model.PropertyChanged += OnModelChanged;
@@ -97,51 +104,46 @@ internal sealed partial class SetupWindow : Window
         Root.Loaded += (_, _) => FocusMain();
     }
 
-    /// <summary>The window's frame: AG1's icon, its size at the display's scale, centred, not resizable, the content in the title bar.</summary>
-    private void Chrome(double factor)
+    private void Fit(Size available)
     {
-        AppWindow window = AppWindow;
-        string icon = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-        if (File.Exists(icon))
+        bool shortWindow = available.Height < SetupLayout.WindowHeight - 1;
+        bool narrow = available.Width < 580;
+        bool compact = shortWindow || narrow;
+        double inset = compact ? 20 : 48;
+
+        // Give up decoration before wrapping the instructions into a narrow column.
+        double art = available.Width >= 820 ? Math.Min(300, available.Width - 620) : 0;
+        ArtColumn.Width = new GridLength(art);
+        ArtPanel.Visibility = Shown(art > 0);
+        Brand.Margin = new Thickness(inset, 0, 0, 0);
+        PageContent.Padding = new Thickness(inset, compact ? 8 : 24, inset, compact ? 8 : 12);
+        WelcomePanel.Margin = new Thickness(0, compact ? 12 : 24, 0, 0);
+        WelcomePanel.Spacing = compact ? 8 : 12;
+        StepsPanel.Margin = new Thickness(0, compact ? 8 : 28, 0, 0);
+        EndPanel.Margin = new Thickness(0, compact ? 12 : 24, 0, 0);
+        ReasonScroll.MaxHeight = shortWindow ? 88 : 120;
+        foreach (var entry in _rows)
         {
-            window.SetIcon(icon);
+            entry.Line.Height = compact ? 28 : 32;
         }
 
-        window.Title = "AG1 Sharp Setup";
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(DragBar);
-        window.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        var presenter = OverlappedPresenter.Create();
-        // The sandbox also measures a full-size window on a small test display.
-        if (_sandbox is not null)
+        Footer.Padding = new Thickness(inset, compact ? 8 : 16, inset, compact ? 12 : 32);
+        Footer.ColumnSpacing = compact ? 12 : 24;
+        // At the smallest widths the Done page has three buttons. Give its note a full line.
+        Grid.SetRow(Actions, narrow ? 1 : 0);
+        Grid.SetColumnSpan(NoteText, narrow ? 2 : 1);
+        NoteText.Margin = new Thickness(0, 0, 0, narrow ? 4 : 0);
+    }
+
+    private void StartPage(SetupPage page)
+    {
+        if (page != _lastPage)
         {
-            (presenter.PreferredMaximumWidth, presenter.PreferredMaximumHeight) = (2048, 1400);
+            _lastPage = page;
+            // A scroll position from a previous page must never hide the next heading.
+            _ = Body.ChangeView(null, 0, null, disableAnimation: true);
+            _ = ReasonScroll.ChangeView(null, 0, null, disableAnimation: true);
         }
-
-        presenter.IsResizable = false;
-        presenter.IsMaximizable = false;
-        presenter.IsMinimizable = false;
-
-        // No title bar of Windows' own (the border and its shadow stay): the close button is the window's, drawn at its scale.
-        presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
-        window.SetPresenter(presenter);
-
-        // The client area is the window's size in device pixels at the display's own scale (per monitor, from GetDpiForWindow), so the
-        // invisible resize borders Windows adds outside it do not take from the content.
-        double scale = WindowDpi.ScaleOf(WinRT.Interop.WindowNative.GetWindowHandle(this)) * factor;
-        // On a display too small for it (a 1366 by 768 one at 125 %), the window takes the work area and its body scrolls.
-        RectInt32 work = DisplayArea.GetFromWindowId(window.Id, DisplayAreaFallback.Primary).WorkArea;
-        window.ResizeClient(new SizeInt32(Math.Min((int)Math.Round(WindowWidth * scale), work.Width - 16), Math.Min((int)Math.Round(WindowHeight * scale), work.Height - 16)));
-        window.Move(new PointInt32(work.X + ((work.Width - window.Size.Width) / 2), work.Y + ((work.Height - window.Size.Height) / 2)));
-        window.Closing += (_, args) =>
-        {
-            if (_model.Page == SetupPage.Installing)
-            {
-                args.Cancel = true;
-                Dismiss();
-            }
-        };
-
     }
 
     private void BuildSteps()
@@ -255,7 +257,7 @@ internal sealed partial class SetupWindow : Window
         string nothing = _model.CopyRemoved ? "Nothing on this PC was changed: the files copied so far were removed again." : "Nothing on this PC was changed.";
         foreach (string change in _model.Changes.DefaultIfEmpty(nothing))
         {
-            ChangesList.Children.Add(ChangeLine(change, _model.Changes.Count > 0));
+            ChangesList.Children.Add(SetupLayout.ChangeLine(change, _model.Changes.Count > 0));
         }
 
         AdviceText.Text = _model.Advice;
@@ -310,20 +312,6 @@ internal sealed partial class SetupWindow : Window
             _ when _model.CopyRemoved => "It stopped while copying the new files.",
             _ => _model.Changes.Count == 0 ? "It stopped before changing anything." : "It stopped before it finished.",
         };
-    }
-
-    private static Grid ChangeLine(string text, bool changed)
-    {
-        var mark = new StepMark { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
-        mark.Show(changed ? StepState.Done : StepState.Skipped);
-        var words = new TextBlock { Style = (Style)Application.Current.Resources["SetupText"], Text = text };
-        var line = new Grid { ColumnSpacing = 12 };
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(words, 1);
-        line.Children.Add(mark);
-        line.Children.Add(words);
-        return line;
     }
 
     private async Task PrimaryAsync()

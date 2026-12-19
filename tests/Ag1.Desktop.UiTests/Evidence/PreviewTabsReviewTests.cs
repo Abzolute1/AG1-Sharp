@@ -103,7 +103,7 @@ public sealed class PreviewTabsReviewTests
 
         // 4. The pane at its narrowest: one row, the shown tab, "more", and every button of the header still there.
         HWND window = app.Window.CurrentNativeWindowHandle;
-        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, scale == 150 ? 1100 : 860, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, scale == 150 ? 1100 : 860, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         await app.UntilAsync(_ => app.Window.CurrentBoundingRectangle.right - app.Window.CurrentBoundingRectangle.left <= (scale == 150 ? 1110 : 870), "the narrow window", Ct);
         IReadOnlyList<Element> narrow = await app.UntilAsync(static shown => Has(shown, "preview.tabs.more") && Has(shown, "preview.close") && Has(shown, "preview.reload") && Has(shown, "preview.wide"), "the narrow header", Ct);
         Element pane = narrow.First(static element => string.Equals(element.AutomationId, "preview.pane", StringComparison.Ordinal));

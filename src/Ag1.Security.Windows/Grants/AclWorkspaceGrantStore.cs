@@ -243,7 +243,7 @@ public sealed class AclWorkspaceGrantStore : IWorkspaceGrantStore
         if (Directory.Exists(grant.RootPath))
         {
             TreePropagation.Remove(grant.RootPath, grant.ReadSid, grant.WriteSid);
-            ObjectAcl.RestoreInheritanceMark(grant.RootPath, grant.PreGrantSddl);
+            ObjectAcl.RestoreInheritanceMark(grant.RootPath, grant.PreGrantSddl, (grant.VolumeSerial, grant.FileId));
             foreach (string check in CheckFiles(grant))
             {
                 File.Delete(check);

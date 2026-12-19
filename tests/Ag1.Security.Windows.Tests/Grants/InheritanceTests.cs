@@ -2,6 +2,7 @@ using System.Security.AccessControl;
 using Ag1.Domain.Containment;
 using Ag1.Domain.Ports;
 using Ag1.Security.Windows.Grants;
+using Ag1.Security.Windows.Paths;
 using Ag1.Security.Windows.Profiles;
 using Ag1.Security.Windows.Tests.Support;
 using Ag1.Testing.Containment;
@@ -138,6 +139,28 @@ public sealed class InheritanceTests
         Assert.Equal(nestedBefore, DirectoryAcl.ReadSddl(inside), StringComparer.Ordinal);
         Assert.Equal(fileBefore, FileSddl(Path.Combine(inside, "example.txt")), StringComparer.Ordinal);
         Assert.False(File.Exists(inventory));
+    }
+
+    [Fact]
+    public async Task A_different_folder_at_the_former_path_keeps_its_permissions()
+    {
+        await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
+        string path = fixture.NewDirectory("workspace");
+        SetMarker(path, marked: false);
+        string original = DirectoryAcl.ReadSddl(path);
+        (ulong VolumeSerial, UInt128 FileId) identity;
+        using (SafeFileHandle handle = NtFile.OpenDirectoryByPath(path))
+        {
+            identity = NtFile.Identity(handle);
+        }
+
+        Directory.Move(path, path + "-moved");
+        Directory.CreateDirectory(path);
+        SetMarker(path, marked: true);
+        string replacement = DirectoryAcl.ReadSddl(path);
+        Assert.NotEqual(original, replacement, StringComparer.Ordinal);
+        ObjectAcl.RestoreInheritanceMark(path, original, identity);
+        Assert.Equal(replacement, DirectoryAcl.ReadSddl(path), StringComparer.Ordinal);
     }
 
     private static string FileSddl(string file) =>

@@ -338,7 +338,7 @@ internal sealed class ContextAssembler
             SetAsideAll = plan is { SetAsideAll: true },
         };
         _restored = null;
-        CompileResult result = ContextCompiler.Compile(WithLeases(), rekeyed ? Summarised() : _record.Ledger, options);
+        CompileResult result = ContextCompiler.Compile(_linker.WithLeases(_branch), rekeyed ? Summarised() : _record.Ledger, options);
         _store.ForgetMarkersExcept([.. result.Markers.Select(static marker => marker.Form)]);
 
         (List<Sha256Digest> digests, long historyBytes) = pending.AddForms(_store, result.Projection, result.SkillsKept);
@@ -390,24 +390,6 @@ internal sealed class ContextAssembler
             new ResultItem(seq, message, artifact.Record.Tool, artifact.Record.OperationId, (int)artifact.Record.Bytes, _budgets.GetValueOrDefault(artifact.Record.Tool, ToolResult.DefaultBudgetBytes)),
             artifact.Record,
             artifact.Text);
-
-    /// <summary>
-    /// The conversation with every result whose artifact is leased now marked so (P4.4 contract 6; revision 38, S2):
-    /// the compiler keeps such results and their calls protected, newest first, within its lease budget.
-    /// </summary>
-    private List<BranchItem> WithLeases()
-    {
-        var leased = new HashSet<string>(_record.Shelf.ActiveLeases.Select(static lease => lease.ArtifactId.ToString()), StringComparer.Ordinal);
-        // Only the temporary view below marks leases. The stored branch is always unmarked.
-        if (leased.Count == 0)
-        {
-            return _branch;
-        }
-
-        return [.. _branch.Select(item => item is ResultItem { Stored: { } stored } result && result.Leased != leased.Contains(stored.ArtifactId)
-            ? result with { Leased = !result.Leased }
-            : item)];
-    }
 
     /// <summary>Gives every message that arrived since the last look its artifact, where it can have one.</summary>
     private void LinkArtifacts(PendingRecords pending)
