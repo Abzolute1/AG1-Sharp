@@ -49,6 +49,7 @@ internal sealed class TurnRunner
     private string _text = string.Empty;
     private OperationExecutor? _executor;
     private CompiledContext? _lastCompiled;
+    private ContextHead? _imageHead;
     private bool _capacityTried;
     private AnswerRun? _answers;
 
@@ -172,6 +173,8 @@ internal sealed class TurnRunner
     private async Task<ExecutionScope> AdmitAsync(string prompt, CancellationToken cancellationToken)
     {
         TurnAdmission.Validate(Record, prompt);
+        _imageHead = Pictures.Tool is { Required: true } images && Record.ActiveGoal is null
+            ? ContextHead.ForImage(_ports.Catalog, _options, images, Pictures.Uploaded is not null) : null;
 
         ToolHostEnvironment environment = await _ports.ToolHost.DescribeAsync(Record.SessionId, Record.WorkspaceId, cancellationToken).ConfigureAwait(false);
         (PolicyDocument policy, _) = await PolicyReader.LoadAsync(_ports.Reader, cancellationToken).ConfigureAwait(false);
@@ -191,7 +194,7 @@ internal sealed class TurnRunner
         {
             EventPayload[] expired = [.. Record.Shelf.ExpiredAt(_ports.Time.GetUtcNow()).Select(static lease => new LeaseReleased(lease.ArtifactId, LeaseRelease.Expired))];
             int? goalTurn = ContinuesGoal && Record.ActiveGoal is { } goal ? goal.Turns + 1 : null;
-            await _history.RecordAsync(turn, [.. expired, new TurnStarted(turn, stored.Digest, stored.Size, _assembler.ToolSurface, Record.PolicyRevision, goalTurn) { UploadedImage = Pictures.Uploaded }, .. Record.Offers.Answers(turn, prompt, Pick, ContinuesGoal), .. Skills.SkillTurn.Events(prompt, _options.Skills, ContinuesGoal, Record.Context.Skills.Names)]).ConfigureAwait(false);
+            await _history.RecordAsync(turn, [.. expired, new TurnStarted(turn, stored.Digest, stored.Size, _imageHead?.ToolSurface ?? _assembler.ToolSurface, Record.PolicyRevision, goalTurn) { UploadedImage = Pictures.Uploaded }, .. Record.Offers.Answers(turn, prompt, Pick, ContinuesGoal), .. Skills.SkillTurn.Events(prompt, _options.Skills, ContinuesGoal, Record.Context.Skills.Names)]).ConfigureAwait(false);
         }
         catch
         {
@@ -201,7 +204,7 @@ internal sealed class TurnRunner
 
         Steering.Open(turn);
         Started?.Invoke(turn);
-        return new ExecutionScope(_journal, _ports, _options, _presenter, policy, environment, turn, _watch) { Hidden = _assembler.Hidden };
+        return new ExecutionScope(_journal, _ports, _options, _presenter, policy, environment, turn, _watch) { Hidden = _imageHead?.Hidden ?? _assembler.Hidden };
     }
 
     private async Task<TurnOutcome> LoopAsync(ExecutionScope scope, ToolCallRunner calls, CancellationToken cancellationToken)
@@ -349,6 +352,9 @@ internal sealed class TurnRunner
             scope.Hidden = working;
         }
 
+        ContextHead? requestHead = number == 1 ? _imageHead : null;
+        scope.Hidden = requestHead?.Hidden ?? _assembler.Hidden;
+
         // The memory shown at this request and the files read so far, checked again in one contained read-only
         // operation before the request is compiled (revision 38, S3, S6, R9).
         Memory.MemoryShown shown = await _memory.ShownAsync(_ports, Record.WorkspaceId, _options, cancellationToken).ConfigureAwait(false);
@@ -377,7 +383,7 @@ internal sealed class TurnRunner
             _ports.Time.GetUtcNow(),
             Record,
             _options,
-            plan => ExactCount.WithAsync(_assembler.Compile(Tail(scope, memory, inspection, number), _options.MaxOutputTokens, _options.Effort, scope.TurnId, number, plan), _ports.Tokens, _options.Provider, cancellationToken),
+            plan => ExactCount.WithAsync(_assembler.Compile(Tail(scope, memory, inspection, number), _options.MaxOutputTokens, _options.Effort, scope.TurnId, number, plan, requestHead), _ports.Tokens, _options.Provider, cancellationToken),
             overflowing => CompactAsync(scope, overflowing, number, cancellationToken)).ConfigureAwait(false);
 
         // Nothing leaves that does not fit the model's window (V4).

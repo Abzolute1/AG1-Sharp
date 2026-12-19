@@ -20,6 +20,9 @@ internal sealed record CompiledContext(
     IReadOnlyList<EventPayload> Events,
     int ProtectedTokens = 0)
 {
+    /// <summary>Costs outside the tokenizer for one image action. Otherwise the ordinary pictures in the history count.</summary>
+    public int? ImageAllowance { get; init; }
+
     /// <summary>The <c>context.compiled</c> event of the request.</summary>
     public ContextCompiled Compiled => (ContextCompiled)Events[^1];
 

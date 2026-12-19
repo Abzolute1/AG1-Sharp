@@ -17,7 +17,31 @@ internal sealed class ContextHead
     private readonly IReadOnlyList<ToolDefinition> _tools;
     private readonly InstructionsRecord? _instructionsPart;
 
-    public ContextHead(IToolCatalog catalog, KernelOptions options, IReadOnlySet<string> hidden)
+    /// <summary>The first request for an explicit picture offers no workspace tools. A native renderer needs no function schema.</summary>
+    public static ContextHead ForImage(IToolCatalog catalog, KernelOptions options, ImageTool images, bool uploaded)
+    {
+        bool native = images.NativeFor(options.Provider);
+        bool show = uploaded || native || images.LocalPreviewFor(options.Provider);
+        int pixels = show && images.Source is { } source ? ImageCost.Tokens(ImageCost.WireOf(options.Provider), source) : 0;
+        // Native image_generation, tool_choice and parallel_tool_calls together take under 200 characters.
+        int instructions = native ? 200 : ImageTool.LocalInstructions(images.Source is not null).Length;
+        // An upload already appears in the user's message. A previous result is a live reference only.
+        int extra = instructions + (uploaded ? 0 : pixels * ContextBudget.UnitsPerToken);
+        var hidden = catalog.Entries.Select(static entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        var head = new ContextHead(catalog, options, hidden, native ? null : ImageTool.LocalFunction)
+        {
+            ExtraUnits = extra,
+            ImageAllowance = pixels + ((instructions + ContextBudget.UnitsPerToken - 1) / ContextBudget.UnitsPerToken),
+        };
+        head.Parts[1] += extra;
+        return head;
+    }
+
+    /// <summary>Temporary wire costs. No picture, prompt or live grant is retained in the head.</summary>
+    public int ExtraUnits { get; private init; }
+    public int? ImageAllowance { get; private init; }
+
+    public ContextHead(IToolCatalog catalog, KernelOptions options, IReadOnlySet<string> hidden, ToolDefinition? image = null)
     {
         _instructions = options.Instructions?.Framed();
         _instructionsDigest = _instructions is null ? null : ModelCodec.SystemDigest(_instructions);
@@ -26,7 +50,7 @@ internal sealed class ContextHead
             : null;
         Hidden = hidden;
         ToolCatalogEntry[] visible = [.. catalog.Entries.Where(entry => !Hidden.Contains(entry.Name))];
-        _tools = [.. visible.Select(static entry => entry.ToDefinition())];
+        _tools = image is null ? [.. visible.Select(static entry => entry.ToDefinition())] : [image];
         _encodedTools = ModelCodec.EncodeTools(_tools);
 
         // Keep wording stable across turns. Real provider counts can raise the calibration
@@ -37,7 +61,7 @@ internal sealed class ContextHead
         int units = SystemPrompt.Text.Length + Encoding.UTF8.GetCharCount(_encodedTools) + (_instructions?.Length ?? 0);
         long estimated = (units + (long)ContextBudget.UnitsPerToken - 1) / ContextBudget.UnitsPerToken;
         long protectedHead = options.CalibrateTokens ? (estimated * 5 + 3) / 4 : estimated;
-        if (protectedHead * 2 > usable)
+        if (image is null && protectedHead * 2 > usable)
         {
             _tools = [.. visible.Select(static entry => entry.CompactDescription is { } brief && brief.Length < entry.Description.Length
                 ? new ToolDefinition(entry.Name, brief, entry.InputSchema)

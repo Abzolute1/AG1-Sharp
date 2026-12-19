@@ -36,7 +36,15 @@ internal static class ExactCount
             return compiled;
         }
 
-        long exact = count + ((long)TemplateTokensPerMessage * (request.Messages.Count + 1));
+        // A text tokenizer cannot see pixels. A live image action includes only the selected
+        // reference and its instructions. Ordinary requests can have user and tool photos.
+        long allowance = compiled.ImageAllowance ?? request.Messages.Sum(static message => message switch
+        {
+            UserMessage user => Pictures(user.Images),
+            ToolResultMessage result => Pictures(result.Images),
+            _ => 0L,
+        });
+        long exact = count + ((long)TemplateTokensPerMessage * (request.Messages.Count + 1)) + allowance;
 
         // The context panel's figures add up to what the gate decides by: the exact count from here on (context pass 2B).
         CompileReport? report = compiled.Compiled.Compile is { View: { } view } known ? known with { View = Context.Working.ViewBreakdown.Rescale(view, exact) } : compiled.Compiled.Compile;
@@ -45,6 +53,9 @@ internal static class ExactCount
         // The answer is given the room the count leaves (row D-P8-95), with the margin an estimate keeps: a count leaves out a template's tokens.
         return (compiled with { Events = [.. compiled.Events.Take(compiled.Events.Count - 1), with] }).WithRoomAfter(exact);
     }
+
+    private static long Pictures(IReadOnlyList<ImagePart>? pictures) =>
+        pictures?.Sum(static image => (long)ImageCost.Tokens(ImageWire.Local, image)) ?? 0L;
 
     /// <summary>The text the OpenAI-compatible wire sends for <paramref name="request"/>, in order: what the server's tokenizer counts.</summary>
     public static string Text(ModelRequest request, ProviderProfile profile)

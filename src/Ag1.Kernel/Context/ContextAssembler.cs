@@ -295,16 +295,18 @@ internal sealed class ContextAssembler
     /// no plan, any compile over its ceiling reduces, as before the scheduler.
     /// </summary>
     /// <exception cref="Ag1Exception"><see cref="ErrorCodes.ContextBranchInvalid"/>: a message of the conversation is not recorded yet.</exception>
-    public CompiledContext Compile(ContextTail tail, int maxOutputTokens, ModelEffort effort, TurnId turn, int number, RewritePlan? plan = null)
+    public CompiledContext Compile(ContextTail tail, int maxOutputTokens, ModelEffort effort, TurnId turn, int number, RewritePlan? plan = null, ContextHead? requestHead = null)
     {
         if (_record.Messages.Count != _branch.Count)
         {
             throw new Ag1Exception(ErrorCodes.ContextBranchInvalid, $"The conversation holds {_branch.Count} messages and {_record.Messages.Count} are recorded; a request is compiled only from recorded messages.");
         }
 
+        ContextHead selected = requestHead ?? _head;
+
         // The factor the token estimates are multiplied by, and with it the profile's budget and the key (P5.4 contract 10). The key is the
         // profile's: the working memory is not part of it (context pass 2B), so choosing another never discards the provider's cache.
-        (ContextBudget profile, _key, int? calibrated) = Calibration.Choose(_options, ToolSurface, _record);
+        (ContextBudget profile, _key, int? calibrated) = Calibration.Choose(_options, selected.ToolSurface, _record);
 
         // A key other than the one the session's ledger was written under: nothing sent before can be kept.
         bool rekeyed = _record.ContextKey is { } known && known != _key;
@@ -314,19 +316,20 @@ internal sealed class ContextAssembler
         int margin = pairs is null ? WorkingMemory.DefaultMargin(_options.Context.WindowTokens) : WorkingMemory.MarginFrom(pairs, _options.Context.WindowTokens, floor);
         // A factor above 1 with no provider's count behind it is a prior (a seed): it never alone makes a request too large to send.
         decimal? unproven = _options.CalibrateTokens && !_record.Calibration.Proven && profile.Calibration > 1m ? profile.Calibration : null;
-        int head = (unproven is null ? profile : profile with { Calibration = 1m }).EstimateTokens(_head.Units);
+        int head = (unproven is null ? profile : profile with { Calibration = 1m }).EstimateTokens(selected.Units);
         WorkingChoice working = WorkingPolicy.Choose(_options with { MaxOutputTokens = floor }, _record.Working, profile, head, margin, number);
         _budget = profile.WithMarks(working.Ceiling, working.LowWater);
         WorkingMemory.RequireRoom(head, _budget, _options);
         var pending = new PendingRecords(_held);
         Projected last = _compiledTail = Projected.Written(_renderer.Tail(tail));
-        int fixedTokens = _budget.EstimateTokens(_head.Units + last.Units);
+        int wireUnits = selected.Units + selected.ExtraUnits;
+        int fixedTokens = _budget.EstimateTokens(wireUnits + last.Units);
         var memory = new WorkingMemory(_options.Context.WindowTokens, floor, _budget.Target, _budget.LowWater, margin) { Ceiling = maxOutputTokens };
         WireCounter wire = WireCounter.For(_options.Provider);
         var options = new CompileOptions(
             _budget, fixedTokens, _boundary, _admitted, Canonical: rekeyed, _store, _renderer, _summary, wire, ChangedFrom: rekeyed ? 0 : _record.Context.PendingRebase)
         {
-            Live = wire.WritesChangedLines && last.Message is TailMessage live ? new LiveState(live, _head.Units) : null, // F: the live state as sent (LiveState).
+            Live = wire.WritesChangedLines && last.Message is TailMessage live ? new LiveState(live, wireUnits) : null, // F: the live state as sent (LiveState).
             Room = wire.WritesChangedLines ? (long)memory.Window - memory.Output - memory.Margin : long.MaxValue, // States off the target: the whole fits the window.
             // The markers of the last compile stand while what they cover does (V16); a new key starts the ledger, and them, again.
             Markers = rekeyed ? [] : _record.Markers,
@@ -343,7 +346,7 @@ internal sealed class ContextAssembler
 
         (List<Sha256Digest> digests, long historyBytes) = pending.AddForms(_store, result.Projection, result.SkillsKept);
         pending.Add(last);
-        _head.Record(pending);
+        selected.Record(pending);
         digests.Add(last.Encoded.Digest);
         ModelMessage[] messages = [.. result.Projection, last.Message!];
 
@@ -351,9 +354,9 @@ internal sealed class ContextAssembler
         long figure = unproven is { } seeded ? (long)Math.Ceiling(result.Stats.InView / seeded) : result.Stats.InView;
         int limit = memory.LimitFor(figure);
         Sha256Digest messagesDigest = ModelCodec.MessagesDigest(digests);
-        Sha256Digest requestDigest = _head.RequestDigest(effort, limit, messages.Length, messagesDigest);
-        var stats = new ContextStats(result.Projection.Count, _head.Bytes, historyBytes, last.Encoded.Bytes, result.Stats.InView);
-        RequestParts parts = _head.PartsFor(result, last.Encoded.Digest, limit, effort);
+        Sha256Digest requestDigest = selected.RequestDigest(effort, limit, messages.Length, messagesDigest);
+        var stats = new ContextStats(result.Projection.Count, selected.Bytes, historyBytes, last.Encoded.Bytes, result.Stats.InView);
+        RequestParts parts = selected.PartsFor(result, last.Encoded.Digest, limit, effort);
         List<EventPayload> events = new CompileEvents(_branch, _store, _renderer, _boundary, _record).Changes(turn, number, result, rekeyed ? (Cold ? RebaseReason.Resumed : RebaseReason.ConfigurationChanged) : null, _key, plan, pending);
         if (calibrated is { } factor)
         {
@@ -361,10 +364,11 @@ internal sealed class ContextAssembler
         }
 
         // The panel's figures add up to what the gate decides by: without a factor that is only a prior.
-        ViewReport view = ViewBreakdown.Of(ContextParts.Fixed(_head.Parts, tail, result.Stats.LiveUnits ?? last.Units, last.Units), result.Stats, figure, memory, limit);
+        ViewReport view = ViewBreakdown.Of(ContextParts.Fixed(selected.Parts, tail, result.Stats.LiveUnits ?? last.Units, last.Units), result.Stats, figure, memory, limit);
         events.Add(new ContextCompiled(turn, number, requestDigest, stats, CompileReporting.Report(result.Stats, _key, rekeyed, _record.Context.PendingRebase, working, view), parts));
-        return new CompiledContext(_head.Request(messages, limit, effort), requestDigest, pending, events, result.Stats.ProtectedTokens)
+        return new CompiledContext(selected.Request(messages, limit, effort), requestDigest, pending, events, result.Stats.ProtectedTokens)
         {
+            ImageAllowance = selected.ImageAllowance,
             Memory = memory,
             Result = result,
             Plan = plan,

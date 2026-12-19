@@ -36,6 +36,7 @@ internal sealed class ChatImageProvider(IModelProvider<ModelRequest, ModelEvent>
             return inner.StreamAsync(request.WithImages(null), profile, cancellationToken);
         }
 
+        request = ChatImageTool.Focus(request, profile, tool);
         return WithImagesAsync(native ? request : ChatImageTool.OfferLocal(request, tool.Required), profile, tool, native, cancellationToken);
     }
 

@@ -1,7 +1,10 @@
 using System.Text;
 using Ag1.Contracts.Events;
+using Ag1.Contracts.Model;
+using Ag1.Contracts.Tools;
 using Ag1.Domain.Ids;
 using Ag1.Domain.Ports;
+using Ag1.Domain.Primitives;
 using Ag1.Domain.Providers;
 using Ag1.Kernel.Sessions;
 using Ag1.Kernel.Tests.Support;
@@ -52,6 +55,35 @@ public sealed class SeedTests
         long seededFixed = events.OfType<ContextCompiled>().First().Compile!.FixedTokens;
         long plainFixed = (await unseeded.EventsAsync(plain.SessionId)).OfType<ContextCompiled>().First().Compile!.FixedTokens;
         Assert.InRange((decimal)seededFixed / plainFixed, 1.29m, 1.31m);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_photo_seeds_only_from_words_the_model_sees(bool withWords)
+    {
+        var counter = new CountingCounter(13);
+        await using KernelBench bench = await BenchAsync(counter);
+        SessionActor session = await bench.StartSessionAsync();
+        var image = new ImagePart("a-private-name.jpg", "image/jpeg", Sha256Digest.Compute([1]), 512, 512);
+        string line = AttachedImageBlocks.Line(image, Sha256Digest.Compute([2]));
+        string first = withWords ? Prompt + "\n" + line : line;
+
+        TurnResult sent = await session.PromptAsync(first, Ct);
+        Assert.Equal(TurnOutcome.EndTurn, sent.Outcome);
+        await session.PromptAsync("Add 12 and 40", Ct);
+
+        var seeds = (await bench.EventsAsync(session.SessionId)).OfType<ContextCalibrationSeeded>();
+        if (withWords)
+        {
+            Assert.Equal([Prompt], counter.Asked);
+            Assert.Equal(new ContextCalibrationSeeded(sent.TurnId, 13, 10), Assert.Single(seeds));
+        }
+        else
+        {
+            Assert.Empty(counter.Asked);
+            Assert.Empty(seeds);
+        }
     }
 
     [Fact]

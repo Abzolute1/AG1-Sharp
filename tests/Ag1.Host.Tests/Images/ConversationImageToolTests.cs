@@ -2,6 +2,7 @@ using System.Text.Json;
 using Ag1.Contracts.Events;
 using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Model;
+using Ag1.Contracts.Tools;
 using Ag1.Domain.Providers;
 using Ag1.Host.Egress;
 using Ag1.Host.Tests.Egress.Support;
@@ -81,7 +82,11 @@ public sealed class ConversationImageToolTests
             }
         }
 
-        Assert.Equal(4, server.Requests.Count(static call => call.Target is "/v1/chat/completions"));
+        FixtureRequest[] chats = [.. server.Requests.Where(static call => call.Target is "/v1/chat/completions")];
+        Assert.Equal(4, chats.Length);
+        Assert.Equal(last.Digest, Ag1.Domain.Primitives.Sha256Digest.Compute(Assert.Single(Photos(chats[1]))));
+        Assert.NotEqual(last.Digest, Ag1.Domain.Primitives.Sha256Digest.Compute(Assert.Single(Photos(chats[0]))));
+        Assert.Empty(Photos(chats[2]));
         Assert.All(server.Requests, static call => Assert.Null(call.Header("Authorization")));
     }
 
@@ -163,6 +168,68 @@ public sealed class ConversationImageToolTests
             .Where(static body => body.State is TurnActivityStates.CreatingImage or TurnActivityStates.EditingImage);
         Assert.Equal([new TurnActivityBody(session.SessionId, first.TurnId, TurnActivityStates.CreatingImage),
             new TurnActivityBody(session.SessionId, second.TurnId, TurnActivityStates.EditingImage)], notices);
+
+        var events = await bench.EventsAsync();
+        var imageOnly = ToolCatalogCodec.SurfaceDigest([ImageTool.LocalFunction]);
+        var turns = events.OfType<TurnStarted>().ToArray();
+        Assert.Equal(3, turns.Length);
+        Assert.Equal(imageOnly, turns[0].ToolSurface);
+        Assert.Equal(imageOnly, turns[1].ToolSurface);
+        Assert.NotEqual(imageOnly, turns[2].ToolSurface);
+        Assert.Equal(turns.Select(static turn => turn.ToolSurface), events.OfType<ContextCompiled>().Select(static item => item.Parts!.Tools));
+        using JsonDocument normal = JsonDocument.Parse(server.Requests.Last(static call => call.Target is "/v1/chat/completions").Body);
+        var names = normal.RootElement.GetProperty("tools").EnumerateArray().Select(static entry => entry.GetProperty("function").GetProperty("name").GetString()).ToArray();
+        Assert.Contains("read", names, StringComparer.Ordinal);
+        Assert.DoesNotContain(ImageTool.FunctionName, names, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_small_local_window_budgets_one_image_function_even_after_reopening_the_picture()
+    {
+        await using var server = new FixtureServer();
+        byte[] png = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
+        server.Respond(call => Answer(call, png));
+        var profile = ProviderProfile.LocalDefault with { BaseUrl = new Uri(server.Origin), ContextWindow = 8_192, MaxOutputTokens = 2_048 };
+        var providers = new ProviderComposition(profile, new ScriptedResolver(), new ProviderConnector(), new EmptyVault(), [server.Origin]);
+        await using HostBench bench = await HostBench.StartAsync(providers: providers);
+        TestClient owner = await bench.ConnectAsync();
+        SessionInfoBody session = await owner.CallAsync<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, new SessionCreateBody());
+        var tool = new ImageTool(512, 512, server.Port);
+        var first = new PromptSendBody(session.SessionId, Cow) { Images = tool };
+        TurnResultBody created = await owner.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, first);
+        Assert.True(created.Outcome == TurnOutcome.EndTurn, created.ErrorMessage);
+        var read = new ConversationReadBody(session.SessionId, 5);
+        var page = await owner.CallAsync<ConversationReadBody, ConversationBody>(UiMethods.ConversationRead, read);
+        var source = Assert.IsType<ImagePart>(ChatImageSource.From(page.Turns[^1].Answers[^1].Images));
+
+        await bench.RestartAsync();
+        owner = await bench.ConnectAsync();
+        var edit = new PromptSendBody(session.SessionId, "No make the left arm robotic") { Images = tool with { Source = source } };
+        TurnResultBody edited = await owner.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, edit);
+        Assert.True(edited.Outcome == TurnOutcome.EndTurn, edited.ErrorMessage);
+
+        var events = await bench.EventsAsync();
+        var surface = ToolCatalogCodec.SurfaceDigest([ImageTool.LocalFunction]);
+        Assert.Equal([surface, surface], events.OfType<TurnStarted>().Select(static started => started.ToolSurface));
+        Assert.Equal([surface, surface], events.OfType<ContextCompiled>().Select(static compile => compile.Parts!.Tools));
+        Assert.Equal(2, server.Requests.Count(static r => r.Target is "/v1/chat/completions"));
+        Assert.Single(server.Requests, static r => r.Target is "/sdapi/v1/txt2img");
+        Assert.Single(server.Requests, static r => r.Target is "/sdapi/v1/img2img");
+    }
+
+    private static byte[][] Photos(FixtureRequest chat)
+    {
+        using JsonDocument body = JsonDocument.Parse(chat.Body);
+        return [.. body.RootElement.GetProperty("messages").EnumerateArray()
+            .Where(static message => message.TryGetProperty("content", out var content) && content.ValueKind is JsonValueKind.Array)
+            .SelectMany(static message => message.GetProperty("content").EnumerateArray())
+            .Where(static item => item.TryGetProperty("image_url", out _))
+            .Select(static item =>
+            {
+                string url = item.GetProperty("image_url").GetProperty("url").GetString()!;
+                Assert.StartsWith("data:image/", url, StringComparison.Ordinal);
+                return Convert.FromBase64String(url[(url.IndexOf(',', StringComparison.Ordinal) + 1)..]);
+            })];
     }
 
     private static FixtureAnswer Answer(FixtureRequest call, byte[] png)

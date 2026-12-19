@@ -1,23 +1,15 @@
-using System.Text.Json;
 using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Model;
 using Ag1.Domain.Errors;
+using Ag1.Domain.Providers;
 
 namespace Ag1.Host.Images;
 
 /// <summary>Only a foreground message on the desktop owner's connection can offer an image tool.</summary>
 internal static class ChatImageTool
 {
-    public const string Name = "generate_image";
-    private const string Description = "Create one image and show it directly in the chat. Call this alone when the user wants a picture. "
-        + "Use a detailed self-contained visual prompt with the subject, composition and appearance the user asked for. "
-        + "Never include secrets, paths or unrelated context. Do not call for advice, code, prompts, descriptions, examples or discussion.";
-
-    private const string Schema = """
-        {"type":"object","properties":{"prompt":{"type":"string","description":"The visual description to render.","maxLength":4000}},"required":["prompt"],"additionalProperties":false}
-        """;
-
-    private static readonly ToolDefinition Tool = new(Name, Description, JsonElement.Parse(Schema));
+    public const string Name = ImageTool.FunctionName;
+    private static ToolDefinition Tool => ImageTool.LocalFunction;
 
     public static ImageTool? ForMessage(bool owner, PromptSendBody message, ImagePart? attached = null)
     {
@@ -60,9 +52,47 @@ internal static class ChatImageTool
         return selected.Source is not null ? selected.WithDirections(message.Prompt) : selected;
     }
 
+    /// <summary>
+    /// The renderer works on one checked picture. Keep only that picture in the live vision request.
+    /// Existing chat history and the user's original attachment records remain unchanged.
+    /// </summary>
+    public static ModelRequest Focus(ModelRequest request, ProviderProfile profile, ImageTool tool)
+    {
+        if (!tool.Required)
+        {
+            return request;
+        }
+
+        ModelMessage[] messages = [.. request.Messages];
+        int last = Array.FindLastIndex(messages, static item => item is UserMessage);
+        for (int i = 0; i < messages.Length; i++)
+        {
+            if (messages[i] is UserMessage user)
+            {
+                ImagePart? selected = null;
+                if (i == last && tool.Source is { } source)
+                {
+                    // A new attachment already belongs to the selected chat provider. A prior result
+                    // stays local, unless the owner chose native editing, handled by its own wire.
+                    selected = user.Images is [var uploaded] && uploaded.Digest == source.Digest ? uploaded
+                        : tool.LocalPreviewFor(profile) ? source.Filled(default) : null;
+                }
+
+                messages[i] = user with { Images = selected is null ? null : [selected] };
+            }
+            else if (messages[i] is ToolResultMessage { Images.Count: > 0 } result)
+            {
+                messages[i] = result with { Images = null };
+            }
+        }
+
+        return request with { Messages = messages };
+    }
+
     public static ModelRequest OfferLocal(ModelRequest request, bool required)
     {
-        if (request.Tools.Any(static tool => string.Equals(tool.Name, Name, StringComparison.Ordinal)))
+        bool planned = required && request.Tools is [var single] && ReferenceEquals(single, Tool);
+        if (!planned && request.Tools.Any(static tool => string.Equals(tool.Name, Name, StringComparison.Ordinal)))
         {
             throw new Ag1Exception(ErrorCodes.ProviderRequestInvalid, "Another tool uses the local image tool's name. Check your enabled tools in Settings.");
         }
@@ -75,10 +105,7 @@ internal static class ChatImageTool
 
         return request.WithRequiredFunction(Tool) with
         {
-            System = request.System + (request.ImageToolForTurn()?.Source is null
-                ? "\n\nFor this picture request use generate_image exactly once. "
-                : "\n\nThe tool will edit the supplied image in this chat. Use generate_image exactly once. Change only what the user requested. Preserve identity, face, pose, composition and details elsewhere unless the user asks to change them. ")
-                + "Supply the complete visual description. The tool displays the image, so do not invent a file, a link or an image in text.",
+            System = request.System + ImageTool.LocalInstructions(request.ImageToolForTurn()?.Source is not null),
         };
     }
 

@@ -1,4 +1,5 @@
 using Ag1.Contracts.Events;
+using Ag1.Contracts.Tools;
 using Ag1.Domain.Ids;
 using Ag1.Kernel.Context.Compiler;
 using Ag1.Kernel.Sessions;
@@ -22,7 +23,14 @@ internal static class CalibrationSeed
             return;
         }
 
-        // A prompt is 1 character or more, so its estimate is at least 1; a session that calibrates has the options' factor at 1.
+        // The model receives the words and pixels separately. The journal's image names and
+        // hashes are never text on that wire and would inflate the whole session's estimates.
+        prompt = AttachedImageBlocks.Split(prompt).Text;
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            return;
+        }
+
         int estimated = ContextBudget.From(options.Context).EstimateTokens(prompt.Length);
         if (await ports.Tokens.CountAsync(prompt, options.Provider, cancellationToken).ConfigureAwait(false) is not { } exact || exact <= 0)
         {

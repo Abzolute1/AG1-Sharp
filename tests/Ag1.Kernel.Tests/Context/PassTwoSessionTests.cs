@@ -45,6 +45,29 @@ public sealed class PassTwoSessionTests
     }
 
     [Fact]
+    public async Task Counting_near_the_edge_keeps_the_image_allowance_when_only_text_is_tokenized()
+    {
+        var simulation = new Simulation(Simulation.OptionsFor(60_000, 4_096, ProviderProtocol.OpenAiCompat));
+        simulation.Prompt("Edit this photo.");
+        CompiledContext compiled = simulation.Compile(new ContextTail(SessionMode.Interactive, Tainted: false, []));
+        int estimate = (int)compiled.Compiled.Stats.EstimatedTokens;
+        var memory = new WorkingMemory(estimate + 4_096 + 900, 4_096, 1, 1, 900);
+        var counter = new CountingCounter(estimate);
+        var profile = ProviderProfile.LocalDefault;
+        var image = new ImagePart("test.jpg", "image/jpeg", Sha256Digest.Compute([1]), 512, 512);
+        var request = compiled.Request with { Messages = [new UserMessage("Edit this photo.", [image])] };
+        var near = compiled with { Memory = memory, Request = request };
+        CompiledContext ordinary = await ExactCount.WithAsync(near, counter, profile, Ct);
+        long text = estimate + 2L * ExactCount.TemplateTokensPerMessage;
+        Assert.Equal(text + ImageCost.Tokens(ImageWire.Local, image), ordinary.Compiled.Stats.ExactTokens);
+
+        // An explicit edit has only one live reference. Earlier pictures no longer count a second time.
+        CompiledContext live = await ExactCount.WithAsync(near with { ImageAllowance = 720 }, counter, profile, Ct);
+        Assert.Equal(text + 720, live.Compiled.Stats.ExactTokens);
+        Assert.All(counter.Asked, words => Assert.DoesNotContain("test.jpg", words, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Near_the_edge_and_only_there_the_session_s_own_server_counts_the_request_and_its_count_decides()
     {
         var simulation = new Simulation(Simulation.OptionsFor(60_000, 4_096, ProviderProtocol.OpenAiCompat));

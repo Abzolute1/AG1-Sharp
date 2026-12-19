@@ -45,6 +45,17 @@ public sealed class ChatImageProviderTests : IDisposable
     }
 
     [Fact]
+    public void A_name_collision_cannot_claim_the_hosts_prepared_image_function()
+    {
+        var imitation = new ToolDefinition(ImageTool.FunctionName, ImageTool.LocalFunction.Description, ImageTool.LocalFunction.InputSchema);
+        var occupied = Ask with { Tools = [imitation] };
+        Assert.Throws<Ag1Exception>(() => ChatImageTool.OfferLocal(occupied, true));
+        Assert.Throws<Ag1Exception>(() => ChatImageTool.OfferLocal(occupied, false));
+        var planned = Ask with { Tools = [ImageTool.LocalFunction] };
+        Assert.Same(ImageTool.LocalFunction, Assert.Single(ChatImageTool.OfferLocal(planned, true).Tools));
+    }
+
+    [Fact]
     public async Task One_streamed_call_becomes_one_local_render_and_one_image_in_the_normal_answer()
     {
         byte[] png = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
@@ -143,7 +154,7 @@ public sealed class ChatImageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Edit_references_stay_in_the_same_chat_and_only_the_local_renderer_gets_the_pixels()
+    public async Task The_latest_verified_picture_is_a_reference_only_for_the_local_vision_model()
     {
         byte[] png = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
         var picture = new ConversationImageBody(AnswerPictures.ModelImage + "1", Sha256Digest.Compute(png), 512, 512, "image/png");
@@ -181,7 +192,17 @@ public sealed class ChatImageProviderTests : IDisposable
         List<ModelEvent> events = await CollectAsync(WithRenderer(model, local), Ask.WithImages(tool with { Source = source.Filled(png) }));
         Assert.Equal("Give the cow cloud wings\n\nCow with cloud wings", Assert.Single(local.Prompts));
         Assert.Null(model.Request!.ImageToolForTurn());
-        Assert.Null(Assert.Single(model.Request.Messages.OfType<UserMessage>()).Images);
+        ImagePart preview = Assert.Single(Assert.Single(model.Request.Messages.OfType<UserMessage>()).Images!);
+        Assert.Equal(source.Digest, preview.Digest);
+        Assert.True(preview.Bytes().IsEmpty);
+        foreach (ProviderProfile other in new[] { OpenAi, OpenAi with { Local = true }, ProviderProfile.LocalDefault with { Local = false, Private = true } })
+        {
+            var external = new Model(new TextDelta("Declined"), new Stop(StopReason.Refusal));
+            await CollectAsync(WithRenderer(external, local), Ask.WithImages(tool with { Source = source.Filled(png) }), other);
+            Assert.Null(Assert.Single(external.Request!.Messages.OfType<UserMessage>()).Images);
+        }
+
+        Assert.Single(local.Prompts);
         Assert.IsType<ImageRendering>(events[0]);
         Assert.Single(events.OfType<ImageOutput>());
     }
