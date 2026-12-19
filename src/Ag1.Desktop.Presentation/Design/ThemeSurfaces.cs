@@ -18,6 +18,8 @@ namespace Ag1.Desktop.Presentation.Design;
 /// <param name="QuietHover">A quiet control's overlay under the pointer.</param>
 /// <param name="QuietPressed">A quiet control's overlay while pressed: between rest and hover.</param>
 /// <param name="PrimaryPressed">The primary button while pressed.</param>
+/// <param name="Composer">The editable message surface above the conversation and project strip.</param>
+/// <param name="ComposerBorder">The single edge around the composer.</param>
 /// <param name="Panel">A group of rows in Settings: a soft borderless panel a shade under the raised surfaces (2026-12-03).</param>
 /// <param name="SwitchOn">A switch's track when it is on: the one colour of the controls, a single token the owner can change.</param>
 /// <remarks>No state has a colour of its own: a state is said in words (the owner's "no green dots", 2026-11-24).</remarks>
@@ -36,6 +38,8 @@ public sealed record ThemeSurfaces(
     string QuietHover,
     string QuietPressed,
     string PrimaryPressed,
+    string Composer,
+    string ComposerBorder,
     string Panel,
     string SwitchOn)
 {
@@ -57,6 +61,8 @@ public sealed record ThemeSurfaces(
         QuietHover: "#0fffffff",
         QuietPressed: "#0affffff",
         PrimaryPressed: "#d6d6d6",
+        Composer: "#363636",
+        ComposerBorder: "#424242",
         Panel: "#212121",
         SwitchOn: "#1484ef");
 
@@ -87,6 +93,8 @@ public sealed record ThemeSurfaces(
             QuietPressed: light ? "#08000000" : "#0affffff",
             // Away from the text on it, so the words keep their contrast: between rest and hover.
             PrimaryPressed: ThemeShades.Mix(theme.Primary, theme.Foreground, 0.1),
+            Composer: light ? theme.Popover : Step(0.096),
+            ComposerBorder: light ? theme.Border : Step(0.18),
             Panel: light ? theme.Card : Step(0.04),
             SwitchOn: theme.Primary);
     }
@@ -98,6 +106,7 @@ public sealed record ThemeSurfaces(
         ("ControlDisabled", ControlDisabled), ("FaintBorder", FaintBorder), ("ControlBorder", ControlBorder),
         ("ControlBorderHover", ControlBorderHover), ("FieldBorderHover", FieldBorderHover), ("Focus", Focus), ("Highlight", Highlight),
         ("QuietHover", QuietHover), ("QuietPressed", QuietPressed), ("PrimaryPressed", PrimaryPressed), ("Panel", Panel), ("SwitchOn", SwitchOn),
+        ("Composer", Composer), ("ComposerBorder", ComposerBorder),
     ];
 
     /// <summary>The text-on-surface pairs the ladder makes, each of which must reach 4.5:1 like the tokens' own (D7).</summary>
@@ -115,6 +124,10 @@ public sealed record ThemeSurfaces(
             (shades.Subtle, ControlDisabled, "meta text on a row opened in place"),
             (theme.OnPrimary, PrimaryPressed, "the primary button while pressed"),
             (theme.Foreground, theme.Sidebar, "a field's text"),
+            (theme.Foreground, Composer, "the message draft"),
+            (theme.MutedForeground, Composer, "model effort and message placeholder"),
+            (theme.OnPrimary, theme.MutedForeground, "inactive send arrow"),
+            (shades.Warning, Composer, "full access"),
             (theme.Foreground, Panel, "a Settings row's name"),
             (theme.MutedForeground, Panel, "a Settings row's muted line"),
             (shades.Subtle, Panel, "a group's quiet text in Settings"),

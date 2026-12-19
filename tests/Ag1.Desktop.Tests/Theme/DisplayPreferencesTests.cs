@@ -14,6 +14,18 @@ public sealed class DisplayPreferencesTests : IDisposable
     public void Dispose() => TestManifest.DeleteFolder(_folder);
 
     [Fact]
+    public void Chat_greetings_are_optional_and_remembered()
+    {
+        string file = DisplayPreferences.FileIn(_folder);
+        DisplayPreferences preferences = DisplayPreferences.Load(file);
+        Assert.False(preferences.VaryGreetings);
+        preferences.VaryGreetings = true;
+        Assert.True(DisplayPreferences.Load(file).VaryGreetings);
+        preferences.VaryGreetings = false;
+        Assert.False(DisplayPreferences.Load(file).VaryGreetings);
+    }
+
+    [Fact]
     public void A_failed_save_is_reported_and_a_retry_persists_the_preference()
     {
         string file = DisplayPreferences.FileIn(_folder);

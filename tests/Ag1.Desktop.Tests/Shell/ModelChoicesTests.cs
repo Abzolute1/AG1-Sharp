@@ -11,6 +11,21 @@ namespace Ag1.Desktop.Tests.Shell;
 /// </summary>
 public sealed class ModelChoicesTests
 {
+    [Theory]
+    [InlineData("qwen4-35b-a3b-custom-ag1-fa409085", "Qwen 4 35B A3B custom")]
+    [InlineData("custom-model-ag1-014a0e", "custom-model")]
+    [InlineData("local-ag1-preview", "local-ag1-preview")]
+    [InlineData("name-ag1-55", "name-ag1-55")]
+    [InlineData("model-ag1-abcdef-v2", "model-ag1-abcdef-v2")]
+    public void Only_local_generated_identifiers_are_shortened_in_the_composer(string name, string display)
+    {
+        var local = new ModelChoice("id", name, "On this PC", true, false) { Local = true };
+        Assert.Equal(display, local.ComposerName, StringComparer.Ordinal);
+        Assert.Equal(name, local.Name, StringComparer.Ordinal);
+        Assert.Equal(name, (local with { Local = false }).ComposerName, StringComparer.Ordinal);
+        Assert.Contains(name, local.AccessibleName, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Each_profile_says_its_model_and_where_it_runs_and_the_sessions_own_is_marked()
     {

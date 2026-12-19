@@ -144,7 +144,7 @@ internal sealed class ThemeApplier : IDisposable
             ("RowHover", highlight), ("RowPressed", highlight), ("Control", buttonFace), ("ControlHover", highlight), ("ControlDisabled", window),
             ("FaintBorder", text), ("ControlBorder", text), ("ControlBorderHover", highlight), ("FieldBorderHover", highlight), ("Focus", highlight),
             ("Highlight", transparent), ("QuietHover", highlight), ("QuietPressed", highlight), ("PrimaryPressed", highlight),
-            ("Panel", window), ("SwitchOn", highlight),
+            ("Panel", window), ("SwitchOn", highlight), ("Composer", window), ("ComposerBorder", text),
         ];
         foreach ((string surface, Color value) in ladder)
         {

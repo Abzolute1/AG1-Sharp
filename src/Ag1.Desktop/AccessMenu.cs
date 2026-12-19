@@ -120,6 +120,8 @@ internal sealed class AccessMenu
     {
         string label = AccessLevel.LabelOf(Current, Next);
         _parts.AccessLabel.Text = label.Length > 0 ? label : "Access";
+        bool full = string.Equals(Next ?? Current, AccessLevel.FullAccessKey, StringComparison.Ordinal);
+        _parts.AccessLabel.Foreground = (Microsoft.UI.Xaml.Media.Brush)Microsoft.UI.Xaml.Application.Current.Resources[full ? "Ag1WarningBrush" : "Ag1MutedForegroundBrush"];
         AutomationProperties.SetName(_parts.AccessButton, "Access: " + _parts.AccessLabel.Text + (OwnMode && Next is null ? ", this session's own" : string.Empty));
     }
 

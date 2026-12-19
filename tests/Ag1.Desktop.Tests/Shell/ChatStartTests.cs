@@ -13,6 +13,17 @@ public sealed class ChatStartTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public void A_new_chat_has_a_stable_prompt_until_greetings_are_enabled()
+    {
+        var start = new ChatStart(new Opening(), new InlineUi(), greetingFile: null, new Clock(8, 0), new Sequence(0));
+        start.Show("model", sessions: 1, workspaceId: null);
+        Assert.Equal(ChatStart.Heading, start.Line, StringComparer.Ordinal);
+        start.Hide();
+        start.Show("model", sessions: 1, workspaceId: null, varyGreetings: true);
+        Assert.Contains(start.Line, Greetings.Morning, StringComparer.Ordinal);
+    }
+
     [Theory]
     [InlineData(4, 59, "Night")]
     [InlineData(5, 0, "Morning")]
@@ -34,7 +45,7 @@ public sealed class ChatStartTests
         };
         var start = new ChatStart(new Opening(), new InlineUi(), greetingFile: null, new Clock(hour, minute), new Sequence(3));
 
-        start.Show("sonnet", sessions: 1, workspaceId: null);
+        start.Show("sonnet", sessions: 1, workspaceId: null, varyGreetings: true);
 
         Assert.Contains(start.Line, lines, StringComparer.Ordinal);
         Assert.Equal(12, lines.Count);
@@ -45,16 +56,16 @@ public sealed class ChatStartTests
     {
         var clock = new Clock(23, 30);
         var start = new ChatStart(new Opening(), new InlineUi(), greetingFile: null, clock, new Sequence(0, 1));
-        start.Show("sonnet", sessions: 1, workspaceId: null);
+        start.Show("sonnet", sessions: 1, workspaceId: null, varyGreetings: true);
         Assert.Equal(Greetings.Night[0], start.Line);
 
         clock.Hour = 9;
-        start.Show("sonnet", sessions: 1, workspaceId: "wsp_f");
+        start.Show("sonnet", sessions: 1, workspaceId: "wsp_f", varyGreetings: true);
         Assert.Equal(Greetings.Night[0], start.Line);
         Assert.Equal("wsp_f", start.WorkspaceId);
 
         start.Hide();
-        start.Show("sonnet", sessions: 1, workspaceId: null);
+        start.Show("sonnet", sessions: 1, workspaceId: null, varyGreetings: true);
         Assert.Equal(Greetings.Morning[1], start.Line);
     }
 

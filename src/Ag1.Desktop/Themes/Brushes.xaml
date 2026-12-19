@@ -54,6 +54,8 @@
   <SolidColorBrush x:Key="Ag1QuietHoverBrush" Color="#0fffffff" />
   <SolidColorBrush x:Key="Ag1QuietPressedBrush" Color="#0affffff" />
   <SolidColorBrush x:Key="Ag1PrimaryPressedBrush" Color="#d6d6d6" />
+  <SolidColorBrush x:Key="Ag1ComposerBrush" Color="#363636" />
+  <SolidColorBrush x:Key="Ag1ComposerBorderBrush" Color="#424242" />
   <SolidColorBrush x:Key="Ag1PanelBrush" Color="#212121" />
   <SolidColorBrush x:Key="Ag1SwitchOnBrush" Color="#1484ef" />
 

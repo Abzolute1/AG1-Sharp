@@ -5,14 +5,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Ag1.Desktop.Presentation.Shell;
 
 /// <summary>
-/// The start (the owner's of 2026-12-12, after the home of Claude's app): with a model a session could use and nothing open, one greeting
-/// line by the part of the day and a box under it. Opening the app makes no session: the first send opens the chat as New session would
-/// and sends the text as its first message, and the conversation takes over; a chat that cannot be opened leaves the text in the box and
-/// says why, and a message the opened chat did not take is given back (<see cref="Returned"/>) for its composer, where the chat says why. The line is picked when the start is shown, never one of the last few shown, and stays while it is. On a data directory never greeted and with no session, the
-/// three points of what AG1 does show under the box, once: the start's leaving, by a send or by anything else opened, marks it greeted.
+/// The new chat screen keeps the draft and selected folder until the first send opens a session.
+/// Returning an unsent message lets the conversation restore the draft without repeating the request.
 /// </summary>
 public sealed partial class ChatStart : ObservableObject
 {
+    /// <summary>The default heading. Time of day greetings can be enabled in Appearance.</summary>
+    public const string Heading = "What should we build?";
+
     private const string Refused = "The chat could not be started.";
 
     private readonly IChatOpening _opening;
@@ -86,7 +86,7 @@ public sealed partial class ChatStart : ObservableObject
     /// Shows the start for a chat with <paramref name="model"/> in <paramref name="workspaceId"/>, whose folder is called
     /// <paramref name="folderName"/>; a start already shown keeps its line.
     /// </summary>
-    public void Show(string? model, int sessions, string? workspaceId, string? folderName = null)
+    public void Show(string? model, int sessions, string? workspaceId, string? folderName = null, bool varyGreetings = false)
     {
         Model = model ?? string.Empty;
         WorkspaceId = workspaceId;
@@ -96,8 +96,12 @@ public sealed partial class ChatStart : ObservableObject
             return;
         }
 
-        Line = Greetings.Pick(_clock.GetLocalNow(), _random, _history.Recent);
-        _history.Add(Line);
+        Line = varyGreetings ? Greetings.Pick(_clock.GetLocalNow(), _random, _history.Recent) : Heading;
+        if (varyGreetings)
+        {
+            _history.Add(Line);
+        }
+
         _greeted = _greeted || _greetingFile is null || Greeting.Greeted(_greetingFile, sessions);
         ShowsPoints = !_greeted;
         Notice = null;

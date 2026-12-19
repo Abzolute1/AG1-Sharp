@@ -14,6 +14,7 @@ namespace Ag1.Desktop;
 /// </summary>
 internal sealed class ChatStartPresenter
 {
+    private readonly DisplayPreferences _preferences;
     private readonly ShellViewModel _shell;
     private readonly Navigation _nav;
     private readonly ChatStartView _view;
@@ -24,6 +25,7 @@ internal sealed class ChatStartPresenter
 
     public ChatStartPresenter(ShellViewModel shell, Navigation nav, DisplayPreferences preferences, ChatStartView view, IUiDispatcher ui, IShellCommands commands, ComposerView composer)
     {
+        _preferences = preferences;
         (_shell, _nav, _view) = (shell, nav, view);
         Start = new ChatStart(new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences)), ui, Greeting.FileIn(SingleInstance.DataDirectory()), Clock(), history: GreetingHistory.Load(GreetingHistory.FileIn(SingleInstance.DataDirectory())));
         _controls = new ComposerControls(shell, view.PickerParts, nav.Show);
@@ -103,7 +105,7 @@ internal sealed class ChatStartPresenter
         {
             bool fresh = !Start.IsShown;
             _controls.RefreshModel();
-            Start.Show(_setup!.DefaultModel, _shell.Sessions.Count, _workspaceId, FolderName(_workspaceId));
+            Start.Show(_setup!.DefaultModel, _shell.Sessions.Count, _workspaceId, FolderName(_workspaceId), _preferences.VaryGreetings);
             _view.Visibility = Visibility.Visible;
             if (fresh)
             {

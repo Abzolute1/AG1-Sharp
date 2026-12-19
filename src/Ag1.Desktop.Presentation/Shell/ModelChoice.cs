@@ -23,6 +23,44 @@ public sealed record ModelChoice(string Id, string Name, string Detail, bool InU
     /// <summary>Whether the menu lists it at its top; until the Host says (<c>model.show</c>), every model is.</summary>
     public bool Shown { get; init; } = true;
 
+    /// <summary>Hide only the generated local instance suffix in the composer. The menu keeps the complete name.</summary>
+    public string ComposerName
+    {
+        get
+        {
+            const string marker = "-ag1-";
+            int end = Name.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (!Local || end < 1)
+            {
+                return Name;
+            }
+
+            string id = Name[(end + marker.Length)..];
+            if (id.Length is < 6 or > 64 || !id.All(char.IsAsciiHexDigit))
+            {
+                return Name;
+            }
+
+            string title = Name[..end];
+            if (title.StartsWith("qwen", StringComparison.OrdinalIgnoreCase) && title.Length > 4 && char.IsAsciiDigit(title[4]))
+            {
+                string[] parts = title[4..].Split('-');
+                for (int i = 1; i < parts.Length; i++)
+                {
+                    string part = parts[i];
+                    if (part.Length > 1 && part[^1] is 'b' or 'B' && part[..^1].TrimStart('a', 'A').All(char.IsAsciiDigit))
+                    {
+                        parts[i] = part.ToUpperInvariant();
+                    }
+                }
+
+                return "Qwen " + string.Join(' ', parts);
+            }
+
+            return title;
+        }
+    }
+
     /// <summary>Whether it runs on this PC: the menu says so after its name.</summary>
     public bool Local { get; init; }
 
