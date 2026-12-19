@@ -16,7 +16,7 @@ function Write-TestExcerpt([string]$Text) {
     $Text = $Text.Replace($env:USERNAME,'TEST_USER').Replace($env:USERPROFILE,'TEST_HOME')
     $Text = $Text -replace '(?i)(bearer |token|password|authorization|api.key|secret=).*','<omitted>'
     $Text = $Text -replace '##\[|::',' '
-    '   ' + $Text.Substring(0,[Math]::Min($Text.Length,270))
+    '   ' + $Text.Substring(0,[Math]::Min($Text.Length,460))
 }
 function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Label,[switch]$Coverage) {
     $path = "tests/Ag1.$Project.Tests"
@@ -61,7 +61,7 @@ switch ($Group) {
         dotnet run --project build/Ag1.Gate -c Release --no-restore -- package --out artifacts/release/payload
         if ($LASTEXITCODE) {
             foreach ($item in Get-ChildItem -Path artifacts/gates -Recurse -File -Filter '*.log' -ErrorAction SilentlyContinue) {
-                foreach ($line in Get-Content -LiteralPath $item.FullName | Where-Object { $_ -match 'error |failed' } | Select-Object -First 3) {
+                foreach ($line in Get-Content -LiteralPath $item.FullName | Where-Object  { $_ -match 'error |failed' } | Select-Object -First 3) {
                     Write-TestExcerpt $line
                 }
             }
@@ -83,6 +83,8 @@ switch ($Group) {
         Invoke-RegressionCheck Cli @() cli -Coverage
     }
     Interface {
+        # This file only runs as the temporary test user of a dedicated GitHub-hosted VM.
+        $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         foreach ($config in 'Release','Debug') {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }

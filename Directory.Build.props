@@ -46,6 +46,7 @@
        in their own project file, as a library and as an analyzer. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Ag1.Analyzers' And '$(MSBuildProjectName)' != 'Ag1.Analyzers.Tests'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)src\Ag1.Analyzers\Ag1.Analyzers.csproj"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PlatformTarget"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false"
                       PrivateAssets="all" />
