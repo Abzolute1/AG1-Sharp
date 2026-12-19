@@ -29,17 +29,25 @@ public sealed class ImageOwnerUiTests
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         (await app.ElementAsync("composer.images", Ct)).Invoke();
+        (await app.ElementAsync("image.options", Ct)).Invoke();
         (await app.ElementAsync("image.port", Ct)).SetValue(server.Port.ToString(CultureInfo.InvariantCulture));
-        (await app.ElementAsync("image.prompt", Ct)).SetValue("Draw a red triangle");
+        (await app.ElementAsync("image.options", Ct)).Invoke();
+        (await app.ElementAsync("composer.input", Ct)).SetValue("Draw a red triangle");
         (await ImageEditorUiTests.ButtonAsync(app, "Generate image", enabled: true)).Invoke();
-        await app.ElementAsync("image.radius", Ct);
-        (await app.ElementAsync("image.prompt", Ct)).SetValue("Add a circle");
+        await app.ElementAsync("image.expand", Ct);
+        await app.UntilAsync(static shown => shown.Any(static e => e.AutomationId.EndsWith(".image1.picture", StringComparison.Ordinal)), "the generated image in the transcript", Ct);
+        Assert.Equal(string.Empty, (await app.ElementAsync("composer.input", Ct)).ValueText);
+        Assert.Null(Element.Find(app.Uia, app.Window, "image.prompt"));
+        (await app.ElementAsync("composer.input", Ct)).SetValue("Add a circle");
         (await ImageEditorUiTests.ButtonAsync(app, "Edit whole image", enabled: true)).Invoke();
         await app.UntilAsync(static visible => visible.Any(static e => string.Equals(e.Name, "2 / 2", StringComparison.Ordinal)), "second image", Ct);
         (await app.ElementAsync("image.previous", Ct)).Invoke();
         await app.UntilAsync(static visible => visible.Any(static e => string.Equals(e.Name, "1 / 2", StringComparison.Ordinal)), "previous image", Ct);
         Assert.True((await app.ElementAsync("image.next", Ct)).Enabled);
         Assert.True((await app.ElementAsync("image.attach", Ct)).Enabled);
+        (await app.ElementAsync("image.close", Ct)).Invoke();
+        await app.ElementAsync("composer.send", Ct);
+        Assert.Null(Element.Find(app.Uia, app.Window, "image.tools"));
         Assert.Equal(["/sdapi/v1/txt2img", "/sdapi/v1/img2img"], server.Requests.Where(static r => string.Equals(r.Method, "POST", StringComparison.Ordinal)).Select(static r => r.Target), StringComparer.Ordinal);
     }
 }

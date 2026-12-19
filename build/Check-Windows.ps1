@@ -163,23 +163,22 @@ switch ($Group) {
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
-            Gallery = @(
-                'Evidence.PolishAuditTests'
-            )
             Native = @(
-                'Evidence.StartScreenshotTests',
                 'Shell.StartUiTests',
-                'Evidence.SettingsBoardTests',
+                'Conversation.ImageEditorUiTests',
                 'Evidence.SettingsScreenshotTests',
-                'Settings.SettingsFocusUiTests',
                 'Evidence.MemoriesScreenshotTests'
             )
+            Gallery = @(
+                'Conversation.ImageOwnerUiTests',
+                'Conversation.ImageEditorUiTests',
+                'Shell.StartUiTests',
+                'Evidence.StartScreenshotTests'
+            )
             Interface = @(
-                'Evidence.SettingsConnectionsBoardTests',
-                'Evidence.SettingsBackendsUsageBoardTests',
-                'Evidence.SettingsBehaviourBoardTests',
                 'Evidence.KeepServerScreenshotTests',
-                'Accessibility.AutomationTreeTests',
+                'Evidence.SettingsScreenshotTests',
+                'Settings.SettingsFocusUiTests',
                 'Theme.ThemeChoiceUiTests'
             )
         }

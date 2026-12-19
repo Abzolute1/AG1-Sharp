@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Ag1.Domain.Errors;
 using Ag1.Domain.Ids;
 using Ag1.Host.Pipes;
 using Ag1.Kernel.Turns;
@@ -23,6 +24,28 @@ internal sealed class SessionTurns
 
     /// <summary>Whether a turn the Host was sent for <paramref name="sessionId"/> has not ended yet, running or queued.</summary>
     public bool IsRunning(SessionId sessionId) => _running.TryGetValue(sessionId, out int count) && count > 0;
+
+    /// <summary>
+    /// Claim the session before any work that could queue behind an existing turn. A click to generate an
+    /// image must never become a deferred provider request. The actor owns the actual cancellation source.
+    /// </summary>
+    public async Task<T> RunImageAsync<T>(SessionId sessionId, Func<Task<T>> run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (!_running.TryAdd(sessionId, 1) && !_running.TryUpdate(sessionId, 1, 0))
+        {
+            throw new Ag1Exception(ErrorCodes.SessionNotActive, "Wait for this chat to finish or stop it before creating an image.");
+        }
+
+        try
+        {
+            return await run().ConfigureAwait(false);
+        }
+        finally
+        {
+            Ended(sessionId);
+        }
+    }
 
     /// <summary>
     /// Starts a turn with <paramref name="start"/> and answers with how it ended. When <paramref name="request"/> is cancelled by the

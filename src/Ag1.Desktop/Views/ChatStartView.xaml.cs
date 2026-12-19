@@ -22,6 +22,7 @@ internal sealed partial class ChatStartView : UserControl
     public ChatStartView()
     {
         InitializeComponent();
+        Images = new ImageComposer(Box, Toolbar, ImagePanel, ImageActions);
         Visibility = Visibility.Collapsed;
         Upper.SizeChanged += (_, args) =>
         {
@@ -70,6 +71,8 @@ internal sealed partial class ChatStartView : UserControl
         Settle();
     }
 
+    internal ImageComposer Images { get; }
+
     /// <summary>The same picker parts as the session composer, here for the chat that has not been made yet.</summary>
     internal ComposerParts PickerParts => new(AccessPicker, AccessLabel, ModelPicker, ModelLabel, ModelEffort, Card, Box);
 
@@ -81,14 +84,14 @@ internal sealed partial class ChatStartView : UserControl
 
     private void OnChanged(object? sender, PropertyChangedEventArgs args) => Settle();
 
-    private void Settle()
+    internal void Settle()
     {
         if (_start is not { } start)
         {
             return;
         }
 
-        GreetingLine.Text = start.Line;
+        GreetingLine.Text = Images.Editor is null ? start.Line : "What should we create?";
         if (!string.Equals(Box.Text, start.Text, StringComparison.Ordinal))
         {
             Box.Text = start.Text;
@@ -107,20 +110,23 @@ internal sealed partial class ChatStartView : UserControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ProjectPickerButton, start.WorkspaceId is null ? "Choose project" : "Project: " + project);
         Problem.Text = start.Notice ?? string.Empty;
         Problem.Visibility = start.Notice is null ? Visibility.Collapsed : Visibility.Visible;
-        PointList.Visibility = start.ShowsPoints ? Visibility.Visible : Visibility.Collapsed;
-        Box.IsReadOnly = start.IsSending;
+        PointList.Visibility = start.ShowsPoints && Images.Editor is null ? Visibility.Visible : Visibility.Collapsed;
+        if (Images.Editor is null)
+        {
+            Box.IsReadOnly = start.IsSending;
+        }
         ProjectPickerButton.IsEnabled = !start.IsSending;
         SendButton.IsEnabled = !start.IsSending && start.Text.Trim().Length > 0;
     }
 
     private void OnKey(KeyRoutedEventArgs args)
     {
-        if (args.Key != VirtualKey.Enter)
+        bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        if (Images.Handle(args, shift) || args.Key != VirtualKey.Enter)
         {
             return;
         }
 
-        bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
         if (!shift)
         {
             args.Handled = true;

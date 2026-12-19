@@ -55,6 +55,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
           <!-- The live to-do list (2026-12-10): its own view, above the plan strip, so that the plan's actions stay next to the input. -->
           <views:TodoStripView x:Name="Todos" x:FieldModifier="internal" Grid.Row="0" />
@@ -166,10 +167,11 @@
             </ScrollViewer>
             <TextBlock x:Name="AttachedProblem" Style="{StaticResource Ag1TextCaption}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.AutomationId="composer.attachments.problem" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
+          <Grid x:Name="ImagePanel" Grid.Row="4" />
           <TextBox
               x:Name="Composer"
               x:FieldModifier="internal"
-              Grid.Row="4"
+              Grid.Row="5"
               AcceptsReturn="True"
               TextWrapping="Wrap"
               MinHeight="56"
@@ -199,7 +201,8 @@
               <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
             </TextBox.Resources>
           </TextBox>
-          <Grid Grid.Row="5" x:Name="Toolbar" Padding="8,0,8,8" ColumnSpacing="4" RowSpacing="0">
+          <Grid x:Name="ImageActions" Grid.Row="6" />
+          <Grid Grid.Row="6" x:Name="Toolbar" Padding="8,0,8,8" ColumnSpacing="4" RowSpacing="0">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />

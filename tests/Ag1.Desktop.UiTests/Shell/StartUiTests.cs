@@ -1,8 +1,12 @@
+using System.Globalization;
 using System.Text.Json;
 using Ag1.Contracts.Events;
 using Ag1.Contracts.Ipc;
+using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Domain.Ids;
+using Ag1.Host.Images;
+using Ag1.Testing;
 
 namespace Ag1.Desktop.UiTests.Shell;
 
@@ -117,6 +121,81 @@ public sealed class StartUiTests
         Assert.Equal(scene.Code.WorkspaceId, create.WorkspaceId);
         PromptSendBody prompt = IpcBody.Decode<PromptSendBody>(Assert.Single(host.Calls, static call => string.Equals(call.Method, UiMethods.PromptSend, StringComparison.Ordinal)).Body);
         Assert.Equal((Made, "Add the project readme"), (prompt.SessionId, prompt.Prompt));
+    }
+
+    [Theory]
+    [InlineData(false, 100)]
+    [InlineData(true, 125)]
+    [InlineData(true, 150)]
+    public async Task Image_mode_uses_the_same_draft_and_the_first_send_opens_its_own_chat(bool ready, int scale)
+    {
+        var scene = new BoardScene(TimeProvider.System.GetUtcNow());
+        byte[] pixels = Enumerable.Repeat((byte)255, 128 * 128 * 4).ToArray();
+        byte[] sample = await ImageCodec.EncodeAsync(pixels, 128, 128, "image/png");
+        var image = new ImageCanvasBody(128, 128, sample, 128, 128, pixels, false) { SavedTurn = TurnId.Parse("trn_0000000000000000000000000000000f") };
+        int made = 0;
+        await using ScriptedHost host = ScriptedHost.Start(scripted =>
+        {
+            ServeStart(scene, scripted);
+            var setup = new HostSetupBody(ready, ready ? 1 : 0, [], [], false, ready ? "sonnet" : null);
+            scripted.Answer(UiMethods.HostStatus, new HostStatusBody("scripted", Environment.ProcessId, IpcProtocol.OwnerRole, 1, 1, 0, Offline: true, Setup: setup));
+            scripted.Answer<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, _ => new SessionListBody(Volatile.Read(ref made) == 0 ? [] : [Chat(scene)]))
+                .Answer<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, _ =>
+                {
+                    Interlocked.Increment(ref made);
+                    return Chat(scene);
+                })
+                .Answer<ImageRenderBody, ImageCanvasBody>(ImageMethods.Render, _ => image);
+        });
+        string preferences = DisplayPreferences.FileIn(host.DataDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(preferences)!);
+        await File.WriteAllTextAsync(preferences, string.Create(CultureInfo.InvariantCulture, $"theme=Graphite\nui.scale={scale}\nwindow=20,20,1280,800,False\n"), Ct);
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_PANELS"] = "fresh" };
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, unseen: true, environment, Ct);
+        const string description = "A cabin beside a quiet lake";
+        if (ready)
+        {
+            (await app.ElementAsync("start.box", Ct)).SetValue(description);
+            (await app.ElementAsync("start.images", Ct)).Invoke();
+        }
+        else
+        {
+            (await app.ElementAsync("firstrun.images", Ct)).Invoke();
+            (await app.ElementAsync("start.box", Ct)).SetValue(description);
+        }
+
+        await app.ElementAsync("image.tools", Ct);
+        Assert.Equal(description, (await app.ElementAsync("start.box", Ct)).ValueText);
+        Assert.Null(Element.Find(app.Uia, app.Window, "start.model"));
+        Assert.Null(Element.Find(app.Uia, app.Window, "image.prompt"));
+        Assert.False(host.WasCalled(UiMethods.SessionCreate));
+        KeepImage(app, "ready", scale);
+        (await app.ElementAsync("image.options", Ct)).Invoke();
+        await app.ElementAsync("image.port", Ct);
+        KeepImage(app, "options", scale);
+        (await app.ElementAsync("image.options", Ct)).Invoke();
+        (await app.ElementAsync("image.send", Ct)).Invoke();
+        await app.ElementAsync("image.expand", Ct);
+        Assert.Equal(string.Empty, (await app.ElementAsync("composer.input", Ct)).ValueText);
+        Assert.Equal(1, Volatile.Read(ref made));
+        ImageRenderBody call = IpcBody.Decode<ImageRenderBody>(Assert.Single(host.Calls, static c => string.Equals(c.Method, ImageMethods.Render, StringComparison.Ordinal)).Body);
+        Assert.Equal(Made, call.SessionId);
+        Assert.Equal(description, call.Prompt);
+        Assert.False(host.WasCalled(UiMethods.PromptSend));
+        KeepImage(app, "edit", scale);
+        (await app.ElementAsync("image.expand", Ct)).Invoke();
+        await app.ElementAsync("image.canvas", Ct);
+        KeepImage(app, "brush", scale);
+        (await app.ElementAsync("image.close", Ct)).Invoke();
+        await app.ElementAsync("composer.send", Ct);
+    }
+
+    private static void KeepImage(DesktopApp app, string state, int scale)
+    {
+        string folder = Path.Combine(RepositoryPaths.Root, "artifacts", "chat-image");
+        Directory.CreateDirectory(folder);
+        string name = string.Create(CultureInfo.InvariantCulture, $"{state}-{scale}.png");
+        WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(240)).Save(Path.Combine(folder, name));
     }
 
     private static void ServeStart(BoardScene scene, ScriptedHost scripted)

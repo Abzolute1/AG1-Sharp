@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Ag1.Domain.Ids;
+
 namespace Ag1.Contracts.Ipc;
 
 /// <summary>Limits for still images in the editor. The encoded image, preview or selection share a bounded IPC frame.</summary>
@@ -42,7 +45,17 @@ public sealed record ImageRenderBody(
     string? Model = null,
     bool? SendToOpenAi = null,
     ReadOnlyMemory<byte>? Source = null,
-    ReadOnlyMemory<byte>? Mask = null);
+    ReadOnlyMemory<byte>? Mask = null)
+{
+    /// <summary>The conversation to receive the resulting PNG. Omitted by standalone clients.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SessionId? SessionId { get; init; }
+}
 
 /// <summary>A clean PNG for saving or iterating, plus a bounded premultiplied BGRA preview for the desktop to paint.</summary>
-public sealed record ImageCanvasBody(int Width, int Height, ReadOnlyMemory<byte> Png, int PreviewWidth, int PreviewHeight, ReadOnlyMemory<byte> Pixels, bool Resized);
+public sealed record ImageCanvasBody(int Width, int Height, ReadOnlyMemory<byte> Png, int PreviewWidth, int PreviewHeight, ReadOnlyMemory<byte> Pixels, bool Resized)
+{
+    /// <summary>Present after the image is durably recorded in the selected conversation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TurnId? SavedTurn { get; init; }
+}

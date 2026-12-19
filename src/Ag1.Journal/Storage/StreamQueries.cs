@@ -29,7 +29,8 @@ internal sealed class StreamQueries : IDisposable
             ge.type, ge.schema_ver, ge.payload, te.type, te.schema_ver, te.payload,
             (SELECT lg.phase FROM goals lg WHERE lg.session_id = s.session_id ORDER BY lg.started_seq DESC LIMIT 1),
             g.phase = 'Stalled' AND (g.stall_reason IS NULL OR g.stall_reason = 'BudgetExhausted'),
-            g.phase = 'Stalled' AND g.stall_reason = 'BudgetExhausted'
+            g.phase = 'Stalled' AND g.stall_reason = 'BudgetExhausted',
+            ie.type, ie.schema_ver, ie.payload
         FROM sessions s
         LEFT JOIN events last ON last.seq = s.last_seq
         LEFT JOIN goals g ON g.goal_id = s.goal_id
@@ -37,6 +38,9 @@ internal sealed class StreamQueries : IDisposable
             WHERE e.stream_id = 'session/' || s.session_id AND e.type = 'goal.started' AND e.stream_seq <= 256 ORDER BY e.stream_seq LIMIT 1)
         LEFT JOIN events te ON te.seq = (SELECT e.seq FROM events e
             WHERE e.stream_id = 'session/' || s.session_id AND e.type = 'turn.started' AND e.stream_seq <= 256 ORDER BY e.stream_seq LIMIT 1)
+        LEFT JOIN events ie ON ie.seq = (SELECT e.seq FROM events e
+            WHERE e.stream_id = 'session/' || s.session_id AND e.type = 'session.image_created'
+                AND e.stream_seq < coalesce(te.stream_seq, 257) ORDER BY e.stream_seq LIMIT 1)
         ORDER BY s.session_id;
         """;
 
@@ -87,7 +91,10 @@ internal sealed class StreamQueries : IDisposable
                 Decode(reader, 11) as TurnStarted,
                 reader.IsDBNull(14) ? null : reader.GetEnum<GoalPhase>(14),
                 !reader.IsDBNull(15) && reader.GetInt32(15) != 0,
-                !reader.IsDBNull(16) && reader.GetInt32(16) != 0));
+                !reader.IsDBNull(16) && reader.GetInt32(16) != 0)
+            {
+                OpeningImage = Decode(reader, 17) as SessionImageCreated,
+            });
         }
 
         return rows;

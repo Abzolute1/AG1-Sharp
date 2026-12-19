@@ -22,7 +22,7 @@ internal sealed partial class StartView : UserControl
         RetryButton.Click += (_, _) => Faults.Run(() => context.Shell.ConnectAsync(startHost: false, CancellationToken.None));
         ReconnectButton.Click += (_, _) => Faults.Run(() => context.Shell.ConnectAsync(startHost: false, CancellationToken.None));
         StartNewSession.Click += (_, _) => Faults.Run(() => context.Commands.NewSessionAsync(StartNewSession));
-        ImagesButton.Click += (_, _) => Faults.Run(() => ImageEditorView.OpenAsync(this, context.Shell));
+        ImagesButton.Click += (_, _) => context.Start?.Images();
         Bindings.Update();
     }
 

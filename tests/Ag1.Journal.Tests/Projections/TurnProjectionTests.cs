@@ -25,6 +25,28 @@ public sealed class TurnProjectionTests : OpenJournalTest
     private static readonly ContextStats Stats = new(Messages: 1, HeadBytes: 900, HistoryBytes: 40, TailBytes: 12, EstimatedTokens: 240);
 
     [Fact]
+    public async Task A_completed_image_is_atomic_and_never_opens_a_language_model_request()
+    {
+        var image = new SessionImageCreated(TurnId.New(Journal.Ids), Prompt, Answer, 512, 512, Edited: false);
+        await RejectedAsync(ErrorCodes.PayloadInvalid, image with { Width = 0 });
+        await RejectedAsync(ErrorCodes.PayloadInvalid, image with { Width = int.MaxValue });
+        await RejectedAsync(ErrorCodes.PayloadInvalid, image with { Width = 1536, Height = 1536 });
+        await Session.AppendAsync(image);
+        TurnRow row = await TurnAsync(image.TurnId);
+        Assert.Equal(TurnState.Ended, row.State);
+        Assert.Equal(TurnOutcome.EndTurn, row.Outcome);
+        Assert.Equal(row.StartedSeq, row.EndedSeq);
+        Assert.Equal(0, row.Requests);
+        Assert.Null(await OpenTurnAsync());
+        await RejectedAsync(ErrorCodes.EntityAlreadyExists, image);
+        await RejectedAsync(ErrorCodes.EntityAlreadyExists, Started(image.TurnId));
+        TurnId text = await StartAsync();
+        await RejectedAsync(ErrorCodes.PreconditionViolated, image with { TurnId = TurnId.New(Journal.Ids) });
+        await Session.AppendAsync(new TurnEnded(text, TurnOutcome.EndTurn), new SessionClosed());
+        await RejectedAsync(ErrorCodes.PreconditionViolated, image with { TurnId = TurnId.New(Journal.Ids) });
+    }
+
+    [Fact]
     public async Task Auxiliary_usage_must_belong_to_the_right_stage_of_the_conversation()
     {
         TurnId turn = await StartAsync();

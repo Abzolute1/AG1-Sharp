@@ -25,6 +25,7 @@ public sealed partial class DisplayPreferences : ObservableObject
     private const string CultureKey = "culture";
     private const string FolderKey = "sessions.folder";
     private const string ProjectsKey = "projects.folder";
+    private const string ImagePortKey = "images.port";
     private const string GreetingsKey = "start.greetings";
     private const string ThinkingOpenKey = "thinking.open";
     private const string ThinkingHiddenKey = "thinking.hidden";
@@ -141,6 +142,10 @@ public sealed partial class DisplayPreferences : ObservableObject
     [ObservableProperty]
     public partial bool ThinkingOpen { get; set; }
 
+    /// <summary>Last local image port used successfully. Choosing a cloud service is never automatic.</summary>
+    [ObservableProperty]
+    public partial int ImagePort { get; set; } = 7860;
+
     /// <summary>Vary the heading on a new chat with the time of day.</summary>
     [ObservableProperty]
     public partial bool VaryGreetings { get; set; }
@@ -188,10 +193,12 @@ public sealed partial class DisplayPreferences : ObservableObject
         bool keepServer = false;
         bool hideThinking = false;
         bool greetings = false;
+        int imagePort = 7860;
         try
         {
             foreach ((string key, string value) in ReadPairs(file))
             {
+                imagePort = ReadImagePort(key, value, imagePort);
                 greetings |= string.Equals(key, GreetingsKey, StringComparison.Ordinal) && bool.TryParse(value, out bool vary) && vary;
                 hideThinking |= string.Equals(key, ThinkingHiddenKey, StringComparison.Ordinal) && bool.TryParse(value, out bool hides) && hides;
                 keepServer |= string.Equals(key, KeepServerKey, StringComparison.Ordinal) && bool.TryParse(value, out bool keeps) && keeps;
@@ -247,9 +254,13 @@ public sealed partial class DisplayPreferences : ObservableObject
         }
 
         var preferences = new DisplayPreferences(file, theme, width, open, overview, notifications, sidebar, window, hidden, menu, appearance);
-        preferences.SetLoaded(culture, folder, projects, thinking, live, todo, keepServer, hideThinking, greetings);
+        preferences.SetLoaded(culture, folder, projects, thinking, live, todo, keepServer, hideThinking, greetings, imagePort);
         return preferences;
     }
+
+    private static int ReadImagePort(string key, string value, int fallback) =>
+        string.Equals(key, ImagePortKey, StringComparison.Ordinal) && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port is >= 1024 and <= 65535
+            ? port : fallback;
 
     private static IEnumerable<(string Key, string Value)> ReadPairs(string file)
     {
@@ -295,6 +306,8 @@ public sealed partial class DisplayPreferences : ObservableObject
 
     partial void OnThinkingOpenChanged(bool value) => Save();
 
+    partial void OnImagePortChanged(int value) => Save();
+
     partial void OnVaryGreetingsChanged(bool value) => Save();
 
     partial void OnThinkingHiddenChanged(bool value) => Save();
@@ -325,10 +338,11 @@ public sealed partial class DisplayPreferences : ObservableObject
     };
 
     /// <summary>The values read from the file, put in place without writing it again.</summary>
-    private void SetLoaded(string culture, string folder, string projects, bool thinking, bool window, bool todo, bool keepServer, bool hideThinking, bool greetings)
+    private void SetLoaded(string culture, string folder, string projects, bool thinking, bool window, bool todo, bool keepServer, bool hideThinking, bool greetings, int imagePort)
     {
         _reading = true;
         ThinkingHidden = hideThinking;
+        ImagePort = imagePort;
         VaryGreetings = greetings;
         (Culture, NewSessionFolder, ProjectsFolder, ThinkingOpen, ThinkingWindow, TodoOpen, KeepServer) = (culture, folder, projects, thinking, window, todo, keepServer);
         _reading = false;
@@ -353,6 +367,7 @@ public sealed partial class DisplayPreferences : ObservableObject
                 + (Window is { } place ? WindowKey + "=" + place + "\n" : string.Empty)
                 + (HideFromCapture ? CaptureHiddenKey + "=True\n" : string.Empty)
                 + (ThinkingOpen ? ThinkingOpenKey + "=True\n" : string.Empty)
+                + (ImagePort == 7860 ? string.Empty : ImagePortKey + "=" + ImagePort.ToString(CultureInfo.InvariantCulture) + "\n")
                 + (VaryGreetings ? GreetingsKey + "=True\n" : string.Empty)
                 + (ThinkingHidden ? ThinkingHiddenKey + "=True\n" : string.Empty)
                 + (ThinkingWindow ? string.Empty : ThinkingWindowKey + "=False\n")

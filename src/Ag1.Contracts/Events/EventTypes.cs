@@ -186,6 +186,9 @@ public static class EventTypes
     /// <summary>The skills the owner's request at a turn's start is for.</summary>
     public const string SkillSuggested = "skill.suggested";
 
+    /// <summary>A completed image action in the conversation, independent of any text model.</summary>
+    public const string SessionImageCreated = "session.image_created";
+
     /// <summary>
     /// A family no event type is ever named in. The registry refuses to register a type in it, so a name in this
     /// family, such as the tests' sentinel, is certain never to be a registered type, whatever later phases add.

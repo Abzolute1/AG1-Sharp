@@ -21,6 +21,7 @@ internal sealed partial class FirstRunView : UserControl
     {
         ArgumentNullException.ThrowIfNull(context);
         ProviderChoice.Click += (_, _) => context.Nav.Show(FirstRun.PageOf("providers", "models"));
+        ImageChoice.Click += (_, _) => context.Start?.Images();
         LocalChoice.Click += (_, _) => context.Nav.Show(FirstRun.PageOf("local-models", "localmodels", "local", "models"));
     }
 

@@ -42,9 +42,9 @@
             Visibility="{x:Bind local:Binds.EmptyListVisibility(Context.Shell.State, Context.Shell.Groups.Groups.Count), Mode=OneWay, FallbackValue=Collapsed}"
             AutomationProperties.AutomationId="state.new-session"
             AutomationProperties.Name="Start a new session" />
-        <Button x:Name="ImagesButton" Content="Images" Style="{StaticResource Ag1SecondaryButton}"
+        <Button x:Name="ImagesButton" Content="Create image" Style="{StaticResource Ag1SecondaryButton}"
                 AutomationProperties.Name="Create or edit an image" AutomationProperties.AutomationId="state.images"
-                ToolTipService.ToolTip="Create or edit an image without starting a chat" />
+                ToolTipService.ToolTip="Create or edit an image in chat" />
       </StackPanel>
     </StackPanel>
   </Grid>

@@ -124,6 +124,7 @@ namespace Ag1.Contracts.Json;
 [JsonSerializable(typeof(ToolchainRevoked))]
 [JsonSerializable(typeof(ContainmentLaunched))]
 [JsonSerializable(typeof(ContainmentExited))]
+[JsonSerializable(typeof(SessionImageCreated))]
 [JsonSerializable(typeof(TurnStarted))]
 [JsonSerializable(typeof(ContextCompiled))]
 [JsonSerializable(typeof(TurnModelRequested))]

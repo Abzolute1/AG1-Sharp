@@ -140,6 +140,19 @@ internal sealed class SessionRequests
         (await _sessions.LoadAsync(sessionId, cancellationToken).ConfigureAwait(false)).Presenter.Attach(from);
     }
 
+    /// <summary>Reserve the chat before loading it, so a second image request cannot wait and then send.</summary>
+    public Task<T> ImageAsync<T>(SessionId sessionId, Func<SessionActor, Task<T>> draw, CancellationToken cancellationToken)
+    {
+        RequireNotDeleted(sessionId);
+        return _sessions.Turns.RunImageAsync(sessionId, async () =>
+        {
+            SessionEntry entry = await _sessions.ResumeAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            RequireNotDeleted(sessionId);
+            _hub.OnSessionChanged(sessionId, deleted: false);
+            return await draw(entry.Actor).ConfigureAwait(false);
+        });
+    }
+
     /// <summary>Runs a turn of the session for the client, which may leave while it runs (P7).</summary>
     private async Task<TurnResultBody> TurnAsync(ClientConnection from, SessionId sessionId, Func<Kernel.Sessions.SessionActor, CancellationToken, Task<TurnResult>> run, CancellationToken cancellationToken)
     {

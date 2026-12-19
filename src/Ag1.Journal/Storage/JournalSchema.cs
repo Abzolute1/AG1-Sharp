@@ -28,15 +28,16 @@ namespace Ag1.Journal.Storage;
 /// is the stamp alone. Version 18 (owner memory of 2026-12-12, <see cref="SchemaVersionEighteen"/>) changes no table either: it admits the
 /// owner's own memory writes; its migration is the stamp alone.
 /// Version 19 admits a source on <c>turn.model_usage</c>. Existing events and tables are unchanged.
-/// Stamp the journal so older readers reject it by version before decoding the new usage records.
+/// Version 20 adds the session.image_created event. Existing rows need no rewrite.
+/// Stamp the journal so older readers reject it by version before decoding the new records.
 /// </summary>
 internal static class JournalSchema
 {
     /// <summary>The schema version this build creates and the highest it opens.</summary>
-    public const int Version = 19;
+    public const int Version = 20;
 
     /// <summary>Stamps <see cref="Version"/>; spelled out beside it, because a pragma takes no parameter.</summary>
-    public const string UserVersionPragma = "PRAGMA user_version = 19;";
+    public const string UserVersionPragma = "PRAGMA user_version = 20;";
 
     /// <summary>The SQLite <c>application_id</c> of a journal: the bytes "AG1S".</summary>
     public const int ApplicationId = 0x41473153;

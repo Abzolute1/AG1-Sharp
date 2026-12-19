@@ -17,6 +17,8 @@ internal sealed partial class ComposerView : UserControl, IDisposable
 {
     private readonly Hosting.LocalModelServer _localServer = new();
     private readonly ComposerAttachments _attachments;
+    private readonly ImageComposer _images;
+    internal ImageComposerSessions? ImageSessions { get; private set; }
     private ComposerControls? _controls;
     private Action? _sent;
     private Presentation.Shell.LocalModelLaunch? _launch;
@@ -29,6 +31,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
             ? new Microsoft.UI.Xaml.Thickness(12, 8, 12, 8) : new Microsoft.UI.Xaml.Thickness(24, 12, 24, 12);
         Card.SizeChanged += (_, args) => LayoutActions(args.NewSize.Width);
         _attachments = new ComposerAttachments(this, AttachedFiles, AttachedProblem, AttachedStrip);
+        _images = new ImageComposer(Composer, Toolbar, ImagePanel, ImageActions);
     }
 
     // Keep send, steer, queue and stop reachable together when the task or preview pane takes the remaining room.
@@ -61,6 +64,8 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         _ = new FolderLine(context, FolderSlot, Composer, _attachments.AttachPathsAsync);
         _controls.ModelOpened = () => Faults.Run(EnsureLocalModelAsync);
         _controls.ModelChanged = _attachments.ShowBlind;
+        ImageSessions = new ImageComposerSessions(context, _images, _attachments, sent);
+        _controls.CreateImage = ImageSessions.Open;
         Composer.Paste += _attachments.OnComposerPaste;
         PastedTexts.Shared ??= new PastedTexts(ComposerImages.PastedFolder, TimeProvider.System);
 #if DEBUG
@@ -73,7 +78,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
         SendButton.Click += (_, _) => Send();
         QueueButton.Click += (_, _) => Send(queue: true);
         AttachButton.Click += (_, _) => Faults.Run(_attachments.AttachAsync);
-        ImagesButton.Click += (_, _) => Faults.Run(() => ImageEditorView.OpenAsync(this, Context?.Shell, _attachments));
+        ImagesButton.Click += (_, _) => ImageSessions.Open();
         context.Shell.PropertyChanged += OnShellChanged;
         FollowDraft();
         FollowQueue();
@@ -120,9 +125,11 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     {
         if (Context?.Shell is { } shell)
         {
+            ImageSessions?.Leaving();
             string text = shell.Drafts.SwitchTo(shell.Conversation?.SessionId, Composer.Text);
             Composer.Text = text;
             Composer.SelectionStart = text.Length;
+            ImageSessions?.Arrived();
         }
     }
 
@@ -149,6 +156,7 @@ internal sealed partial class ComposerView : UserControl, IDisposable
 
         Composer.Paste -= _attachments.OnComposerPaste;
         Composer.PreviewKeyDown -= OnComposerKey;
+        ImageSessions?.Shutdown();
         _attachments.Dispose();
         _launch?.CancelWait();
         _localServer.Dispose();
@@ -208,6 +216,12 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     /// <summary>Sends what the composer holds as a turn of the selected session, and empties the composer.</summary>
     private void Send(bool queue = false)
     {
+        if (_images.Editor is { } images)
+        {
+            images.Send();
+            return;
+        }
+
         // A long paste is the message's words too (row D-P8-120): it may go with no words typed.
         if (Context?.Shell.Conversation is not { } conversation || _controls is not { } controls
             || (string.IsNullOrWhiteSpace(Composer.Text) && conversation.Attachments.PastedItems.Count == 0))
@@ -345,6 +359,11 @@ internal sealed partial class ComposerView : UserControl, IDisposable
     private void OnComposerKey(object _, KeyRoutedEventArgs args)
     {
         bool shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        if (_images.Handle(args, shift))
+        {
+            return;
+        }
+
         if (args.Key == VirtualKey.Enter && !shift)
         {
             args.Handled = true;

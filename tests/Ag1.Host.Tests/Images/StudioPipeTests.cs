@@ -1,4 +1,5 @@
 using System.Text;
+using Ag1.Contracts.Events;
 using Ag1.Contracts.Ipc;
 using Ag1.Domain.Errors;
 using Ag1.Domain.Providers;
@@ -66,6 +67,123 @@ public sealed class StudioPipeTests : IAsyncDisposable
         Assert.Empty(resolver.Asked);
         Assert.Equal(0, vault.Asked);
     }
+
+    [Fact]
+    public async Task A_chat_without_a_language_model_keeps_images_and_edits_across_restart()
+    {
+        byte[] png = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
+        _server.Respond(_ => FixtureAnswer.Text(200, "{\"images\":[\"" + Convert.ToBase64String(png) + "\"]}"));
+        await using HostBench bench = await LocalAsync();
+        TestClient owner = await bench.ConnectAsync();
+        SessionInfoBody session = await NewChatAsync(owner);
+        var request = new ImageRenderBody(ImageStudio.Local, "The harbour at dawn", 512, 512, Port: _server.Port) { SessionId = session.SessionId };
+
+        ImageCanvasBody first = await SendAsync(owner, request);
+        Assert.NotNull(first.SavedTurn);
+        ImageCanvasBody second = await SendAsync(owner, request with { Prompt = "Add one gull", Source = first.Png });
+        Assert.NotNull(second.SavedTurn);
+        Assert.NotEqual(first.SavedTurn, second.SavedTurn);
+        await bench.RestartAsync();
+        TestClient back = await bench.ConnectAsync();
+        SessionInfoBody listed = Assert.Single((await back.CallAsync<EmptyBody, SessionListBody>(UiMethods.SessionList, new EmptyBody())).Sessions);
+        Assert.Equal(request.Prompt, listed.Title);
+        Assert.NotEqual(true, listed.Busy);
+        ConversationBody page = await ReadAsync(back, session);
+        Assert.Equal([request.Prompt, "Add one gull"], page.Turns.Select(static t => t.Prompt), StringComparer.Ordinal);
+        Assert.Equal(first.SavedTurn, page.Turns[0].TurnId);
+        Assert.Equal(second.SavedTurn, page.Turns[1].TurnId);
+        Assert.All(page.Turns, static t =>
+        {
+            Assert.Equal(TurnOutcome.EndTurn, t.Outcome);
+            Assert.Equal(t.Seq, t.EndedSeq);
+            ConversationAnswerBody answer = Assert.Single(t.Answers);
+            Assert.Equal(0, answer.InputTokens + answer.OutputTokens);
+            Assert.Single(answer.Images!);
+        });
+        ConversationImageBody image = Assert.Single(Assert.Single(page.Turns[1].Answers).Images!);
+        Assert.Equal("image/png", image.MediaType);
+        Assert.Equal((512, 512), (image.Width, image.Height));
+        var read = new ImageReadBody(session.SessionId, image.Digest!.Value, 256, WithFile: true);
+        ImageReadResultBody bytes = await back.CallAsync<ImageReadBody, ImageReadResultBody>(ImageMethods.Read, read);
+        Assert.Equal(second.Png.ToArray(), Convert.FromBase64String(bytes.File!));
+        var events = await bench.EventsAsync();
+        Assert.Equal([false, true], events.OfType<SessionImageCreated>().Select(static i => i.Edited));
+        Assert.Empty(events.OfType<TurnModelRequested>());
+        Assert.Empty(events.OfType<ContextRecorded>());
+        Assert.Equal(2, _server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task An_image_can_be_stopped_and_a_second_send_cannot_queue_or_leave_a_phantom_entry()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _server.Answer(FixtureAnswer.Text(200, "{}") with
+        {
+            BeforeChunk = (_, stop) =>
+            {
+                started.TrySetResult();
+                return release.Task.WaitAsync(stop);
+            },
+        });
+        await using HostBench bench = await LocalAsync();
+        TestClient owner = await bench.ConnectAsync();
+        SessionInfoBody session = await NewChatAsync(owner);
+        var request = new ImageRenderBody(ImageStudio.Local, "Overcast sky", 512, 512, Port: _server.Port) { SessionId = session.SessionId };
+        Task<ImageCanvasBody> draw = SendAsync(owner, request);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            HostCallException busy = await Assert.ThrowsAsync<HostCallException>(() => SendAsync(owner, request));
+            Assert.Equal(ErrorCodes.SessionNotActive.Value, busy.Code);
+            TurnStopResultBody stopped = await owner.CallAsync<SessionRefBody, TurnStopResultBody>(UiMethods.TurnStop, new SessionRefBody(session.SessionId));
+            Assert.True(stopped.Stopped);
+            HostCallException cancelled = await Assert.ThrowsAsync<HostCallException>(() => draw);
+            Assert.Equal(ErrorCodes.ToolCancelled.Value, cancelled.Code);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        Assert.Single(_server.Requests);
+        Assert.Empty((await ReadAsync(owner, session)).Turns);
+        Assert.Empty((await bench.EventsAsync()).OfType<SessionImageCreated>());
+        Assert.NotEqual(true, Assert.Single((await owner.CallAsync<EmptyBody, SessionListBody>(UiMethods.SessionList, new EmptyBody())).Sessions).Busy);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Closed_and_deleted_chats_make_no_provider_request(bool deleted)
+    {
+        await using HostBench bench = await LocalAsync();
+        TestClient owner = await bench.ConnectAsync();
+        SessionInfoBody session = await NewChatAsync(owner);
+        var reference = new SessionRefBody(session.SessionId);
+        if (deleted)
+        {
+            await owner.CallAsync<SessionRefBody, SessionDeleteResultBody>(SessionMethods.Delete, reference);
+        }
+        else
+        {
+            await owner.CallAsync<SessionRefBody, EmptyBody>(UiMethods.SessionClose, reference);
+        }
+
+        var request = new ImageRenderBody(ImageStudio.Local, "A waterfall", 512, 512, Port: _server.Port) { SessionId = session.SessionId };
+        HostCallException error = await Assert.ThrowsAsync<HostCallException>(() => SendAsync(owner, request));
+        Assert.Equal(deleted ? ErrorCodes.EntityNotFound.Value : ErrorCodes.SessionNotActive.Value, error.Code);
+        Assert.Empty(_server.Requests);
+    }
+
+    private Task<HostBench> LocalAsync() => HostBench.StartAsync(providers: new ProviderComposition(
+        ProviderProfile.LocalDefault, new ScriptedResolver(), new ProviderConnector(), new InMemoryVault(Redactor.Shared), [_server.Origin]));
+
+    private static Task<SessionInfoBody> NewChatAsync(TestClient owner) =>
+        owner.CallAsync<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, new SessionCreateBody());
+
+    private static Task<ConversationBody> ReadAsync(TestClient owner, SessionInfoBody session) =>
+        owner.CallAsync<ConversationReadBody, ConversationBody>(UiMethods.ConversationRead, new ConversationReadBody(session.SessionId, 10));
 
     [Fact]
     public async Task Cloud_edits_require_fresh_consent_and_the_host_injects_only_the_OpenAI_key()

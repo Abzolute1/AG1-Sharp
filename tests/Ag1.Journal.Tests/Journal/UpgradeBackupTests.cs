@@ -18,6 +18,7 @@ public sealed class UpgradeBackupTests
     [Theory]
     [InlineData(9)]
     [InlineData(18)]
+    [InlineData(19)]
     public async Task A_writer_copies_the_journal_before_it_upgrades_the_schema(int previous)
     {
         using TempJournal journal = TempJournal.Create();
@@ -33,10 +34,12 @@ public sealed class UpgradeBackupTests
         }
         else
         {
-            // Version 18 has the same tables as 19. The difference is the form of a usage event.
+            // Versions 18 to 20 share their tables. A new event format also requires a backup.
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = journal.Paths.Database, Pooling = false }.ToString());
             await connection.OpenAsync(Ct);
-            using var command = new SqliteCommand("PRAGMA user_version = 18; UPDATE meta SET value = '18' WHERE key = 'schema_version';", connection);
+            using var command = previous == 19
+                ? new SqliteCommand("PRAGMA user_version = 19; UPDATE meta SET value = '19' WHERE key = 'schema_version';", connection)
+                : new SqliteCommand("PRAGMA user_version = 18; UPDATE meta SET value = '18' WHERE key = 'schema_version';", connection);
             await command.ExecuteNonQueryAsync(Ct);
         }
 
@@ -58,9 +61,9 @@ public sealed class UpgradeBackupTests
         }
 
         string copy = Assert.Single(Directory.GetFiles(journal.Paths.Backups));
-        Assert.Matches(@"journal-\d{8}T\d{13}Z-v(9|18)\.db$", copy);
+        Assert.Matches(@"journal-\d{8}T\d{13}Z-v(9|18|19)\.db$", copy);
         Assert.EndsWith(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-v{previous}.db"), copy, StringComparison.Ordinal);
-        Assert.Equal(new JournalUpgrade(previous, 19, copy), upgrade);
+        Assert.Equal(new JournalUpgrade(previous, 20, copy), upgrade);
         Assert.Null(unchanged);
         Assert.Equal((long)previous, UserVersion(copy));
         Assert.Equal(head.Seq.Value, LastSeq(copy));

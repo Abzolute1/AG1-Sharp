@@ -5,6 +5,7 @@
   <!-- The first screen with no model at all (2026-12-03): one calm column in the middle of the window, a title, one sentence, and the
        two ways to get a model, each a quiet row with its icon, its name and one line of what it means. Nothing else. -->
   <Grid Background="{StaticResource Ag1BackgroundBrush}" AutomationProperties.AutomationId="firstrun" AutomationProperties.Name="Choose a model to start">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center" IsTabStop="False">
     <StackPanel MaxWidth="440" Padding="32,32,32,32" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
       <TextBlock Style="{StaticResource Ag1TextDisplay}" Text="Choose a model to start" />
       <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Text="AG1 Sharp talks to a model you pick. Use one from a provider with your own key, or one that runs on this PC." TextWrapping="Wrap" Margin="0,0,0,16" />
@@ -38,6 +39,10 @@
           <FontIcon Grid.Column="2" FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="11" Foreground="{StaticResource Ag1SubtleForegroundBrush}" VerticalAlignment="Center" />
         </Grid>
       </Button>
+      <Button x:Name="ImageChoice" Style="{StaticResource Ag1QuietButton}" HorizontalAlignment="Center" Margin="0,8,0,0"
+              AutomationProperties.AutomationId="firstrun.images" AutomationProperties.Name="Create an image without a chat model"
+              Content="Create an image" />
     </StackPanel>
+    </ScrollViewer>
   </Grid>
 </UserControl>

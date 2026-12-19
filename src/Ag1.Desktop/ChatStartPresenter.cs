@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Ag1.Contracts.Ipc;
+using Ag1.Desktop.Presentation.Conversation;
 using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.Presentation.Shell;
 using Ag1.Desktop.Views;
@@ -19,6 +20,8 @@ internal sealed class ChatStartPresenter
     private readonly Navigation _nav;
     private readonly ChatStartView _view;
     private readonly ComposerControls _controls;
+    private readonly ShellChatOpening _opening;
+    private readonly ComposerView _composer;
     private readonly StartFolderPicker _folders;
     private HostSetupBody? _setup;
     private string? _workspaceId;
@@ -27,10 +30,18 @@ internal sealed class ChatStartPresenter
     {
         _preferences = preferences;
         (_shell, _nav, _view) = (shell, nav, view);
-        Start = new ChatStart(new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences)), ui, Greeting.FileIn(SingleInstance.DataDirectory()), Clock(), history: GreetingHistory.Load(GreetingHistory.FileIn(SingleInstance.DataDirectory())));
-        _controls = new ComposerControls(shell, view.PickerParts, nav.Show);
+        _composer = composer;
+        _opening = new ShellChatOpening(shell, _ => NewSessions.ChosenFolderAsync(shell, preferences));
+        Start = new ChatStart(_opening, ui, Greeting.FileIn(SingleInstance.DataDirectory()), Clock(), history: GreetingHistory.Load(GreetingHistory.FileIn(SingleInstance.DataDirectory())));
+        _controls = new ComposerControls(shell, view.PickerParts, nav.Show) { CreateImage = Images };
+        view.Images.Chat = OpenImageChatAsync;
+        view.Images.OnChange = () =>
+        {
+            _view.Settle();
+            Settle();
+        };
         _folders = new StartFolderPicker(shell, preferences, commands, Start, view, SelectWorkspace);
-        view.Attach(Start, () => Faults.Run(() => Start.SendAsync(CancellationToken.None)), () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer, () => Faults.Run(() => ImageEditorView.OpenAsync(view, shell)));
+        view.Attach(Start, () => Faults.Run(() => Start.SendAsync(CancellationToken.None)), () => Faults.Run(() => _folders.OpenAsync(view.ProjectPickerAnchor, _workspaceId)), _folders.UseThisComputer, Images);
         shell.PropertyChanged += OnChanged;
         nav.PropertyChanged += OnChanged;
 
@@ -52,7 +63,7 @@ internal sealed class ChatStartPresenter
     /// <summary>Leads to the start, in <paramref name="workspaceId"/>'s folder when given; false when the start is not wanted.</summary>
     internal bool Open(string? workspaceId)
     {
-        if (_setup is null)
+        if (_setup is null && _view.Images.Editor is null)
         {
             return false;
         }
@@ -63,6 +74,39 @@ internal sealed class ChatStartPresenter
         Settle();
         _view.FocusBox();
         return true;
+    }
+
+    /// <summary>The owner may choose an image provider even without a text model.</summary>
+    internal void Images()
+    {
+        if (_shell.State != ConnectionState.Connected || _shell.SelectedSession is not null || Start.IsSending)
+        {
+            return;
+        }
+
+        _view.Images.Begin(_shell, _preferences);
+        _view.FocusBox();
+    }
+
+    private async Task<ConversationViewModel?> OpenImageChatAsync(ImageEditorView editor, CancellationToken token)
+    {
+        if (!ReferenceEquals(_view.Images.Editor, editor) || _shell.SelectedSession is not null || !Start.IsShown)
+        {
+            return null;
+        }
+
+        ConversationViewModel? conversation = await _opening.OpenForImageAsync(Start.WorkspaceId, token).ConfigureAwait(true);
+        if (conversation is null)
+        {
+            throw new InvalidOperationException(_shell.Notice ?? "This chat could not be opened for images.");
+        }
+
+        if (_composer.ImageSessions?.TakeFrom(_view.Images, conversation) != true)
+        {
+            throw new InvalidOperationException("This chat already contains a draft. Your image prompt is still in New chat.");
+        }
+
+        return conversation;
     }
 
     /// <summary>The clock the greeting reads: the system's, or in a debug build the hour <c>AG1S_DESKTOP_START_HOUR</c> names, for the pictures.</summary>
@@ -100,12 +144,12 @@ internal sealed class ChatStartPresenter
 
     private void Settle()
     {
-        bool shown = _setup is not null && _shell.State == ConnectionState.Connected && _shell.SelectedSession is null && _nav.Page.Length == 0;
+        bool shown = (_setup is not null || _view.Images.Editor is not null) && _shell.State == ConnectionState.Connected && _shell.SelectedSession is null && _nav.Page.Length == 0;
         if (shown)
         {
             bool fresh = !Start.IsShown;
             _controls.RefreshModel();
-            Start.Show(_setup!.DefaultModel, _shell.Sessions.Count, _workspaceId, FolderName(_workspaceId), _preferences.VaryGreetings);
+            Start.Show(_setup?.DefaultModel, _shell.Sessions.Count, _workspaceId, FolderName(_workspaceId), _preferences.VaryGreetings);
             _view.Visibility = Visibility.Visible;
             if (fresh)
             {

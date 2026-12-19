@@ -37,6 +37,9 @@ public sealed record SessionListRow(
     bool GoalPaused = false,
     bool GoalAtLimit = false)
 {
+    /// <summary>The first image entry, when it precedes the first text prompt in the title window.</summary>
+    public SessionImageCreated? OpeningImage { get; init; }
+
     /// <summary>How many of a session's first events its title is looked for in.</summary>
     public const int TitleWindow = 256;
 }

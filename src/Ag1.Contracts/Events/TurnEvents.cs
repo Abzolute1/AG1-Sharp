@@ -6,6 +6,12 @@ using Ag1.Domain.Primitives;
 
 namespace Ag1.Contracts.Events;
 
+/// <summary>
+/// A completed owner image request. Only the prompt and the resulting clean PNG are referenced.
+/// The source picture and mask remain outside the journal, and this event contributes no model context.
+/// </summary>
+public sealed record SessionImageCreated(TurnId TurnId, Sha256Digest Prompt, Sha256Digest Image, int Width, int Height, bool Edited) : EventPayload;
+
 // Journal schema 3 (design spec P3.4 contracts 6, 7 and 11): a turn of a session and the model requests it
 // makes. A turn is identified by its id; its session by the stream the events are appended to.
 
