@@ -88,6 +88,35 @@ public sealed class StudioServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task An_incomplete_photo_expires_and_cannot_be_mixed_with_a_second_import()
+    {
+        byte[] photo = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 48, 72);
+        Array.Resize(ref photo, ImageStudio.MaxFileBytes + 1);
+        photo[^1] = 99;
+        int half = photo.Length / 2;
+        var first = new ImagePrepareBody(photo.AsMemory(0, half)) { Transfer = 7 };
+        var last = new ImagePrepareBody(photo.AsMemory(half)) { Transfer = 7 };
+        using var upload = new ImageUpload(_time);
+        Assert.Throws<Ag1Exception>(() => upload.Stage(first with { Transfer = null }));
+        Assert.Throws<Ag1Exception>(() => upload.Stage(last));
+        Assert.Throws<Ag1Exception>(() => upload.Stage(first with { File = new byte[ImageStudio.MaxPartBytes + 1] }));
+        Assert.Throws<Ag1Exception>(() => upload.Complete(new ImagePrepareBody(photo)));
+        upload.Stage(first);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Throws<Ag1Exception>(() => upload.Complete(last));
+
+        upload.Stage(first);
+        upload.Stage(first with { Transfer = 8 });
+        Assert.Throws<Ag1Exception>(() => upload.Complete(last));
+        ImagePrepareBody assembled = upload.Complete(last with { Transfer = 8 });
+        Assert.Null(assembled.Transfer);
+        Assert.True(assembled.File.Span.SequenceEqual(photo));
+        upload.Stage(first);
+        Assert.Throws<Ag1Exception>(() => upload.Complete(last with { File = last.File[2..] }));
+        Assert.Throws<Ag1Exception>(() => upload.Complete(last));
+    }
+
+    [Fact]
     public async Task An_unconfirmed_or_invalid_request_never_reaches_a_provider()
     {
         var fake = new Stub((_, _) => throw new InvalidOperationException());

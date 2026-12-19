@@ -41,4 +41,10 @@ public enum LiveSource
 
     /// <summary><c>turn.activity</c> <c>server-away</c>: the model server on this PC does not answer and the request waits for it.</summary>
     ServerAway,
+
+    /// <summary>An image tool is generating a picture.</summary>
+    CreatingImage,
+
+    /// <summary>An image tool is editing a supplied picture.</summary>
+    EditingImage,
 }

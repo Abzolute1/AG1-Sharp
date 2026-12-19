@@ -270,7 +270,7 @@ public static class UiMethods
     public const string Resync = "resync";
 
     /// <summary>The methods only an owner connection may send.</summary>
-    public static IReadOnlyList<string> OwnerOnly { get; } = [AgentMethods.Set, ApprovalAnswer, WorkspaceGrant, WorkspaceRevoke, PolicySet, HostStop, HostUninstall, GoalReview, GoalResume, GoalContinue, GoalPause, GoalSay, TurnSteer, BudgetResolve, OpUndo, SecretSet, SecretDelete, McpRegister, McpTools, McpToolApprove, McpAdd, McpRemove, McpTest, McpStderr, ModelSet, ModelAdd, ModelRemove, ModelShow, ContextMethods.ModeSet, ProviderList, ProviderSetKey, ProviderRemoveKey, ProviderCheck, ToolchainGrant, ToolchainRevoke, UsageLimitSet, SessionMethods.Delete, SessionMethods.Events, SessionMethods.Attend, SiteIconMethods.Read, WebMethods.SettingsSet, ImageMethods.Read, ImageMethods.Prepare, ImageMethods.Render];
+    public static IReadOnlyList<string> OwnerOnly { get; } = [AgentMethods.Set, ApprovalAnswer, WorkspaceGrant, WorkspaceRevoke, PolicySet, HostStop, HostUninstall, GoalReview, GoalResume, GoalContinue, GoalPause, GoalSay, TurnSteer, BudgetResolve, OpUndo, SecretSet, SecretDelete, McpRegister, McpTools, McpToolApprove, McpAdd, McpRemove, McpTest, McpStderr, ModelSet, ModelAdd, ModelRemove, ModelShow, ContextMethods.ModeSet, ProviderList, ProviderSetKey, ProviderRemoveKey, ProviderCheck, ToolchainGrant, ToolchainRevoke, UsageLimitSet, SessionMethods.Delete, SessionMethods.Events, SessionMethods.Attend, SiteIconMethods.Read, WebMethods.SettingsSet, ImageMethods.Read, ImageMethods.Prepare, ImageMethods.Stage, ImageMethods.Render];
 
     /// <summary>The methods of later phases, answered as unavailable.</summary>
     public static IReadOnlyList<string> NotYetAvailable { get; } = [];

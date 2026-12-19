@@ -61,6 +61,7 @@ public sealed class ChatImageProviderTests : IDisposable
         Assert.Equal(new Usage(21, 7), Assert.Single(events.OfType<Usage>()));
         Assert.Empty(events.OfType<ToolCallStart>());
         Assert.Empty(events.OfType<TextDelta>());
+        Assert.IsType<ImageRendering>(events[^3]);
         Assert.NotEmpty(Assert.Single(events.OfType<ImageOutput>()).Base64);
         Assert.Equal(new Stop(StopReason.EndTurn), events[^1]);
     }
@@ -181,6 +182,7 @@ public sealed class ChatImageProviderTests : IDisposable
         Assert.Equal("Give the cow cloud wings\n\nCow with cloud wings", Assert.Single(local.Prompts));
         Assert.Null(model.Request!.ImageToolForTurn());
         Assert.Null(Assert.Single(model.Request.Messages.OfType<UserMessage>()).Images);
+        Assert.IsType<ImageRendering>(events[0]);
         Assert.Single(events.OfType<ImageOutput>());
     }
 

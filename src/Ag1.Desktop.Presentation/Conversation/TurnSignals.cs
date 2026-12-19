@@ -74,6 +74,12 @@ internal static class TurnSignals
                 turn.Reading = (Math.Clamp(processed, 0, total), total);
                 Heard(turn, LiveSource.Reading, now);
                 break;
+            case TurnActivityStates.CreatingImage:
+                Heard(turn, LiveSource.CreatingImage, now);
+                break;
+            case TurnActivityStates.EditingImage:
+                Heard(turn, LiveSource.EditingImage, now);
+                break;
             case TurnActivityStates.ServerAway:
                 Heard(turn, LiveSource.ServerAway, now);
                 break;

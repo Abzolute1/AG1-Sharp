@@ -39,6 +39,10 @@ internal static class LiveLine
                 return new(LiveSource.Waiting, "Waiting for the model", string.Empty);
             case LiveSource.Reading:
                 return new(LiveSource.Reading, "Reading the conversation", string.Create(CultureInfo.CurrentCulture, $"{turn.Reading.Processed:N0} of {turn.Reading.Total:N0} tokens"));
+            case LiveSource.CreatingImage:
+                return new(LiveSource.CreatingImage, "Creating image", string.Empty);
+            case LiveSource.EditingImage:
+                return new(LiveSource.EditingImage, "Editing image", string.Empty);
             case LiveSource.ServerAway:
                 return new(LiveSource.ServerAway, "The model server on this PC is not answering yet", "waiting for it to start");
         }

@@ -24,7 +24,7 @@ internal sealed class ImageComposer
         Input.TextChanged += (_, _) => Editor?.PromptChanged();
         Input.Paste += (_, args) =>
         {
-            if (Editor is { } editor && Clipboard.GetContent() is { } data && HasImage(data))
+            if (Editor is { } editor && ComposerImages.ClipboardContent() is { } data && ComposerImages.Attaches(data))
             {
                 args.Handled = true;
                 Faults.Run(() => editor.ImportAsync(data));
@@ -33,7 +33,7 @@ internal sealed class ImageComposer
         card.AllowDrop = true;
         card.DragOver += (_, args) =>
         {
-            if (Editor is not null && HasImage(args.DataView))
+            if (Editor is not null && ComposerImages.HasImage(args.DataView))
             {
                 args.Handled = true;
                 args.AcceptedOperation = Input.IsReadOnly ? DataPackageOperation.None : DataPackageOperation.Copy;
@@ -42,7 +42,7 @@ internal sealed class ImageComposer
         };
         card.Drop += (_, args) =>
         {
-            if (Editor is { } editor && HasImage(args.DataView))
+            if (Editor is { } editor && ComposerImages.HasImage(args.DataView))
             {
                 args.Handled = true;
                 DataPackageView data = args.DataView;
@@ -69,9 +69,6 @@ internal sealed class ImageComposer
             }
         });
     }
-
-    private static bool HasImage(DataPackageView data) => data.Contains(StandardDataFormats.StorageItems)
-        || data.Contains("PNG") || data.Contains(StandardDataFormats.Bitmap);
 
     public TextBox Input { get; }
     public ImageEditorView? Editor { get; private set; }

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Ag1.Desktop.Presentation.Conversation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -76,19 +77,16 @@ internal sealed class ComposerAttachments(ComposerView view, ItemsControl filesV
             return;
         }
 
-        Windows.ApplicationModel.DataTransfer.DataPackageView data = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+        if (ComposerImages.ClipboardContent() is not { } data)
+        {
+            return;
+        }
+
         ConversationViewModel? origin = Context?.Shell.Conversation;
         if (ComposerImages.Attaches(data))
         {
             args.Handled = true;
-            Faults.Run(async () =>
-            {
-                IReadOnlyList<string> paths = await ComposerImages.PathsAsync(data, TimeProvider.System).ConfigureAwait(true);
-                if (origin is not null && ReferenceEquals(origin, Context?.Shell.Conversation))
-                {
-                    await AttachPathsAsync(paths).ConfigureAwait(true);
-                }
-            });
+            Faults.Run(() => PasteFilesAsync(data, origin));
             return;
         }
 
@@ -117,10 +115,35 @@ internal sealed class ComposerAttachments(ComposerView view, ItemsControl filesV
         }
     }
 
+    private async Task PasteFilesAsync(Windows.ApplicationModel.DataTransfer.DataPackageView data, ConversationViewModel? origin)
+    {
+        try
+        {
+            IReadOnlyList<string> paths = await ComposerImages.PathsAsync(data, TimeProvider.System).ConfigureAwait(true);
+            if (origin is not null && ReferenceEquals(origin, Context?.Shell.Conversation) && view.ImageSessions?.Editing != true)
+            {
+                await AttachPathsAsync(paths).ConfigureAwait(true);
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or COMException or ArgumentException or NotSupportedException)
+        {
+            if (origin is not null && ReferenceEquals(origin, Context?.Shell.Conversation))
+            {
+                origin.Attachments.Refuse(error is InvalidDataException
+                    ? "Choose an image up to 20 MB."
+                    : "AG1 couldn’t read the clipboard. Try attaching a file from your PC.");
+            }
+        }
+    }
+
     /// <summary>Ctrl+Shift+V: the clipboard's words into the input as they are, however long (row D-P8-120).</summary>
     internal async Task PastePlainAsync()
     {
-        Windows.ApplicationModel.DataTransfer.DataPackageView data = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+        if (ComposerImages.ClipboardContent() is not { } data)
+        {
+            return;
+        }
+
         if (data.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text))
         {
             PasteInto(Context?.Shell.Conversation, await data.GetTextAsync(), plain: true);

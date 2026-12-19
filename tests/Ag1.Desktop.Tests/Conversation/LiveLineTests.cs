@@ -76,6 +76,24 @@ public sealed class LiveLineTests
         Assert.Equal(LiveSource.ServerAway, line.Source);
     }
 
+    [Theory]
+    [InlineData(TurnActivityStates.CreatingImage, "Creating image")]
+    [InlineData(TurnActivityStates.EditingImage, "Editing image")]
+    public void A_long_image_request_keeps_its_label_without_claiming_the_model_is_stalled(string activity, string label)
+    {
+        var time = new FakeTimeProvider();
+        var transcript = new TranscriptViewModel(time);
+        transcript.Apply([Open()]);
+        StatusBlock line = Line(transcript);
+        transcript.Activity(Id, activity, string.Empty, 0, 0, null);
+        Assert.Equal(label, line.AutomationName);
+        time.Advance(TimeSpan.FromMinutes(6));
+        line.Tick(time.GetUtcNow());
+        Assert.Equal(label, line.Text);
+        transcript.Activity(Id, TurnActivityStates.Waiting, string.Empty, 0, 0, null);
+        Assert.Equal(LiveSource.Waiting, line.Source);
+    }
+
     [Fact]
     public void After_fifteen_seconds_without_output_the_line_says_it_waits_and_for_how_long_and_goes_back_when_output_resumes()
     {
@@ -146,6 +164,8 @@ public sealed class LiveLineTests
         // The server on this PC reads a long prompt, or is away (D-P8-74).
         Then(() => transcript.Activity(Id, TurnActivityStates.Reading, string.Empty, 0, 0, null, 2_048, 8_192));
         Then(() => transcript.Activity(Id, TurnActivityStates.ServerAway, string.Empty, 0, 0, null));
+        Then(() => transcript.Activity(Id, TurnActivityStates.CreatingImage, string.Empty, 0, 0, null));
+        Then(() => transcript.Activity(Id, TurnActivityStates.EditingImage, string.Empty, 0, 0, null));
 
         Assert.Equal(
             [
@@ -165,6 +185,8 @@ public sealed class LiveLineTests
                 (LiveSource.Drafting, "Writing b.html · 2 KB"),
                 (LiveSource.Reading, "Reading the conversation · 2,048 of 8,192 tokens"),
                 (LiveSource.ServerAway, "The model server on this PC is not answering yet · waiting for it to start"),
+                (LiveSource.CreatingImage, "Creating image"),
+                (LiveSource.EditingImage, "Editing image"),
             ],
             seen);
         Assert.Equal(Enum.GetValues<LiveSource>().Order(), seen.Select(static said => said.Source).Distinct().Order());

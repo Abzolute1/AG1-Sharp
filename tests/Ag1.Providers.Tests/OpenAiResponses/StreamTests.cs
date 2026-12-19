@@ -196,7 +196,8 @@ public sealed class StreamTests
         (List<ModelEvent> events, int ignored) = await ReadAsync(body);
 
         Assert.Equal(
-            [new ImageOutput("image/webp", "UklGRg=="), new ImageOutput("image/png", "iVBORw0KGgo="), new TextDelta("Two pictures."), new Usage(12, 3), new Stop(StopReason.EndTurn)],
+            [new ImageRendering(), new ImageOutput("image/webp", "UklGRg=="), new ImageRendering(), new ImageOutput("image/png", "iVBORw0KGgo="),
+                new TextDelta("Two pictures."), new Usage(12, 3), new Stop(StopReason.EndTurn)],
             events);
         Assert.Equal(0, ignored);
     }
@@ -222,6 +223,7 @@ public sealed class StreamTests
             received.Add(item);
         }
 
+        Assert.Single(received.OfType<ImageRendering>());
         Assert.Equal(base64, Assert.Single(received.OfType<ImageOutput>()).Base64);
         Assert.Equal(new Stop(StopReason.EndTurn), received[^1]);
     }

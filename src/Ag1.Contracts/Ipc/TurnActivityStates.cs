@@ -6,6 +6,12 @@ public static class TurnActivityStates
     /// <summary>A request was sent to the model and nothing of its answer has arrived yet.</summary>
     public const string Waiting = "waiting";
 
+    /// <summary>Generating a picture without a reference.</summary>
+    public const string CreatingImage = "creating-image";
+
+    /// <summary>Editing a picture using a verified reference.</summary>
+    public const string EditingImage = "editing-image";
+
     /// <summary>The model is writing a tool call's arguments.</summary>
     public const string Drafting = "drafting";
 

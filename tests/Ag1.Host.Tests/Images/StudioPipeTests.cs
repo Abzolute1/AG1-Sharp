@@ -209,6 +209,34 @@ public sealed class StudioPipeTests : IAsyncDisposable
         Assert.Empty(_server.Requests);
     }
 
+    [Fact]
+    public async Task A_twenty_megabyte_photo_is_prepared_once_and_only_on_its_original_owner_pipe()
+    {
+        byte[] photo = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
+        Array.Resize(ref photo, ImageStudio.MaxImportBytes);
+        "strip-this-marker"u8.CopyTo(photo.AsSpan(photo.Length - 32));
+        var first = new ImagePrepareBody(photo.AsMemory(0, ImageStudio.MaxPartBytes)) { Transfer = 7 };
+        var last = new ImagePrepareBody(photo.AsMemory(ImageStudio.MaxPartBytes)) { Transfer = 7 };
+        await using HostBench bench = await HostBench.StartAsync();
+        TestClient window = await bench.ConnectAsync();
+        TestClient another = await bench.ConnectAsync();
+        await using TestClient script = await TestClient.ConnectAsync(bench.Options.PipeName, IpcProtocol.AutomationRole);
+
+        HostCallException blocked = await Assert.ThrowsAsync<HostCallException>(() =>
+            script.CallAsync<ImagePrepareBody, EmptyBody>(ImageMethods.Stage, first));
+        Assert.Equal(ErrorCodes.RoleNotPermitted.Value, blocked.Code);
+        await window.CallAsync<ImagePrepareBody, EmptyBody>(ImageMethods.Stage, first);
+        HostCallException other = await Assert.ThrowsAsync<HostCallException>(() =>
+            another.CallAsync<ImagePrepareBody, ImageCanvasBody>(ImageMethods.Prepare, last));
+        Assert.Equal(ErrorCodes.PreconditionViolated.Value, other.Code);
+        ImageCanvasBody result = await window.CallAsync<ImagePrepareBody, ImageCanvasBody>(ImageMethods.Prepare, last);
+        Assert.Equal((512, 512), (result.Width, result.Height));
+        Assert.Equal(-1, result.Png.Span.IndexOf("strip-this-marker"u8));
+        await Assert.ThrowsAsync<HostCallException>(() =>
+            window.CallAsync<ImagePrepareBody, ImageCanvasBody>(ImageMethods.Prepare, last));
+        Assert.Empty(_server.Requests);
+    }
+
     private Task<HostBench> LocalAsync() => HostBench.StartAsync(providers: new ProviderComposition(
         ProviderProfile.LocalDefault, new ScriptedResolver(), new ProviderConnector(), new InMemoryVault(Redactor.Shared), [_server.Origin]));
 

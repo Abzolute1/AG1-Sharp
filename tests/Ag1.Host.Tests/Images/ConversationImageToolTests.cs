@@ -133,6 +133,38 @@ public sealed class ConversationImageToolTests
         Assert.Equal(original, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task A_tool_reports_its_real_operation_and_a_request_for_words_never_signals_a_render()
+    {
+        await using var server = new FixtureServer();
+        byte[] output = await ImageSamples.EncodeAsync(BitmapEncoder.PngEncoderId, 512, 512);
+        server.Respond(call => Answer(call, output));
+        var profile = ProviderProfile.LocalDefault with { BaseUrl = new Uri(server.Origin) };
+        var providers = new ProviderComposition(profile, new ScriptedResolver(), new ProviderConnector(), new EmptyVault(), [server.Origin]);
+        await using HostBench bench = await HostBench.StartAsync(providers: providers);
+        TestClient owner = await bench.ConnectAsync();
+        SessionInfoBody session = await owner.CallAsync<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, new SessionCreateBody());
+        TestClient watcher = await bench.ConnectAsync(IpcProtocol.AutomationRole);
+        await watcher.SubscribeAsync();
+        var permission = new ImageTool(512, 512, server.Port);
+        var make = new PromptSendBody(session.SessionId, Cow) { Images = permission };
+        var first = await owner.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, make);
+        Assert.Equal(TurnOutcome.EndTurn, first.Outcome);
+        var page = await owner.CallAsync<ConversationReadBody, ConversationBody>(UiMethods.ConversationRead, new ConversationReadBody(session.SessionId, 2));
+        var photo = Assert.IsType<ImagePart>(ChatImageSource.From(page.Turns[^1].Answers[^1].Images));
+        var edit = new PromptSendBody(session.SessionId, Arm) { Images = permission with { Source = photo } };
+        var second = await owner.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, edit);
+        Assert.Equal(TurnOutcome.EndTurn, second.Outcome);
+        var write = new PromptSendBody(session.SessionId, Discuss) { Images = permission };
+        var third = await owner.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, write);
+        Assert.Equal(TurnOutcome.EndTurn, third.Outcome);
+        await watcher.WaitForBroadcastAsync<TurnTextBody>(UiMethods.TurnText, static message => message.Text is "Here is a text prompt.");
+        var notices = watcher.EventsOf<TurnActivityBody>(UiMethods.TurnActivity)
+            .Where(static body => body.State is TurnActivityStates.CreatingImage or TurnActivityStates.EditingImage);
+        Assert.Equal([new TurnActivityBody(session.SessionId, first.TurnId, TurnActivityStates.CreatingImage),
+            new TurnActivityBody(session.SessionId, second.TurnId, TurnActivityStates.EditingImage)], notices);
+    }
+
     private static FixtureAnswer Answer(FixtureRequest call, byte[] png)
     {
         if (call.Target is "/sdapi/v1/img2img" or "/sdapi/v1/txt2img")

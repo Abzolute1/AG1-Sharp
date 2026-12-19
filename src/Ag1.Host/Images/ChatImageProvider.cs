@@ -65,6 +65,7 @@ internal sealed class ChatImageProvider(IModelProvider<ModelRequest, ModelEvent>
         if (end.Reason != StopReason.Refusal && !native && answer.Called)
         {
             string prompt = answer.Prompt();
+            yield return new ImageRendering();
             Contracts.Ipc.ImageCanvasBody canvas = await studio.RenderAsync(ChatImageTool.LocalRequest(tool, prompt), cancellationToken).ConfigureAwait(false);
             yield return new ImageOutput("image/png", Convert.ToBase64String(canvas.Png.Span));
             yield return new Stop(StopReason.EndTurn);

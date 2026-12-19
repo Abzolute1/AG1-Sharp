@@ -79,9 +79,9 @@ internal static class EditorFiles
     private static async Task<ImageCanvasBody> PrepareAsync(Stream source, Presentation.Conversation.ImageEditorClient client, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (source.Length is <= 0 or > ImageStudio.MaxFileBytes)
+        if (source.Length is <= 0 or > ImageStudio.MaxImportBytes)
         {
-            throw new IOException("Choose a still image up to 8 MB.");
+            throw new IOException("Choose a still image up to 20 MB.");
         }
 
         byte[] bytes = new byte[checked((int)source.Length)];

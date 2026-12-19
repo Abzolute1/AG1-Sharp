@@ -6,7 +6,13 @@ namespace Ag1.Contracts.Ipc;
 /// <summary>Limits for still images in the editor. The encoded image, preview or selection share a bounded IPC frame.</summary>
 public static class ImageStudio
 {
-    /// <summary>A single chosen local file, or an encoded canvas, in bytes.</summary>
+    /// <summary>A chosen original has the same limit as a photo attached to a chat.</summary>
+    public const int MaxImportBytes = (int)Model.ImageLimits.MaxSourceBytes;
+
+    /// <summary>Half an original still fits a single frame after base64 encoding.</summary>
+    public const int MaxPartBytes = MaxImportBytes / 2;
+
+    /// <summary>Limit for an encoded working canvas, provider result or selection, in bytes.</summary>
     public const int MaxFileBytes = 8 * 1024 * 1024;
 
     /// <summary>Longest side of a canvas, in pixels.</summary>
@@ -29,7 +35,12 @@ public static class ImageStudio
 }
 
 /// <summary>One explicitly selected file, decoded locally. The host receives no path.</summary>
-public sealed record ImagePrepareBody(ReadOnlyMemory<byte> File);
+public sealed record ImagePrepareBody(ReadOnlyMemory<byte> File)
+{
+    /// <summary>For a large original, pairs two halves on the same owner connection. Never sent outside the PC.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Transfer { get; init; }
+}
 
 /// <summary>
 /// A single owner action. Local uses a loopback port and the loaded checkpoint. OpenAI requires its own model ID and

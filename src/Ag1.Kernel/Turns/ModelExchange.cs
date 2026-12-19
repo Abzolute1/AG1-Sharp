@@ -178,6 +178,14 @@ internal sealed class ModelExchange(SessionJournal journal, KernelPorts ports, K
         var loop = new ThinkingLoop();
         await foreach (ModelEvent one in ports.Model.StreamAsync(request, options.Provider, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
         {
+            if (one is ImageRendering)
+            {
+                // Do not persist a progress event. A completed image arrives separately.
+                observer?.OnActivity(journal.Record.SessionId, turn,
+                    request.ImageToolForTurn()?.Source is null ? TurnActivity.CreatingImage : TurnActivity.EditingImage);
+                continue;
+            }
+
             if (one is PromptProgress progress)
             {
                 // How far the server has read the prompt is shown and never stored: the answer is the same without it (D-P8-74).

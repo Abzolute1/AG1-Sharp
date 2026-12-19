@@ -36,7 +36,7 @@ internal sealed class ChatStartPictures(ChatStart start, TextBox input, ImageCom
         };
         input.Paste += (_, args) =>
         {
-            if (images.Editor is null && Clipboard.GetContent() is { } data && ComposerImages.Attaches(data))
+            if (images.Editor is null && ComposerImages.ClipboardContent() is { } data && ComposerImages.Attaches(data))
             {
                 args.Handled = true;
                 Faults.Run(() => ChoosePictureAsync(data));
@@ -44,7 +44,7 @@ internal sealed class ChatStartPictures(ChatStart start, TextBox input, ImageCom
         };
         card.DragOver += (_, args) =>
         {
-            if (images.Editor is null && ComposerImages.Attaches(args.DataView))
+            if (images.Editor is null && ComposerImages.HasImage(args.DataView))
             {
                 args.Handled = true;
                 args.AcceptedOperation = attach.IsEnabled ? DataPackageOperation.Copy : DataPackageOperation.None;
@@ -54,7 +54,7 @@ internal sealed class ChatStartPictures(ChatStart start, TextBox input, ImageCom
         };
         card.Drop += (_, args) =>
         {
-            if (images.Editor is null && ComposerImages.Attaches(args.DataView))
+            if (images.Editor is null && ComposerImages.HasImage(args.DataView))
             {
                 args.Handled = true;
                 var hold = args.GetDeferral();
@@ -131,6 +131,11 @@ internal sealed class ChatStartPictures(ChatStart start, TextBox input, ImageCom
                 start.Picture = picture.Path;
                 start.SetFolderNotice(null);
             }
+        }
+        catch (InvalidDataException)
+        {
+            start.Picture = null;
+            start.SetFolderNotice("Choose one PNG, JPEG, WebP or BMP picture up to 20 MB.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException or ArgumentException or NotSupportedException)
         {

@@ -16,6 +16,9 @@ public static class ImageMethods
     /// <summary>Owner only. Decode a chosen file into a metadata-free editing canvas on this PC.</summary>
     public const string Prepare = "image.prepare";
 
+    /// <summary>Keep the first half of a large local photo until the owner sends the other half.</summary>
+    public const string Stage = "image.stage";
+
     /// <summary>Owner only. Submit one explicitly requested creation or edit to the selected image provider.</summary>
     public const string Render = "image.render";
 }

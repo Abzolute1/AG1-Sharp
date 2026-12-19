@@ -15,13 +15,13 @@ internal sealed record StudioPixels(int Width, int Height, byte[] Data)
     public static async Task<ImageCanvasBody> OpenAsync(ImagePrepareBody request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (StudioPixels image, bool resized) = await FitAsync(request.File).ConfigureAwait(false);
+        (StudioPixels image, bool resized) = await FitAsync(request.File, original: true).ConfigureAwait(false);
         return await image.PreviewAsync(resized, cancellationToken).ConfigureAwait(false);
     }
 
     // A chat photo is a prepared JPEG or PNG. The chat and editor have different upper bounds.
     // Fit the upright pixels once, without first encoding a lossy JPEG a second time.
-    internal static async Task<(StudioPixels Pixels, bool Resized)> FitAsync(ReadOnlyMemory<byte> file)
+    internal static async Task<(StudioPixels Pixels, bool Resized)> FitAsync(ReadOnlyMemory<byte> file, bool original = false)
     {
         bool resized = false;
         StudioPixels image = await DecodeAsync(file.ToArray(), (width, height) =>
@@ -30,13 +30,13 @@ internal sealed record StudioPixels(int Width, int Height, byte[] Data)
                 Math.Sqrt((double)ImageStudio.MaxPixels / ((long)width * height)));
             resized = scale < 1;
             return resized ? (Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale))) : (width, height);
-        }).ConfigureAwait(false);
+        }, original).ConfigureAwait(false);
         return (image, resized);
     }
 
-    public static async Task<StudioPixels> DecodeAsync(byte[]? file, Func<int, int, (int Width, int Height)> fit)
+    public static async Task<StudioPixels> DecodeAsync(byte[]? file, Func<int, int, (int Width, int Height)> fit, bool original = false)
     {
-        if (file is not { Length: > 0 and <= ImageStudio.MaxFileBytes } || ImageBytes.Sniff(file) is null)
+        if (file is not { Length: > 0 } || file.Length > (original ? ImageStudio.MaxImportBytes : ImageStudio.MaxFileBytes) || ImageBytes.Sniff(file) is null)
         {
             throw Invalid();
         }
@@ -93,5 +93,5 @@ internal sealed record StudioPixels(int Width, int Height, byte[] Data)
     }
 
     private static Ag1Exception Invalid() =>
-        new(ErrorCodes.ProviderResponseMalformed, "This image could not be opened at the requested size. Choose a valid still image up to 8 MB.");
+        new(ErrorCodes.ProviderResponseMalformed, "This image could not be opened at the requested size. Choose a valid PNG, JPEG, WebP or BMP picture.");
 }

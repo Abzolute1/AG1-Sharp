@@ -26,6 +26,21 @@ internal static class ComposerImages
     /// <summary>Where pasted pictures are written: the app's own folder under the user's temporary folder.</summary>
     public static string PastedFolder => Path.Combine(Path.GetTempPath(), "AG1 Sharp", "pasted");
 
+    internal static DataPackageView? ClipboardContent()
+    {
+        try
+        {
+            return Clipboard.GetContent();
+        }
+        catch (Exception busy) when (busy is COMException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    internal static bool HasImage(DataPackageView data) => data.Contains(StandardDataFormats.StorageItems)
+        || data.Contains(StandardDataFormats.Bitmap) || data.Contains("PNG");
+
     /// <summary>Whether a paste of <paramref name="data"/> attaches rather than types: files, or a picture with no words beside it.</summary>
     public static bool Attaches(DataPackageView data)
     {
@@ -35,7 +50,7 @@ internal static class ComposerImages
             return false;
         }
 
-        return data.Contains(StandardDataFormats.StorageItems) || data.Contains(StandardDataFormats.Bitmap) || data.Contains("PNG");
+        return HasImage(data);
     }
 
     /// <summary>The paths a paste of <paramref name="data"/> attaches: the files copied, or the picture written as a PNG file.</summary>
@@ -49,28 +64,32 @@ internal static class ComposerImages
             return [.. items.OfType<StorageFile>().Select(static file => file.Path)];
         }
 
-        Directory.CreateDirectory(PastedFolder);
-        RemoveOld(time);
-        string path = FreeName(time.GetLocalNow());
         if (data.Contains("PNG") && await data.GetDataAsync("PNG") is IRandomAccessStream png)
         {
             using (png)
             {
-                await using FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                await png.AsStreamForRead().CopyToAsync(file).ConfigureAwait(true);
+                return [await KeepAsync(png, time).ConfigureAwait(true)];
             }
-
-            return [path];
         }
 
         using var encoded = new InMemoryRandomAccessStream();
         await EncodeBitmapAsync(data, encoded).ConfigureAwait(true);
-        await using (FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        return [await KeepAsync(encoded, time).ConfigureAwait(true)];
+    }
+
+    private static async Task<string> KeepAsync(IRandomAccessStream source, TimeProvider time)
+    {
+        ulong length = source.Size;
+        if (length is 0 or > (ulong)Contracts.Model.ImageLimits.MaxSourceBytes)
         {
-            await encoded.AsStreamForRead().CopyToAsync(file).ConfigureAwait(true);
+            throw new InvalidDataException("Choose an image up to 20 MB.");
         }
 
-        return [path];
+        source.Seek(0);
+        using Stream input = source.AsStreamForRead();
+        var bytes = new byte[(int)length];
+        await input.ReadExactlyAsync(bytes).ConfigureAwait(true);
+        return await StageAsync(bytes, time, CancellationToken.None).ConfigureAwait(true);
     }
 
     internal static async Task EncodeBitmapAsync(DataPackageView data, IRandomAccessStream encoded)

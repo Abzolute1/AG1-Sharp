@@ -65,7 +65,7 @@ internal static class ResponseReader
                 case Usage usage:
                     used = Add(used, usage);
                     break;
-                case Timing or PromptProgress:
+                case Timing or PromptProgress or ImageRendering:
                     // The server's speed and how far it read the prompt, for display; the answer is the same without them (C18, D-P8-74).
                     break;
                 case AnswerImage or ImageOutput:

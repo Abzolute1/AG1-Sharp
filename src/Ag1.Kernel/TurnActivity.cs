@@ -22,6 +22,12 @@ public sealed record TurnActivity(string State, string Tool = "", int Call = 0, 
     /// <summary>A request was sent to the model and nothing of its answer has arrived yet.</summary>
     public static TurnActivity Waiting { get; } = new(TurnActivityStates.Waiting);
 
+    /// <summary>An image tool is generating a new picture.</summary>
+    public static TurnActivity CreatingImage { get; } = new(TurnActivityStates.CreatingImage);
+
+    /// <summary>An image tool is editing an existing picture.</summary>
+    public static TurnActivity EditingImage { get; } = new(TurnActivityStates.EditingImage);
+
     /// <summary>The model server on this PC does not answer; the request waits for it (D-P8-74).</summary>
     public static TurnActivity ServerAway { get; } = new(TurnActivityStates.ServerAway);
 

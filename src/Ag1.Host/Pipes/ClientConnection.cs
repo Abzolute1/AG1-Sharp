@@ -48,6 +48,8 @@ internal sealed class ClientConnection : IAsyncDisposable
     /// <summary>The role the Host gave this connection.</summary>
     public string Role { get; }
 
+    internal Images.ImageUpload ImageUpload { get; } = new(TimeProvider.System);
+
     /// <summary>When the client asked for the owner role and did not get it: which condition failed (revision 19).</summary>
     public string? RoleReason { get; }
 
@@ -170,6 +172,7 @@ internal sealed class ClientConnection : IAsyncDisposable
         }
         finally
         {
+            ImageUpload.Dispose();
             await _channel.DisposeAsync().ConfigureAwait(false);
             _closing.Dispose();
         }

@@ -43,6 +43,7 @@ public enum StopReason
 [JsonDerivedType(typeof(Timing), "timing")]
 [JsonDerivedType(typeof(RequestSent), "request-sent")]
 [JsonDerivedType(typeof(PromptProgress), "prompt-progress")]
+[JsonDerivedType(typeof(ImageRendering), "image-rendering")]
 [JsonDerivedType(typeof(AnswerImage), "answer-image")]
 [JsonDerivedType(typeof(ImageOutput), "image-output")]
 public abstract record ModelEvent
@@ -147,6 +148,9 @@ public sealed record RequestSent(string BodySha256, long BodyBytes) : ModelEvent
 /// <param name="Total">The prompt's tokens.</param>
 /// <param name="Cached">The tokens the server took from its cache instead of reading them.</param>
 public sealed record PromptProgress(int Processed, int Total, int Cached) : ModelEvent;
+
+/// <summary>The image tool has started. A live status only, with no picture, prompt or estimate.</summary>
+public sealed record ImageRendering : ModelEvent;
 
 /// <summary>
 /// A picture shown with the answer (images out of 2026-12-05, row D-P8-110): the Host took it into the blob store when the answer was

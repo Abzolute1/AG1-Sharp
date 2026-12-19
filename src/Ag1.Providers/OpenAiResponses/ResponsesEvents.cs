@@ -253,6 +253,7 @@ internal sealed class ResponsesEvents : IEventMapper
                 break;
             case "image_generation_call":
                 _items[index] = new Item(Kind.Image, Text(item, "id") ?? string.Empty, string.Empty);
+                output.Add(new ImageRendering());
                 break;
             case "message":
                 _items[index] = new Item(Kind.Other, string.Empty, string.Empty);
