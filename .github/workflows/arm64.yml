@@ -6,11 +6,10 @@ on:
   workflow_dispatch:
   push:
     branches: ['release/**']
-    paths:
-      - '.github/workflows/arm64.yml'
-      - 'tests/NativeTestRuntime.props'
-      - 'tests/*Binary.proj'
-      - 'tests/*Binary.targets'
+
+concurrency:
+  group: arm64-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

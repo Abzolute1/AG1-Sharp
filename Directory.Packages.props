@@ -5,9 +5,9 @@
   </PropertyGroup>
 
   <ItemGroup Label="Runtime">
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="[10.0.15]" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.15]" />
-    <PackageVersion Include="System.CommandLine" Version="[2.0.15]" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="[10.0.16]" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.16]" />
+    <PackageVersion Include="System.CommandLine" Version="[2.0.16]" />
   </ItemGroup>
 
   <ItemGroup Label="Desktop (design spec §3.2, probe FE-9; plan revision 70)">
@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Analyzer authoring">
-    <!-- Must stay at or below the SDK's compiler (Roslyn 5.9.0 in SDK 10.0.402); 5.0.0 loads on every .NET 10 SDK. -->
+    <!-- Must stay at or below the SDK's compiler (see global.json); 5.0.0 loads on every .NET 10 SDK. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="[5.0.0]" />
   </ItemGroup>
 

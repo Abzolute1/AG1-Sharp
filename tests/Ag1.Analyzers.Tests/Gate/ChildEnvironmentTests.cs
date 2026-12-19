@@ -29,7 +29,31 @@ public sealed class ChildEnvironmentTests
         Assert.Equal(@"C:\Windows", child["SystemRoot"]);
     }
 
+    [Fact]
+    public void Git_overrides_are_dropped_as_a_group_including_values_and_the_callers_working_tree()
+    {
+        var parent = new Dictionary<string, string>(Parent, StringComparer.OrdinalIgnoreCase)
+        {
+            ["GIT_CONFIG_COUNT"] = "1",
+            ["GIT_CONFIG_KEY_0"] = "extraHeader",
+            ["git_config_value_0"] = "value-that-must-not-leak",
+            ["GIT_CONFIG_PARAMETERS"] = "value-that-must-not-leak",
+            ["GIT_DIR"] = "personal",
+            ["GIT_WORK_TREE"] = "personal",
+            ["GH_CONFIG_DIR"] = "personal",
+            ["GIT_TERMINAL_PROMPT"] = "1",
+        };
+        Dictionary<string, string> child = ChildEnvironment.Build(parent, @"C:\repo");
+        Assert.DoesNotContain(child.Keys, static name => name.StartsWith("GIT_CONFIG_", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(child.Values, static value => value.Contains("must-not-leak", StringComparison.Ordinal));
+        Assert.DoesNotContain("personal", child.Values, StringComparer.Ordinal);
+        Assert.Equal("0", child["GIT_TERMINAL_PROMPT"]);
+        Assert.Equal("Never", child["GCM_INTERACTIVE"]);
+    }
+
     [Theory]
+    [InlineData("MY_CREDENTIAL", true)]
+    [InlineData("DbConnectionString", true)]
     [InlineData("API_KEY", true)]
     [InlineData("apikey", true)]
     [InlineData("MyToken", true)]

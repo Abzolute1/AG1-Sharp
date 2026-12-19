@@ -16,7 +16,7 @@ internal static class ChildEnvironment
     /// <summary>NuGet's HTTP cache for gate steps, relative to the repository root. No step can fill it.</summary>
     public const string HttpCache = "artifacts/offline-http-cache";
 
-    private static readonly string[] SecretMarkers = ["KEY", "TOKEN", "SECRET", "PASSWORD"];
+    private static readonly string[] SecretMarkers = ["KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "CONNECTIONSTRING"];
 
     /// <summary>Returns the environment for a child process derived from <paramref name="parent"/>.</summary>
     /// <param name="parent">The gate's own environment.</param>
@@ -26,12 +26,17 @@ internal static class ChildEnvironment
         var child = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (KeyValuePair<string, string> variable in parent)
         {
-            if (!LooksLikeSecret(variable.Key))
+            // Git configuration travels as a count and indexed key/value pairs. Filtering only KEY
+            // leaves both the values and an invalid count in every Git process started by a test.
+            if (!LooksLikeSecret(variable.Key) && !variable.Key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)
+                && !variable.Key.StartsWith("GH_", StringComparison.OrdinalIgnoreCase))
             {
                 child[variable.Key] = variable.Value;
             }
         }
 
+        child["GIT_TERMINAL_PROMPT"] = "0";
+        child["GCM_INTERACTIVE"] = "Never";
         child["AG1S_OFFLINE"] = "1";
         child["AG1S_GATE_RUN"] = "1";
         child["DOTNET_NOLOGO"] = "1";
@@ -61,7 +66,7 @@ internal static class ChildEnvironment
         return child;
     }
 
-    /// <summary>Whether a variable name contains KEY, TOKEN, SECRET or PASSWORD in any casing.</summary>
+    /// <summary>Whether a variable name contains a secret marker in any casing.</summary>
     public static bool LooksLikeSecret(string name) =>
         SecretMarkers.Any(marker => name.Contains(marker, StringComparison.OrdinalIgnoreCase));
 

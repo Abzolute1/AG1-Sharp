@@ -247,6 +247,9 @@ internal sealed class PhaseRegistry
     /// </summary>
     private static GateStep[] PhaseEight() =>
     [
+        new TestStep("G5", "Ag1.Setup.Tests", "Ag1.Setup.Tests", coverage: true),
+        new TestStep("G5", "Ag1.Setup.Bundle.Tests", "Ag1.Setup.Bundle.Tests", coverage: true),
+        new TestStep("G5", "Ag1.Setup.UiTests", "Ag1.Setup.UiTests", coverage: false),
         new InstallStep(),
         new ExamStep(),
         new DocumentationStep(),

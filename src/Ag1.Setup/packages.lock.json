@@ -58,7 +58,7 @@
       "ag1.contracts": {
         "type": "Project",
         "dependencies": {
-          "Ag1.Domain": "[0.1.0, )"
+          "Ag1.Domain": "[0.1.1, )"
         }
       },
       "ag1.domain": {

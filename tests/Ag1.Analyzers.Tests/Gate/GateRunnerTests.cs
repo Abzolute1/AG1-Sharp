@@ -261,15 +261,18 @@ public sealed class GateRunnerTests
         IReadOnlyList<GateStep> seven = PhaseRegistry.CreateDefault().StepsFor("P7");
         IReadOnlyList<GateStep> eight = PhaseRegistry.CreateDefault().StepsFor("P8");
 
-        // Plan revisions 125, 126 and 130, H4, H6 and H9: P7's 43 phase steps, the install test before the exam that cites it,
+        // Run the setup, bundle and UI suites before the install test and the exam that cites it,
         // the exam, the documentation, the release package (release only), then the three closing steps.
-        Assert.Equal(50, eight.Count);
+        Assert.Equal(53, eight.Count);
         Assert.Equal(seven.Take(43).Select(static step => step.Title), eight.Take(43).Select(static step => step.Title), StringComparer.Ordinal);
-        Assert.Equal(("G15", "install and uninstall in an isolated profile", false), (eight[43].Id, eight[43].Title, eight[43].ReleaseOnly));
-        Assert.Equal(("G12", "product acceptance exam", false), (eight[44].Id, eight[44].Title, eight[44].ReleaseOnly));
-        Assert.Equal(("G14", "documentation truthfulness", false), (eight[45].Id, eight[45].Title, eight[45].ReleaseOnly));
-        Assert.Equal(("G13", "release package", true), (eight[46].Id, eight[46].Title, eight[46].ReleaseOnly));
-        Assert.Equal(["G8", "G9", "G10"], eight.Skip(47).Select(static step => step.Id), StringComparer.Ordinal);
+        Assert.Equal(
+            ["tests Ag1.Setup.Tests", "tests Ag1.Setup.Bundle.Tests", "tests Ag1.Setup.UiTests"],
+            eight.Skip(43).Take(3).Select(static step => step.Title), StringComparer.Ordinal);
+        Assert.Equal(("G15", "install and uninstall in an isolated profile", false), (eight[46].Id, eight[46].Title, eight[46].ReleaseOnly));
+        Assert.Equal(("G12", "product acceptance exam", false), (eight[47].Id, eight[47].Title, eight[47].ReleaseOnly));
+        Assert.Equal(("G14", "documentation truthfulness", false), (eight[48].Id, eight[48].Title, eight[48].ReleaseOnly));
+        Assert.Equal(("G13", "release package", true), (eight[49].Id, eight[49].Title, eight[49].ReleaseOnly));
+        Assert.Equal(["G8", "G9", "G10"], eight.Skip(50).Select(static step => step.Id), StringComparer.Ordinal);
     }
 
     [Fact]

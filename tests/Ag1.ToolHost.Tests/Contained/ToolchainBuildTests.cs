@@ -30,7 +30,7 @@ public sealed class ToolchainBuildTests
         FixtureSolution.Write(grant.RootPath);
         string cache = fixture.NewDirectory("nuget-packages");
         bool cached = await FixtureSolution.FillCacheAsync(grant.RootPath, cache);
-        bool inMachineCache = Directory.Exists(Path.Combine(FixtureSolution.MachineCache, "xunit.v3", "4.0.3")) && Directory.Exists(Path.Combine(FixtureSolution.MachineCache, "system.commandline", "2.0.15"));
+        bool inMachineCache = Directory.Exists(Path.Combine(FixtureSolution.MachineCache, "xunit.v3", "4.0.3")) && Directory.Exists(Path.Combine(FixtureSolution.MachineCache, "system.commandline", "2.0.16"));
         Assert.True(cached == inMachineCache, $"The machine's cache {(inMachineCache ? "holds" : "lacks")} the packages, yet filling the granted folder from it {(cached ? "succeeded" : "failed")}.");
         string sdkBefore = DirectoryAcl.ReadSddl(FixtureSolution.Sdk);
 

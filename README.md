@@ -24,7 +24,7 @@ Use it only with projects and tools you trust. [Read about access levels](docs/u
 
 To build from source you also need:
 
-- .NET SDK 10.0.402 or a later 10.0.4xx
+- .NET SDK 10.0.405, as pinned in `global.json` to match the locked build tools
 - Visual Studio 2022 Build Tools with the C++ x64 tools (needed to link Native AOT executables)
 
 ## Install

@@ -30,7 +30,7 @@ internal static class FixtureSolution
         Put(root, @"Calc\Calc.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
-              <ItemGroup><PackageReference Include="System.CommandLine" Version="2.0.15" /></ItemGroup>
+              <ItemGroup><PackageReference Include="System.CommandLine" Version="2.0.16" /></ItemGroup>
             </Project>
             """);
         Put(root, @"Calc\Adder.cs", """

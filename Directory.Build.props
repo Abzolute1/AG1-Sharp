@@ -23,8 +23,8 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
-    <!-- SDK 10.0.402 bundles runtime packs at 10.0.13, which carry a known advisory. Shipping binaries use this patch. -->
-    <Ag1RuntimePatch>10.0.15</Ag1RuntimePatch>
+    <!-- Keep the Native AOT compiler and runtime packs on the same patch as the pinned SDK. -->
+    <Ag1RuntimePatch>10.0.16</Ag1RuntimePatch>
   </PropertyGroup>
 
   <PropertyGroup Label="Product">
