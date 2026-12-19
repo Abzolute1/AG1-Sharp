@@ -4,6 +4,7 @@ using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Conversation;
 using Ag1.Desktop.Presentation.Shell;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Ag1.Desktop.Views;
@@ -215,6 +216,7 @@ internal sealed partial class ImageEditorView : UserControl
         }
 
         ConsentText.Text = image is null ? "Send this prompt to OpenAI once." : "Send the prompt, full image and any selection to OpenAI once.";
+        AutomationProperties.SetName(Consent, ConsentText.Text);
         VersionNumber.Text = image is null ? "New" : string.Create(CultureInfo.InvariantCulture, $"{_versions.Index + 1} / {_versions.Count}");
         Versions.Visibility = Visible(_versions.Count > 1 || _versions.CanGoBack);
         Fit();

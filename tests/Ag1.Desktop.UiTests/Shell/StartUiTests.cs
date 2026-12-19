@@ -26,7 +26,7 @@ public sealed class StartUiTests
         int created = 0;
         await using ScriptedHost host = ScriptedHost.Start(scripted =>
         {
-            scene.Serve(scripted);
+            ServeStart(scene, scripted);
             scripted.Answer<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, _ => new SessionListBody(Volatile.Read(ref created) == 0 ? scene.Sessions() : [.. scene.Sessions(), Chat(scene)]))
                 .Answer<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, _ =>
                 {
@@ -82,7 +82,7 @@ public sealed class StartUiTests
         int created = 0;
         await using ScriptedHost host = ScriptedHost.Start(scripted =>
         {
-            scene.Serve(scripted);
+            ServeStart(scene, scripted);
             scripted.Answer<SessionListRequestBody, SessionListBody>(UiMethods.SessionList, _ => new SessionListBody(Volatile.Read(ref created) == 0 ? scene.Sessions() : [.. scene.Sessions(), projectChat]))
                 .Answer<SessionCreateBody, SessionInfoBody>(UiMethods.SessionCreate, _ =>
                 {
@@ -117,6 +117,15 @@ public sealed class StartUiTests
         Assert.Equal(scene.Code.WorkspaceId, create.WorkspaceId);
         PromptSendBody prompt = IpcBody.Decode<PromptSendBody>(Assert.Single(host.Calls, static call => string.Equals(call.Method, UiMethods.PromptSend, StringComparison.Ordinal)).Body);
         Assert.Equal((Made, "Add the project readme"), (prompt.SessionId, prompt.Prompt));
+    }
+
+    private static void ServeStart(BoardScene scene, ScriptedHost scripted)
+    {
+        scene.Serve(scripted);
+        // Only the existing notes session has a live turn. If the new chat gets that turn while
+        // its composer opens, the first message is correctly queued instead of sent.
+        scripted.Answer<ConversationReadBody, ConversationBody>(UiMethods.ConversationRead, request =>
+            new ConversationBody(request.SessionId == scene.Tidy ? [scene.TidyTurn()] : [], More: false));
     }
 
     private static SessionInfoBody Chat(BoardScene scene) => new(Made, scene.Notes.WorkspaceId, "active", false, Run: SessionRunStates.Idle);

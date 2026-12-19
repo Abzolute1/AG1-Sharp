@@ -167,8 +167,14 @@ internal sealed class ConversationReader
         var answers = turn.Answers.ToList();
         for (int index = 0; index < answers.Count && SizeOf(turn with { Answers = answers }) > ConversationLimits.MaxBodyBytes; index++)
         {
-            answers[index] = answers[index] with { Text = string.Empty, TextTruncated = true, Thinking = string.Empty, ThinkingTruncated = answers[index].Thinking.Length > 0,
-                Steering = answers[index].Steering is null ? null : "[Update omitted to fit this page]" };
+            answers[index] = answers[index] with
+            {
+                Text = string.Empty,
+                TextTruncated = true,
+                Thinking = string.Empty,
+                ThinkingTruncated = answers[index].Thinking.Length > 0,
+                Steering = answers[index].Steering is null ? null : "[Update omitted to fit this page]"
+            };
         }
 
         return turn with { Answers = answers };

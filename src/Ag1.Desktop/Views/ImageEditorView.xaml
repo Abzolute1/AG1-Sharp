@@ -10,7 +10,7 @@
     </Grid.RowDefinitions>
     <ScrollViewer x:Name="Scroller" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto">
-      <Grid x:Name="Body" ColumnSpacing="20" RowSpacing="14" Padding="0,0,8,0">
+      <Grid x:Name="Body" ColumnSpacing="20" RowSpacing="12" Padding="0,0,8,0">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition x:Name="OptionsColumn" Width="300" />
@@ -19,7 +19,7 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <StackPanel x:Name="LeftPanel" Spacing="10">
+        <StackPanel x:Name="LeftPanel" Spacing="12">
           <Grid ColumnSpacing="4">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
@@ -28,13 +28,13 @@
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button x:Name="OpenButton" Content="Open image…" Style="{StaticResource Ag1SecondaryButton}"
-                    AutomationProperties.AutomationId="image.open" ToolTipService.ToolTip="Choose an image on this PC" />
+                    AutomationProperties.Name="Open image" AutomationProperties.AutomationId="image.open" ToolTipService.ToolTip="Choose an image on this PC" />
             <Button x:Name="NewButton" Grid.Column="1" Content="New" Style="{StaticResource Ag1QuietButton}"
-                    AutomationProperties.AutomationId="image.new" ToolTipService.ToolTip="Start from a text prompt" />
+                    AutomationProperties.Name="New image from a description" AutomationProperties.AutomationId="image.new" ToolTipService.ToolTip="Start from a text prompt" />
             <Button x:Name="AttachButton" Grid.Column="3" Content="Attach to chat" Style="{StaticResource Ag1QuietButton}"
-                    AutomationProperties.AutomationId="image.attach" ToolTipService.ToolTip="Put a copy in the draft without sending it" />
+                    AutomationProperties.Name="Attach to chat without sending" AutomationProperties.AutomationId="image.attach" ToolTipService.ToolTip="Put a copy in the draft without sending it" />
           </Grid>
-          <Border Background="{StaticResource Ag1BackgroundBrush}" CornerRadius="10" BorderThickness="1"
+          <Border Background="{StaticResource Ag1BackgroundBrush}" CornerRadius="8" BorderThickness="1"
                   BorderBrush="{StaticResource Ag1BorderBrush}" Padding="8">
             <Grid x:Name="Viewport" Height="324">
               <StackPanel x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
@@ -62,7 +62,7 @@
               </Grid>
             </Grid>
           </Border>
-          <Grid x:Name="PaintTools" ColumnSpacing="6" Visibility="Collapsed">
+          <Grid x:Name="PaintTools" ColumnSpacing="4" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -73,13 +73,13 @@
             <TextBlock Text="Brush" VerticalAlignment="Center" Style="{StaticResource Ag1TextMeta}" />
             <Slider x:Name="Radius" Grid.Column="1" Minimum="1" Maximum="80" Value="18" MinWidth="44"
                     VerticalAlignment="Center" AutomationProperties.Name="Brush radius" AutomationProperties.AutomationId="image.radius" />
-            <ToggleButton x:Name="Eraser" Grid.Column="2" Content="Erase" AutomationProperties.AutomationId="image.erase" />
+            <ToggleButton x:Name="Eraser" Grid.Column="2" Content="Erase" AutomationProperties.Name="Erase from the selection" AutomationProperties.AutomationId="image.erase" />
             <Button x:Name="UndoMask" Grid.Column="3" Content="Undo" Style="{StaticResource Ag1CompactButton}"
                     AutomationProperties.Name="Undo last brush stroke" AutomationProperties.AutomationId="image.undo" />
             <Button x:Name="ClearMask" Grid.Column="4" Content="Clear" Style="{StaticResource Ag1CompactButton}"
                     AutomationProperties.Name="Clear selection" AutomationProperties.AutomationId="image.clear" />
           </Grid>
-          <Grid ColumnSpacing="6">
+          <Grid ColumnSpacing="4">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
@@ -87,7 +87,7 @@
             <TextBlock x:Name="ImageInfo" TextWrapping="Wrap" Style="{StaticResource Ag1TextHelp}"
                        Foreground="{StaticResource Ag1MutedForegroundBrush}" VerticalAlignment="Center"
                        AutomationProperties.AutomationId="image.info" />
-            <StackPanel x:Name="Versions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+            <StackPanel x:Name="Versions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
               <Button x:Name="BackButton" Content="‹" Style="{StaticResource Ag1CompactButton}" ToolTipService.ToolTip="Previous image"
                       AutomationProperties.Name="Previous image" AutomationProperties.AutomationId="image.previous" />
               <TextBlock x:Name="VersionNumber" Style="{StaticResource Ag1TextMeta}" VerticalAlignment="Center" />
@@ -98,21 +98,21 @@
         </StackPanel>
         <StackPanel x:Name="Settings" Grid.Column="1" Spacing="12">
           <ComboBox x:Name="Service" Header="Image provider" HorizontalAlignment="Stretch"
-                    AutomationProperties.AutomationId="image.service" SelectedIndex="0">
+                    AutomationProperties.Name="Image provider" AutomationProperties.AutomationId="image.service" SelectedIndex="0">
             <ComboBoxItem Content="Local · Stable Diffusion WebUI" />
             <ComboBoxItem Content="OpenAI · Images API" />
           </ComboBox>
           <TextBox x:Name="Port" Header="WebUI port on this PC" Text="7860" MaxLength="5" InputScope="Number"
-                   AutomationProperties.AutomationId="image.port" />
+                   AutomationProperties.Name="WebUI port on this PC" AutomationProperties.AutomationId="image.port" />
           <TextBox x:Name="Model" Header="Image model ID" MaxLength="128" Text="gpt-image-2.5-sunburst"
-                   Visibility="Collapsed" IsSpellCheckEnabled="False" AutomationProperties.AutomationId="image.model" />
+                   Visibility="Collapsed" IsSpellCheckEnabled="False" AutomationProperties.Name="Image model ID" AutomationProperties.AutomationId="image.model" />
           <ComboBox x:Name="Sizes" Header="Generation size" HorizontalAlignment="Stretch"
-                    AutomationProperties.AutomationId="image.size" />
+                    AutomationProperties.Name="Generation size" AutomationProperties.AutomationId="image.size" />
           <TextBox x:Name="Prompt" Header="Description" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="104" MaxHeight="164"
-                   MaxLength="4000" PlaceholderText="Describe the image you want to make" AutomationProperties.AutomationId="image.prompt" />
+                   MaxLength="4000" PlaceholderText="Describe the image you want to make" AutomationProperties.Name="Image description" AutomationProperties.AutomationId="image.prompt" />
           <TextBlock x:Name="Notice" TextWrapping="Wrap" Style="{StaticResource Ag1TextHelp}"
                      Foreground="{StaticResource Ag1MutedForegroundBrush}" AutomationProperties.AutomationId="image.notice" />
-          <CheckBox x:Name="Consent" Visibility="Collapsed" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="image.consent">
+          <CheckBox x:Name="Consent" Visibility="Collapsed" HorizontalAlignment="Stretch" AutomationProperties.Name="Send this prompt to OpenAI once." AutomationProperties.AutomationId="image.consent">
             <TextBlock x:Name="ConsentText" TextWrapping="Wrap" Style="{StaticResource Ag1TextUi}" />
           </CheckBox>
         </StackPanel>
