@@ -14,7 +14,7 @@ namespace Ag1.Security.Windows.Secrets;
 /// <c>secrets</c> table, under entropy fixed in code. Either way the journal records that the value changed, with its
 /// fingerprint, and never the value. Every value is told to the redactor before it is handed out or once it is stored.
 /// </summary>
-public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
+public sealed class WindowsVault : ISecretVault, IConditionalSecretStore, IDisposable
 {
     /// <summary>The first part of every credential's target.</summary>
     public const string ProductPrefix = "AG1Sharp";
@@ -92,7 +92,17 @@ public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
             return null;
         }
 
-        byte[]? bytes = await ReadAsync(SecretNames.ProviderKind, secretRef, cancellationToken).ConfigureAwait(false);
+        byte[]? bytes;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            bytes = await ReadLockedAsync(SecretNames.ProviderKind, secretRef, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
         if (bytes is null)
         {
             return null;
@@ -133,7 +143,17 @@ public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
     }
 
     /// <inheritdoc />
-    public async ValueTask<SecretStatus> SetAsync(string kind, string name, SecretValue value, CancellationToken cancellationToken)
+    public ValueTask<SecretStatus> SetAsync(string kind, string name, SecretValue value, CancellationToken cancellationToken) =>
+        SetCoreAsync(kind, name, value, null, cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<SecretStatus> SetIfUnchangedAsync(string kind, string name, SecretValue value, SecretStatus expected, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        return SetCoreAsync(kind, name, value, expected, cancellationToken);
+    }
+
+    private async ValueTask<SecretStatus> SetCoreAsync(string kind, string name, SecretValue value, SecretStatus? expected, CancellationToken cancellationToken)
     {
         byte[] bytes = Checked(kind, name, value);
         try
@@ -142,20 +162,20 @@ public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                await CheckCurrentAsync(kind, name, expected, cancellationToken).ConfigureAwait(false);
                 string fingerprint = Fingerprint(KeyLocked(), bytes);
                 string target = Target(kind, name);
                 if (bytes.Length <= CredentialStore.MaxBlob)
                 {
-                    // The credential first: once it is written, a read finds the new value whatever the journal does.
-                    CredentialStore.Write(target, bytes);
-                    await _journal.SetAsync(kind, name, ciphertext: null, fingerprint, cancellationToken).ConfigureAwait(false);
+                    await StoreCredentialAsync(kind, name, target, bytes, fingerprint, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    // The credential goes first, as a read looks there before the journal.
-                    CredentialStore.Delete(target);
+                    // Readers prefer Credential Manager. Until the encrypted replacement is
+                    // durable a failed journal operation must leave the previous key usable.
                     byte[] cipher = Dpapi.Protect(bytes, _entropy);
                     await _journal.SetAsync(kind, name, cipher, fingerprint, cancellationToken).ConfigureAwait(false);
+                    CredentialStore.Delete(target);
                 }
 
                 return new SecretStatus(true, fingerprint);
@@ -171,11 +191,60 @@ public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
         }
     }
 
+    private async ValueTask StoreCredentialAsync(string kind, string name, string target, byte[] bytes, string fingerprint, CancellationToken cancellationToken)
+    {
+        byte[]? previous = CredentialStore.Read(target);
+        try
+        {
+            bool hadCipher = previous is null && await _journal.FindAsync(kind, name, cancellationToken).ConfigureAwait(false) is not null;
+            CredentialStore.Write(target, bytes);
+            try
+            {
+                await _journal.SetAsync(kind, name, ciphertext: null, fingerprint, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                if (previous is not null)
+                {
+                    CredentialStore.Write(target, previous);
+                }
+                else if (!hadCipher || await _journal.FindAsync(kind, name, CancellationToken.None).ConfigureAwait(false) is not null)
+                {
+                    // If the old encrypted row has already gone, the commit took effect
+                    // even if its reply was lost. Preserve the only remaining copy.
+                    CredentialStore.Delete(target);
+                }
+
+                throw;
+            }
+        }
+        finally
+        {
+            if (previous is not null)
+            {
+                CryptographicOperations.ZeroMemory(previous);
+            }
+        }
+    }
+
     /// <inheritdoc />
     public async ValueTask<SecretStatus> StatusAsync(string kind, string name, CancellationToken cancellationToken)
     {
         Check(kind, name);
-        byte[]? bytes = await ReadAsync(kind, name, cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await StatusLockedAsync(kind, name, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async ValueTask<SecretStatus> StatusLockedAsync(string kind, string name, CancellationToken cancellationToken)
+    {
+        byte[]? bytes = await ReadLockedAsync(kind, name, cancellationToken).ConfigureAwait(false);
         if (bytes is null)
         {
             return SecretStatus.Absent;
@@ -183,15 +252,7 @@ public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
 
         try
         {
-            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                return new SecretStatus(true, Fingerprint(KeyLocked(), bytes));
-            }
-            finally
-            {
-                _gate.Release();
-            }
+            return new SecretStatus(true, Fingerprint(KeyLocked(), bytes));
         }
         finally
         {
@@ -199,21 +260,51 @@ public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
         }
     }
 
+    private async ValueTask CheckCurrentAsync(string kind, string name, SecretStatus? expected, CancellationToken cancellationToken)
+    {
+        if (expected is not null && expected != await StatusLockedAsync(kind, name, cancellationToken).ConfigureAwait(false))
+        {
+            throw new Ag1Exception(ErrorCodes.ApprovalStale, "The saved key changed while you were confirming. Review its current status and try again.");
+        }
+    }
+
     /// <inheritdoc />
-    public async ValueTask<bool> DeleteAsync(string kind, string name, CancellationToken cancellationToken)
+    public ValueTask<bool> DeleteAsync(string kind, string name, CancellationToken cancellationToken) =>
+        DeleteCoreAsync(kind, name, null, cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<bool> DeleteIfUnchangedAsync(string kind, string name, SecretStatus expected, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        return DeleteCoreAsync(kind, name, expected, cancellationToken);
+    }
+
+    private async ValueTask<bool> DeleteCoreAsync(string kind, string name, SecretStatus? expected, CancellationToken cancellationToken)
     {
         Check(kind, name);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            bool inCredentials = CredentialStore.Delete(Target(kind, name));
-            byte[]? cipher = await _journal.FindAsync(kind, name, cancellationToken).ConfigureAwait(false);
-            if (!inCredentials && cipher is null)
+            await CheckCurrentAsync(kind, name, expected, cancellationToken).ConfigureAwait(false);
+            string target = Target(kind, name);
+            byte[]? stored = CredentialStore.Read(target);
+            if (stored is not null)
+            {
+                CryptographicOperations.ZeroMemory(stored);
+            }
+            else if (await _journal.FindAsync(kind, name, cancellationToken).ConfigureAwait(false) is null)
             {
                 return false;
             }
 
+            // Clear any backing row before removing the preferred credential. Otherwise
+            // an interrupted delete could uncover an older value from the journal.
             await _journal.DeletedAsync(kind, name, cancellationToken).ConfigureAwait(false);
+            if (stored is not null)
+            {
+                CredentialStore.Delete(target);
+            }
+
             return true;
         }
         finally
@@ -238,7 +329,12 @@ public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
     {
         ArgumentNullException.ThrowIfNull(value);
         Check(kind, name);
-        byte[] bytes = value.Use(static span => Encoding.UTF8.GetBytes(span.ToArray()));
+        byte[] bytes = value.Use(static span =>
+        {
+            var encoded = new byte[Encoding.UTF8.GetByteCount(span)];
+            Encoding.UTF8.GetBytes(span, encoded);
+            return encoded;
+        });
         if (value.Length < Redactor.MinTold || bytes.Length > SecretNames.MaxValueBytes)
         {
             CryptographicOperations.ZeroMemory(bytes);
@@ -273,7 +369,7 @@ public sealed class WindowsVault : ISecretVault, ISecretStore, IDisposable
     }
 
     /// <summary>The value's bytes, from the Credential Manager or else the journal; the caller clears them.</summary>
-    private async ValueTask<byte[]?> ReadAsync(string kind, string name, CancellationToken cancellationToken)
+    private async ValueTask<byte[]?> ReadLockedAsync(string kind, string name, CancellationToken cancellationToken)
     {
         if (CredentialStore.Read(Target(kind, name)) is { } stored)
         {

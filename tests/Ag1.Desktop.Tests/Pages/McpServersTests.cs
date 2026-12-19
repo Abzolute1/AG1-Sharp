@@ -162,6 +162,7 @@ public sealed class McpServersTests
 
         var set = (SecretSetBody)host.Sent.Single(static sent => string.Equals(sent.Method, UiMethods.SecretSet, StringComparison.Ordinal)).Body;
         Assert.Equal("provider", set.Kind);
+        Assert.True(set.ForMcpRegistration);
         Assert.StartsWith("mcp.tickets.tickets_token.", set.Name, StringComparison.Ordinal);
         Assert.All(set.ValueBase64.ToArray(), static b => Assert.Equal(0, b));
         McpRegisterBody added = (McpRegisterBody)host.Sent.Single(static sent => string.Equals(sent.Method, UiMethods.McpAdd, StringComparison.Ordinal)).Body;

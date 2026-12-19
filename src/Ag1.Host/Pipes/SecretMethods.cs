@@ -30,7 +30,7 @@ internal sealed class SecretMethods(ISecretStore store, SecretRequests requests,
         {
             chars = Decode(bytes.Span);
             using var value = new SecretValue(chars);
-            SecretStatus status = await requests.SetAsync(from, body.Kind, body.Name, value, cancellationToken, body.CheckGitHub == true).ConfigureAwait(false);
+            SecretStatus status = await requests.SetAsync(from, body.Kind, body.Name, value, cancellationToken, body.CheckGitHub == true, body.ForMcpRegistration == true).ConfigureAwait(false);
             await AdvanceAsync(cancellationToken).ConfigureAwait(false);
             return Body(body.Kind, body.Name, status);
         }

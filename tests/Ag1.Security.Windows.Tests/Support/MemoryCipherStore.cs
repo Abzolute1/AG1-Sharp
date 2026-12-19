@@ -10,11 +10,27 @@ internal sealed class MemoryCipherStore : ISecretCipherStore
     /// <summary>Each change as it would be recorded: <c>set kind/name fingerprint</c> or <c>deleted kind/name</c>.</summary>
     public List<string> Records { get; } = [];
 
+    public bool RefuseWrites { get; set; }
+
+    public bool LoseReply { get; set; }
+
+    public Task? PendingWrite { get; set; }
+
     /// <summary>The ciphertext kept for <paramref name="kind"/>/<paramref name="name"/>, or null.</summary>
     public byte[]? Row(string kind, string name) => _rows.GetValueOrDefault((kind, name));
 
     public ValueTask SetAsync(string kind, string name, ReadOnlyMemory<byte>? ciphertext, string fingerprint, CancellationToken cancellationToken)
     {
+        if (RefuseWrites)
+        {
+            throw new IOException("Simulated journal failure.");
+        }
+
+        if (PendingWrite is { } pending)
+        {
+            return new ValueTask(pending);
+        }
+
         if (ciphertext is { } cipher)
         {
             _rows[(kind, name)] = cipher.ToArray();
@@ -25,7 +41,7 @@ internal sealed class MemoryCipherStore : ISecretCipherStore
         }
 
         Records.Add($"set {kind}/{name} {fingerprint}");
-        return ValueTask.CompletedTask;
+        return LoseReply ? ValueTask.FromException(new IOException("Lost journal reply.")) : ValueTask.CompletedTask;
     }
 
     public ValueTask<byte[]?> FindAsync(string kind, string name, CancellationToken cancellationToken) =>
@@ -33,6 +49,11 @@ internal sealed class MemoryCipherStore : ISecretCipherStore
 
     public ValueTask DeletedAsync(string kind, string name, CancellationToken cancellationToken)
     {
+        if (RefuseWrites)
+        {
+            throw new IOException("Simulated journal failure.");
+        }
+
         _rows.Remove((kind, name));
         Records.Add($"deleted {kind}/{name}");
         return ValueTask.CompletedTask;

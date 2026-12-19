@@ -53,7 +53,7 @@ internal sealed class RequestRouter
     private readonly Images.ImageReads _images;
 
     public RequestRouter(
-        HostOptions options, SessionDirectory sessions, IWorkspaceGrantStore grants, IJournalWriter writer, JournalReader reader, HostControl control, IIdSource ids, EventHub hub, Action stop, Func<WorkspaceId, CancellationToken, Task> revoke, ConversationReader conversations, ISecretStore secrets, Ag1.Host.Mcp.McpCatalog mcp, Control.UninstallRequest uninstall, Func<JournalStatus> journal, HostLog log, GitHub.GitHubConnector? gitHub = null)
+        HostOptions options, SessionDirectory sessions, IWorkspaceGrantStore grants, IJournalWriter writer, JournalReader reader, HostControl control, IIdSource ids, EventHub hub, Action stop, Func<WorkspaceId, CancellationToken, Task> revoke, ConversationReader conversations, IConditionalSecretStore secrets, Ag1.Host.Mcp.McpCatalog mcp, Control.UninstallRequest uninstall, Func<JournalStatus> journal, HostLog log, Ag1.Host.Mcp.Catalog.CatalogPending pending, GitHub.GitHubConnector? gitHub = null)
     {
         _options = options;
         _sessions = sessions;
@@ -73,8 +73,8 @@ internal sealed class RequestRouter
         sessions.Working?.OnChanged = hub.OnContextMode;
         _work = new WorkReader(reader, conversations);
         _outputs = new OutputReader(reader, conversations, () => Preview);
-        _secrets = new SecretMethods(secrets, new SecretRequests(control, reader, secrets, gitHub), reader, hub);
-        _mcp = new McpMethods(new McpRequests(control, reader), reader, mcp);
+        _secrets = new SecretMethods(secrets, new SecretRequests(control, reader, secrets, pending, gitHub), reader, hub);
+        _mcp = new McpMethods(new McpRequests(control, reader), reader, mcp, pending);
         _toolchains = new ToolchainMethods(new ToolchainRequests(control, grants, reader, ids), grants);
         _uninstall = uninstall;
         _journal = journal;

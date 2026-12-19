@@ -30,7 +30,7 @@ internal sealed class McpRegistration(ISettingsCalls calls, IUiDispatcher ui)
                     // A lost reply does not prove that the write failed. Until registration
                     // starts no live server can depend on any of these fresh references.
                     attempted.Add(references[field]);
-                    _ = await calls.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, new SecretSetBody("provider", references[field], bytes), cancellationToken).ConfigureAwait(false);
+                    _ = await calls.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, new SecretSetBody("provider", references[field], bytes) { ForMcpRegistration = true }, cancellationToken).ConfigureAwait(false);
                 }
                 finally
                 {

@@ -23,7 +23,7 @@ namespace Ag1.Host.Pipes;
 /// executable read through its final path for its SHA-256; then the owner is asked (<see cref="McpRequests"/>). A server added
 /// again, or removed, is ended wherever it runs.
 /// </summary>
-internal sealed partial class McpMethods(McpRequests requests, JournalReader reader, McpCatalog catalog)
+internal sealed partial class McpMethods(McpRequests requests, JournalReader reader, McpCatalog catalog, Ag1.Host.Mcp.Catalog.CatalogPending pending)
 {
     private const int MaxVariables = 32;
 
@@ -38,6 +38,7 @@ internal sealed partial class McpMethods(McpRequests requests, JournalReader rea
             _ => throw Invalid("A registration gives exactly one of stdio and http."),
         };
         await requests.RegisterAsync(from, definition, cancellationToken).ConfigureAwait(false);
+        pending.ManualRegistrationSaved(definition);
 
         // What ran under the definition before was approved as something else (audit 2026-12-02 T3).
         await catalog.Live.EndServerAsync(definition.Name).ConfigureAwait(false);

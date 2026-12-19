@@ -10,7 +10,7 @@ using Ag1.Mcp.Trust;
 namespace Ag1.Host.Mcp.Catalog;
 
 /// <summary>
-/// A catalog registration and the Windows vault cannot commit together. Before writing each new key,
+/// An MCP registration and the Windows vault cannot commit together. Before writing each new key,
 /// remember a keyed proof of its random name and exact value. On an uncertain result, consult the
 /// durable definitions, including disabled servers, before removing anything. Never infer ownership
 /// from a prefix, and never put a credential or a reusable vault fingerprint in these files.
@@ -81,7 +81,7 @@ internal sealed class CatalogPending(
         try
         {
             RequireFolder();
-            foreach (string staging in Directory.EnumerateFiles(Folder, "mcp-*" + Extension + ".new"))
+            foreach (string staging in Directory.EnumerateFiles(Folder, "*" + Extension + ".new"))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string reference = Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(staging));
@@ -208,10 +208,27 @@ internal sealed class CatalogPending(
         }
     }
 
-    private static bool Valid(string reference) =>
+    /// <summary>Names assigned by the manual Add server form. A name alone never grants permission to delete.</summary>
+    internal static bool IsManual(string reference) => Fresh(reference, "mcp.", '.');
+
+    /// <summary>The journal now owns these references. A lost reply after this point cannot orphan the keys.</summary>
+    public void ManualRegistrationSaved(McpServerDefinition definition)
+    {
+        IEnumerable<string> references = definition switch
+        {
+            McpHttpDefinition http => http.Headers.Select(static header => header.SecretRef),
+            McpStdioDefinition stdio => stdio.Variables.Values,
+            _ => [],
+        };
+        Committed([.. references.Where(IsManual)]);
+    }
+
+    private static bool Valid(string reference) => Fresh(reference, "mcp-", '-') || IsManual(reference);
+
+    private static bool Fresh(string reference, string prefix, char separator) =>
         SecretNames.Refusal(SecretNames.ProviderKind, reference) is null &&
-        reference.StartsWith("mcp-", StringComparison.Ordinal) && reference.Length > 37 &&
-        reference[^33] == '-' && !reference.AsSpan(^32).ContainsAnyExcept(Hex);
+        reference.StartsWith(prefix, StringComparison.Ordinal) && reference.Length > 37 &&
+        reference[^33] == separator && !reference.AsSpan(^32).ContainsAnyExcept(Hex);
 
     private string Receipt(string reference)
     {

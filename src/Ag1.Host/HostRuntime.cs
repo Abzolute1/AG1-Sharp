@@ -115,7 +115,7 @@ internal sealed class HostRuntime : IAsyncDisposable
         models.AttachLocal(_local.Startable);
         _directory.OffSamplingOf = _local.OffSamplingOf;
         _directory.LongAnswersOf = _local.LongAnswersOf;
-        var router = new RequestRouter(options, _sessions, Grants, journal, _reader, control, ids, hub, () => _stopped.TrySetResult(), RevokeAsync, new ConversationReader(_reader, writer.Blobs, catalog), _vault, Mcp, uninstall, () => _health.Status, log, options.Offline ? null : gitHub.Connector)
+        var router = new RequestRouter(options, _sessions, Grants, journal, _reader, control, ids, hub, () => _stopped.TrySetResult(), RevokeAsync, new ConversationReader(_reader, writer.Blobs, catalog), _vault, Mcp, uninstall, () => _health.Status, log, _pendingMcp, options.Offline ? null : gitHub.Connector)
         {
             LogDirectory = log.Directory,
             Local = new LocalModels.LocalModelMethods(_local),

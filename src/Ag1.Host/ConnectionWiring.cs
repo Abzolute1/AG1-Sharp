@@ -49,7 +49,7 @@ internal static class ConnectionWiring
             refresher,
             links,
             new CatalogAdder(secrets, new PackageInstaller(programs), pending),
-            new McpMethods(new McpRequests(control, reader), reader, mcp),
+            new McpMethods(new McpRequests(control, reader), reader, mcp, pending),
             mcp,
             async token => PackageRuntimes.Facts(packages, await grants.ListToolchainsAsync(token).ConfigureAwait(false), find, nodes),
             icons,

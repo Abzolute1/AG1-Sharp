@@ -28,6 +28,97 @@ public sealed class VaultTurnTests : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _server.DisposeAsync();
 
+    [Theory]
+    [InlineData("interrupted", false)]
+    [InlineData("registered", true)]
+    [InlineData("replaced", true)]
+    [InlineData("ordinary", true)]
+    public async Task A_manual_mcp_secret_survives_a_restart_only_if_claimed_replaced_or_not_temporary(string outcome, bool present)
+    {
+        await using HostBench bench = await HostBench.StartAsync();
+        TestClient owner = await bench.ConnectAsync();
+        const string name = "mcp.remote.authorization.1b7e6f9e572840dfb8716bc46a7aaca7";
+        var key = new SecretRefBody("provider", name);
+        var body = new SecretSetBody(key.Kind, name, Encoding.UTF8.GetBytes(Canary))
+        {
+            ForMcpRegistration = !string.Equals(outcome, "ordinary", StringComparison.Ordinal),
+        };
+        SecretStatusBody expected = await owner.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, body);
+        string receipt = Path.Combine(bench.Options.DataDirectory, "mcp-pending", name + ".pending");
+        if (body.ForMcpRegistration == true)
+        {
+            Assert.True(File.Exists(receipt));
+            Assert.Empty(Leaks(await File.ReadAllBytesAsync(receipt, Ct)));
+        }
+
+        if (string.Equals(outcome, "registered", StringComparison.Ordinal))
+        {
+            var remote = new McpHttpBody("remote", "https://mcp.example.com/rpc", [new McpHeaderBody("Authorization", name, "Bearer ")]);
+            _ = await owner.CallAsync<McpRegisterBody, McpServerBody>(UiMethods.McpAdd, new McpRegisterBody(null, remote));
+            Assert.False(File.Exists(receipt));
+        }
+        else if (string.Equals(outcome, "replaced", StringComparison.Ordinal))
+        {
+            expected = await owner.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, new SecretSetBody(key.Kind, name, Encoding.UTF8.GetBytes(Canary + "-owner")));
+        }
+
+        await bench.CrashAndRestartAsync();
+        TestClient reopened = await bench.ConnectAsync();
+        SecretStatusBody recovered = await reopened.CallAsync<SecretRefBody, SecretStatusBody>(UiMethods.SecretStatus, key);
+        Assert.Equal(present, recovered.Present);
+        Assert.Equal(present ? expected.Fingerprint8 : null, recovered.Fingerprint8);
+        Assert.False(File.Exists(receipt));
+    }
+
+    [Theory]
+    [InlineData("github-token", false)]
+    [InlineData("mcp.remote.key", false)]
+    [InlineData("mcp.remote.key.1b7e6f9e572840dfb8716bc46a7aaca7", true)]
+    public async Task A_setup_key_cannot_target_an_ordinary_name_or_replace_a_saved_value(string name, bool exists)
+    {
+        await using HostBench bench = await HostBench.StartAsync();
+        TestClient owner = await bench.ConnectAsync();
+        var key = new SecretRefBody("provider", name);
+        if (exists)
+        {
+            _ = await owner.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, new SecretSetBody(key.Kind, name, Encoding.UTF8.GetBytes(Canary)));
+        }
+
+        SecretStatusBody before = await owner.CallAsync<SecretRefBody, SecretStatusBody>(UiMethods.SecretStatus, key);
+        var proposed = new SecretSetBody(key.Kind, name, Encoding.UTF8.GetBytes(Canary + "-temp")) { ForMcpRegistration = true };
+        Assert.Equal(ErrorCodes.McpRegistrationInvalid.Value, await RefusedAsync(() => owner.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, proposed)));
+        Assert.Equal(before, await owner.CallAsync<SecretRefBody, SecretStatusBody>(UiMethods.SecretStatus, key));
+        Assert.Equal(exists ? 1 : 0, owner.ControlQuestions.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_late_confirmation_cannot_change_a_key_that_another_window_just_replaced(bool delete)
+    {
+        await using HostBench bench = await HostBench.StartAsync();
+        TestClient first = await bench.ConnectAsync();
+        TestClient second = await bench.ConnectAsync();
+        var key = new SecretRefBody("provider", "example");
+        SecretSetBody Set(string text) => new(key.Kind, key.Name, Encoding.UTF8.GetBytes(text));
+        SecretStatusBody original = await second.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, Set(Canary));
+        first.OnControlQuestion = static _ => null;
+        Task<SecretStatusBody> changing = delete
+            ? first.CallAsync<SecretRefBody, SecretStatusBody>(UiMethods.SecretDelete, key)
+            : first.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, Set(Canary + "-first"));
+        await first.WaitForAsync<ApprovalRequestedBody>(UiMethods.ApprovalRequested, static _ => true, changing);
+        ApprovalRequestedBody question = Assert.Single(first.ControlQuestions);
+        SecretStatusBody latest = await second.CallAsync<SecretSetBody, SecretStatusBody>(UiMethods.SecretSet, Set(Canary + "-second"));
+        Assert.NotEqual(original, latest);
+        var answer = new ApprovalAnswerBody(question.ApprovalId, question.ActionDigest, ApprovalDecision.Approve, question.DisplayDigests());
+        _ = await first.CallAsync<ApprovalAnswerBody, ApprovalAnswerResultBody>(UiMethods.ApprovalAnswer, answer);
+
+        Assert.Equal(ErrorCodes.ApprovalStale.Value, await RefusedAsync(() => changing));
+        Assert.Equal(latest, await second.CallAsync<SecretRefBody, SecretStatusBody>(UiMethods.SecretStatus, key));
+        Assert.Equal(2, (await bench.EventsAsync()).OfType<SecretSet>().Count());
+        Assert.Empty((await bench.EventsAsync()).OfType<SecretDeleted>());
+    }
+
     [Fact]
     public async Task A_key_the_owner_sets_is_sent_by_the_Host_and_no_frame_event_or_file_holds_it()
     {

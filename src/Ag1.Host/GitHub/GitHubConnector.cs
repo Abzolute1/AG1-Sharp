@@ -162,6 +162,9 @@ internal sealed class GitHubConnector(GitHubConnectionStore store, GitHubTokens 
         return (await StatusAsync(check: false, cancellationToken).ConfigureAwait(false)) with { Next = next, Links = links };
     }
 
+    /// <summary>Capture before asking the owner to replace a connection, including when there is no active token.</summary>
+    internal int Generation => tokens.Generation;
+
     /// <summary>Keeps <paramref name="token"/> as AG1 Sharp's copy once GitHub accepts it, and records as whom and how.</summary>
     /// <exception cref="Ag1Exception">GitHub did not accept it; nothing is kept.</exception>
     public Task KeepAsync(char[] token, string way, CancellationToken cancellationToken) => KeepAsync(token, null, way, cancellationToken);

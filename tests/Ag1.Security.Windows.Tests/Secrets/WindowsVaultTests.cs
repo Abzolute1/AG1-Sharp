@@ -32,6 +32,111 @@ public sealed class WindowsVaultTests : IDisposable
         WindowsVault.Forget(_otherPrefix);
     }
 
+    [Theory]
+    [InlineData(0, 48)]
+    [InlineData(48, 52)]
+    [InlineData(48, 4096)]
+    [InlineData(4096, 48)]
+    [InlineData(4096, 4100)]
+    public async Task A_rejected_journal_write_keeps_the_original_value_across_reopening(int before, int after)
+    {
+        const string name = "resilient";
+        SecretStatus expected = SecretStatus.Absent;
+        using (WindowsVault vault = Vault(_prefix))
+        {
+            if (before > 0)
+            {
+                using var original = new SecretValue(new string('a', before));
+                expected = await vault.SetAsync(SecretNames.ProviderKind, name, original, Ct);
+            }
+
+            using var proposed = new SecretValue(new string('b', after));
+            _journal.RefuseWrites = true;
+            await Assert.ThrowsAsync<IOException>(() => vault.SetAsync(SecretNames.ProviderKind, name, proposed, Ct).AsTask());
+        }
+
+        using WindowsVault reopened = Vault(_prefix);
+        Assert.Equal(expected, await reopened.StatusAsync(SecretNames.ProviderKind, name, Ct));
+        using SecretValue? read = await reopened.TryGetAsync(name, Ct);
+        if (before == 0)
+        {
+            Assert.Null(read);
+        }
+        else
+        {
+            Assert.True(read!.Use(span => span.SequenceEqual(new string('a', before))));
+        }
+    }
+
+    [Theory]
+    [InlineData(48)]
+    [InlineData(4096)]
+    public async Task A_delete_that_cannot_be_recorded_leaves_the_saved_value_available(int length)
+    {
+        using WindowsVault vault = Vault(_prefix);
+        using var original = new SecretValue(new string('x', length));
+        SecretStatus saved = await vault.SetAsync(SecretNames.ProviderKind, "remove", original, Ct);
+        _journal.RefuseWrites = true;
+        await Assert.ThrowsAsync<IOException>(() => vault.DeleteAsync(SecretNames.ProviderKind, "remove", Ct).AsTask());
+        Assert.Equal(saved, await vault.StatusAsync(SecretNames.ProviderKind, "remove", Ct));
+
+        _journal.RefuseWrites = false;
+        Assert.True(await vault.DeleteAsync(SecretNames.ProviderKind, "remove", Ct));
+        Assert.Equal(SecretStatus.Absent, await vault.StatusAsync(SecretNames.ProviderKind, "remove", Ct));
+    }
+
+    [Fact]
+    public async Task A_lost_reply_after_retiring_an_encrypted_row_never_deletes_the_only_remaining_copy()
+    {
+        using WindowsVault vault = Vault(_prefix);
+        using var old = new SecretValue(new string('x', 4_096));
+        using var next = new SecretValue(Canary);
+        _ = await vault.SetAsync(SecretNames.ProviderKind, "retired", old, Ct);
+        _journal.LoseReply = true;
+        await Assert.ThrowsAsync<IOException>(() => vault.SetAsync(SecretNames.ProviderKind, "retired", next, Ct).AsTask());
+        using WindowsVault reopened = Vault(_prefix);
+        using SecretValue? kept = await reopened.TryGetAsync("retired", Ct);
+        Assert.True(kept!.Use(static chars => chars.SequenceEqual(Canary)));
+    }
+
+    [Fact]
+    public async Task A_pending_credential_is_never_visible_on_a_failed_journal_commit()
+    {
+        using WindowsVault vault = Vault(_prefix);
+        using var old = new SecretValue(new string('a', 80));
+        using var next = new SecretValue(Canary);
+        SecretStatus before = await vault.SetAsync(SecretNames.ProviderKind, "reading", old, Ct);
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _journal.PendingWrite = completion.Task;
+        Task<SecretStatus> setting = vault.SetAsync(SecretNames.ProviderKind, "reading", next, Ct).AsTask();
+        Assert.False(setting.IsCompleted);
+        Task<SecretValue?> reading = vault.TryGetAsync("reading", Ct).AsTask();
+        Task<SecretStatus> checking = vault.StatusAsync(SecretNames.ProviderKind, "reading", Ct).AsTask();
+        completion.SetException(new IOException("Simulated journal failure."));
+        await Assert.ThrowsAsync<IOException>(() => setting);
+        Assert.Equal(before, await checking);
+        using SecretValue? kept = await reading;
+        Assert.True(kept!.Use(static chars => chars.SequenceEqual(new string('a', 80))));
+    }
+
+    [Theory]
+    [InlineData(42)]
+    [InlineData(4_096)]
+    public async Task Only_one_change_can_claim_an_approved_version_of_a_key(int length)
+    {
+        using WindowsVault vault = Vault(_prefix);
+        using var first = new SecretValue(new string('a', length));
+        using var second = new SecretValue(new string('b', length));
+        SecretStatus changed = await vault.SetIfUnchangedAsync(SecretNames.ProviderKind, "pair", first, SecretStatus.Absent, Ct);
+        Ag1Exception stale = await Assert.ThrowsAsync<Ag1Exception>(() => vault.SetIfUnchangedAsync(SecretNames.ProviderKind, "pair", second, SecretStatus.Absent, Ct).AsTask());
+        Assert.Equal(ErrorCodes.ApprovalStale, stale.Code);
+        _ = await vault.SetIfUnchangedAsync(SecretNames.ProviderKind, "pair", second, changed, Ct);
+        Ag1Exception blocked = await Assert.ThrowsAsync<Ag1Exception>(() => vault.DeleteIfUnchangedAsync(SecretNames.ProviderKind, "pair", changed, Ct).AsTask());
+        Assert.Equal(ErrorCodes.ApprovalStale, blocked.Code);
+        using SecretValue? kept = await vault.TryGetAsync("pair", Ct);
+        Assert.True(kept!.Use(chars => chars.SequenceEqual(new string('b', length))));
+    }
+
     [Fact]
     public async Task A_small_value_is_a_credential_that_reads_back_and_is_told_to_the_redactor()
     {
