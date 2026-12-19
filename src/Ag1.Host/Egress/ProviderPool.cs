@@ -101,17 +101,22 @@ internal sealed class ProviderPool : IDisposable
         }
 
         var losers = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var running = new List<(Task<Stream> Attempt, IPAddress Address)>();
+        var running = new List<(Task<Stream> Attempt, int Index)>();
         ExceptionDispatchInfo? first = null;
         int next = 0;
+        Task wait = Task.CompletedTask;
         try
         {
             while (true)
             {
-                if (next < addresses.Count)
+                cancellationToken.ThrowIfCancellationRequested();
+                if (next < addresses.Count && (running.Count == 0 || wait.IsCompleted))
                 {
-                    IPAddress address = addresses[next++];
-                    running.Add((connect(address, losers.Token).AsTask(), address));
+                    int index = next++;
+                    // Arm the stagger before calling the connector. Its synchronous work counts too.
+                    // An older failure must not restart the clock of a newer pending attempt.
+                    wait = Task.Delay(next < addresses.Count ? Stagger : Timeout.InfiniteTimeSpan, time, losers.Token);
+                    running.Add((connect(addresses[index], losers.Token).AsTask(), index));
                 }
 
                 if (running.Count == 0)
@@ -119,7 +124,6 @@ internal sealed class ProviderPool : IDisposable
                     first!.Throw();
                 }
 
-                Task wait = next < addresses.Count ? Task.Delay(Stagger, time, losers.Token) : Task.Delay(Timeout.InfiniteTimeSpan, time, losers.Token);
                 Task done = await Task.WhenAny([.. running.Select(static one => (Task)one.Attempt), wait]).ConfigureAwait(false);
                 if (ReferenceEquals(done, wait))
                 {
@@ -128,14 +132,19 @@ internal sealed class ProviderPool : IDisposable
                 }
 
                 int at = running.FindIndex(one => ReferenceEquals(one.Attempt, done));
-                (Task<Stream> attempt, IPAddress reached) = running[at];
+                (Task<Stream> attempt, int position) = running[at];
                 running.RemoveAt(at);
                 if (attempt.IsCompletedSuccessfully)
                 {
-                    return (await attempt.ConfigureAwait(false), reached);
+                    return (await attempt.ConfigureAwait(false), addresses[position]);
                 }
 
-                first ??= ExceptionDispatchInfo.Capture(attempt.Exception?.InnerException ?? new OperationCanceledException(cancellationToken));
+                // Observe every fault, but preserve the error for the first address in resolver order.
+                Exception? error = attempt.Exception?.InnerException;
+                if (position == 0)
+                {
+                    first = ExceptionDispatchInfo.Capture(error ?? new OperationCanceledException(cancellationToken));
+                }
             }
         }
         finally
@@ -151,22 +160,28 @@ internal sealed class ProviderPool : IDisposable
     /// </summary>
     private static async Task CloseLateAsync(Task<Stream>[] attempts, CancellationTokenSource losers)
     {
-        foreach (Task<Stream> attempt in attempts)
+        // A losing connector may take time to notice cancellation. Close each other stream as it arrives.
+        try
         {
-            Stream late;
+            await Task.WhenAll(attempts.Select(CloseOneAsync)).ConfigureAwait(false);
+        }
+        finally
+        {
+            losers.Dispose();
+        }
+
+        static async Task CloseOneAsync(Task<Stream> attempt)
+        {
             try
             {
-                late = await attempt.ConfigureAwait(false);
+                Stream late = await attempt.ConfigureAwait(false);
+                await late.DisposeAsync().ConfigureAwait(false);
             }
             catch (Exception failed) when (failed is not OutOfMemoryException)
             {
-                continue;
+                // The winning connection belongs to the caller. A late refusal or close cannot change its outcome.
             }
-
-            await late.DisposeAsync().ConfigureAwait(false);
         }
-
-        losers.Dispose();
     }
 
     private void Retire(Pinned pinned)
