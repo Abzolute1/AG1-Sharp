@@ -142,7 +142,12 @@ public sealed record SessionListBody(IReadOnlyList<SessionInfoBody> Sessions);
 /// then that reply's text exactly, and the journal records it as chosen; otherwise, or from any but an owner connection, it is recorded as
 /// a reply of the owner's own. Absent from a client before it.
 /// </param>
-public sealed record PromptSendBody(SessionId SessionId, string Prompt, IReadOnlyList<string>? Attachments = null, PromptOfferBody? Offer = null);
+public sealed record PromptSendBody(SessionId SessionId, string Prompt, IReadOnlyList<string>? Attachments = null, PromptOfferBody? Offer = null)
+{
+    /// <summary>Image capabilities for this owner message alone. Omitted by ordinary text clients.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Model.ImageTool? Images { get; init; }
+}
 
 /// <summary>The reply of an offer the owner pressed (the decision card of 2026-12-10).</summary>
 /// <param name="TurnId">The turn whose offer it is.</param>

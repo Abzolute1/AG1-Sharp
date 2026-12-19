@@ -23,6 +23,7 @@ internal sealed class ResponsesEvents : IEventMapper
     {
         Call,
         Reasoning,
+        Image,
         Other,
     }
 
@@ -114,6 +115,10 @@ internal sealed class ResponsesEvents : IEventMapper
     {
         switch (name)
         {
+            case "response.image_generation_call.in_progress" or "response.image_generation_call.generating"
+                or "response.image_generation_call.partial_image" or "response.image_generation_call.completed":
+                // Only the output_item.done result is a finished image, never a progress preview.
+                break;
             case "response.created" or "response.in_progress" or "response.queued":
                 break;
             case "response.output_item.added":
@@ -246,7 +251,10 @@ internal sealed class ResponsesEvents : IEventMapper
             case "reasoning":
                 _items[index] = new Item(Kind.Reasoning, string.Empty, string.Empty);
                 break;
-            case "message" or "image_generation_call":
+            case "image_generation_call":
+                _items[index] = new Item(Kind.Image, Text(item, "id") ?? string.Empty, string.Empty);
+                break;
+            case "message":
                 _items[index] = new Item(Kind.Other, string.Empty, string.Empty);
                 break;
             default:
@@ -283,9 +291,10 @@ internal sealed class ResponsesEvents : IEventMapper
                 // The item exactly as it arrived when done, its encrypted content complete, to be sent back verbatim.
                 output.Add(new OpaqueContent(item.GetRawText()));
                 break;
-            default:
-                // An image the model made (images out of 2026-12-05, D-P8-112): the Host keeps its bytes and shows it with the answer.
-                if (string.Equals(Text(item, "type"), "image_generation_call", StringComparison.Ordinal) && Text(item, "result") is { Length: > 0 } image)
+            case Kind.Image:
+                Require(string.Equals(Text(item, "type"), "image_generation_call", StringComparison.Ordinal), "an image item changes its type");
+                Require(known.CallId.Length == 0 || string.Equals(Text(item, "id"), known.CallId, StringComparison.Ordinal), "an image item changes its id");
+                if ((Text(item, "status") is null or "completed") && Text(item, "result") is { Length: > 0 } image)
                 {
                     output.Add(new ImageOutput("image/" + (Text(item, "output_format") ?? "png"), image));
                 }

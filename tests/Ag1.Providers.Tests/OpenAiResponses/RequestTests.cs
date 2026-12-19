@@ -26,6 +26,53 @@ public sealed class RequestTests
         Reasoning: new ReasoningWire("reasoning.effort", ["none", "low", "medium", "high", "xhigh"]));
 
     [Fact]
+    public void Native_edits_include_the_previous_picture_on_the_latest_user_message_only()
+    {
+        byte[] bytes = [1, 2, 3];
+        var source = new ImagePart("previous.png", "image/png", Domain.Primitives.Sha256Digest.Compute(bytes), 512, 512);
+        var images = new ImageTool(512, 512, OpenAiModel: "gpt-image-2") { Required = true, Source = source.Filled(bytes) };
+        var request = new ModelRequest(System, [new UserMessage("Draw a cow"), new UserMessage("Make it golden"), new TailMessage("State")], [], 1_000, ModelEffort.None);
+        using JsonDocument sent = JsonDocument.Parse(ResponsesRequest.Body(request.WithImages(images), OpenAi));
+        var body = sent.RootElement;
+        Assert.Equal("edit", body.GetProperty("tools")[0].GetProperty("action").GetString());
+        var input = body.GetProperty("input");
+        Assert.Equal("Draw a cow", input[1].GetProperty("content").GetString());
+        JsonElement edit = input[2].GetProperty("content");
+        Assert.Equal("data:image/png;base64,AQID", edit[0].GetProperty("image_url").GetString());
+        Assert.Equal("Make it golden", edit[1].GetProperty("text").GetString());
+        Assert.Equal("State", input[3].GetProperty("content").GetString());
+        Assert.DoesNotContain("base64", Encoding.UTF8.GetString(ResponsesRequest.Body(request, OpenAi)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_owner_can_enable_an_image_tool_on_the_selected_first_party_chat_model(bool direct)
+    {
+        var images = new ImageTool(512, 512, 7860, "gpt-image-2.5-flare") { Required = direct };
+        var request = new ModelRequest(System, [new UserMessage("Make a picture of a cow")], [Read], 1_000, ModelEffort.None).WithImages(images);
+        using JsonDocument sent = JsonDocument.Parse(ResponsesRequest.Body(request, OpenAi));
+        JsonElement body = sent.RootElement;
+        Assert.False(body.GetProperty("store").GetBoolean());
+        Assert.False(body.GetProperty("parallel_tool_calls").GetBoolean());
+        Assert.Equal(2, body.GetProperty("tools").GetArrayLength());
+        JsonElement image = body.GetProperty("tools")[0];
+        Assert.Equal("image_generation", image.GetProperty("type").GetString());
+        Assert.Equal("gpt-image-2.5-flare", image.GetProperty("model").GetString());
+        Assert.Equal(direct ? "generate" : "auto", image.GetProperty("action").GetString());
+        Assert.Equal(direct, body.TryGetProperty("tool_choice", out JsonElement choice));
+        if (direct)
+        {
+            Assert.Equal("image_generation", choice.GetProperty("type").GetString());
+        }
+
+        Assert.DoesNotContain("7860", body.GetRawText(), StringComparison.Ordinal);
+        byte[] ordinary = ResponsesRequest.Body(request.WithImages(null), OpenAi);
+        Assert.Equal(ordinary, ResponsesRequest.Body(request.WithImages(images with { OpenAiModel = null }), OpenAi));
+        Assert.Equal(ordinary, ResponsesRequest.Body(request, OpenAi with { BaseUrl = new Uri("https://example.test") }));
+    }
+
+    [Fact]
     public void A_tool_round_serialises_byte_for_byte_with_the_reasoning_item_verbatim_and_other_wires_reasoning_left_out()
     {
         var request = new ModelRequest(

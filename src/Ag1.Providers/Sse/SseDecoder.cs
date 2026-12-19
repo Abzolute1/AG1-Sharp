@@ -25,6 +25,21 @@ public sealed class SseDecoder
     /// <summary>The largest event, and the largest line, in bytes.</summary>
     public const int MaxEventBytes = 2 * 1024 * 1024;
 
+    // A completed image includes the base64 data in a single JSON event. Other streams
+    // keep their original 2 MiB cap. Bound the envelope as well as the decoded picture.
+    private const int ImageEventBytes = 12 * 1024 * 1024;
+    private readonly int _limit;
+
+    /// <summary>Opens a decoder with the normal per-event bound.</summary>
+    public SseDecoder() : this(images: false)
+    {
+    }
+
+    internal SseDecoder(bool images)
+    {
+        _limit = images ? ImageEventBytes : MaxEventBytes;
+    }
+
     private static readonly byte[] Bom = [0xEF, 0xBB, 0xBF];
 
     private readonly StringBuilder _data = new();
@@ -42,7 +57,7 @@ public sealed class SseDecoder
     public int Ignored { get; private set; }
 
     /// <summary>Reads events from <paramref name="reader"/> until it completes.</summary>
-    /// <exception cref="SseProtocolException">An event or a line of more than <see cref="MaxEventBytes"/>.</exception>
+    /// <exception cref="SseProtocolException">An event or a line of more than the configured event bound.</exception>
     public async IAsyncEnumerable<SseEvent> ReadAsync(PipeReader reader, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -104,9 +119,9 @@ public sealed class SseDecoder
             SequenceReader<byte> start = reader;
             if (!reader.TryReadToAny(out ReadOnlySequence<byte> line, "\r\n"u8, advancePastDelimiter: false))
             {
-                if (reader.Remaining > MaxEventBytes)
+                if (reader.Remaining > _limit)
                 {
-                    throw new SseProtocolException(string.Create(CultureInfo.InvariantCulture, $"A line of more than {MaxEventBytes} bytes."));
+                    throw new SseProtocolException(string.Create(CultureInfo.InvariantCulture, $"A line of more than {_limit} bytes."));
                 }
 
                 break;
@@ -145,9 +160,9 @@ public sealed class SseDecoder
         }
 
         _eventBytes += length;
-        if (_eventBytes > MaxEventBytes)
+        if (_eventBytes > _limit)
         {
-            throw new SseProtocolException(string.Create(CultureInfo.InvariantCulture, $"An event of more than {MaxEventBytes} bytes."));
+            throw new SseProtocolException(string.Create(CultureInfo.InvariantCulture, $"An event of more than {_limit} bytes."));
         }
 
         string line = Encoding.UTF8.GetString(bytes);

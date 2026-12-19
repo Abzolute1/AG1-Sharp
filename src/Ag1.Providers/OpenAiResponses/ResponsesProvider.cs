@@ -44,12 +44,12 @@ public sealed class ResponsesProvider : IModelProvider<ModelRequest, ModelEvent>
             throw new Ag1Exception(ErrorCodes.ProviderProfileInvalid, $"The profile '{profile.Id}' is not valid: {problem}.");
         }
 
-        return StreamAsync(ResponsesRequest.Build(request, profile), profile, cancellationToken);
+        return StreamAsync(ResponsesRequest.Build(request, profile), profile, request.ImageToolForTurn()?.NativeFor(profile) == true, cancellationToken);
     }
 
-    private async IAsyncEnumerable<ModelEvent> StreamAsync(EgressRequest outgoing, ProviderProfile profile, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<ModelEvent> StreamAsync(EgressRequest outgoing, ProviderProfile profile, bool images, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await using var stream = new ProviderStream(_egress, outgoing, new ResponsesEvents(), profile, _time, cancellationToken);
+        await using var stream = new ProviderStream(_egress, outgoing, new ResponsesEvents(), profile, _time, cancellationToken, images);
         while (await stream.NextAsync().ConfigureAwait(false) is { } next)
         {
             yield return next;

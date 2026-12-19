@@ -15,7 +15,7 @@ namespace Ag1.Providers.OpenAi;
 /// <see cref="ReasoningWire"/>, from the shipped catalog, says so (provider setup of 2026-12-03): then the session's level goes in
 /// the member it names, at the tail, and an earlier answer's reasoning goes back as its <c>reasoning_content</c> when the provider
 /// requires it. The project's standing instructions, when a session has them, follow the system prompt in its one system message.
-/// Nothing else outside contract 6 is written: no forced tool choice, no trailing answer, and no sampling member except
+/// An explicit owner image request may require its sole tool. No trailing answer or sampling member is written except
 /// the one the wire names for a level it sends (Qwen 4's non-thinking values with its Off, 2026-12-04, D-P8-94).
 /// </summary>
 public static class OpenAiRequest
@@ -70,6 +70,11 @@ public static class OpenAiRequest
             writer.WriteStartObject();
             writer.WriteString("model", profile.Model);
             WriteTools(writer, request.Tools);
+            if (request.FunctionForTurn() is not null)
+            {
+                writer.WriteString("tool_choice", "required");
+                writer.WriteBoolean("parallel_tool_calls", value: false);
+            }
             writer.WriteStartArray("messages");
             // The project's instructions join the system prompt in its one message, after a blank line (2026-12-10): many local models'
             // chat templates refuse a second system message, or one that is not the first.

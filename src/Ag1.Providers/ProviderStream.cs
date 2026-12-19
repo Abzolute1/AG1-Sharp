@@ -20,6 +20,7 @@ internal sealed class ProviderStream : IAsyncDisposable
     private readonly EgressRequest _request;
     private readonly IEventMapper _events;
     private readonly StreamWatch _watch;
+    private readonly bool _images;
     private readonly CancellationToken _caller;
     private readonly TimeProvider _time;
     private readonly Queue<ModelEvent> _pending = new();
@@ -30,14 +31,16 @@ internal sealed class ProviderStream : IAsyncDisposable
     private bool _began;
     private bool _done;
 
-    public ProviderStream(IEgressClient egress, EgressRequest request, IEventMapper events, ProviderProfile profile, TimeProvider time, CancellationToken caller)
+    public ProviderStream(IEgressClient egress, EgressRequest request, IEventMapper events, ProviderProfile profile, TimeProvider time, CancellationToken caller, bool images = false)
     {
         _egress = egress;
         _request = request;
         _events = events;
         _caller = caller;
         _time = time;
-        _watch = new StreamWatch(time, profile.EffectivePrefillTimeoutMs, profile.EffectiveIdleTimeoutMs, caller);
+        _images = images;
+        int idle = images ? Math.Max(300_000, profile.EffectiveIdleTimeoutMs) : profile.EffectiveIdleTimeoutMs;
+        _watch = new StreamWatch(time, profile.EffectivePrefillTimeoutMs, idle, caller);
     }
 
     /// <summary>The events of kinds the adapter does not know, ignored so far.</summary>
@@ -154,7 +157,7 @@ internal sealed class ProviderStream : IAsyncDisposable
         }
 
         _reader = PipeReader.Create(new WatchedStream(_response.Body, _watch), new StreamPipeReaderOptions(leaveOpen: true));
-        _sse = new SseDecoder().ReadAsync(_reader, _watch.Token).GetAsyncEnumerator(_watch.Token);
+        _sse = new SseDecoder(_images).ReadAsync(_reader, _watch.Token).GetAsyncEnumerator(_watch.Token);
 
         // The response's first event names the body that left, by digest (audit 2026-12-02, V15): the journal records it with the answer.
         ReadOnlySpan<byte> body = _request.Body is { } sent ? sent.Span : [];

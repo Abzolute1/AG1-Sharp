@@ -205,14 +205,12 @@
               <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
             </TextBox.Resources>
           </TextBox>
-          <Grid x:Name="ImageActions" Grid.Row="6" />
           <Grid Grid.Row="6" x:Name="Toolbar" Padding="8,0,8,8" ColumnSpacing="4" RowSpacing="0">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -223,17 +221,11 @@
             <Button x:Name="AttachButton" Style="{StaticResource Ag1IconButton}" ToolTipService.ToolTip="Attach files" AutomationProperties.AutomationId="composer.attach" AutomationProperties.Name="Attach files to the message">
               <Path Width="16" Height="16" Stretch="None" Stroke="{StaticResource Ag1ForegroundBrush}" StrokeThickness="1.6" Data="M8,2 V14 M2,8 H14" />
             </Button>
-            <Button x:Name="ImagesButton" Grid.Column="1" Style="{StaticResource Ag1IconButton}"
-                    AutomationProperties.Name="Create or edit an image" AutomationProperties.AutomationId="composer.images"
-                    ToolTipService.ToolTip="Create or edit an image">
-              <Path Width="18" Height="18" Stretch="None" Stroke="{StaticResource Ag1MutedForegroundBrush}" StrokeThickness="1.25"
-                    Data="M4,3 H14 Q16,3 16,5 V13 Q16,15 14,15 H4 Q2,15 2,13 V5 Q2,3 4,3 M2.5,12 L6.5,8 L11,12.5 M9,10.5 L12,7.5 L15.5,11 M11.5,5.5 H12" />
-            </Button>
             <!-- The chips (v11, stage D): quiet words that open the app's own small menus upward, the muted surface while open. -->
-            <Button x:Name="AccessPicker" Grid.Column="2" Style="{StaticResource Ag1ChipButton}" AutomationProperties.AutomationId="composer.access" AutomationProperties.Name="How much the model may do">
+            <Button x:Name="AccessPicker" Grid.Column="1" Style="{StaticResource Ag1ChipButton}" AutomationProperties.AutomationId="composer.access" AutomationProperties.Name="How much the model may do">
               <TextBlock x:Name="AccessLabel" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
             </Button>
-            <Button x:Name="ModelPicker" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource Ag1ChipButton}" Padding="8,0,8,0" HorizontalAlignment="Right" AutomationProperties.AutomationId="composer.model" AutomationProperties.Name="The model">
+            <Button x:Name="ModelPicker" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource Ag1ChipButton}" Padding="8,0,8,0" HorizontalAlignment="Right" AutomationProperties.AutomationId="composer.model" AutomationProperties.Name="The model">
               <Grid ColumnSpacing="4">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
@@ -246,8 +238,8 @@
                 <TextBlock Grid.Column="2" x:Name="ModelEffort" Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" Visibility="Collapsed" />
               </Grid>
             </Button>
-            <TextBlock x:Name="ContextAmount" Grid.Column="4" Style="{StaticResource Ag1TextMeta}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Margin="4,0,8,0" VerticalAlignment="Center" Text="{x:Bind Context.Shell.TaskPane.Context.Percent, Mode=OneWay, FallbackValue=''}" ToolTipService.ToolTip="{x:Bind Context.Shell.TaskPane.Context.AccessibleName, Mode=OneWay, FallbackValue=''}" AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Context.AccessibleName, Mode=OneWay, FallbackValue=''}" AutomationProperties.AutomationId="composer.context" />
-            <StackPanel x:Name="SendActions" Grid.Column="5" Orientation="Horizontal" Spacing="4">
+            <TextBlock x:Name="ContextAmount" Grid.Column="3" Style="{StaticResource Ag1TextMeta}" Foreground="{StaticResource Ag1MutedForegroundBrush}" Margin="4,0,8,0" VerticalAlignment="Center" Text="{x:Bind Context.Shell.TaskPane.Context.Percent, Mode=OneWay, FallbackValue=''}" ToolTipService.ToolTip="{x:Bind Context.Shell.TaskPane.Context.AccessibleName, Mode=OneWay, FallbackValue=''}" AutomationProperties.Name="{x:Bind Context.Shell.TaskPane.Context.AccessibleName, Mode=OneWay, FallbackValue=''}" AutomationProperties.AutomationId="composer.context" />
+            <StackPanel x:Name="SendActions" Grid.Column="4" Orientation="Horizontal" Spacing="4">
               <Button
                   x:Name="QueueButton"
                   Style="{StaticResource Ag1ChipButton}"

@@ -99,13 +99,17 @@ internal sealed class HostRuntime : IAsyncDisposable
         connected.Value = gitHub;
         // The preview (P9.0, revision 167): one per session loaded while a desktop shows previews; its boards' layouts are kept here (P9.0b, revision 177); its pictures are kept as the owner's images are and refused to a model the Host knows cannot see (row D-P8-106).
         _preview = new Preview.PreviewRequests(new Preview.PreviewBroker(time), new Preview.PreviewServers(_reader, Grants, new Preview.Board.PreviewBoardMemory(options.DataDirectory), new Preview.Mockups.MockupStore(options.DataDirectory)), options.DataDirectory, composition?.Resolver ?? new SystemResolver(), ids, time) { Blobs = writer.Blobs, Blind = session => Images.ImageReads.Blind(sessionModels.Catalog, session) };
+        var limits = new Metering.UsageLimitStore(options.DataDirectory);
         _sessions = new SessionDirectory(journal, _reader, writer.Blobs, _tools, catalog, Grants, hub, kernel, time, ids, options.Offline, egress, control, options.RecordDirectory, sessionModels, Mcp.Live, (session, root, token) => gitHub.SessionAsync(options.Offline, () => ConnectionWiring.ModelOf(models, session), root, session.ToString(), token))
         {
             Preview = _preview.For,
             Working = new WorkingSettings(options.DataDirectory),
             HostAdded = web.Added,
             FullRightsFinds = (name, token) => FullRightsPrograms.FindsAsync(name, containment, _record, token),
-            Usage = new Metering.UsageLedger(_reader, new Metering.UsageLimitStore(options.DataDirectory), time) { Names = new Metering.UsageNames(models) },
+            Studio = new Images.StudioService(hostEgress, origin =>
+                ConnectionWiring.ProviderEgressOf(options, providers, staging, time, (candidate, network) => !network
+                    && string.Equals(origin, candidate, StringComparison.Ordinal), _providerPool), limits, time),
+            Usage = new Metering.UsageLedger(_reader, limits, time) { Names = new Metering.UsageNames(models) },
         };
         hub.UsageNames = new Metering.UsageNames(models);
         var machine = new Control.UninstallMachine(ContainmentMaintenance.RegisteredOf, ContainmentMaintenance.DeleteProfiles, _vault.Entries, _vault.Purge);
@@ -120,9 +124,7 @@ internal sealed class HostRuntime : IAsyncDisposable
             LogDirectory = log.Directory,
             Local = new LocalModels.LocalModelMethods(_local),
             Icons = sites,
-            Studio = new Images.StudioService(hostEgress, origin =>
-                ConnectionWiring.ProviderEgressOf(options, providers, staging, time, (candidate, network) => !network
-                    && string.Equals(origin, candidate, StringComparison.Ordinal), _providerPool), _sessions.Usage!.Limits, time),
+            Studio = _sessions.Studio,
             Web = web,
             Sandboxes = launcher.StatusAsync,
             Connections = connections,

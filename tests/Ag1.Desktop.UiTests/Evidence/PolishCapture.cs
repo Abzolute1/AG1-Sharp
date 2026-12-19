@@ -275,6 +275,14 @@ internal static class PolishCapture
         }
     }
 
+    internal static async Task WaitForHeadingAsync(DesktopApp app, string title)
+    {
+        var condition = app.Uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, "settings.title");
+        await app.Uia.UntilAsync(() => app.Window.FindFirst(TreeScope.TreeScope_Descendants, condition) is { } heading &&
+            string.Equals(Element.Of(heading).Name, title, StringComparison.Ordinal) ? heading : null,
+            TimeSpan.FromSeconds(30), "switch to " + title, Ct);
+    }
+
     /// <summary>Opens a Settings page by its row, through the topics menu when a narrow window folds the list into it.</summary>
     internal static async Task OpenAsync(DesktopApp app, string entry) => (await app.ElementAsync(entry, Ct)).Invoke();
 

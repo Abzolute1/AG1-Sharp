@@ -21,5 +21,5 @@ internal interface ISessionGoalHost
 
     Task ReconfigureAsync(CancellationToken cancellationToken);
 
-    Task<TurnResult> RunTurnAsync(string prompt, Func<ExecutionScope, OperationExecutor, CancellationToken, Task>? beforeModel, CancellationToken cancellationToken, bool continuesGoal = false, Contracts.Events.GoalMode? starting = null, OfferPick? pick = null, bool chained = false, Action<TurnId>? started = null);
+    Task<TurnResult> RunTurnAsync(string prompt, Func<ExecutionScope, OperationExecutor, CancellationToken, Task>? beforeModel, CancellationToken cancellationToken, bool continuesGoal = false, Contracts.Events.GoalMode? starting = null, OfferPick? pick = null, bool chained = false, Action<TurnId>? started = null, Contracts.Model.ImageTool? images = null);
 }

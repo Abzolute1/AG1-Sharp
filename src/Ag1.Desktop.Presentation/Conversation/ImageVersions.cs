@@ -55,10 +55,10 @@ public sealed class ImageVersions
     }
 
     /// <summary>A snapshot for one click. No earlier prompt or earlier consent is stored in history.</summary>
-    public ImageRenderBody Request(bool cloud, string prompt, (int Width, int Height) size, int port, string model, bool confirmed) =>
+    public ImageRenderBody Request(bool cloud, string prompt, (int Width, int Height) size, int port, string model, bool confirmed, bool useCurrent = true) =>
         new(cloud ? ImageStudio.OpenAi : ImageStudio.Local, prompt.Trim(), size.Width, size.Height,
             Port: cloud ? null : port, Model: cloud ? model.Trim() : null, SendToOpenAi: cloud && confirmed,
-            Source: Current?.Png, Mask: Selection?.Snapshot());
+            Source: useCurrent ? Current?.Png : null, Mask: useCurrent ? Selection?.Snapshot() : null);
 
     private sealed class Version(ImageCanvasBody image, bool generated)
     {

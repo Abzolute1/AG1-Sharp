@@ -164,6 +164,7 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $cases = @{
             Native = @(
+                'Conversation.ImageOwnerUiTests',
                 'Shell.StartUiTests',
                 'Conversation.ImageEditorUiTests',
                 'Evidence.SettingsScreenshotTests',

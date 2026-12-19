@@ -78,7 +78,10 @@ internal sealed class RequestRouter
         _toolchains = new ToolchainMethods(new ToolchainRequests(control, grants, reader, ids), grants);
         _uninstall = uninstall;
         _journal = journal;
-        _sessionRequests = new SessionRequests(sessions, conversations.Facts, hub, new SessionLabels(options.DataDirectory), new RetentionPlanner(options.DataDirectory), grants);
+        _sessionRequests = new SessionRequests(sessions, conversations.Facts, hub, new SessionLabels(options.DataDirectory), new RetentionPlanner(options.DataDirectory), grants)
+        {
+            ImageEdits = new Images.ChatImageEdit(conversations, sessions.Blobs),
+        };
         _models = sessions.Models is { } models ? new Providers.ModelMethods(models, reader) : null;
         _settings = sessions.Models is { Agents: { } agents } chosen ? new Agents.SessionSettingsMethods(chosen, agents, sessions, reader, hub) : null;
         _sessionRequests.Agents = _settings is { } settings ? settings.Describe : null;

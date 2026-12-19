@@ -73,12 +73,9 @@ internal sealed class ComposerControls
         set => _model.Changed = value;
     }
 
-    /// <summary>Switch the same draft to an image provider, even when there is no chat model.</summary>
-    public Action? CreateImage
-    {
-        get => _model.CreateImage;
-        set => _model.CreateImage = value;
-    }
+    /// <summary>List standalone image generators in the same model menu as chat models.</summary>
+    public void IncludeImages(Views.ImageComposer images, Presentation.Design.DisplayPreferences preferences, Action<bool> select) =>
+        _model.IncludeImages(images, preferences, select);
 
     /// <summary>Opens the model menu from its button.</summary>
     public void OpenModel() => _model.Open();

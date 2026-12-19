@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <StackPanel HorizontalAlignment="Center" Spacing="12" AutomationProperties.AutomationId="firstrun" AutomationProperties.Name="Get started">
     <TextBlock Style="{StaticResource Ag1TextUi}" Foreground="{StaticResource Ag1MutedForegroundBrush}"
-               Text="Connect a model to chat, or start with an image." TextAlignment="Center" TextWrapping="Wrap" />
+               Text="Choose a model to get started." TextAlignment="Center" TextWrapping="Wrap" />
     <StackPanel x:Name="Choices" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
       <Button x:Name="LocalChoice" Content="Local models" Style="{StaticResource Ag1SettingsButton}"
               AutomationProperties.AutomationId="firstrun.local" AutomationProperties.Name="Use a model on this PC"
@@ -12,9 +12,9 @@
       <Button x:Name="ProviderChoice" Content="Add provider" Style="{StaticResource Ag1SettingsButton}"
               AutomationProperties.AutomationId="firstrun.provider" AutomationProperties.Name="Add a provider key"
               ToolTipService.ToolTip="Connect to a provider with your own key" />
-      <Button x:Name="ImageChoice" Content="Create image" Style="{StaticResource Ag1SettingsButton}"
-              AutomationProperties.AutomationId="firstrun.images" AutomationProperties.Name="Create an image without a chat model"
-              ToolTipService.ToolTip="Make or edit an image here" />
+      <Button x:Name="ImageChoice" Content="Local image" Style="{StaticResource Ag1SettingsButton}"
+              AutomationProperties.AutomationId="firstrun.images" AutomationProperties.Name="Use the local image model"
+              ToolTipService.ToolTip="Use the image server on this PC" />
     </StackPanel>
   </StackPanel>
 </UserControl>

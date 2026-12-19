@@ -21,6 +21,14 @@ internal sealed class StudioService(
     private const int MaxResponse = 12 * 1024 * 1024;
     private int _running;
 
+    internal void CheckImageCharges()
+    {
+        if (limits.Read() is not { SessionPicos: null, DayPicos: null })
+        {
+            throw new Ag1Exception(ErrorCodes.SpendLimitReached, "Image charges cannot be measured against your spend limits. Use local WebUI while limits are set. Nothing was sent.");
+        }
+    }
+
     public async Task<ImageCanvasBody> RenderAsync(ImageRenderBody request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -37,9 +45,9 @@ internal sealed class StudioService(
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             StudioEdit? edit = await StudioEdit.PrepareAsync(request, stop.Token).ConfigureAwait(false);
             EgressRequest wire = StudioWire.Build(request, edit);
-            if (!local && limits.Read() is not { SessionPicos: null, DayPicos: null })
+            if (!local)
             {
-                throw new Ag1Exception(ErrorCodes.SpendLimitReached, "Image charges cannot be measured against your spend limits. Use local WebUI while limits are set. Nothing was sent.");
+                CheckImageCharges();
             }
 
             stop.Token.ThrowIfCancellationRequested();

@@ -20,6 +20,12 @@ internal sealed class KeyboardView : UserControl, ISettingsTopicView
         AutomationProperties.SetAutomationId(window, "settings.keyboard");
         AutomationProperties.SetName(window, "Keyboard shortcuts");
         page.Children.Add(window);
+        page.Children.Add(SettingsParts.Heading("Writing a message"));
+        page.Children.Add(SettingsParts.Frame(
+        [
+            SettingsParts.Row("Use Windows voice typing in the message box", SettingsParts.Keys("Win H"), "Windows voice typing, Windows key and H"),
+        ]));
+        page.Children.Add(SettingsParts.Lead("Windows uses online speech recognition for voice typing. Review the text, then press Enter to send."));
         page.Children.Add(SettingsParts.Heading("The approval sheet"));
         page.Children.Add(SettingsParts.Frame(
         [

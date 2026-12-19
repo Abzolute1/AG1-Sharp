@@ -112,6 +112,10 @@ public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
     public Task<TurnResult> PromptAsync(string prompt, OfferPick? pick, CancellationToken cancellationToken) =>
         _goals.PromptAsync(prompt, pick, cancellationToken);
 
+    /// <summary>Runs one owner message with a renderer available only to its first model request.</summary>
+    public Task<TurnResult> PromptWithImagesAsync(string prompt, Contracts.Model.ImageTool images, CancellationToken cancellationToken) =>
+        _goals.PromptAsync(prompt, pick: null, cancellationToken, images);
+
     /// <summary>
     /// Stops the child <paramref name="id"/> at once, if it runs (plan revision 89, C34). It does not go through the mailbox, which
     /// the turn that runs the child holds. False when the child does not run.
@@ -264,7 +268,7 @@ public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
 
     Task ISessionGoalHost.ReconfigureAsync(CancellationToken cancellationToken) => ReconfigureAsync(cancellationToken);
 
-    async Task<TurnResult> ISessionGoalHost.RunTurnAsync(string prompt, Func<ExecutionScope, OperationExecutor, CancellationToken, Task>? beforeModel, CancellationToken cancellationToken, bool continuesGoal, Contracts.Events.GoalMode? starting, OfferPick? pick, bool chained, Action<TurnId>? started)
+    async Task<TurnResult> ISessionGoalHost.RunTurnAsync(string prompt, Func<ExecutionScope, OperationExecutor, CancellationToken, Task>? beforeModel, CancellationToken cancellationToken, bool continuesGoal, Contracts.Events.GoalMode? starting, OfferPick? pick, bool chained, Action<TurnId>? started, Contracts.Model.ImageTool? images)
     {
         using var turn = CancellationTokenSource.CreateLinkedTokenSource(_mailbox.Closing, cancellationToken);
 
@@ -291,7 +295,7 @@ public sealed class SessionActor : IAsyncDisposable, ISessionGoalHost
                 await RebuildAsync(_assembler.Cold, turn.Token, hidden).ConfigureAwait(false);
             }
 
-            var runner = new TurnRunner(_journal, _ports, _options, _presenter, _assembler, _results, _observer, watch, _jobStops) { ContinuesGoal = continuesGoal, Pick = pick, Started = started };
+            var runner = new TurnRunner(_journal, _ports, _options, _presenter, _assembler, _results, _observer, watch, _jobStops) { ContinuesGoal = continuesGoal, Pick = pick, Started = started, Images = images };
             Volatile.Write(ref _steering, runner.Steering);
             TurnResult result = await runner.RunAsync(prompt, turn.Token, beforeModel).ConfigureAwait(false);
             if (result.Outcome == TurnOutcome.Failed)

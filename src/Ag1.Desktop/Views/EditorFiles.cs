@@ -10,7 +10,7 @@ namespace Ag1.Desktop.Views;
 /// <summary>Only an explicit open, save or attach action touches a file. The provider never gets its name or path.</summary>
 internal static class EditorFiles
 {
-    public static async Task<ImageCanvasBody?> OpenAsync(XamlRoot root, Presentation.Conversation.ImageEditorClient client, CancellationToken cancellationToken)
+    internal static async Task<StorageFile?> PickAsync(XamlRoot root)
     {
         var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary };
         foreach (string type in new[] { ".png", ".jpg", ".jpeg", ".webp", ".bmp" })
@@ -19,7 +19,12 @@ internal static class EditorFiles
         }
 
         Initialize(picker, root);
-        if (await picker.PickSingleFileAsync() is not { } file)
+        return await picker.PickSingleFileAsync();
+    }
+
+    public static async Task<ImageCanvasBody?> OpenAsync(XamlRoot root, Presentation.Conversation.ImageEditorClient client, CancellationToken cancellationToken)
+    {
+        if (await PickAsync(root).ConfigureAwait(true) is not { } file)
         {
             return null;
         }
@@ -29,7 +34,13 @@ internal static class EditorFiles
         return await PrepareAsync(source, client, cancellationToken).ConfigureAwait(true);
     }
 
-    /// <summary>A paste or drop in image mode goes directly to the local canvas. It never becomes a message attachment.</summary>
+    internal static async Task<ImageCanvasBody?> LoadAsync(string path, Presentation.Conversation.ImageEditorClient client, CancellationToken token)
+    {
+        using Stream source = File.OpenRead(path);
+        return await PrepareAsync(source, client, token).ConfigureAwait(true);
+    }
+
+    /// <summary>A paste or drop for an image model goes directly to the local canvas. It never becomes a message attachment.</summary>
     internal static async Task<ImageCanvasBody?> ImportAsync(DataPackageView data, Presentation.Conversation.ImageEditorClient client, CancellationToken token)
     {
         if (data.Contains(StandardDataFormats.StorageItems))

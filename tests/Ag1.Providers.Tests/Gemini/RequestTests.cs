@@ -27,6 +27,18 @@ public sealed class RequestTests
         "gemini", ProviderProtocol.Gemini, new Uri("https://generativelanguage.googleapis.com/v1beta"), "gemini-3-pro-preview", 1_048_576, 65_536, SecretRef: "gemini", Reasoning: ProLevels);
 
     [Fact]
+    public void An_explicit_request_can_require_the_single_local_image_function()
+    {
+        var image = Read with { Name = "generate_image" };
+        var request = new ModelRequest(System, [new UserMessage("Draw a cow")], [Ls], 1000, ModelEffort.None);
+        using JsonDocument body = JsonDocument.Parse(GeminiRequest.Body(request.WithRequiredFunction(image), Profile));
+        var choice = body.RootElement.GetProperty("toolConfig").GetProperty("functionCallingConfig");
+        Assert.Equal("ANY", choice.GetProperty("mode").GetString());
+        Assert.Equal(image.Name, choice.GetProperty("allowedFunctionNames")[0].GetString());
+        Assert.Null(request.FunctionForTurn());
+    }
+
+    [Fact]
     public void A_tool_round_with_a_signed_call_a_minted_id_and_a_given_one_serialises_byte_for_byte()
     {
         var request = new ModelRequest(

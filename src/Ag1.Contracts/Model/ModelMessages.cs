@@ -59,6 +59,30 @@ public sealed record ModelRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Instructions = null)
 {
     /// <summary>
+    /// A capability for one live request from the owner. Like hydrated image bytes, this is a wire detail.
+    /// It never grants a replay, a retry after a charge, or a background turn access to a renderer.
+    /// </summary>
+    public ImageTool? ImageToolForTurn() => LiveImages;
+
+    private ImageTool? LiveImages { get; init; }
+
+    private string? RequiredFunction { get; init; }
+
+    /// <summary>Ask the selected model to supply arguments for one owner-requested function. Only that function is offered.</summary>
+    public ModelRequest WithRequiredFunction(ToolDefinition tool)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+        return this with { Tools = [tool], RequiredFunction = tool.Name, LiveImages = null };
+    }
+
+    /// <summary>Only this live function request can be constrained, and only on provider wires that support it.</summary>
+    public string? FunctionForTurn() =>
+        Tools is [{ Name: { } name }] && string.Equals(name, RequiredFunction, StringComparison.Ordinal) ? name : null;
+
+    /// <summary>Attach a one-shot image capability without changing the recorded request.</summary>
+    public ModelRequest WithImages(ImageTool? images) => this with { LiveImages = images };
+
+    /// <summary>
     /// The system prompt and the project's instructions as one text, the system prompt first and a blank line between them, for a wire
     /// that takes one system message: the system prompt alone when there are none.
     /// </summary>

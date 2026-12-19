@@ -83,7 +83,7 @@ public sealed class SettingsBehaviourBoardTests
             (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
             (await app.ElementAsync("settings.section.access", Ct)).Invoke();
             await app.ElementAsync("access.folders", Ct);
-            await app.UntilAsync(visible => visible.Any(element => string.Equals(element.Name, folder.FullName, StringComparison.OrdinalIgnoreCase)), "the granted folder", Ct);
+            await SettingsScroll.RevealAsync(app, element => string.Equals(element.Name, folder.FullName, StringComparison.OrdinalIgnoreCase), "the granted folder", Ct, whole: true);
             Keep(app, "access-granted");
         }
         finally

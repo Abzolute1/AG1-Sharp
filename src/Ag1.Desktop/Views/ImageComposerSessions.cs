@@ -7,7 +7,7 @@ namespace Ag1.Desktop.Views;
 internal sealed class ImageComposerSessions
 {
     private readonly Dictionary<string, ImageEditorView> _drafts = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _imageMode = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _imageMode = new(StringComparer.Ordinal);
     private ImageReader? _reader;
     private readonly ShellContext _context;
     private readonly ComposerAttachments _attachments;
@@ -24,11 +24,23 @@ internal sealed class ImageComposerSessions
 
     internal bool Editing => _slot.Editor is not null;
 
-    public void Open()
+    public void Open(bool cloud)
     {
         if (_context.Shell.Conversation is { } chat && _context.Shell.SelectedSession is { IsClosed: false } && string.Equals(_id, chat.SessionId, StringComparison.Ordinal))
         {
-            _slot.Begin(_context.Shell, _context.Preferences);
+            var editor = _slot.Begin(_context.Shell, _context.Preferences, cloud);
+            if (chat.Attachments.Items is [{ IsImage: true } file] && !editor.Busy)
+            {
+                Faults.Run(async () =>
+                {
+                    bool loaded = await editor.LoadPathAsync(file.FullPath).ConfigureAwait(true);
+                    if (loaded && ReferenceEquals(chat, _context.Shell.Conversation) && ReferenceEquals(editor, _slot.Editor)
+                        && chat.Attachments.Items.Contains(file))
+                    {
+                        chat.Attachments.Remove(file);
+                    }
+                });
+            }
         }
     }
 
@@ -40,7 +52,7 @@ internal sealed class ImageComposerSessions
             return;
         }
 
-        Open();
+        Open(_slot.Editor?.Cloud ?? (_context.Preferences.Images.Cloud && !_context.Preferences.Images.LocalChat));
         _slot.Editor?.Edit(picture);
     }
 
@@ -78,16 +90,16 @@ internal sealed class ImageComposerSessions
         {
             _slot.Show(previous);
         }
-        else if (_id is { } reopened && _imageMode.Remove(reopened))
+        else if (_id is { } reopened && _imageMode.Remove(reopened, out bool cloud))
         {
-            Open();
+            Open(cloud);
         }
 
         // Retire only inactive previews. A returning image prompt must never go to the text model.
         foreach (string key in _drafts.Where(static p => !p.Value.Keep).Take(Math.Max(0, _drafts.Count - 3)).Select(static p => p.Key).ToList())
         {
+            _imageMode[key] = _drafts[key].Cloud;
             _drafts.Remove(key);
-            _imageMode.Add(key);
         }
     }
 
@@ -133,7 +145,7 @@ internal sealed class ImageComposerSessions
 
         if (chat.Attachments.HasFiles)
         {
-            throw new InvalidOperationException("Remove the message attachments first. Use + in Image mode to open an image for editing.");
+            throw new InvalidOperationException("Choose one picture to edit. Remove other attachments before sending.");
         }
 
         _sent();

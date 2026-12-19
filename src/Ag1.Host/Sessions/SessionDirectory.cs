@@ -76,6 +76,9 @@ internal sealed class SessionDirectory : IAsyncDisposable
     /// <summary>The cost meter and the owner's spend limits, which every model request is asked of (2026-12-03); null for a Host composed without them.</summary>
     public Metering.UsageLedger? Usage { get; init; }
 
+    /// <summary>The same bounded renderer is shared by the picker and the owner's chat image tool.</summary>
+    public Images.StudioService? Studio { get; init; }
+
     /// <summary>The models of the sessions (audit 2026-12-02, P1); null for a Host composed without them.</summary>
     public SessionModels? Models => _models;
 
@@ -362,6 +365,10 @@ internal sealed class SessionDirectory : IAsyncDisposable
             // Images go to the adapters with their bytes from the blob store, or as their placeholders to a model that cannot see
             // (images of 2026-12-04).
             model = new Images.ImageFeed(_models.Switch, _blobs, _models.Catalog.VisionOf);
+            if (Studio is not null)
+            {
+                model = new Images.ChatImageProvider(model, Studio);
+            }
 
             options = chosen ?? _kernel with { Provider = ProviderSwitch.Unchosen };
             tokens = _models.Switch;

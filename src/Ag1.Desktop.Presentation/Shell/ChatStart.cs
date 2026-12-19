@@ -60,6 +60,10 @@ public sealed partial class ChatStart : ObservableObject
     [ObservableProperty]
     public partial string Text { get; set; } = string.Empty;
 
+    /// <summary>A single picture the owner chose for the first message. Cleared only after opening its chat.</summary>
+    [ObservableProperty]
+    public partial string? Picture { get; set; }
+
     /// <summary>Why the last send did not open a chat; null when nothing failed.</summary>
     [ObservableProperty]
     public partial string? Notice { get; private set; }
@@ -129,6 +133,7 @@ public sealed partial class ChatStart : ObservableObject
     public async Task SendAsync(CancellationToken cancellationToken)
     {
         string draft = Text;
+        string? picture = Picture;
         string text = draft.Trim();
         if (text.Length == 0 || IsSending)
         {
@@ -165,12 +170,17 @@ public sealed partial class ChatStart : ObservableObject
                 Text = string.Empty;
             }
 
+            if (string.Equals(Picture, picture, StringComparison.Ordinal))
+            {
+                Picture = null;
+            }
+
             Hide();
         });
         bool taken;
         try
         {
-            taken = await _opening.SendAsync(session, text, cancellationToken).ConfigureAwait(false);
+            taken = await _opening.SendAsync(session, text, cancellationToken, picture).ConfigureAwait(false);
         }
         catch (Exception failed) when (failed is HostCallException or IOException or ObjectDisposedException or OperationCanceledException)
         {
@@ -179,7 +189,7 @@ public sealed partial class ChatStart : ObservableObject
 
         if (!taken)
         {
-            _ui.Post(() => Returned?.Invoke(this, new ReturnedWordsEventArgs(session, text)));
+            _ui.Post(() => Returned?.Invoke(this, new ReturnedWordsEventArgs(session, text, picture)));
         }
     }
 }

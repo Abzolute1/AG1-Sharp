@@ -64,7 +64,26 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <Grid x:Name="ImagePanel" Grid.Row="0" />
+          <StackPanel Grid.Row="0">
+            <Grid x:Name="PictureRow" Padding="12,12,12,0" ColumnSpacing="8" Visibility="Collapsed"
+                  AutomationProperties.AutomationId="start.attachment">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Border CornerRadius="8" Width="48" Height="48" Background="{StaticResource Ag1CardBrush}">
+                <Image x:Name="PictureThumb" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+              </Border>
+              <TextBlock x:Name="PictureName" Grid.Column="1" Style="{StaticResource Ag1TextUi}" TextWrapping="NoWrap"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Button x:Name="RemovePicture" Grid.Column="2" Style="{StaticResource Ag1SmallIconButton}"
+                      ToolTipService.ToolTip="Remove image" AutomationProperties.Name="Remove image" AutomationProperties.AutomationId="start.attachment.remove">
+                <Path Width="12" Height="12" Stroke="{StaticResource Ag1ForegroundBrush}" StrokeThickness="1.4" Data="M2,2 L10,10 M2,10 L10,2" />
+              </Button>
+            </Grid>
+            <Grid x:Name="ImagePanel" />
+          </StackPanel>
           <TextBox
               Grid.Row="1"
               x:Name="Box"
@@ -96,7 +115,6 @@
               <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
             </TextBox.Resources>
           </TextBox>
-          <Grid x:Name="ImageActions" Grid.Row="2" />
           <Grid Grid.Row="2" x:Name="Toolbar" Padding="8,0,8,8" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
@@ -105,8 +123,8 @@
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button x:Name="ImagesButton" Style="{StaticResource Ag1IconButton}"
-                    AutomationProperties.Name="Create or edit an image" AutomationProperties.AutomationId="start.images"
-                    ToolTipService.ToolTip="Create or edit an image">
+                    AutomationProperties.Name="Attach an image" AutomationProperties.AutomationId="start.attach"
+                    ToolTipService.ToolTip="Attach an image">
               <Path Width="16" Height="16" Stroke="{StaticResource Ag1ForegroundBrush}" StrokeThickness="1.6" Data="M8,2 V14 M2,8 H14" />
             </Button>
             <Button x:Name="AccessPicker" Grid.Column="1" Style="{StaticResource Ag1ChipButton}" AutomationProperties.AutomationId="start.access" AutomationProperties.Name="How much the model may do in this new chat">

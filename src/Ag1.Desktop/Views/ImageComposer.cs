@@ -11,18 +11,16 @@ using Windows.System;
 
 namespace Ag1.Desktop.Views;
 
-/// <summary>One message field. Its toolbar can be switched without replacing the field or touching its text.</summary>
+/// <summary>One message field and one toolbar. The optional area selector is only shown for a picture the owner opens.</summary>
 internal sealed class ImageComposer
 {
     private readonly Grid _details;
-    private readonly Grid _actions;
-    private readonly Grid _messages;
     private string _hint = string.Empty;
     private double _inputMax;
 
-    public ImageComposer(TextBox input, Grid messages, Grid details, Grid actions, Border card)
+    public ImageComposer(TextBox input, Grid details, Border card)
     {
-        (Input, _messages, _details, _actions) = (input, messages, details, actions);
+        (Input, _details) = (input, details);
         Input.TextChanged += (_, _) => Editor?.PromptChanged();
         Input.Paste += (_, args) =>
         {
@@ -78,14 +76,20 @@ internal sealed class ImageComposer
     public TextBox Input { get; }
     public ImageEditorView? Editor { get; private set; }
     public Action? OnChange { get; set; }
+    public Action? Activity { get; set; }
     public Func<ImageEditorView, CancellationToken, Task<ConversationViewModel?>>? Chat { get; set; }
     public Func<ImageCanvasBody, CancellationToken, Task<bool>>? Attach { get; set; }
 
-    public ImageEditorView Begin(ShellViewModel shell, DisplayPreferences preferences)
+    public ImageEditorView Begin(ShellViewModel shell, DisplayPreferences preferences, bool cloud = false)
     {
         if (Editor is null)
         {
-            Show(new ImageEditorView(shell, preferences));
+            Show(new ImageEditorView(shell, preferences, cloud));
+        }
+        else if (!Editor.Busy && Editor.Cloud != cloud)
+        {
+            Editor.SelectModel(cloud);
+            OnChange?.Invoke();
         }
 
         Input.Focus(FocusState.Programmatic);
@@ -103,10 +107,7 @@ internal sealed class ImageComposer
         _hint = Input.PlaceholderText;
         _inputMax = Input.MaxHeight;
         Editor = editor;
-        _messages.Visibility = Visibility.Collapsed;
         _details.Children.Add(editor);
-        _actions.Children.Add(editor.Bar);
-        AutomationProperties.SetName(Input, "Image description");
         editor.Connect(this);
         OnChange?.Invoke();
     }
@@ -120,33 +121,23 @@ internal sealed class ImageComposer
 
         Editor = null;
         editor.Disconnect();
-        _actions.Children.Remove(editor.Bar);
         _details.Children.Remove(editor);
         Input.IsReadOnly = false;
         Input.PlaceholderText = _hint;
         Input.MaxHeight = _inputMax;
         AutomationProperties.SetName(Input, "Message");
-        _messages.Visibility = Visibility.Visible;
         OnChange?.Invoke();
     }
 
-    public bool Handle(KeyRoutedEventArgs args, bool shift)
+    public bool HandleEscape(KeyRoutedEventArgs args)
     {
-        if (Editor is not { } editor || args.Key != VirtualKey.Escape && (args.Key != VirtualKey.Enter || shift))
+        if (args.Key != VirtualKey.Escape || Editor is not { } editor)
         {
             return false;
         }
 
         args.Handled = true;
-        if (args.Key == VirtualKey.Escape)
-        {
-            editor.Escape();
-        }
-        else
-        {
-            editor.Send();
-        }
-
+        editor.Escape();
         return true;
     }
 }

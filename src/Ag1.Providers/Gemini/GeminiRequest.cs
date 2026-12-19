@@ -94,6 +94,17 @@ public static class GeminiRequest
             }
 
             WriteTools(writer, request.Tools);
+            if (request.FunctionForTurn() is { } required)
+            {
+                writer.WriteStartObject("toolConfig");
+                writer.WriteStartObject("functionCallingConfig");
+                writer.WriteString("mode", "ANY");
+                writer.WriteStartArray("allowedFunctionNames");
+                writer.WriteStringValue(required);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+                writer.WriteEndObject();
+            }
             writer.WriteStartArray("contents");
             foreach (GeminiContents.Turn turn in turns)
             {

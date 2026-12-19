@@ -8,7 +8,7 @@ namespace Ag1.Desktop.Presentation.Conversation;
 /// <summary>Distinguishes an accepted turn from an unsent draft, including verifier failures before a goal opens.</summary>
 internal sealed class PromptDelivery(HostConnection connection, SessionId sessionId, PendingPrompt pending, CancellationToken lifetime)
 {
-    public async Task<(bool Taken, string? Notice)> SubmitAsync(QueuedPrompt prompt, PromptOfferBody? offer, CancellationToken stop)
+    public async Task<(bool Taken, string? Notice)> SubmitAsync(QueuedPrompt prompt, PromptOfferBody? offer, Contracts.Model.ImageTool? images, CancellationToken stop)
     {
         (string text, bool planFirst, IReadOnlyList<string>? attachments, Goals.GoalRequest? goal) = prompt;
         bool pends = !planFirst && goal is null;
@@ -20,7 +20,10 @@ internal sealed class PromptDelivery(HostConnection connection, SessionId sessio
             // and its plan waits for the owner's approval.
             TurnResultBody result = planFirst || goal is not null
                 ? await connection.CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, goal?.Body(sessionId, text) ?? new GoalStartBody(sessionId, text, Mode: GoalModes.PlanFirst), stop).ConfigureAwait(false)
-                : await connection.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(sessionId, text, attachments, offer), stop).ConfigureAwait(false);
+                : await connection.CallAsync<PromptSendBody, TurnResultBody>(UiMethods.PromptSend, new PromptSendBody(sessionId, text, attachments, offer)
+                {
+                    Images = offer is null ? ChatImageSource.ForMessage(images, text, attachments?.Count ?? 0) : null,
+                }, stop).ConfigureAwait(false);
             taken = pends || !await FailedBeforeGoalAsync(result).ConfigureAwait(false);
             notice = taken ? TurnNotices.Of(result) : TurnNotices.NotStarted(result, planFirst);
         }

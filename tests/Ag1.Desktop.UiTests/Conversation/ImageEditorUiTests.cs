@@ -2,7 +2,6 @@ using Ag1.Contracts.Ipc;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Domain.Ids;
 using Ag1.Host.Images;
-using Windows.Win32.UI.Accessibility;
 
 namespace Ag1.Desktop.UiTests.Conversation;
 
@@ -13,25 +12,19 @@ public sealed class ImageEditorUiTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task The_first_window_can_open_Images_before_a_chat_or_model_is_ready()
+    public async Task The_first_window_can_pick_an_image_model_before_a_text_model_is_ready()
     {
         await using DesktopHost host = await DesktopHost.StartAsync(Ct);
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("state.images", Ct)).Invoke();
         Element box = await app.ElementAsync("start.box", Ct);
-        await app.ElementAsync("image.send", Ct);
-        Assert.Null(Element.Find(app.Uia, app.Window, "image.prompt"));
-        Assert.Null(Element.Find(app.Uia, app.Window, "image.attach"));
-        Assert.Null(Element.Find(app.Uia, app.Window, "image.consent"));
-        Assert.False((await ButtonAsync(app, "Generate image", enabled: false)).Enabled);
+        await ChosenAsync(app, "start.model");
+        AssertOrdinary(app);
+        Assert.False((await app.ElementAsync("start.send", Ct)).Enabled);
         box.SetValue("A landscape");
-        (await app.ElementAsync("image.options", Ct)).Invoke();
-        Assert.Equal("7860", (await app.ElementAsync("image.port", Ct)).ValueText);
+        await app.UntilAsync(static shown => shown.Any(static e => e.AutomationId is "start.send" && e.Enabled), "ordinary send ready", Ct);
         Assert.Equal("A landscape", box.ValueText);
-        (await app.ElementAsync("image.options", Ct)).Invoke();
-        Assert.True((await ButtonAsync(app, "Generate image", enabled: true)).Enabled);
-        (await app.ElementAsync("image.close", Ct)).Invoke();
-        await app.UntilAsync(static shown => shown.All(static e => e.AutomationId is not ("image.tools" or "image.send" or "image.options")), "message mode restored", Ct);
+        AssertOrdinary(app);
     }
 
     [Fact]
@@ -48,21 +41,21 @@ public sealed class ImageEditorUiTests
         });
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + TypedId.Format(scene.Tidy), Ct)).Select();
-        (await app.ElementAsync("composer.images", Ct)).Invoke();
+        await LocalAsync(app, "composer.model");
         (await app.ElementAsync("composer.input", Ct)).SetValue("Make a square");
-        (await ButtonAsync(app, "Generate image", enabled: true)).Invoke();
+        (await app.ElementAsync("composer.send", Ct)).Invoke();
         (await app.ElementAsync("image.expand", Ct)).Invoke();
         await app.ElementAsync("image.radius", Ct);
         (await app.ElementAsync("image.expand", Ct)).Invoke();
 
         (await app.ElementAsync("composer.input", Ct)).SetValue("Brighten");
-        (await ButtonAsync(app, "Edit whole image", enabled: true)).Invoke();
+        (await app.ElementAsync("composer.send", Ct)).Invoke();
         await app.UntilAsync(static shown => shown.Any(static e => string.Equals(e.Name, "2 / 2", StringComparison.Ordinal)), "edited canvas", Ct);
         (await app.ElementAsync("image.previous", Ct)).Invoke();
         await app.UntilAsync(static shown => shown.Any(static e => string.Equals(e.Name, "1 / 2", StringComparison.Ordinal)), "older result", Ct);
         (await app.ElementAsync("image.new", Ct)).Invoke();
         (await app.ElementAsync("composer.input", Ct)).SetValue("A new scene");
-        (await ButtonAsync(app, "Generate image", enabled: true)).Invoke();
+        (await app.ElementAsync("composer.send", Ct)).Invoke();
         await app.UntilAsync(static shown => shown.Any(static e => string.Equals(e.Name, "3 / 3", StringComparison.Ordinal)), "new result", Ct);
         ImageRenderBody[] calls = [.. host.Calls.Where(static call => string.Equals(call.Method, ImageMethods.Render, StringComparison.Ordinal))
             .Select(static call => IpcBody.Decode<ImageRenderBody>(call.Body))];
@@ -75,10 +68,22 @@ public sealed class ImageEditorUiTests
         Assert.False(host.WasCalled(UiMethods.PromptSend));
     }
 
-    internal static async Task<Element> ButtonAsync(DesktopApp app, string name, bool enabled)
+    internal static async Task LocalAsync(DesktopApp app, string picker)
     {
-        bool Match(Element item) => item.ControlType == UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId && item.Enabled == enabled && string.Equals(item.Name, name, StringComparison.Ordinal);
-        IReadOnlyList<Element> shown = await app.UntilAsync(items => items.Any(Match), name, Ct);
-        return shown.First(Match);
+        (await app.ElementAsync(picker, Ct)).Invoke();
+        (await app.ElementAsync("composer.model.images", Ct)).Invoke();
+        await ChosenAsync(app, picker);
+    }
+
+    internal static async Task ChosenAsync(DesktopApp app, string picker) =>
+        await app.UntilAsync(shown => shown.Any(e => string.Equals(e.AutomationId, picker, StringComparison.Ordinal) &&
+            e.Name.Contains("Local image", StringComparison.Ordinal)) && shown.All(static e => e.AutomationId is not "composer.model.images"), "local image model selected", Ct);
+
+    internal static void AssertOrdinary(DesktopApp app)
+    {
+        foreach (string id in new[] { "image.tools", "image.prompt", "image.send", "image.service", "image.port", "image.size", "image.options", "image.consent", "image.expand" })
+        {
+            Assert.Null(Element.Find(app.Uia, app.Window, id));
+        }
     }
 }

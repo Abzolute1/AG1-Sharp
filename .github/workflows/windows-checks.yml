@@ -21,13 +21,13 @@ jobs:
       matrix:
         include:
           - phase: Native
-            label: Inline chat and folders on x64
+            label: Photo edits and chat on x64
             os: windows-2025
           - phase: Gallery
-            label: Image controls on Windows 11
+            label: Photo edits and chat on Windows 11
             os: windows-11-arm
           - phase: Interface
-            label: Responsive Settings at 100 to 150 percent
+            label: Settings navigation and scaling
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 62
@@ -78,3 +78,5 @@ jobs:
             artifacts/ui-polish/settings-*/shot-dark-min-150.png
             artifacts/ui-polish/settings-*/shot-dark-default-middle-125.png
             artifacts/ui-polish/settings-*/shot-dark-default-end-125.png
+            artifacts/ui-polish/settings-*/shot-*-failed-*.png
+            artifacts/ui-polish/settings-*/shot-dark-default-150.png

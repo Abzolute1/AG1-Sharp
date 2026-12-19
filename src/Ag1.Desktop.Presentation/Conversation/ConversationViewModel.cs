@@ -145,13 +145,14 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     /// plan-first mode instead, its objective the message (C33); with <paramref name="goal"/> a goal that works at once, with its criteria
     /// and budgets (row D-P8-87). <paramref name="attachments"/> go with a message as <c>prompt.send</c> names them; a goal takes none.
     /// <paramref name="offer"/> is the reply of a decision card pressed to send it (2026-12-10); any message takes the cards' buttons away.
+    /// <paramref name="images"/> belongs only to a typed foreground message. A queue, offer or goal cannot inherit it.
     /// False when the Host did not take the message (refused, or the connection ended under it before its turn was seen), so that its
     /// words can be given back. A message, not a plan or goal, shows at once as the owner's bubble (<see cref="Pend"/>) until its turn does.
     /// </summary>
-    public Task<bool> SendAsync(string prompt, bool planFirst = false, IReadOnlyList<string>? attachments = null, Goals.GoalRequest? goal = null, PromptOfferBody? offer = null) =>
-        SendCoreAsync(prompt, planFirst, attachments, goal, offer, queued: null);
+    public Task<bool> SendAsync(string prompt, bool planFirst = false, IReadOnlyList<string>? attachments = null, Goals.GoalRequest? goal = null, PromptOfferBody? offer = null, Contracts.Model.ImageTool? images = null) =>
+        SendCoreAsync(prompt, planFirst, attachments, goal, offer, queued: null, images);
 
-    private async Task<bool> SendCoreAsync(string prompt, bool planFirst, IReadOnlyList<string>? attachments, Goals.GoalRequest? goal, PromptOfferBody? offer, QueuedPrompt? queued)
+    private async Task<bool> SendCoreAsync(string prompt, bool planFirst, IReadOnlyList<string>? attachments, Goals.GoalRequest? goal, PromptOfferBody? offer, QueuedPrompt? queued, Contracts.Model.ImageTool? images = null)
     {
         string text = prompt?.Trim() ?? string.Empty;
         if (text.Length == 0)
@@ -174,7 +175,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         try
         {
             var message = queued ?? new QueuedPrompt(text, planFirst, attachments, goal);
-            (taken, notice) = await _delivery.SubmitAsync(message, offer, stop.Token).ConfigureAwait(false);
+            (taken, notice) = await _delivery.SubmitAsync(message, offer, images, stop.Token).ConfigureAwait(false);
         }
         finally
         {

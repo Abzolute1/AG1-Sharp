@@ -9,7 +9,7 @@ namespace Ag1.Desktop.Presentation.Shell;
 /// chat as the shell opens it (2026-12-13), before the Host is asked to take it. With no folder given,
 /// <paramref name="defaultFolder"/> names the one New session would use (the folder chosen for new sessions), or none.
 /// </summary>
-public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, Task<string?>> defaultFolder) : IChatOpening
+public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, Task<string?>> defaultFolder, Func<Contracts.Model.ImageTool?>? images = null) : IChatOpening
 {
     /// <inheritdoc />
     public async Task<(string? SessionId, string? Notice)> OpenAsync(string? workspaceId, CancellationToken cancellationToken)
@@ -27,9 +27,9 @@ public sealed class ShellChatOpening(IChatShell shell, Func<CancellationToken, T
     }
 
     /// <inheritdoc />
-    public async Task<bool> SendAsync(string sessionId, string text, CancellationToken cancellationToken) =>
+    public async Task<bool> SendAsync(string sessionId, string text, CancellationToken cancellationToken, string? picture = null) =>
         await ConversationOfAsync(sessionId, text, cancellationToken).ConfigureAwait(false) is { } conversation
-        && await conversation.SendAsync(text).ConfigureAwait(false);
+        && await conversation.SendAsync(text, attachments: picture is null ? null : [picture], images: images?.Invoke()).ConfigureAwait(false);
 
     /// <summary>
     /// The conversation of <paramref name="sessionId"/> once the shell has opened it, showing <paramref name="text"/> as the owner's bubble

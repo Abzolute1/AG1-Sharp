@@ -68,6 +68,12 @@ internal sealed class ModelExchange(SessionJournal journal, KernelPorts ports, K
             await CountInterruptedAsync(turn, number, response, started).ConfigureAwait(false);
             allowance.Release();
             ErrorCode code = ErrorCode.IsWellFormed(error.Code) ? new ErrorCode(error.Code, error.Class) : ErrorCodes.ProviderResponseMalformed;
+            if (request.ImageToolForTurn()?.OpenAiModel is not null && options.Provider.Protocol == ProviderProtocol.OpenAiResponses)
+            {
+                // A broken stream cannot tell us whether an image was already billed.
+                throw new ProviderException(code, Described(error));
+            }
+
             if (ServerAway(code))
             {
                 // A request that found no server, or one still loading its model, was not worked on: it is no attempt, and the wait for the

@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Conversation;
-using Ag1.Desktop.Presentation.Design;
 using Ag1.Desktop.Presentation.Shell;
 using Microsoft.UI.Xaml;
 
@@ -11,7 +10,6 @@ namespace Ag1.Desktop.Views;
 internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions versions)
 {
     private ShellViewModel? _shell;
-    private DisplayPreferences? _preferences;
     private CancellationTokenSource? _operation;
     private object? _confirmOldest;
     private bool _confirmClose;
@@ -22,9 +20,10 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
     internal bool Busy => _operation is not null;
     internal bool Drawing => _busyDrawing;
     internal bool CanStop => _operation is { IsCancellationRequested: false };
-    private ImageBar Bar => view.Bar;
+    private readonly object _pick = new();
+    private readonly object _send = new();
 
-    internal void Bind(ShellViewModel shell, DisplayPreferences preferences) => (_shell, _preferences) = (shell, preferences);
+    internal void Bind(ShellViewModel shell) => _shell = shell;
 
     internal void ResetConfirmations()
     {
@@ -36,6 +35,11 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
 
     internal void Leave()
     {
+        if (Busy)
+        {
+            return;
+        }
+
         if (versions.Unsaved && !_confirmClose)
         {
             _confirmOldest = null;
@@ -65,7 +69,9 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
         return false;
     }
 
-    internal Task OpenFileAsync() => LoadAsync(Bar.OpenButton, (client, token) => EditorFiles.OpenAsync(Bar.XamlRoot, client, token));
+    internal Task OpenFileAsync() => LoadAsync(_pick, (client, token) => EditorFiles.OpenAsync(view.XamlRoot, client, token));
+
+    internal Task<bool> LoadPathAsync(string path) => LoadAsync(path, (client, token) => EditorFiles.LoadAsync(path, client, token));
 
     internal Task EditAsync(ShownImage picture) => LoadAsync(picture, async (client, token) =>
     {
@@ -81,9 +87,15 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
     internal Task ImportAsync(Windows.ApplicationModel.DataTransfer.DataPackageView data) =>
         LoadAsync(view, (client, token) => EditorFiles.ImportAsync(data, client, token));
 
-    private Task LoadAsync(object source, Func<ImageEditorClient, CancellationToken, Task<ImageCanvasBody?>> load) =>
-        Busy || _shell?.OpenImageEditor() is not { } client || !Room(source) ? Task.CompletedTask :
-        WorkAsync("Opening on this PC…", async token =>
+    private async Task<bool> LoadAsync(object source, Func<ImageEditorClient, CancellationToken, Task<ImageCanvasBody?>> load)
+    {
+        if (Busy || _shell?.OpenImageEditor() is not { } client || !Room(source))
+        {
+            return false;
+        }
+
+        bool opened = false;
+        await WorkAsync("Opening on this PC…", async token =>
         {
             ImageCanvasBody? next = await load(client, token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();
@@ -91,14 +103,17 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
             {
                 versions.Add(next, generated: false);
                 view.ShowImage();
+                opened = true;
             }
 
             return string.Empty;
-        });
+        }).ConfigureAwait(true);
+        return opened;
+    }
 
     internal Task RenderAsync()
     {
-        if (Busy || view.Slot?.Chat is not { } open || !Room(Bar.SendButton))
+        if (Busy || view.Slot?.Chat is not { } open || !Room(_send))
         {
             return Task.CompletedTask;
         }
@@ -119,13 +134,8 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
             view.Slot.Input.Text = string.Empty;
             ImageCanvasBody next = await conversation.RenderImageAsync(request, token).ConfigureAwait(true);
             _restore = null;
-            if (request.Port is { } used && _preferences is { } preferences)
-            {
-                preferences.ImagePort = used;
-            }
-
             versions.Add(next, generated: next.SavedTurn is null);
-            view.ShowImage();
+            view.ShowImage(saved: next.SavedTurn is not null);
             return next.SavedTurn is null ? "Image ready, but it could not be added to chat. Save a copy before leaving." : string.Empty;
         });
     }
@@ -143,7 +153,7 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
     internal Task SaveAsync() => versions.Current is not { } image ? Task.CompletedTask :
         WorkAsync("Choose where to save…", async token =>
         {
-            if (!await EditorFiles.SaveAsync(Bar.XamlRoot, image, token).ConfigureAwait(true))
+            if (!await EditorFiles.SaveAsync(view.XamlRoot, image, token).ConfigureAwait(true))
             {
                 return string.Empty;
             }
@@ -162,7 +172,7 @@ internal sealed class ImageEditorActions(ImageEditorView view, ImageVersions ver
 
             if (versions.Unsaved)
             {
-                return "Attached. Save your unsaved image before leaving image mode.";
+                return "Attached. Save a copy before changing the model.";
             }
 
             Leave();

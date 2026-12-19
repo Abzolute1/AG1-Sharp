@@ -54,14 +54,14 @@ internal sealed class ImageFeed(IModelProvider<ModelRequest, ModelEvent> inner, 
         var filled = new List<ImagePart>(images.Count);
         foreach (ImagePart image in images)
         {
-            filled.Add(image.Filled(await ReadAsync(image, cancellationToken).ConfigureAwait(false)));
+            filled.Add(image.Filled(await ReadAsync(blobs, image, ImageLimits.MaxSentBytes, cancellationToken).ConfigureAwait(false)));
         }
 
         return filled;
     }
 
     /// <summary>The bytes of <paramref name="image"/>'s blob; none when it is missing, too large, or not the kind of image it names.</summary>
-    private async Task<ReadOnlyMemory<byte>> ReadAsync(ImagePart image, CancellationToken cancellationToken)
+    internal static async Task<ReadOnlyMemory<byte>> ReadAsync(IBlobStore blobs, ImagePart image, long limit, CancellationToken cancellationToken)
     {
         try
         {
@@ -73,7 +73,7 @@ internal sealed class ImageFeed(IModelProvider<ModelRequest, ModelEvent> inner, 
             Stream stored = await blobs.OpenReadAsync(image.Digest, cancellationToken).ConfigureAwait(false);
             await using (stored.ConfigureAwait(false))
             {
-                byte[]? bytes = await ImageBytes.ReadAtMostAsync(stored, ImageLimits.MaxSentBytes, cancellationToken).ConfigureAwait(false);
+                byte[]? bytes = await ImageBytes.ReadAtMostAsync(stored, limit, cancellationToken).ConfigureAwait(false);
                 return bytes is not null && string.Equals(ImageBytes.Sniff(bytes), image.MediaType, StringComparison.Ordinal) ? bytes : ReadOnlyMemory<byte>.Empty;
             }
         }

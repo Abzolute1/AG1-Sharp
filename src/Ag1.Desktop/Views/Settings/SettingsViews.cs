@@ -23,7 +23,7 @@ internal static class SettingsViews
             "settings" => new GeneralView(frame.Facts),
             "appearance" => new AppearanceView(),
             "models" => Models(frame),
-            "models.local" => new StackedTopicView(new LocalModelsView(frame), new BackendsView()),
+            "models.local" => new StackedTopicView(new LocalModelsView(frame), new ImageSettings(cloud: false), new BackendsView()),
             "models.usage" => new UsageView(),
             "access" => new AccessView(),
             "models.agents" => new AgentsView(),
@@ -47,6 +47,6 @@ internal static class SettingsViews
         var menu = new ModelMenuView(providers);
         var defaults = new DefaultsView(() => frame.Context?.Nav.Show("models.local"));
         providers.RosterChanged += (_, _) => Faults.Run(() => Task.WhenAll(menu.ShowAsync("models"), defaults.ShowAsync("models")));
-        return new StackedTopicView(menu, defaults, providers);
+        return new StackedTopicView(menu, defaults, new ImageSettings(cloud: true), providers);
     }
 }
