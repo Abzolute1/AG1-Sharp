@@ -175,8 +175,13 @@ internal sealed class DesktopHost : IAsyncDisposable
     }
 
     /// <summary>Starts a goal in <paramref name="sessionId"/> through the owner client, plan-first when asked (C26).</summary>
-    public async Task StartGoalAsync(string sessionId, string objective, bool planFirst) =>
-        await (await OwnerAsync()).CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, new GoalStartBody(Ag1.Domain.Ids.SessionId.Parse(sessionId), objective, Mode: planFirst ? GoalModes.PlanFirst : GoalModes.Direct));
+    public async Task StartGoalAsync(string sessionId, string objective, bool planFirst)
+    {
+        TurnResultBody result = await (await OwnerAsync()).CallAsync<GoalStartBody, TurnResultBody>(UiMethods.GoalStart, new GoalStartBody(Ag1.Domain.Ids.SessionId.Parse(sessionId), objective, Mode: planFirst ? GoalModes.PlanFirst : GoalModes.Direct));
+        Assert.True(result.Outcome == Ag1.Contracts.Events.TurnOutcome.EndTurn,
+            $"The scripted goal ended with {result.Outcome} after {result.Requests} requests. {result.ErrorCode} {result.ErrorMessage}");
+        Assert.Null(result.ErrorCode);
+    }
 
     /// <summary>Sets the policy's mode, through an owner client.</summary>
     public async Task SetModeAsync(string mode) => await (await OwnerAsync()).SetModeAsync(mode);
