@@ -102,9 +102,12 @@ public sealed class MockupUiTests
         await hand.RestAsync();
         await ClickAsync(hand, "home.html", ".name");
         await hand.UntilAsync("document.querySelector('.label[data-file=\"home.html\"]').classList.contains('selected')", "home selected");
+        // Selection queues a pan for the next animation frame. Measure the label once the board has settled.
+        await hand.RestAsync();
         Assert.Equal("\"v2 of 2\"", await hand.EvaluateAsync(HomeVersion));
         // The selected label starts at its own frame's left edge, so that what it offers is read as home's.
-        Assert.Equal("true", await hand.EvaluateAsync("Math.abs(document.querySelector('.label[data-file=\"home.html\"]').getBoundingClientRect().left - document.querySelector('.frame[data-file=\"home.html\"]').getBoundingClientRect().left) <= 1"));
+        string distance = await hand.EvaluateAsync("Math.abs(document.querySelector('.label[data-file=\"home.html\"]').getBoundingClientRect().left - document.querySelector('.frame[data-file=\"home.html\"]').getBoundingClientRect().left)");
+        Assert.InRange(double.Parse(distance, System.Globalization.CultureInfo.InvariantCulture), 0, 1);
 
         // Its actions: Approve first, then Ask for changes, Try, Open and Save. Save is not pressed here: it opens Windows' own save dialog.
         Assert.Equal("[\"Approve\",\"Ask for changes\",\"Try\",\"Open\",\"Save\"]", await hand.EvaluateAsync("[...document.querySelectorAll('.label[data-file=\"home.html\"] .act:not(.step):not(.more)')].map((b) => b.textContent)"));

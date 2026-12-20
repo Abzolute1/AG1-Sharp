@@ -21,12 +21,12 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: TurnChecks
-            label: Identify the offline helper startup stage on Windows 11
+          - phase: Contained
+            label: Check offline restore and isolate npm startup
             os: windows-11-arm
-          - phase: TurnChecks
-            label: Identify the offline helper startup stage on x64
-            os: windows-2025
+          - phase: Gallery
+            label: Recheck board layout after selection settles
+            os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

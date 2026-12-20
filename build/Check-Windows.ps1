@@ -135,7 +135,7 @@ switch ($Group) {
             'Application' { @('Accessibility.AutomationTreeTests','Approvals.ApprovalDialogTests','Calm.CalmUiTests','Conversation.ConversationUiTests','Conversation.SvgDrawingUiTests','Conversation.ThinkingFoldUiTests','Conversation.ThinkingWindowUiTests','Conversation.TranscriptScrollTests','Shell.CaptionButtonsUiTests','Shell.FolderChooserUiTests','Shell.GoalUiTests','Shell.HelloUiTests','Shell.SecretsUiTests','Shell.ShellUiTests','Shell.SingleInstanceUiTests','TaskPane.WorkStopUiTests','Theme.ThemeChoiceUiTests') }
             'Workflows' { @('Ownership.DesktopOwnerTests','Parity.ParityJournalTests','Parity.ParityTests','Preview.BoardOwnerUiTests','Preview.BoardPickPictureUiTests','Preview.BoardPictureTests','Preview.BoardSurfaceUiTests','Preview.BoardUiTests','Preview.MockupPromptFocusUiTests','Preview.MockupPromptUiTests','Preview.MockupUiTests','Preview.PreviewAgainUiTests','Preview.PreviewKeysUiTests','Preview.PreviewPictureUiTests','Preview.PreviewScriptPolicyUiTests','Preview.PreviewUiTests') }
             'Panels' { @('Evidence.AnswerPictureScreenshotTests','Evidence.ApprovalCardScreenshotTests','Evidence.ApprovalScreenshotTests','Evidence.BoardSurfaceReviewTests','Evidence.ChromeScreenshotTests','Evidence.DecisionCardReviewTests','Evidence.KeepServerScreenshotTests','Evidence.LongTranscriptTests','Evidence.MemoriesScreenshotTests','Evidence.MenuScreenshotTests','Evidence.MockupReviewTests','Evidence.OutputsPanelTests','Evidence.PastedTextUiTests','Evidence.PlanOfferReviewTests','Evidence.PlanTabReviewTests','Evidence.PreviewTabsReviewTests','Evidence.ScreenshotTests','Evidence.SessionBoardTests','Evidence.SettingsBackendsUsageBoardTests','Evidence.SettingsBehaviourBoardTests','Evidence.SettingsBoardTests','Evidence.SettingsConnectionsBoardTests','Evidence.SheetScreenshotTests','Evidence.ShellScreenshotTests','Evidence.SkillsReviewTests','Evidence.TodoReviewTests','Evidence.WiringBoardTests') }
-            'Gallery' { @('Evidence.SettingsScreenshotTests') }
+            'Gallery' { @('Evidence.SettingsScreenshotTests','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
         }
         foreach ($class in $classes) {
@@ -143,7 +143,7 @@ switch ($Group) {
             Invoke-RegressionCheck Desktop.Ui @($class) $label
         }
         if ($Group -eq 'Gallery') {
-            Invoke-RegressionCheck Desktop.Ui @('Evidence.SettingsScreenshotTests') SettingsSecondRun
+            Invoke-RegressionCheck Desktop.Ui @('Preview.MockupUiTests') BoardSecondRun
         }
         if ($Group -eq 'Workflows') {
             dotnet build src/Ag1.Installer -c Release --no-restore -warnaserror -v quiet

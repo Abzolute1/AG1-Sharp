@@ -196,13 +196,10 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
             }
         }
 
-        terminal.Write("ci-shortcut\n");
         bool shortcut = Delete(_layout.ShortcutPath);
         bool path = RemoveFromPath(install);
         bool entry = machine.DeleteUninstallEntry();
-        terminal.Write("ci-delete\n");
         int files = DeleteInstallation(install);
-        terminal.Write("ci-data\n");
         terminal.Write($"Uninstalled {SetupLayout.DisplayName}: {files} program files{(shortcut ? ", the Start-menu shortcut" : string.Empty)}{(path ? ", the PATH entry" : string.Empty)}{(entry ? ", the uninstall entry" : string.Empty)}.\n");
         if (Directory.Exists(_layout.DataDirectory))
         {
