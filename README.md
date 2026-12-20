@@ -14,7 +14,7 @@ start shell commands and background jobs directly with your account permissions,
 Use it only with projects and tools you trust. [Read about access levels](docs/user-guide.md#how-much-it-may-do-without-asking).
 
 - [User guide](docs/user-guide.md)
-- [What changed in 0.1.1](docs/releases/0.1.1.md)
+- [What changed in 0.1.2](docs/releases/0.1.2.md)
 - [Download for Windows](https://znapfile.com/)
 - [Releases and checksums](https://github.com/Abzolute1/AG1-Sharp/releases)
 

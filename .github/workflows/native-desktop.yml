@@ -48,7 +48,14 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-desktop
-          path: artifacts/native-desktop/
+          # Transfer only the six reports hashed above. Keep any visual diagnostics on the runner.
+          path: |
+            artifacts/native-desktop/keyboard.trx
+            artifacts/native-desktop/cold-start.trx
+            artifacts/native-desktop/cold-start.txt
+            artifacts/native-desktop/exam.trx
+            artifacts/native-desktop/exam.txt
+            artifacts/native-desktop/screen.trx
           retention-days: 1
           if-no-files-found: error
           overwrite: true

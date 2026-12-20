@@ -387,6 +387,11 @@ A wide window can show the chat and preview side by side. In a narrow window, th
 chat. Close the preview to get back to the chat and its details. To inspect what happened during a run, expand
 the command, search or edit in the conversation.
 
+If you save a change while AG1 is working on the same file, its built-in edit tool can refuse an old
+request. AG1 asks the model to read your version and check the intended location before trying again.
+The edit also stops if the bytes change between the preview and the save. Review the result in **Changes**.
+Shell commands and external tools can still change files independently.
+
 ## The preview
 
 When the agent builds a web page or a small game, it can look at it. While the desktop app is open, it opens a file of the
@@ -728,7 +733,7 @@ jobs in Full access, or MCP servers configured for full rights. A remote MCP ser
 - If the journal is damaged, the Host still starts and shows your sessions read-only, and says so. With the Host stopped,
   `ag1s-journal salvage` rebuilds the journal up to the damage and keeps the damaged file in `backups`. Before a new version
   changes the journal format it keeps a copy in the same folder.
-- Version 0.1.1 upgrades the journal on first use so it can distinguish usage from answers, summaries
-  and other calls. Earlier versions cannot open the upgraded journal. Keep the pre-upgrade backup if
-  you plan to switch back. That copy only contains work recorded before the upgrade.
+- When upgrading from 0.1.0 to 0.1.2, AG1 updates the journal on first use so it can distinguish usage
+  from answers, summaries and other calls. Version 0.1.0 cannot open the upgraded journal. Keep the
+  pre-upgrade backup if you plan to switch back. It only contains work recorded before the upgrade.
 - The source code and its tests: `src/` and `tests/`.

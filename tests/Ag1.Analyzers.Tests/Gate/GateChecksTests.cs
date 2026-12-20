@@ -176,6 +176,22 @@ public sealed class GateChecksTests
     }
 
     [Fact]
+    public void The_native_desktop_job_shares_only_the_six_reports_checked_by_the_gate()
+    {
+        string file = Path.Combine(RepositoryRoot.Path, ".github", "workflows", "native-desktop.yml");
+        string[] lines = File.ReadAllLines(file);
+        Assert.Single(lines, static line => line.Contains("actions/upload-artifact@", StringComparison.Ordinal));
+        string path = Assert.Single(lines, static line => line.TrimStart().StartsWith("path:", StringComparison.Ordinal));
+        Assert.Equal("path: |", path.Trim());
+        int indent = path.Length - path.TrimStart().Length;
+        string[] uploads = [.. lines.Skip(Array.IndexOf(lines, path) + 1)
+            .TakeWhile(line => line.Length - line.TrimStart().Length > indent)
+            .Select(static line => line.Trim())];
+        string[] reports = ["keyboard.trx", "cold-start.trx", "cold-start.txt", "exam.trx", "exam.txt", "screen.trx"];
+        Assert.Equal(reports.Select(static name => "artifacts/native-desktop/" + name), uploads, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void The_hosted_gate_uses_a_disposable_standard_profile_and_never_creates_one_on_a_developer_pc()
     {
         string script = File.ReadAllText(Path.Combine(RepositoryRoot.Path, "build", "Invoke-HostedGate.ps1"));
