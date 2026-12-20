@@ -60,8 +60,12 @@ internal sealed class ToolHostConnection : IAsyncDisposable
         _egress = egress;
         _channel = new FrameChannel(process.StandardOutput, process.StandardInput);
 
-        // Nothing reads what the tool host writes to its error stream, but it must not fill up and block.
-        _errors = process.StandardError.CopyToAsync(Stream.Null);
+        // An anonymous pipe cannot use overlapped I/O on Windows. An idle process otherwise holds a
+        // pool worker until it writes to stderr or exits, delaying unrelated UI requests and cancellation.
+        Stream errors = process.StandardError;
+        _errors = errors is System.IO.Pipes.AnonymousPipeServerStream
+            ? Task.Factory.StartNew(() => errors.CopyTo(Stream.Null), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            : errors.CopyToAsync(Stream.Null);
     }
 
     /// <summary>Told of each <c>workspace.progress</c> once it is taken, after which the next wait starts; for tests.</summary>
