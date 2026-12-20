@@ -17,7 +17,7 @@ internal static class ToolchainVariables
     [
         "DOTNET_CLI_HOME", "DOTNET_NOLOGO", "DOTNET_CLI_TELEMETRY_OPTOUT", "DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "DOTNET_GENERATE_ASPNET_CERTIFICATE",
         "DOTNET_ADD_GLOBAL_TOOLS_TO_PATH", "DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "NUGET_FALLBACK_PACKAGES", "NuGetAudit", "MSBUILDDISABLENODEREUSE",
-        "MSBUILDUSESERVER", "DOTNET_CLI_USE_MSBUILD_SERVER", "UseSharedCompilation", "NODE_OPTIONS", "npm_config_cache", "npm_config_prefer_offline", "npm_config_update_notifier", "npm_config_fund", "npm_config_audit",
+        "MSBUILDUSESERVER", "DOTNET_CLI_USE_MSBUILD_SERVER", "UseSharedCompilation", "NODE_OPTIONS", "NODE_DISABLE_COMPILE_CACHE", "npm_config_cache", "npm_config_prefer_offline", "npm_config_update_notifier", "npm_config_fund", "npm_config_audit",
         "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_NO_INPUT", "PYTHONIOENCODING", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "GIT_CEILING_DIRECTORIES",
         "GCM_INTERACTIVE", "GOPATH", "GOCACHE", "GOMODCACHE", "GOPROXY", "GOTOOLCHAIN", "GOTELEMETRY", "CARGO_HOME", "CARGO_NET_OFFLINE", "RUSTUP_HOME",
     ];
@@ -50,6 +50,9 @@ internal static class ToolchainVariables
             // the profiles folder answer no container (audit 2026-12-02, W; measured: "EPERM: operation not permitted, lstat
             // 'C:\\'"). With these it takes the path it was given, and runs the script.
             ["NODE_OPTIONS"] = "--preserve-symlinks --preserve-symlinks-main",
+            // npm enables the Node module cache on startup. It is optional and its directory
+            // lookup can stall inside an AppContainer before the command has even started.
+            ["NODE_DISABLE_COMPILE_CACHE"] = "1",
 
             // npm and pip: no update notices, funding or audit requests, no prompts.
             ["npm_config_update_notifier"] = "false",
