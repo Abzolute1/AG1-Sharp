@@ -21,9 +21,12 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Contained
-            label: Exercise Node child I/O and git after the long-path fix on Windows 11
+          - phase: Panels
+            label: Require completed plan scenarios and goal review without test transcript exhaustion
             os: windows-11-arm
+          - phase: DesktopX64
+            label: Recheck all real keyboard flows and cold starts after scripted goal completion
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

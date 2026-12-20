@@ -160,9 +160,10 @@ public sealed class ScreenshotTests
             Ag1.Testing.Models.ModelScript.Say("Both files are written."),
             Ag1.Testing.Models.ModelScript.Call(("p1", "submit_plan", """{"op":"add","items":[{"text":"List the notes.","produces":["docs/index.md"],"check":"Get-Content docs/index.md","expect":"Notes"},{"text":"Sort them by date.","produces":["docs/notes.md"],"check":"Get-Content docs/notes.md","expect":"Notes","after":["S1"]},{"text":"Write the summary.","produces":["docs/summary.md"],"check":"Get-Content docs/summary.md","expect":"Summary","after":["S2"]}]}""")),
             Ag1.Testing.Models.ModelScript.Call(("p2", "submit_plan", """{"op":"submit","title":"Tidy the notes"}""")),
+            Ag1.Testing.Models.ModelScript.Call(("g1", "complete", """{"summary":"Proposed a plan for the notes.","evidence":[]}""")),
             Ag1.Testing.Models.ModelScript.Say("Planned.")));
         await host.PromptAsync(session, "Write the notes and the script.");
-        await host.StartGoalAsync(session, "Tidy the notes", planFirst: true);
+        await host.StartGoalAsync(session, "Plan how to tidy the notes", planFirst: true);
         await using DesktopApp app = await Keyboard.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
@@ -173,22 +174,13 @@ public sealed class ScreenshotTests
         // The unstyled ItemsControl can be absent from UIA's control view. Read the actual rows it exposes.
         await app.UntilAsync(static visible => visible.Any(static item => item is { AutomationId: "details.changes.review", Name: "Hide changed files" }), "the review list to open", Ct);
         await app.ElementAsync("details.changes.file", Ct);
-        _ = Keep(app, "desktop-graphite-opened-list");
         IReadOnlyList<Element> files = await app.UntilAsync(static visible => visible.Count(static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal)) == 2, "both files", Ct);
         Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("docs/notes.md", StringComparison.Ordinal) && e.Name.Contains("4 lines added, 0 removed", StringComparison.Ordinal));
         Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("src/tidy.ps1", StringComparison.Ordinal) && e.Name.Contains("1 line added, 0 removed", StringComparison.Ordinal));
         AssertDrawn(Keep(app, "desktop-graphite-changes"), ThemeTokens.Graphite, sidebar: true);
         files.First(static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal)
             && e.Name.Contains("docs/notes.md", StringComparison.Ordinal)).Invoke();
-        try
-        {
-            await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Added: # Notes", StringComparison.Ordinal)), "the notes' diff", Ct);
-        }
-        catch (TimeoutException)
-        {
-            _ = Keep(app, "desktop-graphite-opened-notes");
-            throw;
-        }
+        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Added: # Notes", StringComparison.Ordinal)), "the notes' diff", Ct);
         if (Element.Find(app.Uia, app.Window, "details.pane") is not null)
         {
             (await app.ElementAsync("details.toggle", Ct)).Invoke();

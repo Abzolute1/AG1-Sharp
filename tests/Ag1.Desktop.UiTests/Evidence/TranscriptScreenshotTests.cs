@@ -139,8 +139,9 @@ public sealed class TranscriptScreenshotTests
         await host.ApproveEverythingAsync();
         string session = await host.CreateSessionAsync(DesktopHost.Script(
             [new TextDelta("There are twelve notes across two files. Three have no date, so I'd keep them at the end under “Undated” rather than guess. Here is what I'd do."), .. ModelScript.Call(("p1", "submit_plan", """{"title":"Tidy the notes","steps":["Sort the twelve notes by date, newest first.","Keep the three undated notes at the end, under “Undated”.","Write a five-line summary at the top of `NOTES.md`."],"risks":["A note could be lost while moving."],"verification":["Count the notes before and after."]}"""))],
+            ModelScript.Call(("g1", "complete", """{"summary":"Planned the order of the notes.","evidence":[]}""")),
             ModelScript.Say("Planned.")));
-        await host.StartGoalAsync(session, "Tidy the notes", planFirst: true);
+        await host.StartGoalAsync(session, "Plan how to tidy the notes", planFirst: true);
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 

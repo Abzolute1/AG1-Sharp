@@ -56,8 +56,9 @@ public sealed class PlanTabReviewTests
             ModelScript.Call(("k1", "shell", """{"command":"findstr 2026 index.txt"}""")),
             ModelScript.Call(("p2", "submit_plan", Cancel)),
             ModelScript.Call(("k3", "shell", """{"command":"node check-summary.js"}""")),
-            ModelScript.Say("Working.")));
-        await host.StartGoalAsync(session, "Sort the notes by date", planFirst: true);
+            ModelScript.Call(("g1", "complete", """{"summary":"Drafted the order, checked the index and recorded the outstanding summary check.","evidence":[]}""")),
+            ModelScript.Say("The revised plan is ready for review.")));
+        await host.StartGoalAsync(session, "Plan the date order for the notes and try the checks", planFirst: true);
 
         string file = DisplayPreferences.FileIn(host.Options.DataDirectory);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
