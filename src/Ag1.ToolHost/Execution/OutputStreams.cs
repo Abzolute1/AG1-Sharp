@@ -22,6 +22,13 @@ internal sealed class OutputStreams : IDisposable
     /// <summary>Appends <paramref name="content"/> to the stream called <paramref name="stream"/>.</summary>
     public async ValueTask WriteAsync(string stream, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
+        // A receipt accounts for streams the host actually received. A zero-length write
+        // sends no chunk, so it must not create a stream (empty diff, empty before-image).
+        if (content.IsEmpty)
+        {
+            return;
+        }
+
         IncrementalHash hash = HashOf(stream);
         for (int offset = 0; offset < content.Length; offset += ToolOutputChunk.MaxBytes)
         {

@@ -158,6 +158,45 @@ public sealed class UndoTests
         Assert.Equal("small\n", bench.Tools.Files["notes.txt"]);
     }
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("nonempty", false)]
+    public async Task Without_a_before_stream_only_the_digest_of_zero_bytes_can_be_restored(string old, bool restorable)
+    {
+        await using KernelBench bench = await KernelBench.CreateAsync(ModelScript.Call(("c1", "write", Replace(old, "new\n"))), ModelScript.Say("Done."));
+        await bench.SetModeAsync(SessionMode.Autonomous);
+        bench.Tools.Files["notes.txt"] = old;
+        bench.Tools.On("write", async call =>
+        {
+            if (call.IsPreview)
+            {
+                return await bench.Tools.WriteAsync(call);
+            }
+
+            bench.Tools.Files["notes.txt"] = "new\n";
+            var target = new Contracts.Tools.TargetChange("notes.txt", ScriptedToolHost.DigestOf(old), ScriptedToolHost.DigestOf("new\n"));
+            return ScriptedToolHost.Succeeded(call, "{\"preview\":false}", Domain.StateMachines.EffectCertainty.Committed, target, []);
+        });
+        SessionActor session = await bench.StartSessionAsync();
+        await session.PromptAsync("change the notes", Ct);
+        OperationId write = Proposed(await bench.EventsAsync(session.SessionId), "write");
+        var owner = new Owner(bench, session.SessionId);
+
+        if (restorable)
+        {
+            EventPayload outcome = await session.UndoAsync(write, owner.AskAsync, Ct);
+            Assert.Equal(new UndoCompleted(write, ScriptedToolHost.DigestOf(old), ScriptedToolHost.DigestOf("new\n")), outcome);
+            Assert.Equal(string.Empty, bench.Tools.Files["notes.txt"]);
+            Assert.Contains("0 bytes", Assert.Single(owner.Asked).Fields[4].Value, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("was not kept", await RefusedAsync(session, write, owner), StringComparison.Ordinal);
+            Assert.Empty(owner.Asked);
+            Assert.Equal("new\n", bench.Tools.Files["notes.txt"]);
+        }
+    }
+
     [Fact]
     public async Task A_receipt_whose_before_stream_is_not_the_image_it_names_is_not_restored_from()
     {

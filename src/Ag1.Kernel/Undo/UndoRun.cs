@@ -100,6 +100,14 @@ internal sealed class UndoRun
             return new Change(operation, receipt.Tool, target.Path, after, Before: null, Image: null);
         }
 
+        // A zero-byte file has no stream. Its recorded digest still identifies the exact
+        // bytes to put back. Keep this distinct from a missing file (null above), and never
+        // infer an empty image when the receipt names any other digest or a mismatched stream.
+        if (receipt.FindStream(ToolStreams.Before) is null && before == Sha256Digest.Compute([]))
+        {
+            return new Change(operation, receipt.Tool, target.Path, after, before, []);
+        }
+
         // The before-image is the change's own stream (U1); the blob store checks the bytes against their digest.
         byte[] image = receipt.FindStream(ToolStreams.Before) is { } stream && stream.Sha256 == before
             ? await ReceiptStore.ReadAsync(blobs, before, cancellationToken).ConfigureAwait(false)

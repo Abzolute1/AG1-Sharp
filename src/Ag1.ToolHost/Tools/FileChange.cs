@@ -60,6 +60,12 @@ internal static class FileChange
 
         if (current is not null)
         {
+            // Equal text can still encode different bytes. Only an actual byte match is a no-op.
+            if (diff.Length == 0 && current.AsSpan().SequenceEqual(updated))
+            {
+                return new ToolOutcome(ToolStatus.Succeeded, EffectCertainty.None, data, Target: target);
+            }
+
             await context.Output.WriteAsync(ToolStreams.Before, current, cancellationToken).ConfigureAwait(false);
         }
 
