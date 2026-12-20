@@ -21,18 +21,15 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Motion
-            label: Check six scroll cases with complete result files
+          - phase: Interaction
+            label: Check the menu lifecycle and six repetitions on Windows 11
             os: windows-11-arm
           - phase: Interaction
-            label: Exercise both menu changes repeatedly on Windows 11
+            label: Verify repeated model choices and thinking visibility on x64
+            os: windows-2025
+          - phase: Receipts
+            label: Check local response recovery, refusal handling, long goals and write receipts
             os: windows-11-arm
-          - phase: Standards
-            label: Check the no-sleep rule and desktop controls on x64
-            os: windows-2025
-          - phase: Interaction
-            label: Compare the same menu changes on x64
-            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

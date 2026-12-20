@@ -23,6 +23,13 @@ internal sealed record ModelResponse(
     int CacheWriteLongTokens = 0,
     int ReasoningTokens = 0)
 {
+    /// <summary>A picture is a visible answer even when the response has no text blocks.</summary>
+    public bool HasImage { get; init; }
+
+    /// <summary>True for an empty or thinking-only normal stop, never for a refusal, a picture or a tool call.</summary>
+    public bool EmptyEnd => Stop == StopReason.EndTurn && !HasImage
+        && Message.Blocks.All(static block => block is ThinkingBlock || block is TextBlock text && string.IsNullOrWhiteSpace(text.Text));
+
     /// <summary>The tool calls of the answer, in order.</summary>
     public IEnumerable<ToolCallBlock> ToolCalls => Message.Blocks.OfType<ToolCallBlock>();
 

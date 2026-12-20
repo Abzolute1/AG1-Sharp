@@ -96,6 +96,8 @@ switch ($Group) {
         Invoke-RegressionCheck ToolHost @('Tools.OutputStreamsTests','Tools.FileTests','Tools.ChangedFileTests') stream
         Invoke-RegressionCheck Host @('Ipc.UndoMethodTests') undo
         Invoke-RegressionCheck Kernel @('Context.RetrievalTests','Undo.UndoTests') retrieval
+        Invoke-RegressionCheck Providers @('OpenAi.StreamTests') streams
+        Invoke-RegressionCheck Kernel @('Turns.EmptyLocalReplyTests','Turns.DecisionOfferTests','Goals.GoalDriverTests','Context.PromptPrefixTests') continuation
     }
     Journey {
         $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
@@ -156,7 +158,7 @@ switch ($Group) {
         if ($Group -eq 'Interaction') {
             $pair = @('@Conversation.ThinkingFoldUiTests.The_title_menu_can_hide_and_restore_model_thinking_during_a_reply',
                 '@Shell.StartUiTests.One_desktop_picture_can_be_the_first_message_without_a_special_composer')
-            foreach ($round in 1..4) {
+            foreach ($round in 1..6) {
                 Invoke-RegressionCheck Desktop.Ui $pair "FreshMenus$round"
             }
         }

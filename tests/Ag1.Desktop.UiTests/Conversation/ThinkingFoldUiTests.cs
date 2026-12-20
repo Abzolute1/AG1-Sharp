@@ -114,8 +114,7 @@ public sealed class ThinkingFoldUiTests
 
         async Task ToggleAsync()
         {
-            (await app.ElementAsync("session.title", Ct)).Invoke();
-            Element choice = await app.ElementAsync("session.thinking", Ct);
+            Element choice = await app.OpenMenuAsync("session.title", "session.thinking", Ct);
             ((IUIAutomationTogglePattern)choice.Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_TogglePatternId)).Toggle();
         }
     }

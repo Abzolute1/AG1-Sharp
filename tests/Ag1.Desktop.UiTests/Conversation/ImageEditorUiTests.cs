@@ -70,8 +70,7 @@ public sealed class ImageEditorUiTests
 
     internal static async Task LocalAsync(DesktopApp app, string picker)
     {
-        (await app.ElementAsync(picker, Ct)).Invoke();
-        (await app.ElementAsync("composer.model.images", Ct)).Invoke();
+        (await app.OpenMenuAsync(picker, "composer.model.images", Ct)).Invoke();
         await ChosenAsync(app, picker);
     }
 

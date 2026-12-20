@@ -11,7 +11,7 @@ namespace Ag1.Kernel.Context;
 /// <param name="Mode">The session's mode.</param>
 /// <param name="Tainted">Whether the session has taken in content from outside the workspace.</param>
 /// <param name="Notices">One line for each interrupted operation whose effect is still unknown.</param>
-/// <param name="Checkpoint">A host-generated reminder after sustained observation in an executing goal; absent in ordinary work.</param>
+/// <param name="Checkpoint">A host reminder after sustained observation in a goal or an empty local answer.</param>
 /// <param name="Focus">
 /// The task state's focus, one <c>name: value</c> line per field that is set (P4.4 contract 2; plan revision 36, K5).
 /// </param>
