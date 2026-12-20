@@ -345,11 +345,8 @@ public sealed unsafe class ChildCommand : IDisposable
 
         // The child gets a hidden console of its own. Inside a container a child that tries to share its parent's
         // console does not start (it ends with 0xC0000142), so there is nothing to share.
-        // Let the Host service status and cancellation while a command fans out. Children launched without an
-        // explicit priority inherit BelowNormal. Memory, process and lifetime limits still apply in the job.
         const PROCESS_CREATION_FLAGS Flags =
-            PROCESS_CREATION_FLAGS.EXTENDED_STARTUPINFO_PRESENT | PROCESS_CREATION_FLAGS.CREATE_UNICODE_ENVIRONMENT
-            | PROCESS_CREATION_FLAGS.CREATE_NO_WINDOW | PROCESS_CREATION_FLAGS.BELOW_NORMAL_PRIORITY_CLASS;
+            PROCESS_CREATION_FLAGS.EXTENDED_STARTUPINFO_PRESENT | PROCESS_CREATION_FLAGS.CREATE_UNICODE_ENVIRONMENT | PROCESS_CREATION_FLAGS.CREATE_NO_WINDOW;
         char[] command = [.. commandLine, '\0'];
         PROCESS_INFORMATION created;
         BOOL ok;

@@ -22,10 +22,10 @@ jobs:
       matrix:
         include:
           - phase: Platform
-            label: Measure command priority and Host response on ARM
+            label: Measure bounded command fan-out and Host response on ARM
             os: windows-11-arm
           - phase: Platform
-            label: Measure command priority and Host response on x64
+            label: Measure bounded command fan-out and Host response on x64
             os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
