@@ -47,7 +47,8 @@ public sealed class CalmUiTests
             await host.PromptAsync(session, "Question " + turn.ToString(CultureInfo.InvariantCulture) + ".");
         }
 
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, Ct);
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_STREAM_PROBE"] = "1" }, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         await ReadUpAsync(app);
 
@@ -56,6 +57,9 @@ public sealed class CalmUiTests
         (string Id, int Top) first = FirstInView(app) ?? throw new InvalidOperationException("Nothing of the conversation is in view.");
 
         // An owner's client, not the desktop, asks: nothing the desktop sent returns its view to the end.
+        // A row outside the repeater's realisation window has no text element to find until the reader returns.
+        Element frames = await app.ElementAsync("diagnostics.stream", Ct);
+        int length = 0;
         Task reply = host.PromptAsync(session, "Write it all out.");
         var samples = new List<(string Id, int Top)?>();
         try
@@ -63,8 +67,13 @@ public sealed class CalmUiTests
             for (int round = 1; round <= Rounds; round++)
             {
                 _ = next.Release();
-                string drawn = string.Create(CultureInfo.InvariantCulture, $"Part {round}, piece {Pieces}:");
-                _ = await app.Uia.UntilAsync(() => Live(app).Contains(drawn, StringComparison.Ordinal) ? app.Window : null, TimeSpan.FromSeconds(30), "round " + round.ToString(CultureInfo.InvariantCulture) + " drawn", Ct);
+                for (int piece = 1; piece <= Pieces; piece++)
+                {
+                    length += Piece(round, piece).Length;
+                }
+
+                string drawn = length.ToString(CultureInfo.InvariantCulture);
+                _ = await app.Uia.UntilAsync(() => string.Equals(Element.Of(frames.Native).Name, drawn, StringComparison.Ordinal) ? app.Window : null, TimeSpan.FromSeconds(30), "round " + round.ToString(CultureInfo.InvariantCulture) + " drawn", Ct);
                 samples.Add(FirstInView(app));
             }
 
@@ -80,12 +89,16 @@ public sealed class CalmUiTests
             }
         }
 
-        _ = await app.Uia.UntilAsync(() => Live(app).Length == 0 ? app.Window : null, TimeSpan.FromSeconds(60), "the reply's end drawn", Ct);
+        _ = await app.Uia.UntilAsync(() => string.Equals(Element.Of(frames.Native).Name, "0", StringComparison.Ordinal) ? app.Window : null, TimeSpan.FromSeconds(60), "the reply's end drawn", Ct);
         samples.Add(FirstInView(app));
 
         Assert.Equal(Rounds + 1, samples.Count);
         Assert.All(samples, sample => Assert.Equal(first, sample));
         Assert.NotNull(Element.Find(app.Uia, app.Window, "conversation.jump"));
+        (await app.ElementAsync("conversation.jump", Ct)).Invoke();
+        string ending = string.Create(CultureInfo.InvariantCulture, $"Part {Rounds}, piece {Pieces}:");
+        await app.UntilAsync(shown => shown.Any(item => item.AutomationId.StartsWith("conversation.answer.", StringComparison.Ordinal)
+            && item.Name.Contains(ending, StringComparison.Ordinal)), "the final paragraph at the bottom", Ct);
     }
 
     [Theory]
@@ -134,32 +147,13 @@ public sealed class CalmUiTests
         await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.answer.", StringComparison.Ordinal)), "the conversation", Ct);
         var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("conversation.scroll", Ct)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
         _ = await app.Uia.UntilAsync(() => scroll.CurrentVerticallyScrollable != 0 ? app.Window : null, TimeSpan.FromSeconds(30), "a conversation taller than its view", Ct);
+        // Selecting the session and opening Details both resize the transcript. Wait until the view
+        // is still before issuing the reader's single scroll, which must reach 30 percent without a retry.
+        _ = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
+        Assert.InRange(scroll.CurrentVerticalScrollPercent, 99.9, 100);
+        Assert.Null(Element.Find(app.Uia, app.Window, "conversation.jump"));
         scroll.SetScrollPercent(-1, 30);
         _ = await app.Uia.UntilAsync(() => Math.Abs(scroll.CurrentVerticalScrollPercent - 30) < 1 ? app.Window : null, TimeSpan.FromSeconds(30), "the conversation scrolled up", Ct);
-    }
-
-    /// <summary>The text of the reply being drawn, in view or not; empty when none is.</summary>
-    private static string Live(DesktopApp app)
-    {
-        IUIAutomationElementArray all = app.Window.FindAllBuildCache(TreeScope.TreeScope_Descendants, app.Uia.Automation.CreateTrueCondition(), app.Uia.Snapshot);
-        var live = new System.Text.StringBuilder();
-        for (int index = 0; index < all.Length; index++)
-        {
-            try
-            {
-                Element element = Element.Cached(all.GetElement(index));
-                if (element.AutomationId.StartsWith("conversation.live.", StringComparison.Ordinal) && char.IsDigit(element.AutomationId[^1]))
-                {
-                    _ = live.Append(element.Name);
-                }
-            }
-            catch (System.Runtime.InteropServices.COMException)
-            {
-                // Removed while it was read; the next event reads the tree again.
-            }
-        }
-
-        return live.ToString();
     }
 
     /// <summary>The first prompt or answer in the conversation's view, and the top of its rectangle on the screen; null with none.</summary>

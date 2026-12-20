@@ -57,6 +57,14 @@ internal sealed class FollowRule
                 Show();
             }
 
+            // A virtualized column can shrink without SizeChanged firing. WinUI first clamps
+            // to the shorter extent, then applies the same bottom-anchor shift again. Keep
+            // both notifications inside this layout pass. A real scroll still takes priority.
+            if (_state.IsFollowing && !Hand() && _scroll.ExtentHeight < _extent - 0.5)
+            {
+                QueueEnd();
+            }
+
             _extent = _scroll.ExtentHeight;
             _viewport = _scroll.ViewportHeight;
             _moment = _reader.Count;
@@ -107,6 +115,12 @@ internal sealed class FollowRule
             return;
         }
 
+        QueueEnd();
+        ToEnd();
+    }
+
+    private void QueueEnd()
+    {
         if (!_layoutPending)
         {
             // A virtualized answer can be measured twice when a picture or an inline
@@ -121,8 +135,6 @@ internal sealed class FollowRule
                 _layoutPending = false;
             });
         }
-
-        ToEnd();
     }
 
     private bool Hand() => _reader.Since(_moment) || _reader.Pressed;
