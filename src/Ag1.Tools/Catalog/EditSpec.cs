@@ -16,14 +16,12 @@ namespace Ag1.Tools.Catalog;
 /// <summary>The <c>edit</c> tool.</summary>
 internal sealed class EditSpec : ToolSpec
 {
-    // The description says what happens (2026-12-11): a file changed since the session's last read or write is edited when each old
-    // text occurs once in it as it is now and no edit sets replaceAll. A sha256 written in the call counts only for a file the session
-    // has neither read nor written (KnownStates), which is why it stays in the schema.
+    // A changed file needs fresh evidence even when the old text is unique in the new version.
     private const string Description =
-        "Replace text in a file. Each oldText must occur exactly once, whitespace included, unless replaceAll; edits apply in order, "
-        + "each to the result of the one before. Leave expectedSha256 out: the harness uses this session's last read or write of the "
-        + "file. If the file changed since, it is still edited unless an edit sets replaceAll. Write line breaks as \\n: each line keeps its ending (CRLF or "
-        + "LF) and the file its encoding. If an oldText is not found nothing changes, and the nearest lines are returned.";
+        "Replace text in a file. Each oldText must occur exactly once, including whitespace, unless replaceAll is set. "
+        + "Edits apply in order. Omit expectedSha256. AG1 uses the last read or write. If another change intervenes, "
+        + "read the file, wait for the result and confirm the intended location before editing. A missing match leaves "
+        + "the file unchanged and returns nearby lines. Use \\n for line breaks. Encoding and line endings are preserved.";
 
     private const string InputSchema = """
         {
@@ -136,10 +134,7 @@ internal sealed class EditSpec : ToolSpec
 
         if (string.Equals(receipt.Error?.Code, ErrorCodes.PathCasMismatch.Value, StringComparison.Ordinal) && !string.Equals(data?.Changed, EditData.Missing, StringComparison.Ordinal))
         {
-            // The one step that always works (2026-12-11): a read makes the file's current state the session's newest.
-            text.Append(string.Equals(data?.Changed, EditData.Edits, StringComparison.Ordinal)
-                ? $"Next: send the call again with the edits that cannot apply corrected from the lines above, or read {path} again first.\n"
-                : $"Next: read {path} again (any part of it), then send the edit in a later answer; it then expects the sha256 that read returns.\n");
+            text.Append($"Next: read {path} again and check the intended location. Wait for the result before retrying. Omit expectedSha256.\n");
         }
 
         return text.ToString();
@@ -155,7 +150,7 @@ internal sealed class EditSpec : ToolSpec
         return data?.Changed switch
         {
             EditData.Missing => $"{path} does not exist {expected}. Next: use ls on its folder, or find to locate it; create a file with write.\n",
-            EditData.Edits => $"{path} changed since this session last read or wrote it {expected}. An edit of a changed file is made when each old text occurs exactly once in it as it is now; here not every one does:\n",
+            EditData.Edits => $"{path} changed since this session last read or wrote it {expected}. Some edits no longer match exactly once.\n",
             EditData.ReplaceAll => $"{path} changed since this session last read or wrote it {expected}. An edit that sets replaceAll is made only in the file as this session last saw it, since it would change places the session has not seen.\n",
             EditData.Moved => $"{path} changed again after the dry run that was shown for this edit {expected}; nothing was changed.\n",
             _ => string.Empty,

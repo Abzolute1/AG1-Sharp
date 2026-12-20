@@ -217,7 +217,7 @@ public sealed class GoalStartTests
     }
 
     /// <summary>
-    /// The changed-file path (2026-12-11: an edit of a file changed since it was read is made where each old text occurs once) opens no
+    /// A unique match on a file changed since it was read opens no
     /// way past planning: a goal being planned edits a changed file no more than an unchanged one, and nothing reaches the tool host.
     /// </summary>
     [Fact]

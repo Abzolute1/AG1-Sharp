@@ -71,6 +71,7 @@ internal sealed class AnswerRun(SessionRecord record, KernelOptions options, Con
             throw new ProviderException(ErrorCodes.ProviderResponseMalformed, "The model's response stopped for a tool call and has none.");
         }
 
+        calls.BeginAnswer();
         // Complete calls run whatever the answer stopped for, but a refusal; a call cut off at the output limit never runs (K8, G5).
         ToolCallBlock? cut = AnswerCalls.CutOff(response);
         CutOffs = cut is null ? 0 : CutOffs + 1;

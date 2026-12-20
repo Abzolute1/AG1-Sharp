@@ -173,8 +173,8 @@ public sealed class CompileScalingTests
             compiled.Events.OfType<ContextReduced>().SelectMany(static change => change.Entries).Select(static entry => entry.MessageSeq));
         // Full materialization with CountingRenderer (no optimized measurement) is the reference.
         string expectedDigest = messages == Small
-            ? "sha256:f22ec05ad41e801ab3a8d59dc70a06cced5d43e9480cdfe749121577b7f8c836"
-            : "sha256:6435891067a06ca7b140c8ca6c74cf05c9ab21aac22074a7f33c9fb5848f276e";
+            ? "sha256:187bf2c51211b393a3ab39a863a855d25287a278fa8b00d619b10d239d34c606"
+            : "sha256:65a24ad8d69a2fae83a51779cfbc623671d62de1b5004653cf7d0e0838f74ba6";
         Assert.Equal(expectedDigest, compiled.Digest.ToString(), StringComparer.Ordinal);
     }
 

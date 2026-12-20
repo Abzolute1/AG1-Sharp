@@ -99,12 +99,11 @@ public sealed class UndoTests
     }
 
     /// <summary>
-    /// An edit made on a state only the disk knew (2026-12-11: the file changed since the session read it, by the model's own shell, a
-    /// formatter or the owner's editor). Undo puts back exactly that state, byte order mark and CRLF included, from the journal alone,
-    /// after a restart of the Host: the edit's receipt names the state it was made on and carries its bytes.
+    /// After refusing an older edit, undo restores the version the owner actually changed, including
+    /// the BOM and CRLF, even when a new Host resumes the journal before undo.
     /// </summary>
     [Fact]
-    public async Task Undoing_an_edit_of_a_file_changed_since_it_was_read_restores_that_unrecorded_state_after_a_restart()
+    public async Task Undo_after_a_conflict_and_reread_restores_the_contributors_bytes_after_restart()
     {
         const string Seen = "﻿one\r\ntwo\r\n";
         const string Unrecorded = "﻿one\r\ntwo\r\nadded by the shell\r\n";
@@ -116,6 +115,8 @@ public sealed class UndoTests
                 held!.Tools.Files["notes.txt"] = Unrecorded;
                 return ModelScript.Call(("c2", "edit", """{"path":"notes.txt","edits":[{"oldText":"two","newText":"2"}]}"""));
             },
+            _ => ModelScript.Call(("c3", "read", """{"path":"notes.txt"}""")),
+            _ => ModelScript.Call(("c4", "edit", """{"path":"notes.txt","edits":[{"oldText":"two","newText":"2"}]}""")),
             _ => ModelScript.Say("Done."));
         KernelBench bench = await KernelBench.CreateAsync();
         await using (bench)

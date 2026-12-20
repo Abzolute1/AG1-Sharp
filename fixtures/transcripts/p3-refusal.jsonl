@@ -1,2 +1,2 @@
 {"format":"ag1s-transcript","version":1,"seed":1}
-{"expectRequestDigest":"sha256:6f30df59f53e3819b02c098b76d01cf87f79e435a463222cdd7e4dd76b87f91c","respond":[{"event":"text-delta","text":"I can\u0027t help with that."},{"event":"stop","reason":"Refusal"}]}
+{"expectRequestDigest":"sha256:94f78d9489eb06a0e2bbf720a7a817edba07a165656cd90f0db198d5d6d72dd8","respond":[{"event":"text-delta","text":"I can\u0027t help with that."},{"event":"stop","reason":"Refusal"}]}

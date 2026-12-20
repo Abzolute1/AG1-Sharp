@@ -168,14 +168,10 @@ public sealed class KnownStateTests
         Assert.Contains("read it first", model.Requests[^1].Messages.OfType<ToolResultMessage>().Last().Content, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The head-to-head sprint of 2026-12-11, request 43: the model changed a file with its own shell command, and its edit of a place it
-    /// had seen was refused twice, the second time carrying the file's current sha256 (the harness puts in its own last record of the
-    /// file, so a sha256 the model copies from a refusal is not used); it then made the change with the shell, which checks nothing.
-    /// Now the edit is made: its old text occurs once in the file as it is, and the tool host is sent the state the dry run found.
-    /// </summary>
+    /// <summary>Even a plausible shell or formatter change cannot be attributed from its bytes alone.
+    /// Rereading must make the next attempt work, with no copied hashes and no lost work.</summary>
     [Fact]
-    public async Task An_edit_after_the_models_own_shell_change_is_made_where_its_old_text_occurs_once()
+    public async Task An_edit_after_an_untracked_change_needs_a_fresh_read_then_preserves_the_change()
     {
         KernelBench? held = null;
         var model = new ReactiveModel(
@@ -186,6 +182,12 @@ public sealed class KnownStateTests
                 held!.Tools.Files["ids.test.mjs"] = "a(e.detail);\nb(e.message);\n";
                 return ModelScript.Call(("c2", "edit", $$"""{"path":"ids.test.mjs","expectedSha256":"{{Hex("a(e.detail);\nb(e.message);\n")}}","edits":[{"oldText":"b(e.message);","newText":"b(e.detail);"}]}"""));
             },
+            requests =>
+            {
+                Assert.Contains("AG1-PTH-008", requests[^1].Messages.OfType<ToolResultMessage>().Last().Content, StringComparison.Ordinal);
+                return ModelScript.Call(("c3", "read", """{"path":"ids.test.mjs"}"""));
+            },
+            _ => ModelScript.Call(("c4", "edit", """{"path":"ids.test.mjs","edits":[{"oldText":"b(e.message);","newText":"b(e.detail);"}]}""")),
             _ => ModelScript.Say("Done."));
         await using KernelBench bench = await BenchAsync(model);
         held = bench;
@@ -197,9 +199,8 @@ public sealed class KnownStateTests
         Assert.Equal("a(e.detail);\nb(e.detail);\n", bench.Tools.Files["ids.test.mjs"]);
         string sent = Encoding.UTF8.GetString(bench.Tools.ToolCalls.Last(static call => string.Equals(call.Tool, "edit", StringComparison.Ordinal)).ArgsCanonical.Span);
 
-        // The call carries the session's own record (the read), not the sha256 the model wrote; the host is told what the dry run found.
-        Assert.Contains($"\"expectedSha256\":\"{Hex("a(e.message);\nb(e.message);\n")}\"", sent, StringComparison.Ordinal);
-        Assert.Contains($"\"previewedSha256\":\"{Hex("a(e.detail);\nb(e.message);\n")}\"", sent, StringComparison.Ordinal);
+        Assert.Contains($"\"expectedSha256\":\"{Hex("a(e.detail);\nb(e.message);\n")}\"", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("previewedSha256", sent, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -197,10 +197,10 @@ public sealed class RenderTests
 
         Assert.Contains("note: t.mjs had changed since this session last read or wrote it; the edit was made where each old text occurs once. Other parts of the file may differ from what you remember: read it again before relying on them.\n", applied, StringComparison.Ordinal);
         Assert.Contains("An edit that sets replaceAll is made only in the file as this session last saw it", replaceAll, StringComparison.Ordinal);
-        Assert.EndsWith("Next: read t.mjs again (any part of it), then send the edit in a later answer; it then expects the sha256 that read returns.\n", replaceAll, StringComparison.Ordinal);
+        Assert.EndsWith("Next: read t.mjs again and check the intended location. Wait for the result before retrying. Omit expectedSha256.\n", replaceAll, StringComparison.Ordinal);
         Assert.Contains("or, only when it has neither read nor written the file, a sha256 written in the call)", replaceAll, StringComparison.Ordinal);
-        Assert.Contains("here not every one does:\nedit 0: cannot apply: the old text occurs 2 times (from lines 3, 9)", notEvery, StringComparison.Ordinal);
-        Assert.EndsWith("Next: send the call again with the edits that cannot apply corrected from the lines above, or read t.mjs again first.\n", notEvery, StringComparison.Ordinal);
+        Assert.Contains("Some edits no longer match exactly once.\nedit 0: cannot apply: the old text occurs 2 times (from lines 3, 9)", notEvery, StringComparison.Ordinal);
+        Assert.EndsWith("Next: read t.mjs again and check the intended location. Wait for the result before retrying. Omit expectedSha256.\n", notEvery, StringComparison.Ordinal);
         Assert.Contains("t.mjs does not exist", gone, StringComparison.Ordinal);
         Assert.DoesNotContain("read t.mjs again", gone, StringComparison.Ordinal);
     }

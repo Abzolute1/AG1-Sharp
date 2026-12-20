@@ -167,14 +167,11 @@ public sealed class RigorousGoalTests
 
     private static IReadOnlyList<ModelEvent> NodeCheck(string kind) => Call("check", $$"""{"kind":"{{kind}}","verifier":"node"}""");
 
-    /// <summary>
-    /// An edit made on a file changed since it was read (2026-12-11) carries one note, and a rigorous goal's transcript shows it once:
-    /// the dry run's result, which carries it too, is never put into the conversation, and every later request repeats the one result.
-    /// </summary>
+    /// <summary>A stale edit in a rigorous goal reports one conflict. The preview cannot substitute for a read.</summary>
     [Fact]
-    public async Task In_a_rigorous_goal_the_note_on_an_edit_of_a_changed_file_appears_once_in_the_transcript()
+    public async Task A_rigorous_goal_sees_one_conflict_and_can_recover_after_rereading_the_file()
     {
-        const string Note = "had changed since this session last read or wrote it; the edit was made where each old text occurs once.";
+        const string Note = "AG1-PTH-008";
         KernelBench? held = null;
         var model = new ReactiveModel(
             _ => Call("read", """{"path":"src/calc.js"}"""),
@@ -183,6 +180,8 @@ public sealed class RigorousGoalTests
                 held!.Tools.Files["src/calc.js"] = "export const add = (a, b) => a - b;\n// formatted\n";
                 return Call("edit", """{"path":"src/calc.js","edits":[{"oldText":"a - b","newText":"a + b"}]}""");
             },
+            _ => Call("read", """{"path":"src/calc.js"}"""),
+            _ => Call("edit", """{"path":"src/calc.js","edits":[{"oldText":"a - b","newText":"a + b"}]}"""),
             _ => ModelScript.Say("Edited."),
             _ => ModelScript.Say("Still here."));
         await using KernelBench bench = await KernelBench.CreateAsync();
@@ -195,7 +194,7 @@ public sealed class RigorousGoalTests
         await session.StartGoalAsync(Rigorous, Ct);
 
         Assert.Equal("export const add = (a, b) => a + b;\n// formatted\n", bench.Tools.Files["src/calc.js"]);
-        Assert.True(model.Requests.Count >= 3);
+        Assert.True(model.Requests.Count >= 5);
         foreach (ModelRequest request in model.Requests.Skip(2))
         {
             string transcript = string.Concat(request.Messages.OfType<ToolResultMessage>().Select(static result => result.Content));

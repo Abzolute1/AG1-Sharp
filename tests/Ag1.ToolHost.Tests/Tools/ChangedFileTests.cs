@@ -99,6 +99,26 @@ public sealed class ChangedFileTests : IDisposable
         Assert.Contains("Next: read t.mjs again", moved.Text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Returning_to_the_original_bytes_after_a_later_preview_does_not_authorise_a_different_edit()
+    {
+        const string Original = "service=rail\nstatus=pending\n";
+        const string Later = "service=ferry\nstatus=pending\n";
+        _bench.Files.Write("delivery.txt", Later);
+        string arguments = Edit("delivery.txt", Hex(Original), "status=pending", "status=shipped");
+        ToolRun preview = await _bench.RunAsync("edit", arguments[..^1] + ",\"preview\":true}");
+        Assert.Equal(ToolStatus.Succeeded, preview.Status);
+        Assert.Equal(Sha256Digest.Compute(Encoding.UTF8.GetBytes(Later)), preview.Receipt.Target!.Before);
+
+        _bench.Files.Write("delivery.txt", Original);
+        ToolRun run = await _bench.RunAsync("edit", arguments[..^1] + $",\"previewedSha256\":\"{Hex(Later)}\"}}");
+
+        Assert.Equal(Original, Disk("delivery.txt"));
+        Assert.Equal((ErrorCodes.PathCasMismatch.Value, EffectCertainty.None), (run.ErrorCode, run.Receipt.Effect));
+        Assert.Equal(EditData.Moved, run.Data<EditData>().Changed);
+        Assert.DoesNotContain(ToolStreams.Before, run.Streams.Keys, StringComparer.Ordinal);
+    }
+
     /// <summary>What one old text occurring once does not show: every occurrence of a replaceAll, and an old text that is not there.</summary>
     [Fact]
     public async Task An_edit_of_a_changed_file_that_sets_replace_all_or_cannot_apply_is_refused_with_why_and_the_nearest_lines()
@@ -157,7 +177,7 @@ public sealed class ChangedFileTests : IDisposable
         Assert.Equal(ToolStatus.Succeeded, first.Status);
         Assert.Equal((ErrorCodes.PathCasMismatch.Value, EditData.Edits), (second.ErrorCode, second.Data<EditData>().Changed));
         Assert.Contains("edit 0: cannot apply: the old text does not occur in the file", second.Text, StringComparison.Ordinal);
-        Assert.Contains("Next: send the call again with the edits that cannot apply corrected", second.Text, StringComparison.Ordinal);
+        Assert.Contains("Next: read t.mjs again and check the intended location.", second.Text, StringComparison.Ordinal);
         Assert.Equal("a();\n", Disk("t.mjs"));
     }
 

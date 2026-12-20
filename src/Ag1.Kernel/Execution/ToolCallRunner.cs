@@ -6,6 +6,7 @@ using Ag1.Domain.Authority;
 using Ag1.Domain.Canonical;
 using Ag1.Domain.Containment;
 using Ag1.Domain.Policy;
+using Ag1.Domain.Primitives;
 using Ag1.Domain.StateMachines;
 using Ag1.Kernel.Sessions;
 
@@ -24,6 +25,10 @@ internal sealed class ToolCallRunner
 
     private readonly ExecutionScope _scope;
     private readonly OperationExecutor _executor;
+    private readonly Dictionary<string, Sha256Digest> _applied = new(StringComparer.Ordinal);
+
+    /// <summary>Only changes made in this model response may explain a difference from its recorded preconditions.</summary>
+    public void BeginAnswer() => _applied.Clear();
 
     public ToolCallRunner(ExecutionScope scope, OperationExecutor executor)
     {
@@ -115,19 +120,10 @@ internal sealed class ToolCallRunner
             await _scope.Journal.AppendAsync(new GoalExecuting(verifying.Id)).ConfigureAwait(false);
         }
 
-        TargetChange? target = null;
-        string? diff = null;
-        if (prepared.PreviewArgsCanonical is { } preview)
+        (bool ready, TargetChange? target, string? diff) = await PreviewAsync(prepared, call.Id, cancellationToken).ConfigureAwait(false);
+        if (!ready)
         {
-            OperationRecord dryRun = await _executor.RunAsync(DryRun(prepared, call.Id, preview), cancellationToken).ConfigureAwait(false);
-            if (dryRun is not { State: OperationState.Succeeded, ResultDigest: { } digest })
-            {
-                return;
-            }
-
-            ToolReceipt receipt = await ReceiptStore.LoadAsync(_scope.Ports.Blobs, digest, cancellationToken).ConfigureAwait(false);
-            target = receipt.Target;
-            diff = await ReceiptStore.ReadStreamTextAsync(_scope.Ports.Blobs, receipt, ToolStreams.Diff, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         // A task state's file: references are checked against the files, contained and read-only, before the call runs (revision 36, K4).
@@ -174,6 +170,12 @@ internal sealed class ToolCallRunner
             HostArguments = WithHostAdded(entry.Name, prepared.ArgsCanonical, target),
         };
         OperationRecord ran = await _executor.RunAsync(request, cancellationToken).ConfigureAwait(false);
+
+        if (ran is { Kind: "write" or EditTool, State: OperationState.Succeeded, Effect: EffectCertainty.Committed, TargetIntended: { } after }
+            && target is not null && after == target.After)
+        {
+            _applied[target.Path] = after;
+        }
 
         // A command the sandbox stopped is offered again with the user's full rights, as the level allows (2026-12-03).
         ran = await new FullRights(_scope, _executor).AfterAsync(request, ran, cancellationToken).ConfigureAwait(false);
@@ -335,6 +337,50 @@ internal sealed class ToolCallRunner
         {
             yield return new KeyValuePair<string, string>("previewedSha256", hex);
         }
+    }
+
+    private async Task<(bool Ready, TargetChange? Target, string? Diff)> PreviewAsync(PreparedToolCall prepared, string callId, CancellationToken cancellationToken)
+    {
+        if (prepared.PreviewArgsCanonical is not { } preview)
+        {
+            return (true, null, null);
+        }
+
+        OperationRecord dryRun = await _executor.RunAsync(DryRun(prepared, callId, preview), cancellationToken).ConfigureAwait(false);
+        if (dryRun is not { State: OperationState.Succeeded, ResultDigest: { } digest })
+        {
+            return (false, null, null);
+        }
+
+        ToolReceipt receipt = await ReceiptStore.LoadAsync(_scope.Ports.Blobs, digest, cancellationToken).ConfigureAwait(false);
+        if (prepared.Entry.Name is EditTool && !MatchesVersion(prepared.ArgsCanonical, receipt.Target))
+        {
+            var conflict = new Domain.Errors.ToolException(Domain.Errors.ErrorCodes.PathCasMismatch,
+                "The file changed since the last read or write. The same text could now belong to a different section. "
+                + "Nothing was changed by this edit. Use read, wait for its result, then confirm the intended location before editing. Omit expectedSha256.");
+            await _executor.RunAsync(Goals.BudgetGate.Refused(prepared, callId, conflict), cancellationToken).ConfigureAwait(false);
+            return (false, null, null);
+        }
+
+        string? diff = await ReceiptStore.ReadStreamTextAsync(_scope.Ports.Blobs, receipt, ToolStreams.Diff, cancellationToken).ConfigureAwait(false);
+        return (true, receipt.Target, diff);
+    }
+
+    // Calls in the same answer were recorded together. Consecutive edits to the same path can
+    // build on each other, but a preview, a same-batch read or a shell invocation never grants
+    // that exception. The tool host still compares the exact previewed bytes at commit time.
+    private bool MatchesVersion(ReadOnlyMemory<byte> arguments, TargetChange? target)
+    {
+        if (target is not { Before: { } current, After: not null })
+        {
+            return false;
+        }
+
+        using JsonDocument model = JsonDocument.Parse(arguments);
+        return model.RootElement.TryGetProperty("expectedSha256", out JsonElement expected)
+            && expected.ValueKind == JsonValueKind.String
+            && (string.Equals(expected.GetString(), Convert.ToHexStringLower(current.ToArray()), StringComparison.Ordinal)
+                || (_applied.TryGetValue(target.Path, out Sha256Digest prior) && prior == current));
     }
 
     private const string EditTool = "edit";

@@ -11,14 +11,11 @@ namespace Ag1.ToolHost.Tools;
 
 /// <summary><c>edit</c>: replaces exact text in a file that is in the state the call expects (design spec P3.4 contract 8).</summary>
 /// <remarks>
-/// A file that changed since the session last read or wrote it (2026-12-11). The precondition exists so that the model does not
-/// overwrite content it has not seen. An edit overwrites only its old texts, which the model gives whole, so an edit each of whose old
-/// texts occurs exactly once in the file as it is now shows that the model's view of each place it changes is current: it is made, and
-/// the receipt records the state it was made on and the state the call expected. It is not made when an edit replaces every occurrence
-/// (one the model has not seen would be replaced too), when an edit cannot apply, when the file is not text, or, in the run that
-/// changes the file, unless the Kernel's dry run found the file in this very state (so that the change made is the change shown and
-/// approved). A refused model is told to read the file again, which always gives the next call the state it needs. A <c>write</c>
-/// replaces the whole file and stays guarded by the precondition alone.
+/// A unique match in newer bytes does not establish that it still identifies the intended record.
+/// The Kernel permits a changed target only when it matches a committed edit or write to the same
+/// path earlier in this answer. The read-only preview is still checked again at commit time.
+/// A changed file cannot accept replaceAll or an ambiguous edit even in that case.
+/// The model cannot set the host's previewed digest.
 /// </remarks>
 internal sealed class EditTool : ITool
 {
@@ -45,32 +42,24 @@ internal sealed class EditTool : ITool
             return Refused(call.Path, found, expected, empty with { Changed = EditData.Missing, Expected = ExpectedDigest.Format(expected) });
         }
 
-        if (changed && (TextFile.LooksBinary(current) || !TextFile.TryDecode(current, out _, out _)))
+        // The preview is binding even if someone restores the original bytes between preview and commit.
+        if (!preview && call.PreviewedSha256 is { } approved && !string.Equals(approved, ExpectedDigest.Format(found), StringComparison.Ordinal))
+        {
+            return Refused(call.Path, found, expected, empty with { Changed = EditData.Moved, Expected = ExpectedDigest.Format(expected) });
+        }
+
+        if (Decode(call.Path, current, changed) is not { } decoded)
         {
             // Of a changed file that cannot be checked as text, nothing is said beyond its state.
             return Refused(call.Path, found, expected, empty);
         }
 
-        if (TextFile.LooksBinary(current))
-        {
-            throw new ToolException(ErrorCodes.FileNotText, $"'{FileChange.Display(call.Path)}' is not a text file (it holds NUL characters); edit changes only text. Nothing was changed.");
-        }
-
-        if (!TextFile.TryDecode(current, out string text, out TextEncoding encoding))
-        {
-            // Rewriting it in another encoding would change every byte that is not ASCII, so it is not done behind the model's back.
-            throw new ToolException(
-                ErrorCodes.FileNotText,
-                $"'{FileChange.Display(call.Path)}' is not well-formed {encoding.Name}{(encoding.IsUtf16 ? string.Empty : " (perhaps a legacy code page such as Windows-1252)")}; "
-                + "edit keeps a file's encoding and cannot do so here. Nothing was changed. Replace the file whole with write (it is then UTF-8), or convert it with shell first.");
-        }
-
-        EditOutcome edited = EditEngine.Apply(text, call.Edits);
+        EditOutcome edited = EditEngine.Apply(decoded.Text, call.Edits);
         if (changed)
         {
             string? why = edited.Failure is not null ? EditData.Edits
                 : call.Edits.Any(static edit => edit.ReplaceAll == true) ? EditData.ReplaceAll
-                : !preview && !string.Equals(call.PreviewedSha256, ExpectedDigest.Format(found), StringComparison.Ordinal) ? EditData.Moved
+                : !preview && call.PreviewedSha256 is null ? EditData.Moved
                 : null;
             if (why is not null)
             {
@@ -90,13 +79,13 @@ internal sealed class EditTool : ITool
             return ValueTask.FromResult(ToolOutcome.Failed(failure, target, ToolJson.WriteData(refused)));
         }
 
-        byte[] updated = TextFile.Encode(edited.Text, encoding);
+        byte[] updated = TextFile.Encode(edited.Text, decoded.Encoding);
         if (updated.Length > WorkspaceHandle.MaxWriteBytes)
         {
             throw new WorkspacePathException(ErrorCodes.PathLimitExceeded, $"A write is at most {WorkspaceHandle.MaxWriteBytes} bytes.");
         }
 
-        string diff = UnifiedDiff.Create(call.Path, text, edited.Text);
+        string diff = UnifiedDiff.Create(call.Path, decoded.Text, edited.Text);
         EditData made = Shape(preview, updated.Length, edited.Replacements, diff, -1, [], context);
         if (changed)
         {
@@ -105,6 +94,35 @@ internal sealed class EditTool : ITool
         }
 
         return FileChange.ApplyAsync(context, call.Path, current, updated, diff, preview, ToolJson.WriteData(made), cancellationToken);
+    }
+
+    private static (string Text, TextEncoding Encoding)? Decode(string path, byte[] current, bool changed)
+    {
+        if (TextFile.LooksBinary(current))
+        {
+            if (changed)
+            {
+                return null;
+            }
+
+            throw new ToolException(ErrorCodes.FileNotText, $"'{FileChange.Display(path)}' is not a text file (it holds NUL characters); edit changes only text. Nothing was changed.");
+        }
+
+        if (!TextFile.TryDecode(current, out string text, out TextEncoding encoding))
+        {
+            if (changed)
+            {
+                return null;
+            }
+
+            // Rewriting it in another encoding would change every byte that is not ASCII, so it is not done behind the model's back.
+            throw new ToolException(
+                ErrorCodes.FileNotText,
+                $"'{FileChange.Display(path)}' is not well-formed {encoding.Name}{(encoding.IsUtf16 ? string.Empty : " (perhaps a legacy code page such as Windows-1252)")}; "
+                + "edit keeps a file's encoding and cannot do so here. Nothing was changed. Replace the file whole with write (it is then UTF-8), or convert it with shell first.");
+        }
+
+        return (text, encoding);
     }
 
     private static ValueTask<ToolOutcome> Refused(string path, Sha256Digest? found, Sha256Digest? expected, EditData data) =>
