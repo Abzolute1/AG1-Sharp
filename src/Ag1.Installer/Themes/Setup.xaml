@@ -62,7 +62,7 @@
       <SolidColorBrush x:Key="SetupControlLightBrush" Color="#00ffffff" />
       <SolidColorBrush x:Key="SetupQuietHoverBrush" Color="#0a25262c" />
       <SolidColorBrush x:Key="SetupQuietPressedBrush" Color="#0725262c" />
-      <SolidColorBrush x:Key="SetupDisabledBrush" Color="#626d7e" />
+      <SolidColorBrush x:Key="SetupDisabledBrush" Color="#596477" />
       <SolidColorBrush x:Key="SetupDisabledFillBrush" Color="#e6eaf0" />
       <SolidColorBrush x:Key="SetupDestructiveBrush" Color="#9f2d30" />
       <SolidColorBrush x:Key="SetupAccentBrush" Color="#184fae" />
