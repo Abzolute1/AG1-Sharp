@@ -88,8 +88,8 @@ public sealed class TierTests
         // The command starts a second PowerShell that goes on appending to a file, and then waits far beyond its time limit.
         const string Command =
             "$tick = Join-Path (Get-Location).ProviderPath 'tick.txt'; "
-            + "Start-Process -NoNewWindow -WorkingDirectory (Get-Location).ProviderPath -FilePath powershell -ArgumentList '-NoProfile','-Command',"
-            + "('while (1) { Add-Content -LiteralPath ''' + $tick + ''' -Value x; Start-Sleep -Milliseconds 100 }'); "
+            + "Start-Process -WindowStyle Hidden -WorkingDirectory (Get-Location).ProviderPath -FilePath powershell -ArgumentList '-NoProfile','-NonInteractive','-Command',"
+            + "('while (1) { [System.IO.File]::AppendAllText(''' + $tick + ''', 1); [System.Threading.Thread]::Sleep(100) }'); "
             + "while (-not (Test-Path tick.txt)) { Start-Sleep -Milliseconds 50 }; Write-Output 'ticking'; Start-Sleep -Seconds 300";
         ToolRun run = await toolHost.Host.ExecuteAsync("shell", "{\"command\":\"" + Command + "\",\"timeoutMs\":12000}", timeoutMs: 12_000);
         Assert.True(File.Exists(Path.Combine(grant.RootPath, "tick.txt")), run.Text);

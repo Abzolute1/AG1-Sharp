@@ -30,7 +30,7 @@ public sealed class EnvironmentTests
         "CARGO_NET_OFFLINE",
 
         // No MSBuild server, and Node runs a script by the path it was given (audit 2026-12-02, W).
-        "MSBUILDUSESERVER", "DOTNET_CLI_USE_MSBUILD_SERVER", "NODE_OPTIONS",
+        "MSBUILDUSESERVER", "DOTNET_CLI_USE_MSBUILD_SERVER", "NODE_OPTIONS", "NODE_DISABLE_COMPILE_CACHE",
     ];
 
     [Theory]
@@ -54,6 +54,7 @@ public sealed class EnvironmentTests
             .ToDictionary(static parts => parts[0], static parts => parts[1], StringComparer.Ordinal);
         Assert.Equal(Allowlist.Order(StringComparer.Ordinal), variables.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal);
         Assert.Equal(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "Modules"), variables["PSModulePath"], StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("1", variables["NODE_DISABLE_COMPILE_CACHE"]);
         Assert.DoesNotContain("must-not-reach-the-child", run.Output, StringComparison.Ordinal);
         foreach (string redirected in (string[])["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "DOTNET_CLI_HOME", "GIT_CONFIG_GLOBAL", "GOPATH", "CARGO_HOME", "GOMODCACHE"])
         {
@@ -108,6 +109,7 @@ public sealed class EnvironmentTests
             new(StringComparer.Ordinal) { ["PATH"] = @"C:\evil" },
             new(StringComparer.Ordinal) { ["path"] = @"C:\evil" },
             new(StringComparer.Ordinal) { ["Temp"] = @"C:\evil" },
+            new(StringComparer.Ordinal) { ["node_disable_compile_cache"] = "0" },
             new(StringComparer.Ordinal) { ["AG1S_TIER"] = "T4" },
             new(StringComparer.Ordinal) { ["ag1s_other"] = "x" },
             new(StringComparer.Ordinal) { ["1BAD"] = "x" },
