@@ -58,22 +58,12 @@ internal sealed record Element(IUIAutomationElement Native, string AutomationId,
     /// Every element under <paramref name="root"/>, in tree order, that is on screen. One that leaves the tree while it is
     /// read is not there: the change that removed it raises an event, and the caller's wait reads the tree again.
     /// </summary>
-    public static IReadOnlyList<Element> Visible(Uia uia, IUIAutomationElement root) =>
-        Visible(uia, root, uia.Automation.CreateTrueCondition());
+    public static IReadOnlyList<Element> Visible(Uia uia, IUIAutomationElement root, bool layout = false) =>
+        Visible(uia, root, uia.Automation.CreateTrueCondition(), layout);
 
-    private static List<Element> Visible(Uia uia, IUIAutomationElement root, IUIAutomationCondition condition)
+    private static List<Element> Visible(Uia uia, IUIAutomationElement root, IUIAutomationCondition condition, bool layout = false)
     {
-        IUIAutomationElementArray found;
-        try
-        {
-            found = root.FindAllBuildCache(TreeScope.TreeScope_Descendants, condition, uia.Snapshot);
-        }
-        catch (System.Runtime.InteropServices.COMException changed) when (changed.HResult == ElementNotAvailable)
-        {
-            // The whole snapshot can go stale just as the pending bubble is replaced by a saved picture.
-            // Retry the read once. No UI action is repeated and a missing window still fails.
-            found = root.FindAllBuildCache(TreeScope.TreeScope_Descendants, condition, uia.Snapshot);
-        }
+        IUIAutomationElementArray found = uia.ReadTree(root, condition, layout);
         var elements = new List<Element>(found.Length);
         for (int index = 0; index < found.Length; index++)
         {

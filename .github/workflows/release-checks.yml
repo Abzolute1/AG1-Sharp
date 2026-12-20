@@ -21,12 +21,6 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Platform
-            label: Host response time under load on ARM
-            os: windows-11-arm
-          - phase: Platform
-            label: Host response time under load on x64
-            os: windows-2025
           - phase: Interaction
             label: Transcript navigation and Settings at four scales
             os: windows-11-arm

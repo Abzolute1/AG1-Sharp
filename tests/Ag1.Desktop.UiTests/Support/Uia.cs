@@ -24,6 +24,8 @@ internal sealed class Uia : IDisposable, IUIAutomationEventHandler, IUIAutomatio
         Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId);
         Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_IsEnabledPropertyId);
         Snapshot.AddProperty(UIA_PROPERTY_ID.UIA_FrameworkIdPropertyId);
+        Layout = Snapshot.Clone();
+        Layout.AddProperty(UIA_PROPERTY_ID.UIA_BoundingRectanglePropertyId);
         Automation.AddAutomationEventHandler(UIA_EVENT_ID.UIA_Window_WindowOpenedEventId, Root, TreeScope.TreeScope_Children, null!, this);
         Automation.AddFocusChangedEventHandler(null!, this);
     }
@@ -33,6 +35,25 @@ internal sealed class Uia : IDisposable, IUIAutomationEventHandler, IUIAutomatio
 
     /// <summary>Properties returned together by each tree search. The request is reusable, the results are read anew.</summary>
     internal IUIAutomationCacheRequest Snapshot { get; }
+
+    /// <summary>Also collect bounds with the other properties for layout measurements, within the caller's DPI context.</summary>
+    internal IUIAutomationCacheRequest Layout { get; }
+
+    /// <summary>Read a fresh snapshot if UI Automation lost the tree or timed out enumerating it during a layout change.</summary>
+    internal IUIAutomationElementArray ReadTree(IUIAutomationElement root, IUIAutomationCondition condition, bool layout)
+    {
+        IUIAutomationCacheRequest properties = layout ? Layout : Snapshot;
+        try
+        {
+            return root.FindAllBuildCache(TreeScope.TreeScope_Descendants, condition, properties);
+        }
+        catch (Exception changed) when (changed is System.Runtime.InteropServices.COMException or TimeoutException
+            && changed.HResult is unchecked((int)0x80040201) or unchecked((int)0x80131505))
+        {
+            // Only the read is repeated, once. An input, scroll or invocation is never replayed here.
+            return root.FindAllBuildCache(TreeScope.TreeScope_Descendants, condition, properties);
+        }
+    }
 
     /// <summary>The desktop's root element.</summary>
     public IUIAutomationElement Root { get; }
