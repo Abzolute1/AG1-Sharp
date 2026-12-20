@@ -49,6 +49,38 @@ public sealed class RetrievalTests
         Assert.True(ArrivalRule.Shapes("shell", source.Bytes) && !ArrivalRule.Shapes("artifact", source.Bytes) && !ArrivalRule.Shapes("read", 20_000));
     }
 
+    [Theory]
+    [InlineData(3, 3, false)]
+    [InlineData(3, 1, true)]
+    [InlineData(4, 2, false)]
+    [InlineData(42, 41, true)]
+    public async Task The_suggested_read_recovers_a_clipped_line_even_when_the_head_and_tail_cover_all_line_numbers(int count, int clipped, bool finalNewline)
+    {
+        // A long one-line payload below the shell exit code and byte count used to suggest line 4 of 3.
+        string payload = new string('x', 9_000) + "END_OF_PAYLOAD";
+        string log = string.Join("\n", Enumerable.Range(1, count).Select(index => index == clipped ? payload : "ok")) + (finalNewline ? "\n" : "");
+        byte[] content = Encoding.UTF8.GetBytes(log);
+        ArtifactRecorded artifact = Artifact(content);
+        var source = new StubSource(artifact.ArtifactId.ToString(), "shell", log, content.Length, "00");
+        string range = string.Create(CultureInfo.InvariantCulture, $"{clipped}-{clipped}");
+
+        string form = ShapedText.For(source);
+        using var stream = new MemoryStream(content);
+        Assert.Equal(form, await ShapedStream.ForAsync(source with { Text = null }, stream, Ct));
+        Assert.Contains("[line cut]", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("END_OF_PAYLOAD", form, StringComparison.Ordinal);
+        Assert.Contains("and lines \"" + range + "\"", form, StringComparison.Ordinal);
+        Assert.Contains("END_OF_PAYLOAD", ArtifactLines.Read(artifact, content, range).GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_shaped_result_with_all_lines_shown_never_suggests_a_line_beyond_its_end()
+    {
+        const string Log = "one\ntwo\nthree";
+        var source = new StubSource("art_0123", "shell", Log, Log.Length, "00");
+        Assert.Contains("and lines \"1-3\"", ShapedText.For(source), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_read_by_lines_is_numbered_says_what_part_of_what_it_is_and_names_the_next_part()
     {
