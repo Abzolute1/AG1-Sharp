@@ -34,18 +34,18 @@
           <StackPanel x:Name="PageContent" Padding="48,32,48,16">
             <TextBlock x:Name="Heading" Style="{StaticResource SetupTitle}" AutomationProperties.AutomationId="setup.heading" AutomationProperties.HeadingLevel="Level1" />
             <TextBlock x:Name="Lead" Style="{StaticResource SetupLead}" Margin="0,8,0,0" AutomationProperties.AutomationId="setup.lead" />
-            <views:PathText x:Name="LeadPath" TextId="setup.leadpath" />
+            <views:PathText x:Name="LeadPath" Margin="0,4,0,0" TextId="setup.leadpath" />
 
             <!-- Welcome: what is installed, where, and how much room; or why it cannot be. -->
             <StackPanel x:Name="WelcomePanel" Margin="0,32,0,0" Spacing="12" AutomationProperties.AutomationId="setup.welcome">
-              <Grid x:Name="BlockerRow" ColumnSpacing="12" Margin="0,0,0,8" Padding="12,10,12,10" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource SetupBorderBrush}" Background="{ThemeResource SetupCardBrush}">
+              <Grid x:Name="BlockerRow" ColumnSpacing="12" Margin="0,0,0,8" Padding="12,10,12,10" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource SetupWarningEdgeBrush}" Background="{ThemeResource SetupWarningFillBrush}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="16" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <views:StepMark x:Name="BlockerMark" VerticalAlignment="Top" Margin="0,2,0,0" />
                 <StackPanel Grid.Column="1" Spacing="4">
-                  <TextBlock x:Name="BlockerText" Style="{StaticResource SetupText}" AutomationProperties.AutomationId="setup.blocker" />
+                  <TextBlock x:Name="BlockerText" Style="{StaticResource SetupName}" Foreground="{ThemeResource SetupWarningBrush}" AutomationProperties.AutomationId="setup.blocker" />
                   <TextBlock x:Name="RunningText" Style="{StaticResource SetupMuted}" AutomationProperties.AutomationId="setup.running" />
                 </StackPanel>
               </Grid>
@@ -61,15 +61,15 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Style="{StaticResource SetupLabel}" Text="VERSION" AutomationProperties.Name="Version" />
-                <TextBlock x:Name="VersionText" Grid.Column="1" Style="{StaticResource SetupText}" AutomationProperties.AutomationId="setup.version" />
-                <TextBlock Grid.Row="1" Style="{StaticResource SetupLabel}" Text="FOLDER" Margin="0,12,0,0" AutomationProperties.Name="Folder" />
+                <TextBlock Style="{StaticResource SetupLabel}" Text="Version" AutomationProperties.Name="Version" />
+                <TextBlock x:Name="VersionText" Grid.Column="1" Style="{StaticResource SetupName}" AutomationProperties.AutomationId="setup.version" />
+                <TextBlock Grid.Row="1" Style="{StaticResource SetupLabel}" Text="Location" Margin="0,12,0,0" AutomationProperties.Name="Location" />
                 <views:PathText x:Name="FolderPath" Grid.Row="1" Grid.Column="1" Margin="0,12,0,0" TextId="setup.folder" />
-                <TextBlock Grid.Row="2" Style="{StaticResource SetupLabel}" Text="ADDS" Margin="0,12,0,0" AutomationProperties.Name="Adds" />
+                <TextBlock Grid.Row="2" Style="{StaticResource SetupLabel}" Text="Changes" Margin="0,12,0,0" AutomationProperties.Name="Changes" />
                 <TextBlock x:Name="AddsText" Grid.Row="2" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.adds" />
-                <TextBlock Grid.Row="3" Style="{StaticResource SetupLabel}" Text="ROOM" Margin="0,12,0,0" AutomationProperties.Name="Room" />
+                <TextBlock Grid.Row="3" Style="{StaticResource SetupLabel}" Text="Disk space" Margin="0,12,0,0" AutomationProperties.Name="Disk space" />
                 <TextBlock x:Name="RoomText" Grid.Row="3" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.room" />
-                <TextBlock Grid.Row="4" Style="{StaticResource SetupLabel}" Text="YOUR DATA" Margin="0,12,0,0" AutomationProperties.Name="Your data" />
+                <TextBlock Grid.Row="4" Style="{StaticResource SetupLabel}" Text="Your data" Margin="0,12,0,0" AutomationProperties.Name="Your data" />
                 <TextBlock x:Name="DataText" Grid.Row="4" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.data" />
               </Grid>
             </StackPanel>
@@ -79,9 +79,9 @@
 
             <!-- Failed or cancelled: the plain reason, what was changed, what to do. -->
             <StackPanel x:Name="EndPanel" Margin="0,24,0,0" Spacing="8" AutomationProperties.AutomationId="setup.end">
-              <TextBlock x:Name="ReasonLabel" Style="{StaticResource SetupLabel}" Text="WHAT WENT WRONG" AutomationProperties.Name="What went wrong" />
+              <TextBlock x:Name="ReasonLabel" Foreground="{ThemeResource SetupDestructiveBrush}" Style="{StaticResource SetupLabel}" Text="What went wrong" AutomationProperties.Name="What went wrong" />
               <!-- A long reason scrolls inside its card, at most five lines high, with its own thin bar beside it whenever there is more. -->
-              <Border x:Name="ReasonCard" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource SetupBorderBrush}" Background="{ThemeResource SetupCardBrush}">
+              <Border x:Name="ReasonCard" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource SetupErrorEdgeBrush}" Background="{ThemeResource SetupErrorFillBrush}">
                 <Grid>
                   <ScrollViewer x:Name="ReasonScroll" MaxHeight="120" Padding="12,10,18,10" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Hidden" AutomationProperties.AutomationId="setup.reasonbox" AutomationProperties.Name="What went wrong">
                     <TextBlock x:Name="ReasonText" Style="{StaticResource SetupText}" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="setup.reason" />
@@ -92,10 +92,10 @@
                   </Grid>
                 </Grid>
               </Border>
-              <TextBlock Style="{StaticResource SetupLabel}" Text="WHAT WAS CHANGED" Margin="0,12,0,0" AutomationProperties.Name="What was changed" />
+              <TextBlock Style="{StaticResource SetupLabel}" Text="What changed" Margin="0,12,0,0" AutomationProperties.Name="What changed" />
               <StackPanel x:Name="ChangesList" Spacing="4" AutomationProperties.AutomationId="setup.changes" />
-              <TextBlock Style="{StaticResource SetupLabel}" Text="WHAT TO DO" Margin="0,12,0,0" AutomationProperties.Name="What to do" />
-              <TextBlock x:Name="AdviceText" Style="{StaticResource SetupMuted}" AutomationProperties.AutomationId="setup.advice" />
+              <TextBlock Style="{StaticResource SetupLabel}" Text="What to do next" Margin="0,12,0,0" AutomationProperties.Name="What to do next" />
+              <TextBlock x:Name="AdviceText" Style="{StaticResource SetupText}" AutomationProperties.AutomationId="setup.advice" />
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
