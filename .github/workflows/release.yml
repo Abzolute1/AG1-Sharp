@@ -199,6 +199,7 @@ jobs:
           }
 
       - name: Attest the build's provenance
+        id: provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -206,6 +207,21 @@ jobs:
             release/AG1Sharp-Setup.exe
             release/SHA256SUMS.txt
             release/bom.json
+
+      - name: Verify each attested file against this workflow, tag and commit
+        shell: pwsh
+        env:
+          BUNDLE_PATH: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:BUNDLE_PATH -or !(Test-Path -LiteralPath $env:BUNDLE_PATH -PathType Leaf)) { throw 'Missing provenance bundle.' }
+          $workflow = "$env:GITHUB_REPOSITORY/.github/workflows/release.yml"
+          $archive = "AG1Sharp-$($env:GITHUB_REF_NAME.Substring(1))-win-x64.zip"
+          foreach ($name in $archive, 'AG1Sharp-Setup.exe', 'SHA256SUMS.txt', 'bom.json') {
+            $file = Join-Path release $name
+            gh attestation verify $file --repo $env:GITHUB_REPOSITORY --bundle $env:BUNDLE_PATH --signer-workflow $workflow --source-ref $env:GITHUB_REF --source-digest $env:GITHUB_SHA --deny-self-hosted-runners
+            if ($LASTEXITCODE) { throw "Provenance verification failed for $name." }
+          }
 
       # Unsigned unless a certificate is supplied (contract 6); G13 refuses to package when signing is asked for and not built.
       - name: Publish the release
