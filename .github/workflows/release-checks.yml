@@ -21,12 +21,12 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Contained
-            label: Check npm startup phases and child shutdown
+          - phase: Gallery
+            label: Verify the access page, model board, preview strip and workspace captures
             os: windows-11-arm
           - phase: Panels
-            label: Check mockup selection and narrow action labels
-            os: windows-11-arm
+            label: Exercise keyboard-dependent review cases on x64
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

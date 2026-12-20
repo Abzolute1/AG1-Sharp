@@ -47,14 +47,14 @@ public sealed class PreviewTabsReviewTests
         string name(string state) => $"preview-tabs-{state}-{tone}-{scale}.png";
 
         await using DesktopHost host = await OwnerApp.HostAsync(Ct);
-        BoardApp.Window(host.Options.DataDirectory, 1600, 1000);
+        BoardApp.Window(host.Options.DataDirectory, 2120, 1000);
         await File.AppendAllTextAsync(DisplayPreferences.FileIn(host.Options.DataDirectory), $"theme={theme}\nui.scale={scale}\n", Ct);
         TestClient owner = await host.OwnerClientAsync();
         _ = await owner.CallAsync<ProviderSetKeyBody, ProviderBody>(UiMethods.ProviderSetKey, new ProviderSetKeyBody("anthropic", "sk-ant-evidence-0000000000"u8.ToArray()));
         // Leave the same logical room for four tabs at both scales. The final
         // small window below checks overflow and the close button separately.
         await using DesktopApp app = await BoardApp.LaunchAsync(host, Ct,
-            window => PolishCapture.Resize(window, ("tabs", 1600 * scale / 100, 1000 * scale / 100)));
+            window => PolishCapture.Resize(window, ("tabs", 2120 * scale / 100, 1000 * scale / 100)));
         await host.PreviewAttached.WaitAsync(TimeSpan.FromSeconds(60), Ct);
         string session = await host.CreateSessionAsync(DesktopHost.Script(
             Open("c1", Pages[0].File), ModelScript.Say("The home page is open."),
@@ -93,6 +93,7 @@ public sealed class PreviewTabsReviewTests
         Keep(app, output!, name("page-chosen"));
 
         // 3. Eight pages: what does not fit waits behind "more", whose list opens below it.
+        PolishCapture.Resize(app, ("overflow", 1400 * scale / 100, 920 * scale / 100));
         await host.PromptAsync(session, "Open every page once.");
         await app.UntilAsync(static shown => Has(shown, "preview.tabs.more") && shown.Any(static element => string.Equals(element.AutomationId, "preview.tab.press.html", StringComparison.Ordinal) && element.Name.EndsWith(", shown", StringComparison.Ordinal)), "the more button", Ct);
         Keep(app, output!, name("many-tabs"));
@@ -100,9 +101,10 @@ public sealed class PreviewTabsReviewTests
         await app.UntilAsync(static shown => shown.Any(static element => element.AutomationId.StartsWith("preview.tabs.more.", StringComparison.Ordinal)), "the more list", Ct);
         Keep(app, output!, name("more-list-open"));
 
-        // A row of the list shows its page, and the list closes.
-        (await app.ElementAsync("preview.tabs.more.site/index.html", Ct)).Invoke();
-        await app.UntilAsync(static shown => !shown.Any(static element => element.AutomationId.StartsWith("preview.tabs.more.", StringComparison.Ordinal)) && shown.Any(static element => string.Equals(element.AutomationId, "preview.tab.site/index.html", StringComparison.Ordinal) && element.Name.EndsWith(", shown", StringComparison.Ordinal)), "the home page chosen from the list", Ct);
+        // The strip keeps the first tabs that fit and the current page. The last unselected
+        // tab must be in the list. Selecting it brings that tab into view and closes the menu.
+        (await app.ElementAsync("preview.tabs.more.faq.html", Ct)).Invoke();
+        await app.UntilAsync(static shown => !shown.Any(static element => element.AutomationId.StartsWith("preview.tabs.more.", StringComparison.Ordinal)) && shown.Any(static element => string.Equals(element.AutomationId, "preview.tab.faq.html", StringComparison.Ordinal) && element.Name.EndsWith(", shown", StringComparison.Ordinal)), "the FAQ page chosen from the list", Ct);
 
         // 4. The pane at its narrowest: one row, the shown tab, "more", and every button of the header still there.
         HWND window = app.Window.CurrentNativeWindowHandle;

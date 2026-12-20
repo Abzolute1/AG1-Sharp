@@ -28,7 +28,10 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
     if ($Coverage) { $options += @('--coverage','--coverage-output-format','cobertura') }
     if ($Classes) {
         $options += '--'
-        foreach ($class in $Classes) { $options += @('--filter-class', ((Split-Path -Leaf $path) + '.' + $class)) }
+        foreach ($class in $Classes) {
+            $flag = if ($class.StartsWith('@')) { '--filter-method' } else { '--filter-class' }
+            $options += @($flag, ((Split-Path -Leaf $path) + '.' + $class.TrimStart('@')))
+        }
     }
     if ($Project -in 'Desktop.Ui','Desktop','ToolHost') {
         $minutes = if ($Label -eq 'PolishAuditTests') { 24 } elseif ($Label -eq 'TranscriptScrollTests') { 20 } elseif ($Label -eq 'CalmUiTests') { 14 } elseif ($Project -eq 'ToolHost') { 42 } elseif ($Project -eq 'Desktop') { 19 } else { 10 }
@@ -134,12 +137,12 @@ switch ($Group) {
         $classes = switch ($Group) {
             'Application' { @('Shell.SecretsUiTests','Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
             'Workflows' { @('Ownership.DesktopOwnerTests','Parity.ParityJournalTests','Parity.ParityTests','Preview.BoardOwnerUiTests','Preview.BoardPickPictureUiTests','Preview.BoardPictureTests','Preview.BoardSurfaceUiTests','Preview.BoardUiTests','Preview.MockupPromptFocusUiTests','Preview.MockupPromptUiTests','Preview.MockupUiTests','Preview.PreviewAgainUiTests','Preview.PreviewKeysUiTests','Preview.PreviewPictureUiTests','Preview.PreviewScriptPolicyUiTests','Preview.PreviewUiTests') }
-            'Panels' { @('Preview.MockupUiTests','Preview.MockupPromptUiTests','Preview.BoardUiTests','Preview.BoardOwnerUiTests','Preview.MockupPromptFocusUiTests') }
-            'Gallery' { @('Evidence.SettingsScreenshotTests','Preview.MockupUiTests') }
+            'Panels' { @('@Evidence.ScreenshotTests.The_change_card_a_plans_text_and_an_event_in_advanced_are_read_from_the_host_and_drawn','@Evidence.ScreenshotTests.The_todo_list_shows_over_the_message_box_the_panel_never_opens_by_itself_and_ctrl_d_closes_it','@Evidence.SessionBoardTests.The_access_menu_and_the_approval_sheet_are_drawn_as_the_board_shows_them','@Evidence.SessionBoardTests.A_follow_up_written_while_the_turn_runs_is_queued_above_the_input','@Evidence.SheetScreenshotTests.A_shell_command_is_the_hero_with_one_plain_sentence_and_what_the_Host_fixed_under_Details','@Evidence.TodoReviewTests.The_live_todo_list_over_the_message_box_drawn_for_the_owners_review') }
+            'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
         }
         foreach ($class in $classes) {
-            $label = ($class -split '\.')[-1]
+            $label = if ($class.StartsWith('@')) { ($class -split '\.')[1] + '-' + ($class -split '\.')[-1].Substring(0,15).TrimEnd('_') } else { ($class -split '\.')[-1] }
             Invoke-RegressionCheck Desktop.Ui @($class) $label
         }
         if ($Group -eq 'Gallery') {

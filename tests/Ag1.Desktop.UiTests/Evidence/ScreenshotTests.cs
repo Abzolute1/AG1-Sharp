@@ -246,6 +246,7 @@ public sealed class ScreenshotTests
         await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "notes", StringComparison.Ordinal)), "the granted workspace", Ct);
         Assert.False((await app.ElementAsync("workspaces.grant", Ct)).Enabled);
         Assert.False(Element.Visible(app.Uia, app.Window).First(static element => element.AutomationId.StartsWith("workspaces.revoke.", StringComparison.Ordinal)).Enabled);
+        await SettingsScroll.WaitForToolchainsAsync(app, Ct);
         AssertDrawn(Keep(app, "desktop-graphite-workspaces"), ThemeTokens.Graphite, sidebar: true);
 
         await SettingsScroll.RevealAsync(app, static element => string.Equals(element.Name, "T3 Web", StringComparison.Ordinal), "the tier disclosure", Ct);

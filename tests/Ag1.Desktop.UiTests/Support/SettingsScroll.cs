@@ -10,6 +10,18 @@ internal static class SettingsScroll
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
+    // Folder grants and toolchain discovery run independently. The page can still be showing
+    // a progress ring below the grants. The ready list can also be below the fold.
+    public static async Task WaitForToolchainsAsync(DesktopApp app, CancellationToken cancellationToken)
+    {
+        IUIAutomation automation = app.Uia.Automation;
+        IUIAutomationCondition ready = automation.CreateOrCondition(
+            automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, "toolchains.list"),
+            automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, "toolchains.empty"));
+        await app.Uia.UntilAsync(() => app.Window.FindFirst(TreeScope.TreeScope_Descendants, ready),
+            TimeSpan.FromSeconds(60), "the toolchain list or its empty state", cancellationToken);
+    }
+
     /// <summary>
     /// Scrolls the column from its top down, a tenth at a time, until the element <paramref name="automationId"/> is visible, and returns
     /// it; one step further when <paramref name="whole"/>, so that the row under its top edge is drawn too.
