@@ -158,6 +158,65 @@ public sealed class WorkListTests
     }
 
     [Fact]
+    public void Review_opens_the_written_file_with_the_exact_added_line()
+    {
+        var transcript = new TranscriptViewModel(TimeProvider.System);
+        transcript.Apply([Turn(ended: true, elapsed: 1_000, Step(1,
+            ("c1", "write", "docs/notes.md", """{"path":"docs/notes.md","content":"# Notes\n\n- one\n- two\n"}""", "done"),
+            ("c2", "write", "src/tidy.ps1", """{"path":"src/tidy.ps1","content":"Get-ChildItem\n"}""", "done")))]);
+        var change = transcript.Reveal(@"docs\notes.md");
+        Assert.NotNull(change);
+        WorkBlock group = Assert.IsType<WorkBlock>(transcript.Blocks[change.Value.Index]);
+        Assert.True(group.IsExpanded);
+        WorkRow opened = Assert.Single(group.Rows, static row => row.IsExpanded);
+        Assert.Same(opened, change.Value.Row);
+        Assert.Equal("docs/notes.md", opened.ChangedPath);
+        Assert.Equal(new DiffLine(DiffLineKind.Added, "# Notes"), opened.Lines[0]);
+    }
+
+    [Fact]
+    public void Review_unfolds_the_selected_change_even_in_the_middle_of_a_long_run()
+    {
+        var transcript = new TranscriptViewModel(TimeProvider.System);
+        transcript.Apply([Turn(ended: true, elapsed: 1_000, Step(1,
+            ("a", "edit", "a.md", """{"path":"a.md"}""", "done"),
+            ("b", "edit", "b.md", """{"path":"b.md"}""", "done"),
+            ("c", "edit", "c.md", """{"path":"c.md"}""", "done"),
+            ("d", "edit", "NOTES.md", Edit, "done"),
+            ("e", "edit", "e.md", """{"path":"e.md"}""", "done"),
+            ("f", "edit", "f.md", """{"path":"f.md"}""", "done")))]);
+        WorkBlock group = Only(transcript.Blocks);
+        Assert.True(group.Rows[3].IsFolded);
+        var change = transcript.Reveal("NOTES.md");
+        Assert.NotNull(change);
+        Assert.Same(group, transcript.Blocks[change.Value.Index]);
+        Assert.Same(group.Rows[3], change.Value.Row);
+        Assert.True(group.IsExpanded);
+        Assert.True(group.Rows[3].IsExpanded);
+        Assert.False(group.Rows[3].IsFolded);
+        Assert.NotEmpty(group.Rows[3].Lines);
+    }
+
+    [Fact]
+    public void Review_finds_the_last_successful_edit_by_path_even_if_the_label_was_shortened()
+    {
+        var transcript = new TranscriptViewModel(TimeProvider.System);
+        transcript.Apply([Turn(ended: true, elapsed: 1_000, Step(1,
+            ("first", "edit", "NOTES.md", Edit, "done"),
+            ("latest", "edit", "NOTES…", Edit, "done"),
+            ("failed", "edit", "NOTES.md", Edit, "failed")))]);
+        Assert.Null(transcript.Reveal(string.Empty));
+        Assert.Null(transcript.Reveal("other.md"));
+        Assert.Null(transcript.Reveal("NOTES…"));
+        var change = transcript.Reveal("NOTES.md");
+        Assert.NotNull(change);
+        WorkBlock group = Assert.IsType<WorkBlock>(transcript.Blocks[change.Value.Index]);
+        Assert.Same(group.Rows[1], change.Value.Row);
+        Assert.Same(group.Rows[1], Assert.Single(group.Rows, static row => row.IsExpanded));
+        Assert.False(group.Rows[2].IsExpanded);
+    }
+
+    [Fact]
     public void A_long_diff_shows_its_first_lines_until_the_reader_asks_for_the_rest()
     {
         string lines = string.Join("\\n", Enumerable.Range(1, 30).Select(static line => line.ToString(CultureInfo.InvariantCulture)));

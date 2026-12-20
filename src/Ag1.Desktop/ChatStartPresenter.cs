@@ -107,7 +107,10 @@ internal sealed class ChatStartPresenter
     /// <summary>Leads to the start, in <paramref name="workspaceId"/>'s folder when given; false when the start is not wanted.</summary>
     internal bool Open(string? workspaceId)
     {
-        if (_setup is null && _view.Images.Editor is null)
+        // A granted project can open directly in the session composer before the first model is configured.
+        // Keep setup in place for a fresh profile, an image request or a draft waiting for a provider.
+        bool emptyProject = workspaceId is not null && NeedsModel && Start.Text.Length == 0 && Start.Picture is null;
+        if (_view.Images.Editor is null && (_setup is null || emptyProject))
         {
             return false;
         }

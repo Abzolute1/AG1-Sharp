@@ -14,6 +14,8 @@ permissions:
   actions: read
 
 jobs:
+  native-desktop:
+    uses: ./.github/workflows/native-desktop.yml
   check:
     name: Standard account / ${{ matrix.label }}
     strategy:
@@ -22,14 +24,11 @@ jobs:
       matrix:
         include:
           - phase: Panels
-            label: Check change review and focus on the visible native window
+            label: Review files and test fresh and saved project choices
             os: windows-2025
-          - phase: Platform
-            label: Check host behavior in a fresh Windows 11 standard account
-            os: windows-11-arm
-          - phase: Desktop
-            label: Check all command line paths with workspace verification
-            os: windows-11-arm
+          - phase: TurnChecks
+            label: Check published turn and isolate shell I/O on x64
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

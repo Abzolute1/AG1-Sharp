@@ -13,16 +13,21 @@ namespace Ag1.Desktop;
 /// </summary>
 internal static class NewSessions
 {
-    /// <summary>New session: the start when there is a model to chat with (2026-12-12), where the first send makes the chat; else a session at once.</summary>
+    /// <summary>Resolve the saved folder first so the start and the eventual session agree on the destination.</summary>
     public static async Task StartAsync(ShellContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (context.Shell.State != ConnectionState.Connected || context.Start?.Open(workspaceId: null) == true)
+        if (context.Shell.State != ConnectionState.Connected)
         {
             return;
         }
 
         string? chosen = await ChosenFolderAsync(context.Shell, context.Preferences).ConfigureAwait(true);
+        if (context.Shell.State != ConnectionState.Connected || context.Start?.Open(chosen) == true)
+        {
+            return;
+        }
+
         await context.Shell.NewSessionAsync(workspaceId: chosen, CancellationToken.None).ConfigureAwait(true);
         context.Nav.Show(string.Empty);
         context.Commands.FocusComposer();

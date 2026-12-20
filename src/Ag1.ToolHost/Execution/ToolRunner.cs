@@ -89,7 +89,10 @@ internal sealed class ToolRunner
         }
         catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
         {
-            return ToolOutcome.Failed(Fail(ErrorCodes.PathIoFailed, failed.Message));
+            string[] allowed = ["PinnedExecutable.Hold", "ShellTool.Pin", "ChildCommand.Start", "NodeRefusals.For", "WorkspaceHandle.DirectoryPath", "ShellInvocation.Binding", "File.OpenHandle", "File.OpenRead", "FileStream", "ChildEnvironmentBlock", "ReadAllText", "CreateDirectory", "FileSystem", "SafeFileHandle", "OpenExisting", "LoadFromAssemblyPath", "FileVersionInfo", "DriveInfo", "File.ReadAll", "Process.Start"];
+            string stack = failed.StackTrace ?? string.Empty;
+            string signature = string.Join(" ", allowed.Where(item => stack.Contains(item, StringComparison.Ordinal)));
+            return ToolOutcome.Failed(Fail(ErrorCodes.PathIoFailed, failed.Message + " vm-source " + signature));
         }
     }
 

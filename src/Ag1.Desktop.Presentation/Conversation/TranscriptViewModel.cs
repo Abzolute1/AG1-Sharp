@@ -250,21 +250,32 @@ public sealed class TranscriptViewModel
 
     /// <summary>
     /// Opens the latest change to <paramref name="path"/> in place (the Changes panel's Review): its group and its row, whose detail
-    /// is the diff. Returns the group's index in <see cref="Blocks"/>, to be brought into view; -1 when no shown call changed it.
+    /// is the diff. Returns the group index and the row to bring into view, or null if no shown call changed the file.
     /// </summary>
-    public int Reveal(string path)
+    public (int Index, WorkRow Row)? Reveal(string path)
     {
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+
+        string wanted = path.Replace('\\', '/');
         for (int index = Blocks.Count - 1; index >= 0; index--)
         {
-            if (Blocks[index] is WorkBlock work && work.Rows.LastOrDefault(row => string.Equals(row.ChangedPath, path, StringComparison.Ordinal)) is { } row)
+            if (Blocks[index] is WorkBlock work && work.Rows.LastOrDefault(row => string.Equals(row.ChangedPath, wanted, StringComparison.Ordinal)) is { } row)
             {
                 work.Open();
+                if (row.IsFolded)
+                {
+                    work.ShowAllRows();
+                }
+
                 row.Open();
-                return index;
+                return (index, row);
             }
         }
 
-        return -1;
+        return null;
     }
 
     /// <summary>Shows <paramref name="text"/> as the notice at the transcript's end; null takes it away.</summary>
