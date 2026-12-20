@@ -74,26 +74,30 @@ internal static class ShapedText
         int head = Take(lines, count, 0, 1, HeadLines, HeadUnits);
         int tail = Math.Min(Take(lines, count, count - 1, -1, TailLines, TailUnits), count - head);
         form.Append(CultureInfo.InvariantCulture, $"head, lines 1 to {head}:\n");
-        Numbered(form, lines, 0, head);
+        int? firstCut = Numbered(form, lines, 0, head);
         int[] map = mapOf(head, count - tail);
         if (map.Length > 0)
         {
             form.Append(CultureInfo.InvariantCulture, $"map of lines {head + 1} to {count - tail} (not shown above or below):\n");
             foreach (int index in map)
             {
-                Numbered(form, lines, index, index + 1);
+                _ = Numbered(form, lines, index, index + 1);
             }
         }
 
         if (tail > 0)
         {
             form.Append(CultureInfo.InvariantCulture, $"tail, lines {count - tail + 1} to {count}:\n");
-            Numbered(form, lines, count - tail, count);
+            int? tailCut = Numbered(form, lines, count - tail, count);
+            firstCut ??= tailCut;
         }
 
-        int next = head + 1;
-        int last = Math.Min(count - tail, head + 200);
-        return form.Append(CultureInfo.InvariantCulture, $"To read any part in one call: artifact with op read, id {source.ArtifactId} and lines \"{next}-{Math.Max(next, last)}\"; to find text in it: op search with this id and a distinctive word.\n").ToString();
+        // A short log can be large because of a single long line. When there is no gap,
+        // point back to the first cut line, never to a nonexistent line after the log.
+        bool gap = head + tail < count;
+        int next = gap ? head + 1 : firstCut ?? 1;
+        int last = gap ? Math.Min(count - tail, head + 200) : firstCut ?? count;
+        return form.Append(CultureInfo.InvariantCulture, $"To read any part in one call: artifact with op read, id {source.ArtifactId} and lines \"{next}-{last}\"; to find text in it: op search with this id and a distinctive word.\n").ToString();
     }
 
     /// <summary>A result of one or two very long lines: its start and its end by characters.</summary>
@@ -178,8 +182,10 @@ internal static class ShapedText
         return [.. chosen.Order()];
     }
 
-    private static void Numbered(StringBuilder form, Func<int, string> lines, int from, int to)
+    /// <summary>Append the numbered lines and return the first clipped line number, if any.</summary>
+    private static int? Numbered(StringBuilder form, Func<int, string> lines, int from, int to)
     {
+        int? firstCut = null;
         for (int index = from; index < to; index++)
         {
             // Shown as a terminal would: without escape sequences, a run of control characters one mark; never longer (2026-12-11).
@@ -187,6 +193,7 @@ internal static class ShapedText
             form.Append((index + 1).ToString(CultureInfo.InvariantCulture)).Append("| ");
             if (line.Length > LineUnits)
             {
+                firstCut ??= index + 1;
                 form.Append(line.AsSpan(0, Cut(line, LineUnits))).Append(" [line cut]");
             }
             else
@@ -196,6 +203,8 @@ internal static class ShapedText
 
             form.Append('\n');
         }
+
+        return firstCut;
     }
 
     /// <summary>A cut at <paramref name="units"/> that does not fall between the halves of a character.</summary>

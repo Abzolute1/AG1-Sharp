@@ -21,14 +21,11 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Journey
-            label: Confirm the packaged installer, local model choice and first answer on Windows 11
+          - phase: Receipts
+            label: Check empty streams and a real Undo on Windows 11
             os: windows-11-arm
-          - phase: Journey
-            label: Verify the same packaged installer on a fresh x64 account
-            os: windows-2025
-          - phase: Panels
-            label: Exercise x64 scroll behavior and capture the actual goal review in both themes
+          - phase: Receipts
+            label: Verify write receipts and Undo on x64
             os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100

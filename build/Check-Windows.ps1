@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'Journey','Application','Workflows','Panels')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'Journey','Application','Workflows','Panels','Receipts')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -88,6 +88,11 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
 }
 "Interactive $([Environment]::UserInteractive), session $([Diagnostics.Process]::GetCurrentProcess().SessionId), cores $([Environment]::ProcessorCount), Windows $([Environment]::OSVersion.Version)"
 switch ($Group) {
+    Receipts {
+        Invoke-RegressionCheck ToolHost @('Tools.OutputStreamsTests','Tools.FileTests','Tools.ChangedFileTests') stream
+        Invoke-RegressionCheck Host @('Ipc.UndoMethodTests') undo
+        Invoke-RegressionCheck Kernel @('Context.RetrievalTests','Undo.UndoTests') retrieval
+    }
     Journey {
         $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'

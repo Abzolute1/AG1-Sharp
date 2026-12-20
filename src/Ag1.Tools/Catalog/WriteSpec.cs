@@ -5,6 +5,7 @@ using Ag1.Domain.Authority;
 using Ag1.Domain.Containment;
 using Ag1.Domain.Errors;
 using Ag1.Domain.Policy;
+using Ag1.Domain.StateMachines;
 using Ag1.Domain.Tools;
 using Ag1.Tools.Data;
 using Ag1.Tools.Text;
@@ -64,7 +65,9 @@ internal sealed class WriteSpec : ToolSpec
             return receipt.Data.GetRawText();
         }
 
-        string verb = data.Preview ? "would write" : "wrote";
+        string verb = data.Preview ? "would write"
+            : receipt.Effect == EffectCertainty.None && target.Before is not null && target.Before == target.After ? "unchanged"
+            : "wrote";
         string kept = (data.Encoding is null ? string.Empty : $", {data.Encoding} kept")
             + (data.WindowsLineEndings ? ", CRLF line endings kept" : string.Empty)
             + (data.Reencoded ? ", now UTF-8 (it was not UTF-8 or UTF-16 text)" : string.Empty);

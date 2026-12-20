@@ -202,6 +202,51 @@ public sealed class FileTests : IDisposable
     }
 
     [Fact]
+    public async Task Replacing_an_empty_file_records_its_digest_without_an_unsent_stream()
+    {
+        _bench.Put("empty.txt", []);
+        ToolRun run = await _bench.RunAsync("write", $$"""{"path":"empty.txt","content":"hello","expectedSha256":"{{Hex(string.Empty)}}"}""");
+
+        Assert.Equal((ToolStatus.Succeeded, EffectCertainty.Committed), (run.Status, run.Receipt.Effect));
+        Assert.Equal("hello"u8.ToArray(), _bench.Bytes("empty.txt"));
+        Assert.Equal(Sha256Digest.Compute([]), run.Receipt.Target!.Before);
+        Assert.Null(run.Receipt.FindStream(ToolStreams.Before));
+        Assert.DoesNotContain(ToolStreams.Before, run.Streams.Keys, StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("hello\n", "hello\n")]
+    [InlineData("hello\r\n", "hello\n")]
+    public async Task Identical_bytes_are_acknowledged_without_replacing_the_file(string original, string requested)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(original);
+        _bench.Put("already.txt", bytes);
+        string arguments = $$"""{"path":"already.txt","content":{{Quote(requested)}},"expectedSha256":"{{Hex(original)}}"}""";
+        ToolRun run = await _bench.RunAsync("write", arguments);
+
+        Assert.Equal((ToolStatus.Succeeded, EffectCertainty.None), (run.Status, run.Receipt.Effect));
+        Assert.Equal(new TargetChange("already.txt", Sha256Digest.Compute(bytes), Sha256Digest.Compute(bytes)), run.Receipt.Target);
+        Assert.Empty(run.Streams);
+        Assert.Empty(run.Receipt.Streams);
+        Assert.Equal(bytes, _bench.Bytes("already.txt"));
+        Assert.Contains("unchanged", run.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Creating_an_empty_file_is_a_change_and_replacing_with_the_wrong_digest_still_conflicts()
+    {
+        ToolRun created = await _bench.RunAsync("write", """{"path":"new.txt","content":"","expectedSha256":"absent"}""");
+        Assert.Equal((ToolStatus.Succeeded, EffectCertainty.Committed), (created.Status, created.Receipt.Effect));
+        Assert.Null(created.Receipt.Target!.Before);
+        Assert.Empty(_bench.Bytes("new.txt"));
+
+        ToolRun duplicate = await _bench.RunAsync("write", """{"path":"new.txt","content":"","expectedSha256":"absent"}""");
+        Assert.Equal(ErrorCodes.PathCasMismatch.Value, duplicate.ErrorCode);
+        Assert.Equal(EffectCertainty.None, duplicate.Receipt.Effect);
+    }
+
+    [Fact]
     public async Task A_preview_computes_the_change_without_making_it_in_either_tier()
     {
         _bench.Files.Write("notes.txt", Source);
