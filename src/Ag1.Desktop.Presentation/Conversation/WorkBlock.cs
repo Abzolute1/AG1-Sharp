@@ -80,6 +80,24 @@ public sealed partial class WorkBlock : TranscriptBlock
         IsExpanded = true;
     }
 
+    /// <summary>Reveals the last change to this path, including rows behind the fold.</summary>
+    internal WorkRow? Reveal(string path)
+    {
+        WorkRow? row = Rows.LastOrDefault(candidate => string.Equals(candidate.ChangedPath, path, StringComparison.Ordinal));
+        if (row is not null)
+        {
+            Open();
+            if (row.IsFolded)
+            {
+                ShowAllRows();
+            }
+
+            row.Open();
+        }
+
+        return row;
+    }
+
     /// <summary>The reader shows the rows behind "N more"; they stay shown.</summary>
     public void ShowAllRows()
     {

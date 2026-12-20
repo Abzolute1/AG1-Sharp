@@ -262,15 +262,8 @@ public sealed class TranscriptViewModel
         string wanted = path.Replace('\\', '/');
         for (int index = Blocks.Count - 1; index >= 0; index--)
         {
-            if (Blocks[index] is WorkBlock work && work.Rows.LastOrDefault(row => string.Equals(row.ChangedPath, wanted, StringComparison.Ordinal)) is { } row)
+            if (Blocks[index] is WorkBlock work && work.Reveal(wanted) is { } row)
             {
-                work.Open();
-                if (row.IsFolded)
-                {
-                    work.ShowAllRows();
-                }
-
-                row.Open();
                 return (index, row);
             }
         }
