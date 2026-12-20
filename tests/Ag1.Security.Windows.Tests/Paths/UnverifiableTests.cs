@@ -24,6 +24,31 @@ public sealed class UnverifiableTests : IDisposable
     public void Dispose() => _workspace.Dispose();
 
     [Fact]
+    public void A_volume_relative_name_must_confirm_the_granted_root_or_a_child_of_it()
+    {
+        WorkspaceGrant grant = _workspace.Grant;
+        using SafeFileHandle root = NtFile.OpenDirectoryByPath(_workspace.Root);
+        string folder = Directory.CreateDirectory(Path.Combine(_workspace.Root, "Files æ")).FullName;
+        using SafeFileHandle child = NtFile.OpenDirectoryByPath(folder);
+        using SafeFileHandle file = File.OpenHandle(_workspace.Write("normal.txt", "yes"));
+        using SafeFileHandle outside = NtFile.OpenDirectoryByPath(_workspace.Outside);
+
+        Assert.Equal(grant.RootPath, NtFile.PathOnGrantedVolume(root, grant));
+        Assert.Equal(folder, NtFile.PathOnGrantedVolume(child, grant));
+        Assert.Equal(Path.Combine(_workspace.Root, "normal.txt"), NtFile.PathOnGrantedVolume(file, grant));
+        Reject(root, grant with { VolumeSerial = grant.VolumeSerial ^ 1 });
+        Reject(root, grant with { FileId = grant.FileId ^ 1 });
+        Reject(root, grant with { RootPath = grant.RootPath[..^1] });
+        Reject(child, grant with { RootPath = grant.RootPath[..^1] });
+        Reject(child, grant with { VolumeSerial = grant.VolumeSerial ^ 1 });
+        Reject(child, grant with { RootPath = @"\\server\share\folder" });
+        Reject(outside, grant);
+
+        static void Reject(SafeFileHandle handle, WorkspaceGrant expected) =>
+            Assert.Equal(ErrorCodes.PathIoFailed, Assert.Throws<WorkspacePathException>(() => NtFile.PathOnGrantedVolume(handle, expected)).Code);
+    }
+
+    [Fact]
     public void Facts_the_system_will_not_give_about_a_handle_are_io_failures()
     {
         // A pipe is a valid handle that has no name in a directory, no file id and no entries.

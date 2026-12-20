@@ -178,7 +178,9 @@ internal static unsafe class NtFile
     /// <summary>
     /// The last component of the object's normalised name: its long name, whatever name was used to open it (PA-5).
     /// </summary>
-    public static string NormalizedLeafName(SafeFileHandle handle)
+    public static string NormalizedLeafName(SafeFileHandle handle) => NormalizedName(handle, leafOnly: true);
+
+    private static string NormalizedName(SafeFileHandle handle, bool leafOnly)
     {
         byte[] buffer = new byte[sizeof(FILE_NAME_INFO) + (MaxPathChars * sizeof(char))];
         if (!PInvoke.GetFileInformationByHandleEx(handle, FILE_INFO_BY_HANDLE_CLASS.FileNormalizedNameInfo, buffer))
@@ -190,17 +192,48 @@ internal static unsafe class NtFile
         {
             var info = (FILE_NAME_INFO*)start;
             ReadOnlySpan<char> full = info->FileName.AsSpan((int)(info->FileNameLength / sizeof(char)));
-            return full[(full.LastIndexOf('\\') + 1)..].ToString();
+            return leafOnly ? full[(full.LastIndexOf('\\') + 1)..].ToString() : full.ToString();
         }
     }
 
     /// <summary>The final DOS path of the object behind the handle, without the <c>\\?\</c> prefix.</summary>
     public static string FinalPath(SafeFileHandle handle) => FinalPath(handle, new char[MaxPathChars]).ToString();
 
+    /// <summary>Resolve a handle in a workspace whose volume and root file ID have been checked.</summary>
+    public static string WorkspacePathOf(SafeFileHandle handle, WorkspaceGrant grant) =>
+        FinalPath(handle, new char[MaxPathChars], grant).ToString();
+
+    // AppContainer can deny the DOS device lookup even when it permits querying the open file.
+    // Use the drive of the verified grant only if Windows independently confirms the same volume
+    // and a normalized name at that exact root or below its directory boundary. No file is reopened.
+    internal static string PathOnGrantedVolume(SafeFileHandle handle, WorkspaceGrant grant)
+    {
+        string root = grant.RootPath;
+        (ulong volume, UInt128 id) = Identity(handle);
+        if (volume == grant.VolumeSerial && root.Length > 3 && char.IsAsciiLetter(root[0]) && root[1] == ':' && root[2] == '\\')
+        {
+            string name = NormalizedName(handle, leafOnly: false);
+            ReadOnlySpan<char> prefix = root.AsSpan(2);
+            bool sameRoot = id == grant.FileId && name.AsSpan().Equals(prefix, StringComparison.Ordinal);
+            bool child = id != grant.FileId && name.Length > prefix.Length && name[prefix.Length] == '\\' && name.AsSpan().StartsWith(prefix, StringComparison.Ordinal);
+            if (sameRoot || child)
+            {
+                return string.Concat(root.AsSpan(0, 2), name);
+            }
+        }
+
+        throw new WorkspacePathException(ErrorCodes.PathIoFailed, "The open handle could not be verified against the workspace volume and path.");
+    }
+
     /// <summary>The same final path in a buffer the caller can reuse while walking a tree.</summary>
-    internal static ReadOnlySpan<char> FinalPath(SafeFileHandle handle, char[] buffer)
+    internal static ReadOnlySpan<char> FinalPath(SafeFileHandle handle, char[] buffer, WorkspaceGrant? workspace = null)
     {
         uint length = PInvoke.GetFinalPathNameByHandle(handle, buffer, GETFINALPATHNAMEBYHANDLE_FLAGS.VOLUME_NAME_DOS);
+        if (length == 0 && workspace is not null && Marshal.GetLastPInvokeError() == (int)WIN32_ERROR.ERROR_ACCESS_DENIED)
+        {
+            return PathOnGrantedVolume(handle, workspace);
+        }
+
         if (length == 0 || length >= buffer.Length)
         {
             throw IoFailure("GetFinalPathNameByHandle");

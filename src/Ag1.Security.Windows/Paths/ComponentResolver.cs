@@ -36,8 +36,16 @@ internal sealed class ComponentResolver
 
     private readonly SafeFileHandle _root;
 
-    /// <summary>Creates a resolver for the workspace whose root is open as <paramref name="root"/>; the caller keeps owning it.</summary>
-    public ComponentResolver(SafeFileHandle root) => _root = root;
+    private readonly WorkspaceGrant _grant;
+
+    /// <summary>Creates a resolver for the verified workspace. The caller owns the open root.</summary>
+    public ComponentResolver(SafeFileHandle root, WorkspaceGrant grant)
+    {
+        _root = root;
+        _grant = grant;
+    }
+
+    public string FinalPath(SafeFileHandle handle) => NtFile.WorkspacePathOf(handle, _grant);
 
     /// <summary>Opens the root again through itself, giving a handle the caller owns.</summary>
     public SafeFileHandle ReopenRoot()
@@ -262,7 +270,7 @@ internal sealed class ComponentResolver
         }
 
         // The root is asked where it is now: a workspace folder the user renamed is still the same workspace.
-        return NtFile.FinalPath(opened).StartsWith(NtFile.FinalPath(_root) + @"\", StringComparison.OrdinalIgnoreCase)
+        return FinalPath(opened).StartsWith(FinalPath(_root) + @"\", StringComparison.OrdinalIgnoreCase)
             ? PathRefusal.None
             : PathRefusal.OutsideRoot;
     }
