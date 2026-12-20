@@ -51,7 +51,6 @@ internal sealed class TurnRunner
     private CompiledContext? _lastCompiled;
     private ContextHead? _imageHead;
     private bool _capacityTried;
-    private int _emptyFollowUp;
     private AnswerRun? _answers;
 
     public TurnRunner(SessionJournal journal, KernelPorts ports, KernelOptions options, IApprovalPresenter presenter, ContextAssembler assembler, ToolResultResolver results, ISessionObserver? observer, PolicyWatch? watch = null, OwnerJobStops? stops = null)
@@ -210,7 +209,6 @@ internal sealed class TurnRunner
 
     private async Task<TurnOutcome> LoopAsync(ExecutionScope scope, ToolCallRunner calls, CancellationToken cancellationToken)
     {
-        int cutOffs = 0;
         bool goalTurn = Record.ActiveGoal is not null;
         for (int number = 1; number <= RequestCap.For(_options, Record) && number < int.MaxValue; number++)
         {
@@ -241,64 +239,31 @@ internal sealed class TurnRunner
                 continue;
             }
 
-            if (response.Stop == StopReason.ToolUse && !response.ToolCalls.Any())
-            {
-                throw new ProviderException(ErrorCodes.ProviderResponseMalformed, "The model's response stopped for a tool call and has none.");
-            }
-
-            // Complete calls run whatever the answer stopped for, but a refusal; a call cut off at the output limit never runs (K8, G5).
-            ToolCallBlock? cut = AnswerCalls.CutOff(response);
-            cutOffs = cut is null ? 0 : cutOffs + 1;
-            _answers!.OutputLimit = _lastCompiled?.Request.MaxOutputTokens;
-            await _answers.RunAsync(scope, calls, _executor!, response, number, cut, cancellationToken).ConfigureAwait(false);
+            await _answers!.RunAsync(scope, calls, _executor!, response, number, _lastCompiled?.Request.MaxOutputTokens, cancellationToken).ConfigureAwait(false);
 
             if (cancellationToken.IsCancellationRequested)
             {
                 return TurnOutcome.Cancelled;
             }
 
-            TurnOutcome? ended = AnswerCalls.After(response, cutOffs);
+            TurnOutcome? ended = AnswerCalls.After(response, _answers.CutOffs);
             // A pending update may keep a normal final answer open. It cannot override a refusal,
             // an exhausted request limit, an approval or a goal waiting for its owner's decision.
-            if (ended is null or TurnOutcome.EndTurn && response.Stop != StopReason.PauseTurn && cut is null
+            if (ended is null or TurnOutcome.EndTurn && response.Stop != StopReason.PauseTurn && _answers.CutOffs == 0
                 && number < RequestCap.For(_options, Record) && number < int.MaxValue - 1 && !_executor!.BlockedOnApproval
                 && await Steering.RecordAsync(_history, scope.TurnId, number, Record.ActiveGoal, _ports.Time, cancellationToken).ConfigureAwait(false))
             {
                 continue;
             }
 
-            if (ended is { } outcome && !ContinueEmptyReply(response, goalTurn, number))
+            if (ended is { } outcome && (goalTurn || Pictures.Tool is not null || _executor!.BlockedOnApproval
+                || !_answers.ContinueEmptyReply(response, number)))
             {
                 return outcome;
             }
         }
 
         return TurnOutcome.RequestLimit;
-    }
-
-    /// <summary>
-    /// A local stream can finish after thinking without delivering an answer. Keep the recorded response and usage.
-    /// Continue once through the budgeted request loop, never replay a call or resume after a possible side effect.
-    /// GoalDriver owns all goal continuations and counts idle turns against its own limit.
-    /// </summary>
-    private bool ContinueEmptyReply(ModelResponse response, bool goalTurn, int number)
-    {
-        if (goalTurn || !response.EmptyEnd || Pictures.Tool is not null || _executor!.BlockedOnApproval
-            || _options.Provider is not { Local: true, BaseUrl.IsLoopback: true, Protocol: Domain.Providers.ProviderProtocol.OpenAiCompat })
-        {
-            return false;
-        }
-
-        // An entirely empty stream before any work gives us no evidence of an interrupted answer.
-        if (_emptyFollowUp != 0 || !_answers!.InspectionOnly
-            || (!_answers.RanCalls && !response.Message.Blocks.OfType<ThinkingBlock>().Any(static block => !string.IsNullOrWhiteSpace(block.Text))))
-        {
-            throw new ProviderException(ErrorCodes.ProviderResponseMalformed,
-                "The local model stopped without a visible reply. Review any tool results before continuing.");
-        }
-
-        _emptyFollowUp = number + 1;
-        return true;
     }
 
     /// <summary>The owner's stops of background jobs that wait to be recorded, recorded before the model is asked again (plan revision 95, C39).</summary>
@@ -441,9 +406,7 @@ internal sealed class TurnRunner
         TailProjections.ActiveEntries(Record.Cognition),
         TailProjections.Leases(Record.Shelf),
         [.. TailProjections.SuspendedChildren(Record.Subagents), .. _answers?.Ultra?.Lines() ?? []],
-        number == _emptyFollowUp
-            ? [.. _notes.Checkpoint, "Your last response ended without a visible reply. Continue from the results already here. Do not repeat actions. Give a visible answer or the next permitted tool call."]
-            : _notes.Checkpoint,
+        _answers!.Checkpoint(number, _notes.Checkpoint),
         _notes.Plan,
         TailProjections.Budget(Record.ActiveGoal, Record.ActiveGoal is { } goal ? BudgetGate.Elapsed(goal, _ports.Time) : 0))
     { Skills = Skills.SkillSection.Lines(_options.Skills, Record.Context.Skills.Names, Record.Context.Skills.Suggested), Owner = memory.Owner };

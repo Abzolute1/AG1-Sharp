@@ -1,4 +1,5 @@
 using Ag1.Contracts.Model;
+using Ag1.Domain.Errors;
 using Ag1.Domain.Ids;
 using Ag1.Kernel.Context;
 using Ag1.Kernel.Execution;
@@ -16,21 +17,64 @@ namespace Ag1.Kernel.Turns;
 /// </summary>
 internal sealed class AnswerRun(SessionRecord record, KernelOptions options, ContextAssembler assembler, ToolResultResolver results, ISessionObserver? observer, Func<TurnId, Task> recordPending)
 {
+    private bool _inspectionOnly = true;
+    private int _emptyFollowUp;
+
     /// <summary>Whether a call of the turn has run.</summary>
     public bool RanCalls { get; private set; }
 
-    /// <summary>True until this turn has attempted more than successful file inspection.</summary>
-    public bool InspectionOnly { get; private set; } = true;
+    /// <summary>How many consecutive replies ended inside a call, including the current reply.</summary>
+    public int CutOffs { get; private set; }
 
     /// <summary>The output limit the request this answer came from was sent with (row D-P8-95); null for the session's own.</summary>
-    public int? OutputLimit { get; set; }
+    private int? OutputLimit { get; set; }
 
     /// <summary>The turn's Ultra orchestration; null for an ordinary turn.</summary>
     public Ultra.UltraTurn? Ultra { get; set; }
 
-    /// <summary>Runs the calls of <paramref name="response"/>, the answer to request <paramref name="number"/>, and adds each result.</summary>
-    public async Task RunAsync(ExecutionScope scope, ToolCallRunner calls, OperationExecutor executor, ModelResponse response, int number, ToolCallBlock? cut, CancellationToken cancellationToken)
+    /// <summary>
+    /// A local stream can finish after thinking without delivering an answer. Keep the recorded response and usage.
+    /// Continue once through the budgeted request loop, never replay a call or resume after a possible side effect.
+    /// GoalDriver owns all goal continuations and counts idle turns against its own limit.
+    /// </summary>
+    public bool ContinueEmptyReply(ModelResponse response, int number)
     {
+        if (!response.EmptyEnd
+            || options.Provider is not { Local: true, BaseUrl.IsLoopback: true, Protocol: Domain.Providers.ProviderProtocol.OpenAiCompat })
+        {
+            return false;
+        }
+
+        // An entirely empty stream before any work gives us no evidence of an interrupted answer.
+        if (_emptyFollowUp != 0 || !_inspectionOnly
+            || (!RanCalls && !response.Message.Blocks.OfType<ThinkingBlock>().Any(static block => !string.IsNullOrWhiteSpace(block.Text))))
+        {
+            throw new ProviderException(ErrorCodes.ProviderResponseMalformed,
+                "The local model stopped without a visible reply. Review any tool results before continuing.");
+        }
+
+        _emptyFollowUp = number + 1;
+        return true;
+    }
+
+    /// <summary>Ask for continuation on the one follow-up only, retaining any existing progress notes.</summary>
+    public IReadOnlyList<string> Checkpoint(int number, IReadOnlyList<string> notes) =>
+        number == _emptyFollowUp
+            ? [.. notes, "Your last response ended without a visible reply. Continue from the results already here. Do not repeat actions. Give a visible answer or the next permitted tool call."]
+            : notes;
+
+    /// <summary>Runs the calls of <paramref name="response"/>, the answer to request <paramref name="number"/>, and adds each result.</summary>
+    public async Task RunAsync(ExecutionScope scope, ToolCallRunner calls, OperationExecutor executor, ModelResponse response, int number, int? outputLimit, CancellationToken cancellationToken)
+    {
+        if (response.Stop == StopReason.ToolUse && !response.ToolCalls.Any())
+        {
+            throw new ProviderException(ErrorCodes.ProviderResponseMalformed, "The model's response stopped for a tool call and has none.");
+        }
+
+        // Complete calls run whatever the answer stopped for, but a refusal; a call cut off at the output limit never runs (K8, G5).
+        ToolCallBlock? cut = AnswerCalls.CutOff(response);
+        CutOffs = cut is null ? 0 : CutOffs + 1;
+        OutputLimit = outputLimit;
         // The calls run and are answered as they were recorded: their preconditions were filled once, before the answer was recorded.
         List<ToolCallBlock> all = [.. response.ToolCalls];
         bool runs = AnswerCalls.Run(response);
@@ -104,7 +148,7 @@ internal sealed class AnswerRun(SessionRecord record, KernelOptions options, Con
     private async Task ResultAsync(ExecutionScope scope, ToolCallBlock call, int number, bool cutHere)
     {
         ToolResult result = cutHere ? AnswerCalls.CutOffResult(call, OutputLimit ?? options.MaxOutputTokens) : await results.ResolveAsync(scope.TurnId, call, number, CancellationToken.None).ConfigureAwait(false);
-        InspectionOnly &= !result.IsError && call.Name is "read" or "ls" or "find" or "grep";
+        _inspectionOnly &= !result.IsError && call.Name is "read" or "ls" or "find" or "grep";
         assembler.AddToolResult(call.Id, result);
         await recordPending(scope.TurnId).ConfigureAwait(false);
         observer?.OnToolResult(record.SessionId, scope.TurnId, call.Name, result.IsError, result.WebSources);
