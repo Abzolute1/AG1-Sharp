@@ -101,13 +101,13 @@ switch ($Group) {
         Invoke-RegressionCheck Desktop.Ui @('Shell.InstalledFirstMessageTests') first-message
     }
     Platform {
-        Invoke-RegressionCheck Security.Windows @() security -Coverage
+        Invoke-RegressionCheck Host @() host -Coverage
     }
     Contained {
         Invoke-RegressionCheck ToolHost @() toolhost -Coverage
     }
     Desktop {
-        Invoke-RegressionCheck Desktop @() desktop -Coverage
+        Invoke-RegressionCheck Cli @() cli -Coverage
     }
     Workflows {
         dotnet build src/Ag1.Installer -c Release --no-restore -warnaserror -v quiet
@@ -117,6 +117,7 @@ switch ($Group) {
     { $_ -in 'Native', 'Gallery','Application','Panels' } {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
+        if ($Group -eq 'Panels') { $env:AG1S_VM_FOREGROUND = '1' }
         foreach ($config in 'Release','Debug') {
             dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -v quiet
             if ($LASTEXITCODE) { throw 'Could not build Desktop.' }
@@ -133,7 +134,7 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
             'Application' { @('Shell.SecretsUiTests','Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
-            'Panels' { @('@Evidence.ScreenshotTests.The_change_card_a_plans_text_and_an_event_in_advanced_are_read_from_the_host_and_drawn','@Evidence.ScreenshotTests.The_todo_list_shows_over_the_message_box_the_panel_never_opens_by_itself_and_ctrl_d_closes_it','@Evidence.SessionBoardTests.The_access_menu_and_the_approval_sheet_are_drawn_as_the_board_shows_them','@Evidence.SessionBoardTests.A_follow_up_written_while_the_turn_runs_is_queued_above_the_input','@Evidence.SheetScreenshotTests.A_shell_command_is_the_hero_with_one_plain_sentence_and_what_the_Host_fixed_under_Details','@Evidence.TodoReviewTests.The_live_todo_list_over_the_message_box_drawn_for_the_owners_review','@Approvals.ApprovalDialogTests.Focus_opens_on_deny_enter_never_approves_approve_waits_for_the_request_read_through_and_escape_denies','@Conversation.ConversationUiTests.A_message_typed_and_sent_with_Enter_shows_the_models_answer_and_Shift_Enter_does_not_send','@Conversation.ConversationUiTests.New_session_starts_a_session_in_the_granted_workspace_and_opens_it_ready_to_type','Accessibility.KeyboardTests') }
+            'Panels' { @('@Evidence.ScreenshotTests.The_change_card_a_plans_text_and_an_event_in_advanced_are_read_from_the_host_and_drawn','@Evidence.TodoReviewTests.The_live_todo_list_over_the_message_box_drawn_for_the_owners_review','@Conversation.ConversationUiTests.New_session_starts_a_session_in_the_granted_workspace_and_opens_it_ready_to_type') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
         }

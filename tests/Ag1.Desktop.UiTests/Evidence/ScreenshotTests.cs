@@ -173,13 +173,22 @@ public sealed class ScreenshotTests
         // The unstyled ItemsControl can be absent from UIA's control view. Read the actual rows it exposes.
         await app.UntilAsync(static visible => visible.Any(static item => item is { AutomationId: "details.changes.review", Name: "Hide changed files" }), "the review list to open", Ct);
         await app.ElementAsync("details.changes.file", Ct);
+        _ = Keep(app, "desktop-graphite-opened-list");
         IReadOnlyList<Element> files = await app.UntilAsync(static visible => visible.Count(static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal)) == 2, "both files", Ct);
         Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("docs/notes.md", StringComparison.Ordinal) && e.Name.Contains("4 lines added, 0 removed", StringComparison.Ordinal));
         Assert.Contains(files, static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal) && e.Name.Contains("src/tidy.ps1", StringComparison.Ordinal) && e.Name.Contains("1 line added, 0 removed", StringComparison.Ordinal));
         AssertDrawn(Keep(app, "desktop-graphite-changes"), ThemeTokens.Graphite, sidebar: true);
         files.First(static e => string.Equals(e.AutomationId, "details.changes.file", StringComparison.Ordinal)
             && e.Name.Contains("docs/notes.md", StringComparison.Ordinal)).Invoke();
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Added: # Notes", StringComparison.Ordinal)), "the notes' diff", Ct);
+        try
+        {
+            await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Added: # Notes", StringComparison.Ordinal)), "the notes' diff", Ct);
+        }
+        catch (TimeoutException)
+        {
+            _ = Keep(app, "desktop-graphite-opened-notes");
+            throw;
+        }
         if (Element.Find(app.Uia, app.Window, "details.pane") is not null)
         {
             (await app.ElementAsync("details.toggle", Ct)).Invoke();

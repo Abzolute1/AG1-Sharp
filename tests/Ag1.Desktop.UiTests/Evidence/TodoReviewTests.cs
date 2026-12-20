@@ -133,18 +133,18 @@ public sealed class TodoReviewTests
     private static async Task LongListAsync(Run run)
     {
         DesktopApp app = run.App;
-        (await app.ElementAsync("composer.input", Ct)).Focus();
+        Element input = await app.ElementAsync("composer.input", Ct);
+        input.Focus();
+        await app.Uia.UntilAsync(() => WithinInput(app, input) ? input : null, TimeSpan.FromSeconds(15), "keyboard focus in the message box before the update", Ct);
         Still(app);
-        RECT box = (await app.ElementAsync("composer.input", Ct)).Native.CurrentBoundingRectangle;
+        Assert.True(WithinInput(app, input), "The message box lost focus before the update.");
         string before = Focused(app);
         Volatile.Write(ref run.Shown.Value, Twenty());
         await TodoChangedAsync(run, 1);
         await app.ElementAsync("composer.todo.done", Ct);
         Still(app);
-        IUIAutomationElement now = app.Uia.Automation.GetFocusedElement();
-        RECT at = now.CurrentBoundingRectangle;
         run.Notes.Add($"keyboard: {before}, after the update {Focused(app)}");
-        Assert.True(at.left >= box.left && at.right <= box.right && at.top >= box.top && at.bottom <= box.bottom, "The update took the keyboard from the message box: " + run.Notes[^1]);
+        Assert.True(WithinInput(app, input), "The update took the keyboard from the message box: " + run.Notes[^1]);
         IReadOnlyList<Element> folded = Element.Visible(app.Uia, app.Window);
         Assert.Equal("Show the 12 done items", folded.Single(static element => string.Equals(element.AutomationId, "composer.todo.done", StringComparison.Ordinal)).Name);
         Assert.Equal("Show 3 more items", folded.Single(static element => string.Equals(element.AutomationId, "composer.todo.more", StringComparison.Ordinal)).Name);
@@ -229,6 +229,14 @@ public sealed class TodoReviewTests
     }
 
     private static RECT Bounds(DesktopApp app) => app.Window.CurrentBoundingRectangle;
+
+    private static bool WithinInput(DesktopApp app, Element input)
+    {
+        IUIAutomationElement focused = app.Uia.Automation.GetFocusedElement();
+        RECT at = focused.CurrentBoundingRectangle, box = input.Native.CurrentBoundingRectangle;
+        return focused.CurrentProcessId == app.Window.CurrentProcessId && at.right > at.left && at.bottom > at.top
+            && at.left >= box.left && at.right <= box.right && at.top >= box.top && at.bottom <= box.bottom;
+    }
 
     /// <summary>The element the keyboard is on: its automation id, its control type and its rectangle, for the measures.</summary>
     private static string Focused(DesktopApp app)

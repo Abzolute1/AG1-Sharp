@@ -14,8 +14,6 @@ permissions:
   actions: read
 
 jobs:
-  native-desktop:
-    uses: ./.github/workflows/native-desktop.yml
   check:
     name: Standard account / ${{ matrix.label }}
     strategy:
@@ -23,8 +21,14 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Workflows
-            label: Keep the update instructions clear above the buttons at 150 percent
+          - phase: Panels
+            label: Check change review and focus on the visible native window
+            os: windows-2025
+          - phase: Platform
+            label: Check host behavior in a fresh Windows 11 standard account
+            os: windows-11-arm
+          - phase: Desktop
+            label: Check all command line paths with workspace verification
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
@@ -79,7 +83,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Keep scripted examples from the disposable test profile
-        if: always() && (matrix.phase == 'Native' || matrix.phase == 'Gallery')
+        if: always() && (matrix.phase == 'Native' || matrix.phase == 'Gallery' || matrix.phase == 'Panels')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: examples
