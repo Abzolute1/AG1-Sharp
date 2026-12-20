@@ -1,10 +1,16 @@
+using System.Text.Json;
+using Ag1.Contracts.Events;
 using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Tools;
 using Ag1.Domain.Authority;
 using Ag1.Domain.Errors;
+using Ag1.Domain.Ids;
+using Ag1.Domain.StateMachines;
 using Ag1.Host.Events;
 using Ag1.Host.Tests.Support;
+using Ag1.Testing.Journals;
 using Ag1.Testing.Models;
+using Ag1.Tools.Catalog;
 
 namespace Ag1.Host.Tests.Ipc;
 
@@ -16,6 +22,33 @@ namespace Ag1.Host.Tests.Ipc;
 public sealed class CallLevelTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Interrupted_calls_and_cancelled_calls_have_distinct_outcomes(bool interrupted)
+    {
+        using TempJournal journal = TempJournal.Create();
+        await using var writer = await journal.OpenWriterAsync();
+        SessionId session = SessionId.New(journal.Ids);
+        TurnId turn = TurnId.New(journal.Ids);
+        OperationId operation = OperationId.New(journal.Ids);
+        const string Arguments = """{"path":"notes.txt"}""";
+        using var arguments = JsonDocument.Parse(Arguments);
+        var catalog = ToolCatalog.CreateDefault();
+        Assert.True(catalog.TryPrepare("read", arguments.RootElement, out PreparedToolCall? prepared, out _));
+        var digest = ActionDigests.ComputeArgsDigest("read", prepared.ArgsCanonical.Span);
+        var key = ActionDigests.ComputeIdempotencyKey(session, turn, ActionDigests.KeyedCallId("c1", 1), digest);
+        var links = new CallLinks();
+        links.Collect(new OpProposed(operation, "read", key, digest));
+        links.Collect(interrupted ? new OpInterrupted(operation, EffectCertainty.Unknown) : new OpCancelled(operation, EffectCertainty.Unknown));
+
+        var result = Assert.Single(await links.CallsAsync(session, turn, 1, true, ModelScript.Call(("c1", "read", Arguments)), catalog, writer.Blobs, Ct));
+        Assert.Equal(operation, result.Call.Operation);
+        Assert.Equal(interrupted ? CallOutcomes.Failed : CallOutcomes.Cancelled, result.Call.Outcome);
+        Assert.Equal(interrupted ? ErrorCodes.ToolInterrupted.Value : null, result.Call.ErrorCode);
+        Assert.Null(result.Receipt);
+    }
 
     [Fact]
     public async Task Each_call_reads_with_its_level_and_a_success_that_found_nothing_with_its_note()
