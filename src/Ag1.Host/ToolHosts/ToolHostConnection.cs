@@ -40,7 +40,7 @@ internal sealed class ToolHostConnection : IAsyncDisposable
     private readonly IContainedProcess _process;
     private readonly FrameChannel _channel;
     private readonly TimeProvider _time;
-    private readonly Task<string> _errors;
+    private readonly Task _errors;
     private readonly EgressCaller _caller;
     private readonly IEgressHandler? _egress;
     // The process owns its jobs. A replacement process in the same tier owns none of them.
@@ -61,49 +61,7 @@ internal sealed class ToolHostConnection : IAsyncDisposable
         _channel = new FrameChannel(process.StandardOutput, process.StandardInput);
 
         // Nothing reads what the tool host writes to its error stream, but it must not fill up and block.
-        _errors = DrainAsync(process.StandardError);
-    }
-
-    private static async Task<string> DrainAsync(Stream errors)
-    {
-        byte[] bytes = new byte[4096];
-        int used = 0;
-        while (used < bytes.Length)
-        {
-            int part = await errors.ReadAsync(bytes.AsMemory(used), CancellationToken.None).ConfigureAwait(false);
-            if (part == 0)
-            {
-                break;
-            }
-            used += part;
-        }
-        if (used == bytes.Length)
-        {
-            await errors.CopyToAsync(Stream.Null, CancellationToken.None).ConfigureAwait(false);
-        }
-        string text = System.Text.Encoding.UTF8.GetString(bytes, 0, used);
-        string[] labels =
-        [
-            "ci-entry", "ci-tools", "ci-config", "ci-sandbox", "ci-workspace", "ci-runner", "ci-serve", "ci-refused",
-            "GetFileInformationByHandleEx", "GetFinalPathNameByHandle", "OpenDirectoryByPath", "FileIdInfo", "FileAttributeTagInfo",
-            "was granted as workspace", "could not be opened", "not the directory", "ci-filelocked", "ci-released",
-            "ci-directorylocked", "ci-selfdelete", "ci-swap", "ci-ownfile", "ci-executable",
-            "ci-library", "ci-folder", "ci-manifest", "error 0.", "error 1.",
-            "error 2.", "error 3.", "error 5.", "error 6.", "error 8.",
-            "error 13.", "error 15.", "error 21.", "error 32.", "error 33.",
-            "error 50.", "error 53.", "error 57.", "error 67.", "error 87.",
-            "error 122.", "error 123.", "error 145.", "error 161.", "error 183.",
-            "error 203.", "error 206.", "error 234.", "error 267.", "error 299.",
-            "error 317.", "error 534.", "error 995.", "error 1008.", "error 1114.",
-            "error 1168.", "error 1300.", "error 1314.", "error 1326.", "error 1355.",
-            "error 1460.", "error 1920.", "error 4390.",
-            "ci-malformed", "Unhandled exception", "Exception", "System.Type", "OutOfMemory", "ArgumentException", "InvalidOperationException", "workspace",
-            "volume", "InvalidDataException", "NativeAOT", "module", "not a valid", "wrong", "access", "denied",
-            "path", "FileNotFoundException", "not found", "identity", "Failed", "System.IO", "rules", "ToolHostConfig",
-            "grant", "FileId", "require", "version", "globalization", "FrameProtocol", "server", "Method",
-            "endpoint", "stale", "handle", "initialization", "COMException",
-        ];
-        return string.Join("/", labels.Where(word => text.Contains(word, StringComparison.OrdinalIgnoreCase)));
+        _errors = process.StandardError.CopyToAsync(Stream.Null);
     }
 
     /// <summary>Told of each <c>workspace.progress</c> once it is taken, after which the next wait starts; for tests.</summary>
@@ -128,15 +86,6 @@ internal sealed class ToolHostConnection : IAsyncDisposable
             // The wait is for the tool host's hello, which comes once its process has started (C44); the rest of the handshake is
             // the Host's own two writes.
             await connection.WithinAsync(connection.HandshakeAsync(random, buildId), IpcProtocol.ToolHostStartTimeout, "complete the handshake").ConfigureAwait(false);
-        }
-        catch (ToolException failure)
-        {
-            _ = await Task.WhenAny(process.Completion, Task.Delay(TimeSpan.FromSeconds(2), time, CancellationToken.None)).ConfigureAwait(false);
-            await connection.DisposeAsync().ConfigureAwait(false);
-            string code = process.Completion.IsCompletedSuccessfully
-                ? "ci-exit 0x" + (await process.Completion.ConfigureAwait(false)).ExitCode.ToString("X8", System.Globalization.CultureInfo.InvariantCulture) : "ci-wait";
-            string steps = connection._errors.IsCompletedSuccessfully ? await connection._errors.ConfigureAwait(false) : "ci-wait";
-            throw new ToolException(failure.Code, code + " " + steps, failure);
         }
         catch
         {

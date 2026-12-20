@@ -4,6 +4,7 @@ using Ag1.Contracts.Ipc;
 using Ag1.Contracts.Model;
 using Ag1.Contracts.Tools;
 using Ag1.Domain.Authority;
+using Ag1.Domain.Errors;
 using Ag1.Domain.Ids;
 using Ag1.Domain.Ports;
 using Ag1.Domain.Primitives;
@@ -75,7 +76,8 @@ internal sealed class CallLinks
                 _ends[cancelled.OperationId] = (CallOutcomes.Cancelled, null);
                 break;
             case OpInterrupted interrupted:
-                _ends[interrupted.OperationId] = (CallOutcomes.Cancelled, "the Host stopped");
+                // A worker can fail while the Host stays up. Only OpCancelled confirms a cancellation.
+                _ends[interrupted.OperationId] = (CallOutcomes.Failed, ErrorCodes.ToolInterrupted.Value);
                 break;
             case ArtifactRecorded { Selector: "mcp.response", OperationId: { } called } response:
                 _mcpResponses[called] = response.Sha256;

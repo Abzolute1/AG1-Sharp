@@ -221,10 +221,99 @@ public sealed class SetupTests : IDisposable
         Assert.Contains("Deleted your data in " + Layout.DataDirectory, terminal.Output, StringComparison.Ordinal);
     }
 
-    private async Task<(int Exit, ScriptedTerminal Terminal)> UninstallAsync(bool purge, List<bool> asked, bool answer)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Uninstall_retries_a_program_image_briefly_held_after_the_host_exits(bool nested)
+    {
+        _machine.Release(Payload);
+        _ = await RunAsync("setup", "install");
+        var files = new HeldImage(2, nested);
+
+        (int exit, _) = await UninstallAsync(purge: false, [], answer: true, files);
+
+        Assert.Equal(0, exit);
+        Assert.Equal(2, files.Pauses);
+        Assert.False(Directory.Exists(Layout.InstallDirectory));
+        Assert.Null(_machine.Entry);
+    }
+
+    [Fact]
+    public async Task Uninstall_reports_a_persistent_lock_and_preserves_the_uninstall_entry_for_retry()
+    {
+        _machine.Release(Payload);
+        _ = await RunAsync("setup", "install");
+        var files = new HeldImage(int.MaxValue);
+        string? path = _machine.UserPath;
+
+        _ = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => UninstallAsync(purge: false, [], answer: true, files));
+
+        Assert.Equal(SetupRun.RenamePauses.Length, files.Pauses);
+        Assert.True(File.Exists(Path.Combine(Layout.InstallDirectory, "ag1s-host.exe")));
+        Assert.True(File.Exists(Path.Combine(Layout.InstallDirectory, "ag1s.exe")));
+        Assert.True(File.Exists(Layout.ShortcutPath));
+        Assert.Equal(path, _machine.UserPath);
+        Assert.NotNull(_machine.Entry);
+        Assert.Equal(0, (await UninstallAsync(purge: false, [], answer: true)).Exit);
+    }
+
+    [Fact]
+    public async Task Uninstall_refuses_a_linked_installation_before_revoke_or_purge()
+    {
+        _machine.Release(Payload);
+        _ = await RunAsync("setup", "install");
+        Directory.CreateDirectory(Layout.DataDirectory);
+        var asked = new List<bool>();
+
+        (int exit, _) = await UninstallAsync(purge: true, asked, answer: true, new LinkedRoot());
+
+        Assert.Equal(ExitCodes.Failure, exit);
+        Assert.Empty(asked);
+        Assert.True(Directory.Exists(Layout.DataDirectory));
+        Assert.True(File.Exists(Path.Combine(Layout.InstallDirectory, "ag1s-host.exe")));
+        Assert.NotNull(_machine.Entry);
+    }
+
+    private sealed class LinkedRoot : SetupFiles
+    {
+        public override bool IsReparsePoint(string path) => true;
+    }
+
+    private sealed class HeldImage(int refusals, bool nested = false) : SetupFiles
+    {
+        public int Pauses { get; private set; }
+
+        public override void DeleteTree(string directory)
+        {
+            if (nested && string.Equals(Path.GetFileName(directory), "contained", StringComparison.OrdinalIgnoreCase) && Pauses < refusals)
+            {
+                throw new IOException("The test directory is still in use.", unchecked((int)0x80070020));
+            }
+
+            base.DeleteTree(directory);
+        }
+
+        public override void DeleteFile(string file)
+        {
+            if (!nested && string.Equals(Path.GetFileName(file), "ag1s-host.exe", StringComparison.OrdinalIgnoreCase) && Pauses < refusals)
+            {
+                throw new UnauthorizedAccessException("The test host image is still mapped.");
+            }
+
+            base.DeleteFile(file);
+        }
+
+        public override Task PauseAsync(TimeSpan span)
+        {
+            Assert.Equal(SetupRun.RenamePauses[Pauses++], span);
+            return Task.CompletedTask;
+        }
+    }
+
+    private async Task<(int Exit, ScriptedTerminal Terminal)> UninstallAsync(bool purge, List<bool> asked, bool answer, SetupFiles? files = null)
     {
         var terminal = new ScriptedTerminal();
-        int exit = await new SetupRun(_machine, terminal, "9.9.9").UninstallAsync(
+        int exit = await new SetupRun(_machine, terminal, "9.9.9", fileSystem: files).UninstallAsync(
             purge,
             (all, _) =>
             {

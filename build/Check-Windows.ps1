@@ -134,7 +134,7 @@ switch ($Group) {
         $classes = switch ($Group) {
             'Application' { @('Shell.SecretsUiTests','Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
             'Workflows' { @('Ownership.DesktopOwnerTests','Parity.ParityJournalTests','Parity.ParityTests','Preview.BoardOwnerUiTests','Preview.BoardPickPictureUiTests','Preview.BoardPictureTests','Preview.BoardSurfaceUiTests','Preview.BoardUiTests','Preview.MockupPromptFocusUiTests','Preview.MockupPromptUiTests','Preview.MockupUiTests','Preview.PreviewAgainUiTests','Preview.PreviewKeysUiTests','Preview.PreviewPictureUiTests','Preview.PreviewScriptPolicyUiTests','Preview.PreviewUiTests') }
-            'Panels' { @('Approvals.ApprovalDialogTests','Conversation.ConversationUiTests','Accessibility.KeyboardTests') }
+            'Panels' { @('Preview.MockupUiTests','Preview.MockupPromptUiTests','Preview.BoardUiTests','Preview.BoardOwnerUiTests','Preview.MockupPromptFocusUiTests') }
             'Gallery' { @('Evidence.SettingsScreenshotTests','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
         }

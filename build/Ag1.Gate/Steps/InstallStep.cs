@@ -51,11 +51,6 @@ internal sealed class InstallStep : GateStep
         {
             run.Prepare(install, desktop);
             string? problem = await run.PurgedAsync(cancellationToken).ConfigureAwait(false) ?? await run.KeptAsync(cancellationToken).ConfigureAwait(false);
-            if (problem is not null)
-            {
-                Console.WriteLine("Install check failed before cleanup: " + FirstTurnEvidence.Labels(problem));
-            }
-
             return problem is null ? StepVerdict.Pass(string.Join("; ", run.Findings)) : StepVerdict.Fail(problem);
         }
         finally
@@ -267,7 +262,6 @@ internal sealed class InstallStep : GateStep
             CommandResult stored = await ConsoleAsync("secret", client, Path.Combine(directory, "secret-typed.txt"), cancellationToken, "secret", "set", "provider", "install-test", "--approve-script", approve).ConfigureAwait(false);
             if (granted.ExitCode != 0 || stored.ExitCode != 0 || stored.Output.Contains(Secret, StringComparison.Ordinal))
             {
-                Console.WriteLine($"Grant [{FirstTurnEvidence.Labels(granted.Output)}], store exit {stored.ExitCode}.");
                 return $"use: ag1s workspace grant exited {granted.ExitCode}, ag1s secret set exited {stored.ExitCode}{(stored.Output.Contains(Secret, StringComparison.Ordinal) ? " and showed the value" : string.Empty)}";
             }
 
@@ -282,21 +276,15 @@ internal sealed class InstallStep : GateStep
             Findings.Add(string.Create(CultureInfo.InvariantCulture, $"use: a workspace granted, a secret stored, a goal run (exit {ran.ExitCode}, NOTES.md {(wrote ? "written" : "not written")})"));
             File.Delete(notes);
             bool review = ran.Output.Contains("Review required", StringComparison.Ordinal);
-            Console.WriteLine($"Goal {ran.ExitCode} wrote {wrote}, review {review} [{FirstTurnEvidence.Labels(ran.Output)}].");
             return wrote && ran.ExitCode == 0 && review ? null : $"use: the goal run exited {ran.ExitCode}, NOTES.md written {wrote}, requested review {review}";
         }
 
         private async Task<string?> UninstallAsync(bool purge, CancellationToken cancellationToken)
         {
             CommandResult uninstalled = await ConsoleAsync("uninstall-purge", Path.Combine(Installed, "ag1s.exe"), null, cancellationToken, "setup", "uninstall", purge ? "--purge" : string.Empty, "--approve-script", Path.Combine(directory, "approve.txt")).ConfigureAwait(false);
-            if (uninstalled.ExitCode != 0)
-            {
-                FirstTurnEvidence.ShowFailure(DataRoot);
-            }
-
             return uninstalled.ExitCode == 0 && await GoneAsync(Installed, cancellationToken).ConfigureAwait(false)
                 ? null
-                : $"EX-D2: ag1s setup uninstall --purge exited {uninstalled.ExitCode} or left the program behind [{FirstTurnEvidence.Labels(uninstalled.Output)}]";
+                : $"EX-D2: ag1s setup uninstall --purge exited {uninstalled.ExitCode} or left the program behind";
         }
 
         private async Task<IReadOnlyList<string>> CredentialNamesAsync(CancellationToken cancellationToken)
