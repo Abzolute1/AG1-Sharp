@@ -177,6 +177,12 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
     {
         ArgumentNullException.ThrowIfNull(undoHost);
         string install = _layout.InstallDirectory;
+        if (Path.Exists(install) && _files.IsReparsePoint(install))
+        {
+            terminal.WriteError($"The installation folder {install} is a link. Nothing was uninstalled.\n");
+            return ExitCodes.Failure;
+        }
+
         if (!await undoHost(purge, cancellationToken).ConfigureAwait(false))
         {
             terminal.WriteError("The Host did not undo its grants, profiles or keys, so nothing was uninstalled.\n");
@@ -196,10 +202,10 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
             }
         }
 
+        int files = await DeleteInstallationAsync(install).ConfigureAwait(false);
         bool shortcut = Delete(_layout.ShortcutPath);
         bool path = RemoveFromPath(install);
         bool entry = machine.DeleteUninstallEntry();
-        int files = DeleteInstallation(install);
         terminal.Write($"Uninstalled {SetupLayout.DisplayName}: {files} program files{(shortcut ? ", the Start-menu shortcut" : string.Empty)}{(path ? ", the PATH entry" : string.Empty)}{(entry ? ", the uninstall entry" : string.Empty)}.\n");
         if (Directory.Exists(_layout.DataDirectory))
         {
@@ -293,21 +299,25 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
         }
     }
 
-    /// <summary>The tries a swap's rename gets, and the pause after each failed one: about two seconds in all.</summary>
+    /// <summary>Pauses before retrying a rename or removal, about two seconds in all.</summary>
     internal static readonly TimeSpan[] RenamePauses = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(1000)];
 
     /// <summary>
-    /// Renames a folder, tried again a few times over about two seconds when Windows refuses it for a sharing violation or access
-    /// denied: right after hundreds of files are written, or AG1 was closed, a virus scanner or the indexer may hold one of them for a
-    /// moment. Any other failure, and the last of these, is thrown as it came.
+    /// Renames a folder on the same volume.
     /// </summary>
-    private async Task RenameAsync(string from, string to)
+    private Task RenameAsync(string from, string to) => RetryLockedAsync(() => _files.Move(from, to));
+
+    /// <summary>
+    /// Windows can keep an image mapped briefly after a process exits. Retry only transient lock errors.
+    /// Any other failure and the last failed attempt propagate unchanged.
+    /// </summary>
+    private async Task RetryLockedAsync(Action change)
     {
         for (int attempt = 0; ; attempt++)
         {
             try
             {
-                _files.Move(from, to);
+                change();
                 return;
             }
             catch (Exception failure) when (attempt < RenamePauses.Length && IsPassing(failure))
@@ -373,17 +383,30 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
         return true;
     }
 
-    private int DeleteInstallation(string install)
+    private async Task<int> DeleteInstallationAsync(string install)
     {
         if (!Directory.Exists(install))
         {
             return 0;
         }
 
+        // Never walk into a linked folder in the installed tree, even to count its contents.
+        int count = Directory.EnumerateFiles(install, "*", new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = false,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        }).Count();
         string running = Path.GetFullPath(machine.ProcessPath);
-        int deleted = 0;
         bool self = false;
-        foreach (string file in Directory.EnumerateFiles(install, "*", SearchOption.AllDirectories).ToList())
+        foreach (string directory in Directory.GetDirectories(install))
+        {
+            // DeleteTree removes a nested junction as a link, without traversing it.
+            await RetryLockedAsync(() => _files.DeleteTree(directory)).ConfigureAwait(false);
+        }
+
+        // Keep the registered uninstaller until its other files have been removed.
+        foreach (string file in Directory.GetFiles(install).OrderBy(static file => string.Equals(Path.GetFileName(file), Client, StringComparison.OrdinalIgnoreCase)))
         {
             if (string.Equals(Path.GetFullPath(file), running, StringComparison.OrdinalIgnoreCase))
             {
@@ -391,23 +414,19 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
                 continue;
             }
 
-            File.Delete(file);
-            deleted++;
-        }
-
-        foreach (string directory in Directory.EnumerateDirectories(install, "*", SearchOption.AllDirectories).OrderByDescending(static directory => directory.Length).ToList())
-        {
-            Directory.Delete(directory);
+            await RetryLockedAsync(() => _files.DeleteFile(file)).ConfigureAwait(false);
         }
 
         if (self)
         {
             machine.DeleteWhenExited(running, install);
-            return deleted + 1;
+        }
+        else
+        {
+            await RetryLockedAsync(() => Directory.Delete(install)).ConfigureAwait(false);
         }
 
-        Directory.Delete(install);
-        return deleted;
+        return count;
     }
 
     private static bool Delete(string file)

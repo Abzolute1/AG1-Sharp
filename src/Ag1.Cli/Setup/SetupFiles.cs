@@ -21,7 +21,10 @@ internal class SetupFiles
     /// </summary>
     public virtual void DeleteTree(string directory) => Directory.Delete(directory, recursive: true);
 
-    /// <summary>Waits <paramref name="span"/> before a rename is tried again; not cancellable, as the swap it is part of is not.</summary>
+    /// <summary>Deletes an installed file.</summary>
+    public virtual void DeleteFile(string file) => File.Delete(file);
+
+    /// <summary>Waits <paramref name="span"/> before retrying an interrupted rename or removal.</summary>
     public virtual Task PauseAsync(TimeSpan span) => Task.Delay(span, TimeProvider.System, CancellationToken.None);
 
     /// <summary>Whether <paramref name="path"/>, which exists, is a reparse point: a junction, a symbolic link or a mount point.</summary>
