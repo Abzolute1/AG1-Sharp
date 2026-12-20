@@ -22,10 +22,10 @@ jobs:
       matrix:
         include:
           - phase: Platform
-            label: Measure bounded command fan-out and Host response on ARM
+            label: Trace Host responses with spare workers on ARM
             os: windows-11-arm
           - phase: Platform
-            label: Measure bounded command fan-out and Host response on x64
+            label: Trace Host responses with spare workers on x64
             os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
