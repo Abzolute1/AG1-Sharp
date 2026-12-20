@@ -1,6 +1,7 @@
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Host.Tests.Support;
+using Windows.Win32.UI.Accessibility;
 
 namespace Ag1.Desktop.UiTests.Evidence;
 
@@ -47,12 +48,14 @@ public sealed class SettingsScreenshotTests
             {
                 // The grant button belongs to the header and appears before the actual folder list.
                 await app.UntilAsync(static shown => shown.Any(static e => e.AutomationId is "workspaces.list" or "workspaces.empty"), "the folders to load", Ct);
+                await WaitForToolchainsAsync(app);
             }
 
             OwnerApp.Keep(app, name);
         }
 
         (await SettingsScroll.PageAsync(app, "settings.section.folders", Ct)).Invoke();
+        await WaitForToolchainsAsync(app);
         await SettingsScroll.RevealAsync(app, static item => string.Equals(item.Name, "Toolchains", StringComparison.Ordinal), "the toolchains heading", Ct);
         OwnerApp.Keep(app, "settings-folders-toolchains");
         await SettingsScroll.RevealAsync(app, static item => string.Equals(item.Name, "T3 Web", StringComparison.Ordinal), "the web tier", Ct);
@@ -91,5 +94,17 @@ public sealed class SettingsScreenshotTests
         Assert.DoesNotContain(shown, static element => element.Name.Contains("canary", StringComparison.Ordinal));
         Assert.DoesNotContain(shown, static element => string.Equals(element.AutomationId, "models.provider.anthropic.add", StringComparison.Ordinal));
         OwnerApp.Keep(app, "settings-models-connected");
+    }
+
+    // Folder grants and toolchain discovery run independently. The page can still be showing
+    // a progress ring below the grants. The ready list can also be below the fold.
+    private static async Task WaitForToolchainsAsync(DesktopApp app)
+    {
+        IUIAutomation automation = app.Uia.Automation;
+        IUIAutomationCondition ready = automation.CreateOrCondition(
+            automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, "toolchains.list"),
+            automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, "toolchains.empty"));
+        await app.Uia.UntilAsync(() => app.Window.FindFirst(TreeScope.TreeScope_Descendants, ready),
+            TimeSpan.FromSeconds(60), "the toolchain list or its empty state", Ct);
     }
 }

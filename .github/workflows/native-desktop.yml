@@ -5,7 +5,7 @@ on:
   workflow_call:
     outputs:
       evidence:
-        description: Run, commit and digests of the five native test reports
+        description: Run, commit and digests of the six native test reports
         value: ${{ jobs.desktop.outputs.evidence }}
 
 permissions:
