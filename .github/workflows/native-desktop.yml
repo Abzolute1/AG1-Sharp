@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   desktop:
-    name: Native x64 focus and cold start
+    name: Native x64 focus, screen isolation and cold start
     runs-on: windows-latest
     timeout-minutes: 42
     outputs:
@@ -29,7 +29,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Run keyboard tests and both startup measurements
+      - name: Run keyboard and screen isolation tests and both startup measurements
         shell: pwsh
         run: ./build/Invoke-HostedGate.ps1 -Phase DesktopX64
 
@@ -39,7 +39,7 @@ jobs:
         run: |
           $commit = git rev-parse HEAD
           if ($LASTEXITCODE -or $commit -cne $env:GITHUB_SHA) { throw 'The desktop checkout changed.' }
-          $hashes = foreach ($file in 'keyboard.trx','cold-start.trx','cold-start.txt','exam.trx','exam.txt') {
+          $hashes = foreach ($file in 'keyboard.trx','cold-start.trx','cold-start.txt','exam.trx','exam.txt','screen.trx') {
             (Get-FileHash -LiteralPath "artifacts/native-desktop/$file" -Algorithm SHA256).Hash
           }
           "evidence=$env:GITHUB_RUN_ID.$commit.$($hashes -join '.')" >> $env:GITHUB_OUTPUT
