@@ -27,7 +27,7 @@ internal sealed partial class SetupWindow : Window
     private readonly SetupSandbox? _sandbox;
     private readonly List<(StepRow Row, Grid Line, StepMark Mark, TextBlock Title, TextBlock Detail)> _rows = [];
     private readonly Microsoft.UI.Xaml.Shapes.Rectangle _copyFill = new() { HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-    private readonly Grid _copyTrack = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 3), Visibility = Visibility.Collapsed };
+    private readonly Grid _copyTrack = new() { Height = 3, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1), Visibility = Visibility.Collapsed };
 
     public SetupWindow(SetupWindowModel model, ArtKind art, SetupSandbox? sandbox)
     {
@@ -74,6 +74,7 @@ internal sealed partial class SetupWindow : Window
         };
 
         BuildSteps();
+        Root.ActualThemeChanged += (_, _) => RefreshSteps();
         Fill();
         _model.PropertyChanged += OnModelChanged;
         PrimaryButton.Click += async (_, _) => await PrimaryAsync().ConfigureAwait(true);
@@ -101,7 +102,11 @@ internal sealed partial class SetupWindow : Window
 
         // Escape is said in the note and the buttons; WinUI's own key tip for it would float outside the window.
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        Root.Loaded += (_, _) => FocusMain();
+        Root.Loaded += (_, _) =>
+        {
+            RefreshSteps();
+            FocusMain();
+        };
     }
 
     private void Fit(Size available)
@@ -164,9 +169,7 @@ internal sealed partial class SetupWindow : Window
             line.Children.Add(detail);
             if (row.Step == SetupStep.CopyFiles)
             {
-                // A hairline under the copy, as long as the share of files copied: the real count, nothing invented.
-                _copyTrack.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = (Brush)Palette.Of(Root, "SetupFaintBorderBrush") });
-                _copyFill.Fill = (Brush)Palette.Of(Root, "SetupMutedBrush");
+                // Use the real share of copied files, including when the window is resized.
                 _copyTrack.Children.Add(_copyFill);
                 _copyTrack.SizeChanged += (_, _) => CopyShare = _model.CopiedShare;
                 Grid.SetColumn(_copyTrack, 1);
@@ -183,6 +186,16 @@ internal sealed partial class SetupWindow : Window
         }
     }
 
+    private void RefreshSteps()
+    {
+        _copyTrack.Background = (Brush)Palette.Of(Root, "SetupBorderBrush");
+        _copyFill.Fill = (Brush)Palette.Of(Root, "SetupAccentBrush");
+        foreach (StepRow row in _model.Steps)
+        {
+            ShowRow(row);
+        }
+    }
+
     private void ShowRow(StepRow row)
     {
         (StepRow _, Grid _, StepMark mark, TextBlock title, TextBlock detail) = _rows.Single(entry => ReferenceEquals(entry.Row, row));
@@ -191,7 +204,16 @@ internal sealed partial class SetupWindow : Window
         {
             _copyTrack.Visibility = Shown(row.State == StepState.Running);
         }
-        title.Foreground = (Brush)Palette.Of(Root, row.State is StepState.Waiting or StepState.Skipped ? "SetupSubtleBrush" : "SetupForegroundBrush");
+        string? status = row.State switch
+        {
+            StepState.Running => "SetupAccentBrush",
+            StepState.Failed => "SetupDestructiveBrush",
+            StepState.Waiting or StepState.Skipped => "SetupSubtleBrush",
+            _ => null,
+        };
+        title.Foreground = (Brush)Palette.Of(Root, status ?? "SetupForegroundBrush");
+        detail.Foreground = (Brush)Palette.Of(Root, status ?? "SetupSubtleBrush");
+        title.FontWeight = row.State == StepState.Running ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         detail.Text = row.Detail;
         string state = row.State switch
         {
@@ -233,18 +255,18 @@ internal sealed partial class SetupWindow : Window
         FolderPath.Path = facts.Layout.InstallDirectory;
         LeadPath.Path = facts.Layout.InstallDirectory;
         LeadPath.Visibility = Shown(page is SetupPage.Installing or SetupPage.Done);
-        AddsText.Text = "A Start menu shortcut, ag1s on your PATH, and an entry in Settings, Apps. No administrator is needed.";
+        AddsText.Text = "Adds a Start menu shortcut, puts ag1s on your PATH and lists AG1 Sharp in Settings → Apps.";
         RoomText.Text = facts.FreeBytes is { } free
             ? $"{SetupFacts.Size(facts.Needed)} needed, {SetupFacts.Size(free)} free on {SetupFacts.Drive(facts.Layout.InstallDirectory)}"
             : $"{SetupFacts.Size(facts.Needed)} needed";
         DataText.Text = facts.Existing
-            ? @"Kept. If this version stores the journal in a newer form, AG1 saves a copy in journal\backups on its first start, then upgrades it; an earlier version can open only that copy."
-            : "Kept as it is: your sessions, journal and settings stay.";
+            ? @"AG1 keeps your data. Before upgrading the journal on first launch, it saves a copy in journal\backups. Older versions can only open that copy."
+            : "Setup keeps your sessions, journal and settings.";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(DataText, facts.Layout.DataDirectory);
         bool running = facts.Blocker is null && facts.Running.Count > 0;
         BlockerRow.Visibility = Shown(facts.Blocker is not null || running);
         BlockerMark.Show(StepState.Failed);
-        BlockerText.Text = facts.Blocker ?? "AG1 Sharp is running from its folder. Close it, then press Try again:";
+        BlockerText.Text = facts.Blocker ?? "Close AG1 Sharp and the processes below, then select Try again.";
         RunningText.Text = string.Join("\n", facts.Running);
         RunningText.Visibility = Shown(running);
 
@@ -254,7 +276,7 @@ internal sealed partial class SetupWindow : Window
         ReasonText.Text = _model.Reason;
         ShowReasonBar();
         ChangesList.Children.Clear();
-        string nothing = _model.CopyRemoved ? "Nothing on this PC was changed: the files copied so far were removed again." : "Nothing on this PC was changed.";
+        string nothing = _model.CopyRemoved ? "Setup removed the files it copied. No changes remain." : "Nothing on this PC was changed.";
         foreach (string change in _model.Changes.DefaultIfEmpty(nothing))
         {
             ChangesList.Children.Add(SetupLayout.ChangeLine(change, _model.Changes.Count > 0));
@@ -304,13 +326,13 @@ internal sealed partial class SetupWindow : Window
         SetupFacts facts = _model.Facts;
         return page switch
         {
-            SetupPage.Welcome when facts.Existing => "This replaces the version installed now, as one whole.",
-            SetupPage.Welcome => "A coding agent for Windows 11 that works only in the folders you grant it.",
-            SetupPage.Installing => $"Version {facts.Version}, going into",
-            SetupPage.Done => $"Version {facts.Version} is in",
-            SetupPage.Failed => $"It stopped at “{SetupWindowModel.TitleOf(_model.FailedStep ?? SetupStep.CheckWindows)}”.",
-            _ when _model.CopyRemoved => "It stopped while copying the new files.",
-            _ => _model.Changes.Count == 0 ? "It stopped before changing anything." : "It stopped before it finished.",
+            SetupPage.Welcome when facts.Existing => "Setup will replace your current version of AG1 Sharp.",
+            SetupPage.Welcome => "Install the coding agent for your Windows account. No administrator access needed.",
+            SetupPage.Installing => $"Installing version {facts.Version} in",
+            SetupPage.Done => $"Version {facts.Version} is ready in",
+            SetupPage.Failed => $"Setup stopped at “{SetupWindowModel.TitleOf(_model.FailedStep ?? SetupStep.CheckWindows)}”.",
+            _ when _model.CopyRemoved => "You cancelled while setup was copying files.",
+            _ => _model.Changes.Count == 0 ? "Setup stopped before making any changes." : "Setup stopped before all steps were complete.",
         };
     }
 

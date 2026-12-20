@@ -13,13 +13,13 @@ namespace Ag1.Installer.Views;
 
 /// <summary>
 /// The art panel: one <see cref="ArtDrawing"/>, each of its four strengths of ink one path of hairlines exactly one device pixel wide,
-/// so the lines are as fine and as sharp at 150 % as at 100 %. The ink is the theme's text colour at four low opacities; under a contrast
+/// so the lines are as fine and as sharp at 150 % as at 100 %. The ink is the theme's accent colour at four low opacities; under a contrast
 /// theme nothing is drawn. It is decoration, hidden from assistive technology.
 /// </summary>
 internal sealed class ArtView : Grid
 {
     /// <summary>The opacities of the four strengths on a dark ground, then on a light one.</summary>
-    private static readonly double[][] Strengths = [[0.075, 0.13, 0.22, 0.36], [0.085, 0.14, 0.24, 0.40]];
+    private static readonly double[][] Strengths = [[0.10, 0.18, 0.30, 0.52], [0.10, 0.16, 0.27, 0.46]];
 
     private readonly Path[] _layers = new Path[ArtDrawing.Tiers];
     private ArtDrawing? _drawing;

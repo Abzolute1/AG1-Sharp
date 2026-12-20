@@ -29,7 +29,7 @@ internal sealed class StepMark : Grid
 
     private readonly Path _path = new()
     {
-        StrokeThickness = 1.2,
+        StrokeThickness = 1.5,
         StrokeStartLineCap = PenLineCap.Round,
         StrokeEndLineCap = PenLineCap.Round,
         StrokeLineJoin = PenLineJoin.Round,
@@ -39,7 +39,7 @@ internal sealed class StepMark : Grid
 
     private readonly Path _edges = new()
     {
-        StrokeThickness = 1.2,
+        StrokeThickness = 1.5,
         StrokeStartLineCap = PenLineCap.Round,
         StrokeEndLineCap = PenLineCap.Round,
         Width = 16,
@@ -70,9 +70,9 @@ internal sealed class StepMark : Grid
     {
         (string data, string brush) = state switch
         {
-            StepState.Running => (Hexagon, "SetupForegroundBrush"),
-            StepState.Done => (Tick, "SetupMutedBrush"),
-            StepState.Unchanged => (Tick, "SetupFaintBrush"),
+            StepState.Running => (Hexagon, "SetupAccentBrush"),
+            StepState.Done => (Tick, "SetupSuccessBrush"),
+            StepState.Unchanged => (Tick, "SetupSubtleBrush"),
             StepState.Failed => (Cross, "SetupDestructiveBrush"),
             StepState.Skipped => (Rule, "SetupFaintBrush"),
             StepState.Removed => (Back, "SetupSubtleBrush"),

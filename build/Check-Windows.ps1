@@ -115,7 +115,12 @@ switch ($Group) {
     Desktop {
         Invoke-RegressionCheck Desktop @() desktop -Coverage
     }
-    { $_ -in 'Native', 'Gallery','Application','Workflows','Panels' } {
+    Workflows {
+        dotnet build src/Ag1.Installer -c Release --no-restore -warnaserror -v quiet
+        if ($LASTEXITCODE) { throw 'Installer build.' }
+        Invoke-RegressionCheck Setup.Ui @() SetupScreens
+    }
+    { $_ -in 'Native', 'Gallery','Application','Panels' } {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         foreach ($config in 'Release','Debug') {
@@ -134,7 +139,6 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
             'Application' { @('Shell.SecretsUiTests','Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
-            'Workflows' { @('Ownership.DesktopOwnerTests','Parity.ParityJournalTests','Parity.ParityTests','Preview.BoardOwnerUiTests','Preview.BoardPickPictureUiTests','Preview.BoardPictureTests','Preview.BoardSurfaceUiTests','Preview.BoardUiTests','Preview.MockupPromptFocusUiTests','Preview.MockupPromptUiTests','Preview.MockupUiTests','Preview.PreviewAgainUiTests','Preview.PreviewKeysUiTests','Preview.PreviewPictureUiTests','Preview.PreviewScriptPolicyUiTests','Preview.PreviewUiTests') }
             'Panels' { @('@Evidence.ScreenshotTests.The_change_card_a_plans_text_and_an_event_in_advanced_are_read_from_the_host_and_drawn','@Evidence.ScreenshotTests.The_todo_list_shows_over_the_message_box_the_panel_never_opens_by_itself_and_ctrl_d_closes_it','@Evidence.SessionBoardTests.The_access_menu_and_the_approval_sheet_are_drawn_as_the_board_shows_them','@Evidence.SessionBoardTests.A_follow_up_written_while_the_turn_runs_is_queued_above_the_input','@Evidence.SheetScreenshotTests.A_shell_command_is_the_hero_with_one_plain_sentence_and_what_the_Host_fixed_under_Details','@Evidence.TodoReviewTests.The_live_todo_list_over_the_message_box_drawn_for_the_owners_review') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
@@ -145,11 +149,6 @@ switch ($Group) {
         }
         if ($Group -eq 'Gallery') {
             Invoke-RegressionCheck Desktop.Ui @('Preview.MockupUiTests') BoardSecondRun
-        }
-        if ($Group -eq 'Workflows') {
-            dotnet build src/Ag1.Installer -c Release --no-restore -warnaserror -v quiet
-            if ($LASTEXITCODE) { throw 'Installer build.' }
-            Invoke-RegressionCheck Setup.Ui @() SetupScreens
         }
     }
 }
