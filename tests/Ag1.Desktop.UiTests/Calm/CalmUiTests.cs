@@ -160,11 +160,11 @@ public sealed class CalmUiTests
         _ = await app.Uia.UntilAsync(() => scroll.CurrentVerticallyScrollable != 0 ? app.Window : null, TimeSpan.FromSeconds(30), "a conversation taller than its view", Ct);
         string folder = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "ui", "scroll");
         Directory.CreateDirectory(folder);
-        string prefix = Path.Combine(folder, "read-" + Guid.NewGuid().ToString("N"));
+        string prefix = Path.Combine(folder, "read-" + TimeProvider.System.GetTimestamp().ToString(CultureInfo.InvariantCulture));
         var frame = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
         frame.Save(prefix + ".png");
         string position = string.Create(CultureInfo.InvariantCulture, $"vertical {scroll.CurrentVerticalScrollPercent:F3} height {scroll.CurrentVerticalViewSize:F3}\n");
-        File.WriteAllText(prefix + ".txt", position);
+        await File.WriteAllTextAsync(prefix + ".txt", position, Ct);
         scroll.SetScrollPercent(-1, 30);
         try
         {
@@ -173,7 +173,7 @@ public sealed class CalmUiTests
         finally
         {
             string after = string.Create(CultureInfo.InvariantCulture, $"reached {scroll.CurrentVerticalScrollPercent:F3} height {scroll.CurrentVerticalViewSize:F3}\n");
-            File.AppendAllText(prefix + ".txt", after);
+            await File.AppendAllTextAsync(prefix + ".txt", after, Ct);
         }
     }
 

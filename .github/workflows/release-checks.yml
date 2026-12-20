@@ -22,17 +22,14 @@ jobs:
       matrix:
         include:
           - phase: TurnChecks
-            label: Check published turn with an empty input stream
+            label: Check published turn and isolated uninstall with the new input handling
             os: windows-2025
           - phase: Application
-            label: Observe position and streaming after the panel settles
+            label: Check motion and live reply frames after the panel settles
             os: windows-11-arm
-          - phase: Contained
-            label: Check isolated tool calls and command input on Windows 11
+          - phase: Panels
+            label: Check desktop states across all four theme and scaling combinations
             os: windows-11-arm
-          - phase: Contained
-            label: Check isolated tool calls and command input on x64
-            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
@@ -92,6 +89,7 @@ jobs:
         with:
           name: examples
           path: |
+            artifacts/ui-polish/shell-goal/*.png
             artifacts/ui/P6/*.png
             artifacts/ui/v11-stage-d/settings-models*.png
             artifacts/ui/v11-stage-d/settings-appearance*.png
