@@ -21,8 +21,8 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Application
-            label: Measure the transition from the last reply to earlier messages
+          - phase: Panels
+            label: Verify every scripted goal ends without a model failure
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100

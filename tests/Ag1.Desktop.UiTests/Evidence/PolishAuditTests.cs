@@ -241,11 +241,9 @@ public sealed class PolishAuditTests
             ModelScript.Call(("t1", "todo", """{"op":"add","text":"Read the notes."}"""), ("t2", "todo", """{"op":"add","text":"Sort them by date."}""")),
             ModelScript.Say("The notes are read; sorting them next.")));
         await host.PromptAsync(session, "Sort the notes by date and put a short summary on top.");
-        // Review can start at the complete call. Put the explanation in that same answer so
-        // the fixture does not depend on a further model request after the handoff to the user.
         string review = await host.CreateSessionInAsync("notes", DesktopHost.Script(
-            [new Ag1.Contracts.Model.TextDelta("Waiting for your review."),
-                .. ModelScript.Call(("c1", "complete", """{"summary":"Fixed the error codes.","evidence":[]}"""))]));
+            ModelScript.Call(("c1", "complete", """{"summary":"Fixed the error codes.","evidence":[]}""")),
+            ModelScript.Say("Waiting for your review.")));
         await host.StartGoalAsync(review, "Fix the parser's error codes", planFirst: false);
         await using DesktopApp app = await LaunchAsync(host, theme, scale, samples: false);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
@@ -273,6 +271,7 @@ public sealed class PolishAuditTests
             visible.Any(static element => element.AutomationId is "composer.goal.status"
                 && element.Name.Contains("Fix the parser's error codes", StringComparison.Ordinal)
                 && element.Name.Contains("Waiting for your review", StringComparison.Ordinal)), "the chosen goal's conversation and review status", Ct);
+        Assert.DoesNotContain(Element.Visible(app.Uia, app.Window), static element => element.Name is "The turn failed.");
         Keep(app, "shell-goal", theme, Sizes[1].Name, scale);
 
         (await app.ElementAsync("session.title", Ct)).Invoke();

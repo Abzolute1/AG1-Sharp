@@ -134,7 +134,7 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
             'Application' { @('Calm.CalmUiTests') }
-            'Panels' { @('Evidence.PolishAuditTests') }
+            'Panels' { @('@Evidence.PolishAuditTests.The_shell_at_every_size','Evidence.ScreenshotTests','Evidence.ChromeScreenshotTests','Evidence.PlanTabReviewTests','Evidence.ShellScreenshotTests','Evidence.TranscriptScreenshotTests') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
         }
