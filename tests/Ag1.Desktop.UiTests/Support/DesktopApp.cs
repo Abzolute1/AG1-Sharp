@@ -165,6 +165,20 @@ internal sealed class DesktopApp : IAsyncDisposable
             ? SettingsScroll.PageAsync(this, automationId, cancellationToken)
             : Uia.UntilAsync(() => Element.Find(Uia, Window, automationId), TimeSpan.FromSeconds(30), "'" + automationId + "'", cancellationToken);
 
+    /// <summary>
+    /// A selection can update the page while the flyout is still closing. Wait for the previous item to
+    /// leave the tree before opening, then resolve the enabled item from the new menu. Invoke only once.
+    /// </summary>
+    public async Task<Element> OpenMenuAsync(string buttonId, string itemId, CancellationToken cancellationToken)
+    {
+        Element button = await Uia.UntilAsync(() => Element.Find(Uia, Window, itemId) is null
+            && Element.Find(Uia, Window, buttonId) is { Enabled: true } ready ? ready : null,
+            TimeSpan.FromSeconds(30), $"'{buttonId}' ready with its menu closed", cancellationToken);
+        button.Invoke();
+        return await Uia.UntilAsync(() => Element.Find(Uia, Window, itemId) is { Enabled: true } item ? item : null,
+            TimeSpan.FromSeconds(30), $"'{itemId}' enabled after opening '{buttonId}'", cancellationToken);
+    }
+
     /// <summary>Waits until <paramref name="holds"/> is true of the window's visible elements.</summary>
     public Task<IReadOnlyList<Element>> UntilAsync(Func<IReadOnlyList<Element>, bool> holds, string what, CancellationToken cancellationToken) =>
         Uia.UntilAsync(() => Element.Visible(Uia, Window) is { } visible && holds(visible) ? visible : null, TimeSpan.FromSeconds(30), what, cancellationToken);

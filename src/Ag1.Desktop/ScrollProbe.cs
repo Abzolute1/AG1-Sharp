@@ -162,7 +162,7 @@ internal sealed class ScrollProbe
         ProbeTimes.On = false;
         await File.WriteAllTextAsync(Path.Combine(_folder, name + ".times"), ProbeTimes.Take()).ConfigureAwait(true);
         await File.WriteAllTextAsync(Path.Combine(_folder, name + ".tsv"), rows.ToString()).ConfigureAwait(true);
-        await File.WriteAllTextAsync(Path.Combine(_folder, name + ".done"), summary.ToString()).ConfigureAwait(true);
+        await PublishAsync(name, summary).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -195,7 +195,16 @@ internal sealed class ScrollProbe
 
         await File.WriteAllTextAsync(Path.Combine(_folder, name + ".tsv"), rows.ToString()).ConfigureAwait(true);
         await File.WriteAllTextAsync(Path.Combine(_folder, name + ".times"), string.Empty).ConfigureAwait(true);
-        await File.WriteAllTextAsync(Path.Combine(_folder, name + ".done"), summary.ToString()).ConfigureAwait(true);
+        await PublishAsync(name, summary).ConfigureAwait(true);
+    }
+
+    // The reader takes the presence of .done as permission to read all three files immediately.
+    private async Task PublishAsync(string name, ScrollProbeSummary summary)
+    {
+        string done = Path.Combine(_folder, name + ".done");
+        string pending = done + ".part";
+        await File.WriteAllTextAsync(pending, summary.ToString()).ConfigureAwait(true);
+        File.Move(pending, done, overwrite: true);
     }
 
     /// <summary>Waits until nothing has moved for three frames, recording each, at most <paramref name="frames"/> frames.</summary>

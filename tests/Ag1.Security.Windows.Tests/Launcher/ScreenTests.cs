@@ -101,8 +101,6 @@ public sealed class ScreenTests
             {
                 return;
             }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(100), time, Ct);
         }
         while (time.GetElapsedTime(start) < TimeSpan.FromSeconds(10));
 

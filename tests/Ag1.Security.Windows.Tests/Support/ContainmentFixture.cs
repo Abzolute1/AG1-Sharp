@@ -150,17 +150,20 @@ internal sealed class ContainmentFixture : IAsyncDisposable
     // Keep the cleanup receipt outstanding until the entire fixture has actually been removed.
     private async Task DeleteAfterExitAsync()
     {
-        for (int attempt = 0; ; attempt++)
+        TimeProvider time = TimeProvider.System;
+        long start = time.GetTimestamp();
+        using var tick = new PeriodicTimer(TimeSpan.FromMilliseconds(50), time);
+        while (true)
         {
             try
             {
                 TestManifest.DeleteFolder(_container);
                 return;
             }
-            catch (Exception failure) when (attempt < 5 && (failure is UnauthorizedAccessException
+            catch (Exception failure) when (time.GetElapsedTime(start) < TimeSpan.FromSeconds(4) && (failure is UnauthorizedAccessException
                 || (failure is IOException io && (io.HResult & 0xFFFF) is 5 or 32 or 33)))
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(100 << attempt), TimeProvider.System, CancellationToken.None);
+                await tick.WaitForNextTickAsync(CancellationToken.None);
             }
         }
     }
