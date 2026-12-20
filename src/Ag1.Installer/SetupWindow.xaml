@@ -49,7 +49,7 @@
                   <TextBlock x:Name="RunningText" Style="{StaticResource SetupMuted}" AutomationProperties.AutomationId="setup.running" />
                 </StackPanel>
               </Grid>
-              <Grid ColumnSpacing="16">
+              <Grid x:Name="FactsGrid" ColumnSpacing="16" RowSpacing="12">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="88" />
                   <ColumnDefinition Width="*" />
@@ -63,14 +63,14 @@
                 </Grid.RowDefinitions>
                 <TextBlock Style="{StaticResource SetupLabel}" Text="Version" AutomationProperties.Name="Version" />
                 <TextBlock x:Name="VersionText" Grid.Column="1" Style="{StaticResource SetupName}" AutomationProperties.AutomationId="setup.version" />
-                <TextBlock Grid.Row="1" Style="{StaticResource SetupLabel}" Text="Location" Margin="0,12,0,0" AutomationProperties.Name="Location" />
-                <views:PathText x:Name="FolderPath" Grid.Row="1" Grid.Column="1" Margin="0,12,0,0" TextId="setup.folder" />
-                <TextBlock Grid.Row="2" Style="{StaticResource SetupLabel}" Text="Changes" Margin="0,12,0,0" AutomationProperties.Name="Changes" />
-                <TextBlock x:Name="AddsText" Grid.Row="2" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.adds" />
-                <TextBlock Grid.Row="3" Style="{StaticResource SetupLabel}" Text="Disk space" Margin="0,12,0,0" AutomationProperties.Name="Disk space" />
-                <TextBlock x:Name="RoomText" Grid.Row="3" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.room" />
-                <TextBlock Grid.Row="4" Style="{StaticResource SetupLabel}" Text="Your data" Margin="0,12,0,0" AutomationProperties.Name="Your data" />
-                <TextBlock x:Name="DataText" Grid.Row="4" Grid.Column="1" Style="{StaticResource SetupText}" Margin="0,12,0,0" AutomationProperties.AutomationId="setup.data" />
+                <TextBlock Grid.Row="1" Style="{StaticResource SetupLabel}" Text="Location" AutomationProperties.Name="Location" />
+                <views:PathText x:Name="FolderPath" Grid.Row="1" Grid.Column="1" TextId="setup.folder" />
+                <TextBlock Grid.Row="2" Style="{StaticResource SetupLabel}" Text="Changes" AutomationProperties.Name="Changes" />
+                <TextBlock x:Name="AddsText" Grid.Row="2" Grid.Column="1" Style="{StaticResource SetupText}" AutomationProperties.AutomationId="setup.adds" />
+                <TextBlock Grid.Row="3" Style="{StaticResource SetupLabel}" Text="Disk space" AutomationProperties.Name="Disk space" />
+                <TextBlock x:Name="RoomText" Grid.Row="3" Grid.Column="1" Style="{StaticResource SetupText}" AutomationProperties.AutomationId="setup.room" />
+                <TextBlock Grid.Row="4" Style="{StaticResource SetupLabel}" Text="Your data" AutomationProperties.Name="Your data" />
+                <TextBlock x:Name="DataText" Grid.Row="4" Grid.Column="1" Style="{StaticResource SetupText}" AutomationProperties.AutomationId="setup.data" />
               </Grid>
             </StackPanel>
 

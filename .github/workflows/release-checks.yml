@@ -14,6 +14,8 @@ permissions:
   actions: read
 
 jobs:
+  native-desktop:
+    uses: ./.github/workflows/native-desktop.yml
   check:
     name: Standard account / ${{ matrix.label }}
     strategy:
@@ -21,15 +23,9 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Contained
-            label: Run the complete tool host suite with the npm cache fix
+          - phase: Workflows
+            label: Keep the update instructions clear above the buttons at 150 percent
             os: windows-11-arm
-          - phase: Platform
-            label: Exercise sandbox boundaries and environment isolation
-            os: windows-11-arm
-          - phase: Panels
-            label: Retest the twelve keyboard cases with workspace verification
-            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

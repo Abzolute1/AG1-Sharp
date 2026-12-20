@@ -21,7 +21,10 @@ public sealed class NativeDesktopTests
         using var fixture = new GateFixture();
         NativeDesktop native = NativeDesktop.Read(fixture.Root, Write(fixture), Commit);
         var context = new GateContext(fixture.Root, "P8", true, fixture.Process) { Desktop = native };
-        Assert.Equal(2, native.Keyboard.Passed);
+        Assert.Equal(12, native.Keyboard.Passed);
+        Assert.Equal(11, NativeDesktop.KeyboardMethods.Count);
+        Assert.Contains(Tab, NativeDesktop.KeyboardCases, StringComparer.Ordinal);
+        Assert.Contains(Settings, NativeDesktop.KeyboardCases, StringComparer.Ordinal);
         Assert.Equal(1, native.Screen.Passed);
         TestStep security = Assert.IsType<TestStep>(Assert.Single(PhaseRegistry.CreateDefault().StepsFor("P8"),
             static step => step.Title is "tests Ag1.Security.Windows.Tests"));
@@ -34,7 +37,13 @@ public sealed class NativeDesktopTests
         Assert.Contains("--filter-not-class " + PhaseRegistry.ColdStartClass, here, StringComparison.Ordinal);
         Assert.DoesNotContain(NativeDesktop.KeyboardClass, here, StringComparison.Ordinal);
         string hosted = suite.BuildCommand(context).Display;
-        Assert.Contains("--filter-not-class " + NativeDesktop.KeyboardClass, hosted, StringComparison.Ordinal);
+        Assert.DoesNotContain("--filter-not-class " + NativeDesktop.KeyboardClass, hosted, StringComparison.Ordinal);
+        foreach (string method in NativeDesktop.KeyboardMethods)
+        {
+            Assert.Contains("--filter-not-method " + method, hosted, StringComparison.Ordinal);
+            Assert.DoesNotContain(method, here, StringComparison.Ordinal);
+        }
+
         Assert.Contains("--filter-not-class " + PhaseRegistry.ColdStartClass, hosted, StringComparison.Ordinal);
         var tree = new TestStep("G12", NativeDesktop.Project, "exam-d5", false, "--filter-class", NativeDesktop.Project + ".Accessibility.AutomationTreeTests");
         Assert.DoesNotContain("--filter-not-class", tree.BuildCommand(context).Display, StringComparison.Ordinal);
@@ -57,6 +66,9 @@ public sealed class NativeDesktopTests
     [InlineData("duplicate")]
     [InlineData("skipped")]
     [InlineData("missing-keyboard-case")]
+    [InlineData("extra-keyboard-case")]
+    [InlineData("repeated-keyboard-case")]
+    [InlineData("unrelated-keyboard-case")]
     [InlineData("wrong-screen")]
     [InlineData("skipped-screen")]
     [InlineData("duplicated-screen")]
@@ -111,8 +123,17 @@ public sealed class NativeDesktopTests
             "duplicated-screen" => Trx(4, false, NativeDesktop.PaintedControl, NativeDesktop.PaintedControl),
             _ => Trx(4, false, NativeDesktop.PaintedControl),
         };
+        string[] keyboard = [.. NativeDesktop.KeyboardCases];
+        switch (fault)
+        {
+            case "missing-keyboard-case": keyboard = keyboard[..^1]; break;
+            case "extra-keyboard-case": keyboard = [.. keyboard, Settings]; break;
+            case "repeated-keyboard-case": keyboard[^1] = Tab; break;
+            case "unrelated-keyboard-case": keyboard[^1] = NativeDesktop.Project + ".Other"; break;
+        }
+
         return string.Join('.', fault is "missing-run" ? "0" : "118", Commit,
-            Save("keyboard.trx", fault is "missing-keyboard-case" ? Trx(1, false, Settings) : Trx(1, fault is "skipped", Settings, Tab)),
+            Save("keyboard.trx", Trx(1, fault is "skipped", keyboard)),
             Save("cold-start.trx", Trx(2, false, Cold)), Save("cold-start.txt", First),
             Save("exam.trx", Trx(fault is "duplicate" ? 2 : 3, false, fault is "wrong-class" ? Tab : Cold)), Save("exam.txt", exam), Save("screen.trx", screen));
     }

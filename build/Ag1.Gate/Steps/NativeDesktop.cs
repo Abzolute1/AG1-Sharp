@@ -23,6 +23,27 @@ internal sealed class NativeDesktop
     private const string Startup = PhaseRegistry.ColdStartClass + ".The_first_window_opens_within_1500_ms_at_the_median_of_five_launches";
     private const string Median = "desktop_cold_start_median_ms";
     private const string Samples = "desktop_cold_start_runs_ms";
+    // Both runners and the TRX verifier use the same list. Match theory rows independently:
+    // a duplicate of one theme must never stand in for another. Keep future tests on Windows 11.
+    internal static IReadOnlyList<string> KeyboardCases { get; } = ReadCases();
+
+    internal static IReadOnlyList<string> KeyboardMethods { get; } = KeyboardCases
+        .Select(static test => test.Split('(')[0]).Distinct(StringComparer.Ordinal).ToArray();
+
+    private static string[] ReadCases()
+    {
+        using Stream stream = typeof(NativeDesktop).Assembly.GetManifestResourceStream("NativeKeyboardCases.txt")
+            ?? throw new InvalidDataException("Missing native keyboard test list.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        string[] names = reader.ReadToEnd().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (names.Length == 0 || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+        {
+            throw new InvalidDataException("Missing or duplicate keyboard tests.");
+        }
+
+        return [.. names.Select(static name => Project + "." + name)];
+    }
+
     private readonly Measurement _startup;
     private readonly Measurement _exam;
 
@@ -96,7 +117,7 @@ internal sealed class NativeDesktop
                 summary.Total != cases.Length || summary.Passed != summary.Total || summary.Failed != 0 || summary.Skipped != 0 ||
                 cases.Any(static item => item.Attribute("outcome")?.Value is not "Passed") ||
                 names.Any(test => !test.StartsWith(suite + ".", StringComparison.Ordinal)) ||
-                expected.Except(names, StringComparer.Ordinal).Any())
+                names.Length != expected.Length || expected.Except(names, StringComparer.Ordinal).Any())
             {
                 throw new InvalidDataException($"Incomplete, duplicate or failing native desktop run in {name}.");
             }
@@ -104,9 +125,7 @@ internal sealed class NativeDesktop
             return summary;
         }
 
-        TestRunSummary keyboard = Results("keyboard.trx", 2, KeyboardClass,
-            KeyboardClass + ".Tab_goes_through_the_main_regions_controls_and_F6_moves_between_the_regions",
-            KeyboardClass + ".Settings_opens_and_closes_from_the_keyboard_alone");
+        TestRunSummary keyboard = Results("keyboard.trx", 2, Project, [.. KeyboardCases]);
         Measurement startup = Measure(Results("cold-start.trx", 3, PhaseRegistry.ColdStartClass, Startup), Checked("cold-start.txt", 4));
         Measurement exam = Measure(Results("exam.trx", 5, PhaseRegistry.ColdStartClass, Startup), Checked("exam.txt", 6));
         TestRunSummary screen = Results("screen.trx", 7, ScreenClass, PaintedControl);

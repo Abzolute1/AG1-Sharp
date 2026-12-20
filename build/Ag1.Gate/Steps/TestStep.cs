@@ -54,7 +54,10 @@ internal sealed class TestStep : GateStep
             : ["test", "--project", $"tests/{_project}/{_project}.csproj", "-c", "Release", "--report-trx", "--results-directory", results, .. _filter];
         if (DesktopSuite && context.Desktop is not null)
         {
-            arguments = [.. arguments, "--filter-not-class", NativeDesktop.KeyboardClass];
+            foreach (string method in NativeDesktop.KeyboardMethods)
+            {
+                arguments = [.. arguments, "--filter-not-method", method];
+            }
         }
         else if (SecuritySuite && context.Desktop is not null)
         {

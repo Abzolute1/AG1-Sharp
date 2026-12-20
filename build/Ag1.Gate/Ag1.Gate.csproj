@@ -16,6 +16,7 @@
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />
     <InternalsVisibleTo Include="Ag1.Analyzers.Tests" />
+    <EmbeddedResource Include="NativeKeyboardCases.txt" LogicalName="NativeKeyboardCases.txt" />
     <!-- The Host's pipe name, for the hostile run's targets (revision 19, S-P3-47). -->
     <ProjectReference Include="..\..\src\Ag1.Contracts\Ag1.Contracts.csproj" />
   </ItemGroup>

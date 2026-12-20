@@ -116,9 +116,12 @@ internal sealed partial class SetupWindow : Window
         PageContent.Padding = new Thickness(inset, compact ? 8 : 24, inset, compact ? 8 : 12);
         WelcomePanel.Margin = new Thickness(0, compact ? 12 : 24, 0, 0);
         WelcomePanel.Spacing = compact ? 8 : 12;
+        BlockerRow.Margin = new Thickness(0, 0, 0, compact ? 0 : 8);
+        FactsGrid.RowSpacing = compact ? 6 : 12;
         StepsPanel.Margin = new Thickness(0, compact ? 8 : 28, 0, 0);
         EndPanel.Margin = new Thickness(0, compact ? 12 : 24, 0, 0);
-        ReasonScroll.MaxHeight = shortWindow ? 88 : 120;
+        // Leave space for whole text lines, including the reason's vertical padding.
+        ReasonScroll.MaxHeight = shortWindow ? 80 : 120;
         _steps.Fit(compact);
 
         Footer.Padding = new Thickness(inset, compact ? 8 : 16, inset, compact ? 12 : 32);
@@ -167,7 +170,7 @@ internal sealed partial class SetupWindow : Window
         FolderPath.Path = facts.Layout.InstallDirectory;
         LeadPath.Path = facts.Layout.InstallDirectory;
         LeadPath.Visibility = Shown(page is SetupPage.Installing or SetupPage.Done);
-        AddsText.Text = "Adds a Start menu shortcut, puts ag1s on your PATH and lists AG1 Sharp in Settings → Apps.";
+        AddsText.Text = "Adds a Start menu shortcut, ag1s to PATH and an entry in Settings → Apps.";
         RoomText.Text = facts.FreeBytes is { } free
             ? $"{SetupFacts.Size(facts.Needed)} needed, {SetupFacts.Size(free)} free on {SetupFacts.Drive(facts.Layout.InstallDirectory)}"
             : $"{SetupFacts.Size(facts.Needed)} needed";

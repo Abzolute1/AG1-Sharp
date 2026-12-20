@@ -54,6 +54,31 @@ public sealed class SmallScreenTests
         Assert.True(File.Exists(Path.Combine(sandbox.InstallDirectory, "ag1s-desktop.exe")));
     }
 
+    [Fact]
+    public async Task The_running_apps_warning_and_backup_note_fit_together_at_150_percent_on_a_short_display()
+    {
+        var look = new Look("light", 1.5);
+        RigSandbox sandbox = RigSandbox.CreateLong("short-update-", 200);
+        sandbox.InstallEarlier();
+        sandbox.Running("ag1s-host.exe (process 4120)", "ag1s-desktop.exe (process 5532)");
+        await using SetupProcess setup = await SetupProcess.LaunchAsync(sandbox, look.Settings(), Ct);
+        await setup.PageAsync("Update AG1 Sharp", Ct);
+        Assert.True(UiNative.SetWindowPos(setup.Window.CurrentNativeWindowHandle, HWND.Null, 0, 0, 1008, 735,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+        Element body = await InWindowAsync(setup, "setup.body");
+        var scroll = (IUIAutomationScrollPattern)body.Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+        await setup.Uia.UntilAsync(() => !scroll.CurrentVerticallyScrollable ? body : null,
+            TimeSpan.FromSeconds(10), "both update messages without scrolling", Ct);
+
+        Element running = await InWindowAsync(setup, "setup.running");
+        Element backup = await InWindowAsync(setup, "setup.data");
+        Element retry = await InWindowAsync(setup, "setup.primary");
+        Assert.Contains(@"journal\backups", backup.Name, StringComparison.Ordinal);
+        Assert.True(running.Native.CurrentBoundingRectangle.top >= body.Native.CurrentBoundingRectangle.top);
+        Assert.True(backup.Native.CurrentBoundingRectangle.bottom <= body.Native.CurrentBoundingRectangle.bottom);
+        Assert.True(body.Native.CurrentBoundingRectangle.bottom <= retry.Native.CurrentBoundingRectangle.top);
+    }
+
     private static async Task<Element> InWindowAsync(SetupProcess setup, string id)
     {
         Element element = await setup.ElementAsync(id, Ct);
