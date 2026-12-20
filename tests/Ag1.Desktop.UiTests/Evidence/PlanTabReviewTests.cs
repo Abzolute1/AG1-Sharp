@@ -56,9 +56,12 @@ public sealed class PlanTabReviewTests
             ModelScript.Call(("k1", "shell", """{"command":"findstr 2026 index.txt"}""")),
             ModelScript.Call(("p2", "submit_plan", Cancel)),
             ModelScript.Call(("k3", "shell", """{"command":"node check-summary.js"}""")),
-            ModelScript.Call(("g1", "complete", """{"summary":"Drafted the order, checked the index and recorded the outstanding summary check.","evidence":[]}""")),
-            ModelScript.Say("The revised plan is ready for review.")));
-        await host.StartGoalAsync(session, "Plan the date order for the notes and try the checks", planFirst: true);
+            // This plan is still in progress. Supply the three text-only follow-ups at which the goal driver yields.
+            ModelScript.Say("Working."),
+            ModelScript.Say("The index includes the 2026 heading."),
+            ModelScript.Say("The archive stays with the notes."),
+            ModelScript.Say("The summary still needs a passing check.")));
+        await host.StartGoalAsync(session, "Sort the notes by date", planFirst: true);
 
         string file = DisplayPreferences.FileIn(host.Options.DataDirectory);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);

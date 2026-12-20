@@ -22,10 +22,10 @@ jobs:
       matrix:
         include:
           - phase: Panels
-            label: Require completed plan scenarios and goal review without test transcript exhaustion
+            label: Show the plan still in progress after the normal goal continuation limit
             os: windows-11-arm
           - phase: DesktopX64
-            label: Recheck all real keyboard flows and cold starts after scripted goal completion
+            label: Check keyboard navigation from the visible draft through file review and plan history
             os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100

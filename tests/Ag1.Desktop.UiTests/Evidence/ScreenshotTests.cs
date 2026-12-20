@@ -160,10 +160,13 @@ public sealed class ScreenshotTests
             Ag1.Testing.Models.ModelScript.Say("Both files are written."),
             Ag1.Testing.Models.ModelScript.Call(("p1", "submit_plan", """{"op":"add","items":[{"text":"List the notes.","produces":["docs/index.md"],"check":"Get-Content docs/index.md","expect":"Notes"},{"text":"Sort them by date.","produces":["docs/notes.md"],"check":"Get-Content docs/notes.md","expect":"Notes","after":["S1"]},{"text":"Write the summary.","produces":["docs/summary.md"],"check":"Get-Content docs/summary.md","expect":"Summary","after":["S2"]}]}""")),
             Ag1.Testing.Models.ModelScript.Call(("p2", "submit_plan", """{"op":"submit","title":"Tidy the notes"}""")),
-            Ag1.Testing.Models.ModelScript.Call(("g1", "complete", """{"summary":"Proposed a plan for the notes.","evidence":[]}""")),
-            Ag1.Testing.Models.ModelScript.Say("Planned.")));
+            // This plan is still in progress. Supply the three text-only follow-ups at which the goal driver yields.
+            Ag1.Testing.Models.ModelScript.Say("Planned."),
+            Ag1.Testing.Models.ModelScript.Say("The script is ready."),
+            Ag1.Testing.Models.ModelScript.Say("The notes are still in their original order."),
+            Ag1.Testing.Models.ModelScript.Say("I’ll check the index before writing a summary.")));
         await host.PromptAsync(session, "Write the notes and the script.");
-        await host.StartGoalAsync(session, "Plan how to tidy the notes", planFirst: true);
+        await host.StartGoalAsync(session, "Tidy the notes", planFirst: true);
         await using DesktopApp app = await Keyboard.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
