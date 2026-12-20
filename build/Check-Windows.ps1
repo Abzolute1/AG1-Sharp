@@ -92,8 +92,8 @@ switch ($Group) {
         $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         $installer = Get-Item -LiteralPath 'artifacts/candidate/AG1Sharp-Setup.exe'
-        if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine 'ddc44770e8e956711b609cce4575788d68e5c0721ed31aee5da324484a432b16' -or
-            $installer.VersionInfo.ProductVersion -cne '0.1.1+0d3c7357302acda86d33d9d78650143485dc2a86') { throw 'Unexpected candidate installer.' }
+        if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine '89ab69e0295e077dcb67b02642d7daa742e7ca68f56109718ad645cdaece1820' -or
+            $installer.VersionInfo.ProductVersion -cne '0.1.1+01ed7fe2a237b25e62ce51de5b5892c1134315bc') { throw 'Unexpected candidate installer.' }
         if ((Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AG1Sharp') -or
             (Get-Process -Name 'ag1s-host','ag1s-desktop','ag1s-setup' -ErrorAction SilentlyContinue)) { throw 'An empty test VM is required.' }
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
@@ -134,7 +134,7 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
             'Application' { @('Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
-            'Panels' { @('Calm.CalmUiTests') }
+            'Panels' { @('Calm.CalmUiTests','@Evidence.PolishAuditTests.The_shell_at_every_size') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
         }

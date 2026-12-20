@@ -21,15 +21,15 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Application
-            label: Check shipping scroll code without timing probes on Windows 11
+          - phase: Journey
+            label: Confirm the packaged installer, local model choice and first answer on Windows 11
             os: windows-11-arm
-          - phase: Panels
-            label: Check x64 reader stability and transitions without timing probes
+          - phase: Journey
+            label: Verify the same packaged installer on a fresh x64 account
             os: windows-2025
-          - phase: Desktop
-            label: Check the entire Windows 11 desktop presentation suite with coverage
-            os: windows-11-arm
+          - phase: Panels
+            label: Exercise x64 scroll behavior and capture the actual goal review in both themes
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
@@ -48,7 +48,7 @@ jobs:
           name: release
           path: artifacts/candidate/
           github-token: ${{ github.token }}
-          run-id: 50551999598
+          run-id: 50576847938
       - name: Use the verified test fixture from the release candidate
         if: matrix.phase == 'Contained'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
