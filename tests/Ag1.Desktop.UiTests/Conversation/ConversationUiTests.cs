@@ -36,8 +36,11 @@ public sealed class ConversationUiTests
         Type(composer, "Hello?");
         Keyboard.Press(app, VIRTUAL_KEY.VK_RETURN);
 
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.Name, "Hello from the model.", StringComparison.Ordinal)), "the model's answer", Ct);
-        IReadOnlyList<Element> shown = Element.Visible(app.Uia, app.Window);
+        // An answer can already be on screen while the Host is still completing the turn.
+        IReadOnlyList<Element> shown = await app.UntilAsync(static visible =>
+            visible.Any(static element => string.Equals(element.Name, "Hello from the model.", StringComparison.Ordinal)) &&
+            visible.Any(static element => element.AutomationId is "composer.send") &&
+            !visible.Any(static element => element.AutomationId is "composer.stop"), "the answer and the return of Send after the turn", Ct);
         Assert.Contains(shown, static element => string.Equals(element.Name, "Hello?", StringComparison.Ordinal) && element.AutomationId.StartsWith("conversation.prompt.trn_", StringComparison.Ordinal));
         Assert.Equal(string.Empty, Value(composer));
         Assert.NotNull(Element.Find(app.Uia, app.Window, "composer.send"));

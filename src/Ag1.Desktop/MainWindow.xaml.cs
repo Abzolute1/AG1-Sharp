@@ -233,7 +233,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
     public void RevealChange(string path)
     {
         _details.CloseIfOver();
-        Conversation.RevealChange(path);
+        Conversation.RevealChange(path, _follow);
     }
 
     /// <inheritdoc />

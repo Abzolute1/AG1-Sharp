@@ -32,14 +32,7 @@ internal sealed class FollowRule
         _scroll = scroll;
         _jump = jump;
         _reader = new ReaderInput(scroll);
-        _reader.Up += (_, _) =>
-        {
-            // Before the view moves: the top becomes the anchor first, so nothing that arrives meanwhile pulls the reader back down.
-            if (_state.ReaderWentUp())
-            {
-                Apply();
-            }
-        };
+        _reader.Up += (_, _) => ReadEarlier();
         scroll.AnchorRequested += KeepReaderPosition;
         scroll.ViewChanging += (_, args) =>
         {
@@ -89,14 +82,19 @@ internal sealed class FollowRule
         Arrived();
     }
 
-    /// <summary>Puts a reader who was reading back at <paramref name="offset"/>, after a reconnection read the conversation again.</summary>
-    public void Restore(double offset)
+    /// <summary>The reader chose an earlier item. Release the bottom anchor before its row expands or a queued follow runs.</summary>
+    public void ReadEarlier()
     {
         if (_state.ReaderWentUp())
         {
             Apply();
         }
+    }
 
+    /// <summary>Puts a reader who was reading back at <paramref name="offset"/>, after a reconnection read the conversation again.</summary>
+    public void Restore(double offset)
+    {
+        ReadEarlier();
         _scroll.ChangeView(null, Math.Min(offset, _scroll.ScrollableHeight), null, disableAnimation: true);
     }
 
