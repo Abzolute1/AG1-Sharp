@@ -128,12 +128,13 @@ internal static class PolishCapture
         {
             double pixel = UiNative.GetDpiForWindow(app.Window.CurrentNativeWindowHandle) is var value and > 0 ? value / 96.0 : 1.0;
             IUIAutomationElement content = Find(app, UIA_PROPERTY_ID.UIA_AutomationIdPropertyId, "settings.scroll");
-            IUIAutomationElementArray texts = content.FindAll(TreeScope.TreeScope_Descendants, app.Uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_ControlTypePropertyId, (int)UIA_CONTROLTYPE_ID.UIA_TextControlTypeId));
+            IUIAutomationCondition blocks = app.Uia.Automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_ControlTypePropertyId, (int)UIA_CONTROLTYPE_ID.UIA_TextControlTypeId);
+            IUIAutomationElementArray texts = app.Uia.ReadTree(content, blocks, layout: true);
             for (int i = 0; i < texts.Length; i++)
             {
                 IUIAutomationElement text = texts.GetElement(i);
                 (string words, double fontSize) = Shown(text);
-                RECT at = text.CurrentBoundingRectangle;
+                RECT at = text.CachedBoundingRectangle;
                 if (words.Trim().Length <= Characters || at.right <= at.left)
                 {
                     continue;
@@ -162,7 +163,7 @@ internal static class PolishCapture
     /// </summary>
     private static (string Words, double FontSize) Shown(IUIAutomationElement text)
     {
-        string name = text.CurrentName.ToString() ?? string.Empty;
+        string name = Element.Text(text.CachedName);
         try
         {
             if (text.GetCurrentPattern(UIA_PATTERN_ID.UIA_TextPatternId) is IUIAutomationTextPattern pattern)
@@ -355,17 +356,9 @@ internal static class PolishCapture
                 double dpi = UiNative.GetDpiForWindow(handle) is var value and > 0 ? value / 96.0 : 1.0;
                 lines.Append(CultureInfo.InvariantCulture, $"window {capture.Width}x{capture.Height} scale {dpi:0.###}\n");
                 RECT window = app.Window.CurrentBoundingRectangle;
-                foreach (Element element in Element.Visible(app.Uia, app.Window).Where(static element => element.IsApps))
+                foreach (Element element in Element.Visible(app.Uia, app.Window, layout: true).Where(static element => element.IsApps))
                 {
-                    RECT bounds;
-                    try
-                    {
-                        bounds = element.Native.CurrentBoundingRectangle;
-                    }
-                    catch (System.Runtime.InteropServices.COMException)
-                    {
-                        continue;
-                    }
+                    RECT bounds = element.Native.CachedBoundingRectangle;
 
                     string label = element.Name.Length > 48 ? element.Name[..48] + "…" : element.Name;
                     lines.Append(CultureInfo.InvariantCulture, $"{(bounds.left - window.left) / dpi:0.#},{(bounds.top - window.top) / dpi:0.#},{(bounds.right - bounds.left) / dpi:0.#},{(bounds.bottom - bounds.top) / dpi:0.#}\t{element.ControlType}\t{element.AutomationId}\t{label.ReplaceLineEndings(" ")}\n");

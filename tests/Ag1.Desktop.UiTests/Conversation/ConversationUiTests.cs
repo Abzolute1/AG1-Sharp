@@ -272,10 +272,16 @@ public sealed class ConversationUiTests
 
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
-        // The view follows the newest turn, so the control above the turns is scrolled out of sight, as for a user.
+        // Wait for the initial jump to the newest turn. The offer can already be in the automation tree
+        // while the virtualised transcript is still opening and following the end.
+        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("conversation.scroll", Ct)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+        await app.Uia.UntilAsync(() => scroll.CurrentVerticallyScrollable != 0 && scroll.CurrentVerticalScrollPercent >= 99.9
+            && InConversation(app, $"Answer {count}.") is { CurrentIsOffscreen: var hidden } && !hidden ? app.Window : null,
+            TimeSpan.FromSeconds(30), "the newest answer at the end of the transcript", Ct);
         IUIAutomationElement offered = await app.Uia.UntilAsync(() => ById(app, "conversation.earlier"), TimeSpan.FromSeconds(30), "the offer of earlier turns", Ct);
         ((IUIAutomationScrollItemPattern)offered.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollItemPatternId)).ScrollIntoView();
-        Element earlier = await app.ElementAsync("conversation.earlier", Ct);
+        Element earlier = await app.Uia.UntilAsync(() => Element.Find(app.Uia, app.Window, "conversation.earlier") is { Enabled: true } ready
+            && InConversation(app, "Question 2.") is not null ? ready : null, TimeSpan.FromSeconds(30), "the offer beside the oldest loaded turn", Ct);
         // The session is titled by its first prompt (C34), so the check looks in the conversation, not the sidebar or the top bar.
         Assert.Null(InConversation(app, "Question 1."));
         Assert.NotNull(InConversation(app, "Question 2."));
