@@ -134,13 +134,19 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
             'Application' { @('Calm.CalmUiTests') }
-            'Panels' { @('@Evidence.ScreenshotTests.The_change_card_a_plans_text_and_an_event_in_advanced_are_read_from_the_host_and_drawn','@Evidence.TodoReviewTests.The_live_todo_list_over_the_message_box_drawn_for_the_owners_review','@Conversation.ConversationUiTests.New_session_starts_a_session_in_the_granted_workspace_and_opens_it_ready_to_type','Shell.StartUiTests') }
+            'Panels' { @('@Evidence.ScreenshotTests.The_change_card_a_plans_text_and_an_event_in_advanced_are_read_from_the_host_and_drawn','@Conversation.ConversationUiTests.A_message_typed_and_sent_with_Enter_shows_the_models_answer_and_Shift_Enter_does_not_send','@Conversation.ConversationUiTests.New_session_starts_a_session_in_the_granted_workspace_and_opens_it_ready_to_type') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }
         }
         foreach ($class in $classes) {
             $label = if ($class.StartsWith('@')) { ($class -split '\.')[1] + '-' + ($class -split '\.')[-1].Substring(0,15).TrimEnd('_') } else { ($class -split '\.')[-1] }
-            Invoke-RegressionCheck Desktop.Ui @($class) $label
+            if ($Group -eq 'Panels') {
+                foreach ($trial in 1..3) {
+                    Invoke-RegressionCheck Desktop.Ui @($class) "$label-$trial"
+                }
+            } else {
+                Invoke-RegressionCheck Desktop.Ui @($class) $label
+            }
         }
         if ($Group -eq 'Gallery') {
             Invoke-RegressionCheck Desktop.Ui @('Preview.MockupUiTests') BoardSecondRun
