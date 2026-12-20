@@ -19,6 +19,9 @@ internal sealed class AnswerRun(SessionRecord record, KernelOptions options, Con
     /// <summary>Whether a call of the turn has run.</summary>
     public bool RanCalls { get; private set; }
 
+    /// <summary>True until this turn has attempted more than successful file inspection.</summary>
+    public bool InspectionOnly { get; private set; } = true;
+
     /// <summary>The output limit the request this answer came from was sent with (row D-P8-95); null for the session's own.</summary>
     public int? OutputLimit { get; set; }
 
@@ -101,6 +104,7 @@ internal sealed class AnswerRun(SessionRecord record, KernelOptions options, Con
     private async Task ResultAsync(ExecutionScope scope, ToolCallBlock call, int number, bool cutHere)
     {
         ToolResult result = cutHere ? AnswerCalls.CutOffResult(call, OutputLimit ?? options.MaxOutputTokens) : await results.ResolveAsync(scope.TurnId, call, number, CancellationToken.None).ConfigureAwait(false);
+        InspectionOnly &= !result.IsError && call.Name is "read" or "ls" or "find" or "grep";
         assembler.AddToolResult(call.Id, result);
         await recordPending(scope.TurnId).ConfigureAwait(false);
         observer?.OnToolResult(record.SessionId, scope.TurnId, call.Name, result.IsError, result.WebSources);

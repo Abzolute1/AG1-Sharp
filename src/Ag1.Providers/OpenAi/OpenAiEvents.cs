@@ -22,6 +22,7 @@ internal sealed class OpenAiEvents : IEventMapper
     private readonly List<Call> _calls = [];
     private Timing? _timing;
     private StopReason? _finish;
+    private bool _refused;
     private bool _accounted;
     private long _input;
     private long _output;
@@ -158,7 +159,7 @@ internal sealed class OpenAiEvents : IEventMapper
                 return StopReason.ToolUse;
             case "length":
                 return StopReason.MaxTokens;
-            case "content_filter":
+            case "content_filter" or "refusal":
                 return StopReason.Refusal;
             default:
                 Ignored++;
@@ -178,7 +179,8 @@ internal sealed class OpenAiEvents : IEventMapper
 
         if (Text(choice, "finish_reason") is { } reason)
         {
-            _finish = Reason(reason);
+            // A streamed refusal can end with "stop". It takes priority even if calls were proposed earlier.
+            _finish = _refused ? StopReason.Refusal : Reason(reason);
             Began = true;
             foreach (Call call in _calls)
             {
@@ -200,6 +202,13 @@ internal sealed class OpenAiEvents : IEventMapper
         {
             Began = true;
             output.Add(new TextDelta(content));
+        }
+
+        if (Text(delta, "refusal") is { Length: > 0 } refusal)
+        {
+            Began = true;
+            _refused = true;
+            output.Add(new TextDelta(refusal));
         }
 
         if (Member(delta, "tool_calls") is { } calls)

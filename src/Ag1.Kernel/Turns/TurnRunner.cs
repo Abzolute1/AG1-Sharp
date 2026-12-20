@@ -51,6 +51,7 @@ internal sealed class TurnRunner
     private CompiledContext? _lastCompiled;
     private ContextHead? _imageHead;
     private bool _capacityTried;
+    private int _emptyFollowUp;
     private AnswerRun? _answers;
 
     public TurnRunner(SessionJournal journal, KernelPorts ports, KernelOptions options, IApprovalPresenter presenter, ContextAssembler assembler, ToolResultResolver results, ISessionObserver? observer, PolicyWatch? watch = null, OwnerJobStops? stops = null)
@@ -210,6 +211,7 @@ internal sealed class TurnRunner
     private async Task<TurnOutcome> LoopAsync(ExecutionScope scope, ToolCallRunner calls, CancellationToken cancellationToken)
     {
         int cutOffs = 0;
+        bool goalTurn = Record.ActiveGoal is not null;
         for (int number = 1; number <= RequestCap.For(_options, Record) && number < int.MaxValue; number++)
         {
             await RecordStopsAsync(scope, cancellationToken).ConfigureAwait(false);
@@ -265,13 +267,38 @@ internal sealed class TurnRunner
                 continue;
             }
 
-            if (ended is { } outcome)
+            if (ended is { } outcome && !ContinueEmptyReply(response, goalTurn, number))
             {
                 return outcome;
             }
         }
 
         return TurnOutcome.RequestLimit;
+    }
+
+    /// <summary>
+    /// A local stream can finish after thinking without delivering an answer. Keep the recorded response and usage.
+    /// Continue once through the budgeted request loop, never replay a call or resume after a possible side effect.
+    /// GoalDriver owns all goal continuations and counts idle turns against its own limit.
+    /// </summary>
+    private bool ContinueEmptyReply(ModelResponse response, bool goalTurn, int number)
+    {
+        if (goalTurn || !response.EmptyEnd || Pictures.Tool is not null || _executor!.BlockedOnApproval
+            || _options.Provider is not { Local: true, BaseUrl.IsLoopback: true, Protocol: Domain.Providers.ProviderProtocol.OpenAiCompat })
+        {
+            return false;
+        }
+
+        // An entirely empty stream before any work gives us no evidence of an interrupted answer.
+        if (_emptyFollowUp != 0 || !_answers!.InspectionOnly
+            || (!_answers.RanCalls && !response.Message.Blocks.OfType<ThinkingBlock>().Any(static block => !string.IsNullOrWhiteSpace(block.Text))))
+        {
+            throw new ProviderException(ErrorCodes.ProviderResponseMalformed,
+                "The local model stopped without a visible reply. Review any tool results before continuing.");
+        }
+
+        _emptyFollowUp = number + 1;
+        return true;
     }
 
     /// <summary>The owner's stops of background jobs that wait to be recorded, recorded before the model is asked again (plan revision 95, C39).</summary>
@@ -414,7 +441,10 @@ internal sealed class TurnRunner
         TailProjections.ActiveEntries(Record.Cognition),
         TailProjections.Leases(Record.Shelf),
         [.. TailProjections.SuspendedChildren(Record.Subagents), .. _answers?.Ultra?.Lines() ?? []],
-        _notes.Checkpoint, _notes.Plan,
+        number == _emptyFollowUp
+            ? [.. _notes.Checkpoint, "Your last response ended without a visible reply. Continue from the results already here. Do not repeat actions. Give a visible answer or the next permitted tool call."]
+            : _notes.Checkpoint,
+        _notes.Plan,
         TailProjections.Budget(Record.ActiveGoal, Record.ActiveGoal is { } goal ? BudgetGate.Elapsed(goal, _ports.Time) : 0))
     { Skills = Skills.SkillSection.Lines(_options.Skills, Record.Context.Skills.Names, Record.Context.Skills.Suggested), Owner = memory.Owner };
 }

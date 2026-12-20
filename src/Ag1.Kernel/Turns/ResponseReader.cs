@@ -23,6 +23,7 @@ internal static class ResponseReader
         var open = new Dictionary<string, (int Index, string Name, StringBuilder Arguments)>(StringComparer.Ordinal);
         var used = new Usage(0, 0);
         StopReason? stop = null;
+        bool image = false;
         Error? error = null;
         Domain.Primitives.Sha256Digest? body = null;
         foreach (ModelEvent one in events)
@@ -69,7 +70,8 @@ internal static class ResponseReader
                     // The server's speed and how far it read the prompt, for display; the answer is the same without them (C18, D-P8-74).
                     break;
                 case AnswerImage or ImageOutput:
-                    // A picture shown with the answer, which the Host kept: for the transcript; the model is sent its text alone (D-P8-110, D-P8-112).
+                    // An image counts as an answer. Only its accompanying text goes back to the model.
+                    image = true;
                     break;
                 case RequestSent sent:
                     // What left on the wire, for the journal; the answer is the same without it (V15).
@@ -94,7 +96,7 @@ internal static class ResponseReader
 
         Require(open.Count == 0 || error is not null, "a tool call was never ended");
         blocks.RemoveAll(block => block is ToolCallBlock call && open.ContainsKey(call.Id));
-        return new ModelResponse(new AssistantMessage(blocks), stop ?? StopReason.None, used.Input, used.Output, error, used.CachedInput, used.CacheWrite, used.CacheWriteLong, used.Reasoning) { RequestBody = body };
+        return new ModelResponse(new AssistantMessage(blocks), stop ?? StopReason.None, used.Input, used.Output, error, used.CachedInput, used.CacheWrite, used.CacheWriteLong, used.Reasoning) { RequestBody = body, HasImage = image };
     }
 
     /// <summary>The sum of two usage increments, member by member: cache writes and reasoning counted apart (the cost meter of 2026-12-03).</summary>

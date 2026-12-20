@@ -299,6 +299,28 @@ public sealed class StreamTests
         Assert.Throws<ArgumentNullException>(() => new OpenAiCompatProvider(egress, null!));
     }
 
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("tool_calls")]
+    public async Task Explicit_refusal_text_takes_priority_over_a_normal_finish_and_any_proposed_call(string reason)
+    {
+        const string Refusal = "data: {\"choices\":[{\"index\":0,\"delta\":{\"refusal\":\"I cannot do that.\"}}]}\n\n";
+        string finish = Finish.Replace("stop", reason, StringComparison.Ordinal);
+        List<ModelEvent> events = await CollectAsync(ScriptedEgress.Serving(Encoding.UTF8.GetBytes(Call0 + Refusal + finish + Done)));
+
+        Assert.Contains(new TextDelta("I cannot do that."), events);
+        Assert.Equal(new Stop(StopReason.Refusal), events[^1]);
+    }
+
+    [Fact]
+    public async Task An_empty_refusal_field_does_not_hide_an_answer()
+    {
+        const string Answer = "data: {\"choices\":[{\"index\":0,\"delta\":{\"refusal\":\"\",\"content\":\"x\"}}]}\n\n";
+        List<ModelEvent> events = await CollectAsync(ScriptedEgress.Serving(Encoding.UTF8.GetBytes(Answer + Finish + Done)));
+
+        Assert.Equal([new TextDelta("x"), new Stop(StopReason.EndTurn)], events);
+    }
+
     [Fact]
     public async Task The_provider_sends_the_built_request_and_streams_the_answer()
     {
