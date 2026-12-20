@@ -44,9 +44,11 @@ internal sealed partial class ConversationView : UserControl
     /// <summary>Opens the latest change to <paramref name="path"/> in its row and brings it into view (the Changes panel's Review).</summary>
     internal void RevealChange(string path)
     {
-        if (Context?.Shell.Conversation?.Transcript.Reveal(path) is { } index and >= 0)
+        if (Context?.Shell.Conversation?.Transcript.Reveal(path) is { } change)
         {
-            Repeater.GetOrCreateElement(index).StartBringIntoView(new Microsoft.UI.Xaml.BringIntoViewOptions { VerticalAlignmentRatio = 0.1, AnimationDesired = Motion.Enabled });
+            var group = Repeater.GetOrCreateElement(change.Index);
+            var target = group is Transcript.WorkView work ? work.ChangeTarget(change.Row) : group;
+            target.StartBringIntoView(new Microsoft.UI.Xaml.BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = Motion.Enabled });
         }
     }
 }

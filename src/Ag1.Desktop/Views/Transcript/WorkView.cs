@@ -90,6 +90,12 @@ internal sealed class WorkView : BlockView
         Children.Add(layout);
     }
 
+    internal UIElement ChangeTarget(WorkRow row)
+    {
+        int index = _work?.Rows.IndexOf(row) ?? -1;
+        return index >= 0 && index < _views.Count ? _views[index].Element : this;
+    }
+
     protected override void Show(TranscriptBlock block)
     {
         var work = (WorkBlock)block;

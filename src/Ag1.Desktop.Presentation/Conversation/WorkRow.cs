@@ -200,7 +200,9 @@ public sealed partial class WorkRow : ObservableObject
     internal void Show(ToolCallItem call, DateTimeOffset now, int request = 0)
     {
         AutomationId = call.AutomationId;
-        ChangedPath = call.Tool is "edit" or "write" ? call.Summary : string.Empty;
+        ChangedPath = call is { Tool: "edit" or "write", Outcome: Ag1.Contracts.Ipc.CallOutcomes.Done }
+            ? (WorkWords.Argument(call.Arguments, "path") ?? call.Summary).Replace('\\', '/')
+            : string.Empty;
         Text = WorkWords.Sentence(call);
         State = WorkWords.State(call);
         Running(call.IsRunning, now);
