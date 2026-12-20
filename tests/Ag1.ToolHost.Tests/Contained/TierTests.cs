@@ -50,6 +50,20 @@ public sealed class TierTests
     }
 
     [Fact]
+    public async Task A_sandboxed_command_receives_immediate_end_of_input_without_access_to_the_console()
+    {
+        await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
+        WorkspaceGrant grant = await fixture.GrantWorkspaceAsync();
+        await using ContainedToolHost toolHost = await ContainedToolHost.StartAsync(fixture, grant, ContainmentTier.ReadOnly);
+
+        ToolRun read = await toolHost.Host.ExecuteAsync("shell", """{"command":"[Console]::In.ReadToEnd().Length"}""");
+
+        Assert.Equal((ToolStatus.Succeeded, 0), (read.Status, read.ExitCode));
+        Assert.Equal("0", read.Data<ShellData>().Tail.Trim());
+        Assert.Empty(TestWorkspace.NamesIn(grant.RootPath));
+    }
+
+    [Fact]
     public async Task In_the_write_tier_tools_and_commands_change_the_workspace_and_nothing_outside_it()
     {
         await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
@@ -156,6 +170,12 @@ public sealed class TierTests
 
         Assert.Equal("héllo ✓ 日本", powershell.Data<ShellData>().Tail.Trim());
         Assert.Equal("Zoë ✓ 日本", cmd.Data<ShellData>().Tail.Trim());
+
+        // A fresh child inherits the console's code page, even when the outer shell cannot open NUL.
+        // Its diagnostics and its exit code must still reach the model unchanged.
+        ToolRun child = await toolHost.Host.ExecuteAsync("shell", """{"command":"cmd /d /c echo Zoë ✓ 日本 & echo note 1>&2 & exit /b 23","shell":"cmd"}""");
+        Assert.Equal(23, child.ExitCode);
+        Assert.Equal(["Zoë ✓ 日本", "note"], child.Data<ShellData>().Tail.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]

@@ -83,7 +83,7 @@ public sealed unsafe class ChildCommand : IDisposable
 
     /// <summary>
     /// As <see cref="Start(string, string, string, IReadOnlyDictionary{string, string}?)"/>, with the file at <paramref name="inputPath"/> as
-    /// the command's standard input in place of <c>NUL</c> (GitHub stage 2: <c>git cat-file --batch</c> and <c>git index-pack --stdin</c>).
+    /// the command's standard input in place of the empty input (GitHub stage 2: <c>git cat-file --batch</c> and <c>git index-pack --stdin</c>).
     /// </summary>
     /// <exception cref="ArgumentException">A variable is not one of <see cref="AllowedVariables"/>.</exception>
     /// <exception cref="ContainmentException">The process could not be created.</exception>
@@ -117,7 +117,7 @@ public sealed unsafe class ChildCommand : IDisposable
     /// Creates the short-lived job for one foreground call. Unlike <see cref="StartInOwnJob"/>, this job is not
     /// exempt from a surrounding cleanup sweep: it cannot outlive the call that owns its handle.
     /// </summary>
-    private static ChildCommand StartInCallJob(string applicationPath, string commandLine, string currentDirectory, IReadOnlyDictionary<string, string>? variables, string inputPath = "NUL")
+    private static ChildCommand StartInCallJob(string applicationPath, string commandLine, string currentDirectory, IReadOnlyDictionary<string, string>? variables, string? inputPath = null)
     {
         SafeFileHandle? job = JobObjects.Create();
         try
@@ -133,14 +133,32 @@ public sealed unsafe class ChildCommand : IDisposable
         }
     }
 
-    private static ChildCommand Start(string applicationPath, string commandLine, string currentDirectory, string? environment, SafeFileHandle? job, string inputPath = "NUL")
+    // Some AppContainer tokens cannot open the NUL device. Only the default input can
+    // be replaced. A requested file (for example an index-pack payload) must open or fail.
+    private static SafeFileHandle? OpenInput(string? path)
+    {
+        try
+        {
+            return File.OpenHandle(path ?? "NUL", FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Inheritable);
+        }
+        catch (UnauthorizedAccessException) when (path is null)
+        {
+            return null;
+        }
+    }
+
+    private static ChildCommand Start(string applicationPath, string commandLine, string currentDirectory, string? environment, SafeFileHandle? job, string? inputPath = null)
     {
         AnonymousPipeServerStream? output = new(PipeDirection.In, HandleInheritability.Inheritable);
         SafeFileHandle? process = null;
         try
         {
-            using SafeFileHandle input = File.OpenHandle(inputPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Inheritable);
-            PROCESS_INFORMATION created = Create(applicationPath, commandLine, currentDirectory, input, output.ClientSafePipeHandle, environment, job);
+            using SafeFileHandle? file = OpenInput(inputPath);
+            // The handle list below includes only the reader. Closing the parent's writer as
+            // Start returns gives the child EOF, even if it reads before executing the command.
+            using var empty = file is null ? new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable) : null;
+            using SafePipeHandle? reader = empty?.ClientSafePipeHandle;
+            PROCESS_INFORMATION created = Create(applicationPath, commandLine, currentDirectory, file is null ? reader! : file, output.ClientSafePipeHandle, environment, job);
             PInvoke.CloseHandle(created.hThread);
             process = new SafeFileHandle((nint)created.hProcess.Value, ownsHandle: true);
             output.DisposeLocalCopyOfClientHandle();
@@ -304,7 +322,7 @@ public sealed unsafe class ChildCommand : IDisposable
     private static bool InOwnJob(SafeFileHandle process) =>
         OwnJobs.Values.Any(job => PInvoke.IsProcessInJob(process, job, out BOOL inside) && inside);
 
-    private static PROCESS_INFORMATION Create(string applicationPath, string commandLine, string currentDirectory, SafeFileHandle input, SafeHandle output, string? environment, SafeFileHandle? job)
+    private static PROCESS_INFORMATION Create(string applicationPath, string commandLine, string currentDirectory, SafeHandle input, SafeHandle output, string? environment, SafeFileHandle? job)
     {
         HANDLE read = new(input.DangerousGetHandle());
         HANDLE write = new(output.DangerousGetHandle());

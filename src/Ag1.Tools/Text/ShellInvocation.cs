@@ -63,7 +63,10 @@ public static class ShellInvocation
     {
         if (string.Equals(shell, Cmd, StringComparison.Ordinal))
         {
-            return "chcp 65001>nul & ";
+            // ChildCommand always supplies read-only input. Point just the code-page announcement
+            // there, leaving the command's output and errors untouched. Reopening NUL from inside
+            // an AppContainer can fail before chcp runs and pollute the tool's captured output.
+            return "chcp 65001 >&0 & ";
         }
 
         // A single-quoted PowerShell string takes every character literally except the quote itself, which is doubled.

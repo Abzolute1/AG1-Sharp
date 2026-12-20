@@ -149,7 +149,7 @@ public sealed class TextHelperTests
     {
         Assert.Equal(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"], ShellInvocation.LeadingArguments("powershell"));
         Assert.Equal(["/d", "/s", "/c"], ShellInvocation.LeadingArguments("cmd"));
-        Assert.Equal(["/d", "/s", "/c", "chcp 65001>nul & dir /b"], ShellInvocation.Arguments("cmd", "dir /b", "src"));
+        Assert.Equal(["/d", "/s", "/c", "chcp 65001 >&0 & dir /b"], ShellInvocation.Arguments("cmd", "dir /b", "src"));
         Assert.Equal(7, ShellInvocation.Arguments("powershell", "Get-Date", cwd: null).Count);
         Assert.Equal(PowerShellBootstrap + "Get-Date", ShellInvocation.Arguments("powershell", "Get-Date", cwd: null)[^1]);
         Assert.Equal(ErrorCodes.ToolArgumentsInvalid, Assert.Throws<ToolException>(() => ShellInvocation.LeadingArguments("bash")).Code);
@@ -175,7 +175,7 @@ public sealed class TextHelperTests
         Assert.Equal(PowerShellBootstrap, ShellInvocation.Bootstrap("powershell", cwd: null));
         Assert.Contains("Set-Location -LiteralPath 'ws:\\src\\app';", ShellInvocation.Bootstrap("powershell", "src/app"), StringComparison.Ordinal);
         Assert.Contains("Set-Location -LiteralPath 'ws:\\it''s; Remove-Item x #';", ShellInvocation.Bootstrap("powershell", "it's; Remove-Item x #"), StringComparison.Ordinal);
-        Assert.Equal("chcp 65001>nul & ", ShellInvocation.Bootstrap("cmd", "any"));
+        Assert.Equal("chcp 65001 >&0 & ", ShellInvocation.Bootstrap("cmd", "any"));
         Assert.Equal("ws", ShellInvocation.WorkspaceDrive);
     }
 
@@ -192,7 +192,7 @@ public sealed class TextHelperTests
         Assert.Equal(start + "Get-ChildItem C:\\x\\\\\"", ShellInvocation.CommandLine(PowerShellPath, "powershell", "Get-ChildItem C:\\x\\", cwd: null));
         Assert.Equal(start + "echo \\\\\\\"q\"", ShellInvocation.CommandLine(PowerShellPath, "powershell", "echo \\\"q", cwd: null));
         Assert.Equal(
-            "\"" + CmdPath + "\" /d /s /c \"chcp 65001>nul & echo \"a b\" & dir \"C:\\x\\\"\"",
+            "\"" + CmdPath + "\" /d /s /c \"chcp 65001 >&0 & echo \"a b\" & dir \"C:\\x\\\"\"",
             ShellInvocation.CommandLine(CmdPath, "cmd", "echo \"a b\" & dir \"C:\\x\\\"", cwd: null));
     }
 }
