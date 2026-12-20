@@ -124,7 +124,6 @@ internal sealed partial class FirstTurnStep : GateStep
             string notes = Path.Combine(Workspace, "NOTES.md");
             if (FirstTurnEvidence.Check(turn.ExitCode, notes, Blobs()) is { } problem)
             {
-                FirstTurnEvidence.ShowFailure(Path.Combine(directory, "data"));
                 return problem;
             }
 

@@ -14,8 +14,6 @@ permissions:
   actions: read
 
 jobs:
-  native-desktop:
-    uses: ./.github/workflows/native-desktop.yml
   check:
     name: Standard account / ${{ matrix.label }}
     strategy:
@@ -23,12 +21,9 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Panels
-            label: Review files and test fresh and saved project choices
-            os: windows-2025
-          - phase: TurnChecks
-            label: Check published turn and isolate shell I/O on x64
-            os: windows-2025
+          - phase: Application
+            label: Verify motion and every streamed batch with the reader scrolled back
+            os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

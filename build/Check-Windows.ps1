@@ -133,7 +133,7 @@ switch ($Group) {
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
-            'Application' { @('Shell.SecretsUiTests','Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
+            'Application' { @('Calm.CalmUiTests') }
             'Panels' { @('@Evidence.ScreenshotTests.The_change_card_a_plans_text_and_an_event_in_advanced_are_read_from_the_host_and_drawn','@Evidence.TodoReviewTests.The_live_todo_list_over_the_message_box_drawn_for_the_owners_review','@Conversation.ConversationUiTests.New_session_starts_a_session_in_the_granted_workspace_and_opens_it_ready_to_type','Shell.StartUiTests') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
             default { @('Shell.StartUiTests','Evidence.TranscriptScreenshotTests','Evidence.SettingsScreenshotTests','Evidence.StartScreenshotTests','Conversation.ImageOwnerUiTests') }

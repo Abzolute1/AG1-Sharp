@@ -4,6 +4,7 @@ using Ag1.Desktop.Presentation.Conversation;
 using Ag1.Desktop.Presentation.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -36,8 +37,14 @@ internal static class StreamFrames
             int length = live?.Document.Length ?? 0;
             if (length != previous)
             {
+                string before = previous.ToString(CultureInfo.InvariantCulture);
+                string after = length.ToString(CultureInfo.InvariantCulture);
                 previous = length;
-                AutomationProperties.SetName(counter, length.ToString(CultureInfo.InvariantCulture));
+                AutomationProperties.SetName(counter, after);
+                if (AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged) && FrameworkElementAutomationPeer.FromElement(counter) is { } peer)
+                {
+                    peer.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, before, after);
+                }
             }
         }
     }

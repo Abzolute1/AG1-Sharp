@@ -60,6 +60,8 @@ public sealed class CalmUiTests
         // A row outside the repeater's realisation window has no text element to find until the reader returns.
         Element frames = await app.ElementAsync("diagnostics.stream", Ct);
         int length = 0;
+        long started = TimeProvider.System.GetTimestamp();
+        RecordBatch(0, started);
         Task reply = host.PromptAsync(session, "Write it all out.");
         var samples = new List<(string Id, int Top)?>();
         try
@@ -75,6 +77,7 @@ public sealed class CalmUiTests
                 string drawn = length.ToString(CultureInfo.InvariantCulture);
                 _ = await app.Uia.UntilAsync(() => string.Equals(Element.Of(frames.Native).Name, drawn, StringComparison.Ordinal) ? app.Window : null, TimeSpan.FromSeconds(30), "round " + round.ToString(CultureInfo.InvariantCulture) + " drawn", Ct);
                 samples.Add(FirstInView(app));
+                RecordBatch(round, started);
             }
 
             _ = next.Release();
@@ -141,12 +144,24 @@ public sealed class CalmUiTests
         }
     }
 
+    private static void RecordBatch(int round, long start)
+    {
+        string directory = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "ui", "scroll");
+        Directory.CreateDirectory(directory);
+        string line = string.Create(CultureInfo.InvariantCulture, $"{round}\t{TimeProvider.System.GetElapsedTime(start).TotalMilliseconds:F0}\n");
+        File.AppendAllText(Path.Combine(directory, "stream.tsv"), line);
+    }
+
     /// <summary>The reader scrolls up into the conversation, away from its end.</summary>
     private static async Task ReadUpAsync(DesktopApp app)
     {
         await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.answer.", StringComparison.Ordinal)), "the conversation", Ct);
         var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("conversation.scroll", Ct)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
         _ = await app.Uia.UntilAsync(() => scroll.CurrentVerticallyScrollable != 0 ? app.Window : null, TimeSpan.FromSeconds(30), "a conversation taller than its view", Ct);
+        // Selecting the session and opening Details both resize the transcript. Let its initial follow-to-end
+        // finish before issuing the reader's single scroll, which must reach 30 percent without a retry.
+        _ = await app.Uia.UntilAsync(() => scroll.CurrentVerticalScrollPercent >= 99.9 ? app.Window : null, TimeSpan.FromSeconds(30), "the initial end of the conversation", Ct);
+        _ = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
         scroll.SetScrollPercent(-1, 30);
         _ = await app.Uia.UntilAsync(() => Math.Abs(scroll.CurrentVerticalScrollPercent - 30) < 1 ? app.Window : null, TimeSpan.FromSeconds(30), "the conversation scrolled up", Ct);
     }
