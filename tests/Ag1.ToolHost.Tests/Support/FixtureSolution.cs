@@ -25,6 +25,9 @@ internal static class FixtureSolution
     /// <summary>Writes the solution into <paramref name="root"/>.</summary>
     public static void Write(string root)
     {
+        // Exercise a completely offline restore. The launcher supplies the read-only cache, and
+        // a missing package should be identified immediately, without a failed network request.
+        Put(root, "NuGet.Config", """<configuration><packageSources><clear /></packageSources></configuration>""");
         Put(root, "global.json", """{ "sdk": { "version": "10.0.100", "rollForward": "latestMajor" }, "test": { "runner": "Microsoft.Testing.Platform" } }""");
         Put(root, "Fx.slnx", """<Solution><Project Path="Calc/Calc.csproj" /><Project Path="Calc.Tests/Calc.Tests.csproj" /></Solution>""");
         Put(root, @"Calc\Calc.csproj", """
@@ -67,12 +70,13 @@ internal static class FixtureSolution
 
     /// <summary>
     /// Fills <paramref name="cache"/> with exactly the packages the solution at <paramref name="root"/> needs, from the machine's
-    /// cache read as a local feed, offline. Returns whether every one was there; the solution's own <c>obj</c> is removed
-    /// again, so that the build in the container restores for itself.
+    /// cache read as a local feed, offline. Lock the versions selected there. A fallback folder only guarantees an exact
+    /// match, and a clean machine may have a newer transitive dependency than the requested minimum. Remove the
+    /// solution's <c>obj</c> so that the build in the container still has to restore for itself.
     /// </summary>
     public static async Task<bool> FillCacheAsync(string root, string cache)
     {
-        (int exit, _) = await RunAsync(Path.Combine(Sdk, "dotnet.exe"), root, "restore", "Fx.slnx", "--source", MachineCache, "--packages", cache, "-p:NuGetAudit=false");
+        (int exit, _) = await RunAsync(Path.Combine(Sdk, "dotnet.exe"), root, "restore", "Fx.slnx", "--use-lock-file", "--source", MachineCache, "--packages", cache, "-p:NuGetAudit=false");
         foreach (string obj in (string[])[Path.Combine(root, "Calc", "obj"), Path.Combine(root, "Calc.Tests", "obj")])
         {
             if (Directory.Exists(obj))

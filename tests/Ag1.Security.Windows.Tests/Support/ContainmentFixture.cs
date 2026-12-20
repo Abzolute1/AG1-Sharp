@@ -142,7 +142,26 @@ internal sealed class ContainmentFixture : IAsyncDisposable
 
             Journal.Dispose();
             Containers.Dispose();
-            TestManifest.DeleteFolder(_container);
+            await DeleteAfterExitAsync();
+        }
+    }
+
+    // A process killed with its job can leave a mapped image for a short time after it exits.
+    // Keep the cleanup receipt outstanding until the entire fixture has actually been removed.
+    private async Task DeleteAfterExitAsync()
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                TestManifest.DeleteFolder(_container);
+                return;
+            }
+            catch (Exception failure) when (attempt < 5 && (failure is UnauthorizedAccessException
+                || (failure is IOException io && (io.HResult & 0xFFFF) is 5 or 32 or 33)))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100 << attempt), TimeProvider.System, CancellationToken.None);
+            }
         }
     }
 
