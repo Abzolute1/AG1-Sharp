@@ -48,7 +48,7 @@ public sealed class CalmUiTests
         }
 
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false,
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_TEST_LAYOUT"] = TraceFile(), ["AG1S_DESKTOP_STREAM_PROBE"] = "1" }, Ct);
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_STREAM_PROBE"] = "1" }, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         await ReadUpAsync(app);
 
@@ -60,8 +60,6 @@ public sealed class CalmUiTests
         // A row outside the repeater's realisation window has no text element to find until the reader returns.
         Element frames = await app.ElementAsync("diagnostics.stream", Ct);
         int length = 0;
-        long started = TimeProvider.System.GetTimestamp();
-        RecordBatch(0, started);
         Task reply = host.PromptAsync(session, "Write it all out.");
         var samples = new List<(string Id, int Top)?>();
         try
@@ -77,7 +75,6 @@ public sealed class CalmUiTests
                 string drawn = length.ToString(CultureInfo.InvariantCulture);
                 _ = await app.Uia.UntilAsync(() => string.Equals(Element.Of(frames.Native).Name, drawn, StringComparison.Ordinal) ? app.Window : null, TimeSpan.FromSeconds(30), "round " + round.ToString(CultureInfo.InvariantCulture) + " drawn", Ct);
                 samples.Add(FirstInView(app));
-                RecordBatch(round, started);
             }
 
             _ = next.Release();
@@ -124,7 +121,7 @@ public sealed class CalmUiTests
             await File.WriteAllTextAsync(path, "motion.reduced=True\n", Ct);
         }
 
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_TEST_LAYOUT"] = TraceFile(), ["AG1S_DESKTOP_MOTION"] = motion }, Ct);
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_MOTION"] = motion }, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
         // The panel slides in when opened by a click, and Jump to latest fades in when the reader leaves the end (C32).
@@ -144,46 +141,19 @@ public sealed class CalmUiTests
         }
     }
 
-    private static string TraceFile()
-    {
-        string directory = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "ui", "scroll");
-        Directory.CreateDirectory(directory);
-        return Path.Combine(directory, "layout-" + TimeProvider.System.GetTimestamp().ToString(CultureInfo.InvariantCulture) + ".txt");
-    }
-
-    private static void RecordBatch(int round, long start)
-    {
-        string directory = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "ui", "scroll");
-        Directory.CreateDirectory(directory);
-        string line = string.Create(CultureInfo.InvariantCulture, $"{round}\t{TimeProvider.System.GetElapsedTime(start).TotalMilliseconds:F0}\n");
-        File.AppendAllText(Path.Combine(directory, "stream.tsv"), line);
-    }
-
     /// <summary>The reader scrolls up into the conversation, away from its end.</summary>
     private static async Task ReadUpAsync(DesktopApp app)
     {
         await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.answer.", StringComparison.Ordinal)), "the conversation", Ct);
         var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("conversation.scroll", Ct)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
         _ = await app.Uia.UntilAsync(() => scroll.CurrentVerticallyScrollable != 0 ? app.Window : null, TimeSpan.FromSeconds(30), "a conversation taller than its view", Ct);
-        string folder = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "ui", "scroll");
-        Directory.CreateDirectory(folder);
-        string prefix = Path.Combine(folder, "read-" + TimeProvider.System.GetTimestamp().ToString(CultureInfo.InvariantCulture));
-        var frame = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
-        frame.Save(prefix + ".png");
-        string position = string.Create(CultureInfo.InvariantCulture, $"vertical {scroll.CurrentVerticalScrollPercent:F3} height {scroll.CurrentVerticalViewSize:F3}\n");
-        await File.WriteAllTextAsync(prefix + ".txt", position, Ct);
+        // Selecting the session and opening Details both resize the transcript. Wait until the view
+        // is still before issuing the reader's single scroll, which must reach 30 percent without a retry.
+        _ = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
         Assert.InRange(scroll.CurrentVerticalScrollPercent, 99.9, 100);
         Assert.Null(Element.Find(app.Uia, app.Window, "conversation.jump"));
         scroll.SetScrollPercent(-1, 30);
-        try
-        {
-            _ = await app.Uia.UntilAsync(() => Math.Abs(scroll.CurrentVerticalScrollPercent - 30) < 1 ? app.Window : null, TimeSpan.FromSeconds(30), "the conversation scrolled up", Ct);
-        }
-        finally
-        {
-            string after = string.Create(CultureInfo.InvariantCulture, $"reached {scroll.CurrentVerticalScrollPercent:F3} height {scroll.CurrentVerticalViewSize:F3}\n");
-            await File.AppendAllTextAsync(prefix + ".txt", after, Ct);
-        }
+        _ = await app.Uia.UntilAsync(() => Math.Abs(scroll.CurrentVerticalScrollPercent - 30) < 1 ? app.Window : null, TimeSpan.FromSeconds(30), "the conversation scrolled up", Ct);
     }
 
     /// <summary>The first prompt or answer in the conversation's view, and the top of its rectangle on the screen; null with none.</summary>

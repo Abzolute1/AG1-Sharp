@@ -23,16 +23,6 @@ internal sealed class FollowRule
     private double _viewport;
     private bool _layoutPending;
     private int _moment;
-    private int _traces;
-
-    private void Record(string mode, double target = -1)
-    {
-        if (_traces++ < 350 && System.Environment.GetEnvironmentVariable("AG1S_TEST_LAYOUT") is { Length: > 0 } file)
-        {
-            string fields = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{System.TimeProvider.System.GetTimestamp()} {mode} {_state.IsFollowing} pending={_layoutPending} input={Hand()} reflow={ContentChanged()} y={_scroll.VerticalOffset:F1} target={target:F1} max={_scroll.ScrollableHeight:F1} h={_scroll.ExtentHeight:F1} last={_extent:F1}\n");
-            System.IO.File.AppendAllText(file, fields);
-        }
-    }
 
     public FollowRule(ScrollViewer scroll, FrameworkElement column, ButtonBase jump)
     {
@@ -46,7 +36,6 @@ internal sealed class FollowRule
         scroll.AnchorRequested += KeepReaderPosition;
         scroll.ViewChanging += (_, args) =>
         {
-            Record("moving", args.FinalView.VerticalOffset);
             if (_state.Moving(args.FinalView.VerticalOffset, _scroll.ScrollableHeight, Hand(), ContentChanged()))
             {
                 Apply();
@@ -59,7 +48,6 @@ internal sealed class FollowRule
                 return;
             }
 
-            Record("settled");
             if (_state.Settled(_scroll.VerticalOffset, _scroll.ScrollableHeight, Hand(), ContentChanged()))
             {
                 Apply();
@@ -96,7 +84,6 @@ internal sealed class FollowRule
     /// <summary>The reader sent a message, or opened another session: the view returns to the end and follows again.</summary>
     public void Resume()
     {
-        Record("resume");
         _ = _state.Resume();
         _moment = _reader.Count;
         Apply();
@@ -106,7 +93,6 @@ internal sealed class FollowRule
     /// <summary>The reader chose an earlier item. Release the bottom anchor before its row expands or a queued follow runs.</summary>
     public void ReadEarlier()
     {
-        Record("up");
         if (_state.ReaderWentUp())
         {
             Apply();
@@ -123,7 +109,6 @@ internal sealed class FollowRule
     /// <summary>Something new arrived: the view moves only for a reader who is following.</summary>
     public void Arrived()
     {
-        Record("arrived");
         if (!_state.IsFollowing)
         {
             Show();
@@ -142,7 +127,6 @@ internal sealed class FollowRule
             // progress indicator arrives. Use the settled viewport for the final offset.
             _layoutPending = _scroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
-                Record("later");
                 if (_state.IsFollowing && !Hand())
                 {
                     ToEnd();

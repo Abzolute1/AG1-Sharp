@@ -21,12 +21,15 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Panels
-            label: Show the plan still in progress after the normal goal continuation limit
+          - phase: Application
+            label: Check shipping scroll code without timing probes on Windows 11
             os: windows-11-arm
-          - phase: DesktopX64
-            label: Check keyboard navigation from the visible draft through file review and plan history
+          - phase: Panels
+            label: Check x64 reader stability and transitions without timing probes
             os: windows-2025
+          - phase: Desktop
+            label: Check the entire Windows 11 desktop presentation suite with coverage
+            os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

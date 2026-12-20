@@ -164,20 +164,10 @@ public sealed class ConversationUiTests
         start.Invoke();
 
         // The title is a placeholder until the first message. The sidebar announces the folder.
-        try
-        {
-            await app.UntilAsync(static visible =>
-                visible.Any(static item => item.AutomationId is "session.title" && item.Name is "New session: the session's menu") &&
-                visible.Any(static item => item.AutomationId.StartsWith("sidebar.session.ses_", StringComparison.Ordinal)
-                    && item.Name.StartsWith("New session, in fresh-folder,", StringComparison.Ordinal)), "a new session in the chosen folder", Ct);
-        }
-        catch (TimeoutException)
-        {
-            string folder = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "ui", "P6");
-            Directory.CreateDirectory(folder);
-            WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400)).Save(Path.Combine(folder, "desktop-new-session.png"));
-            throw;
-        }
+        await app.UntilAsync(static visible =>
+            visible.Any(static item => item.AutomationId is "session.title" && item.Name is "New session: the session's menu") &&
+            visible.Any(static item => item.AutomationId.StartsWith("sidebar.session.ses_", StringComparison.Ordinal)
+                && item.Name.StartsWith("New session, in fresh-folder,", StringComparison.Ordinal)), "a new session in the chosen folder", Ct);
         await app.Uia.UntilAsync(() => app.Uia.Automation.GetFocusedElement() is { } focused && string.Equals(Element.Of(focused).AutomationId, "composer.input", StringComparison.Ordinal) ? focused : null, TimeSpan.FromSeconds(30), "the composer focused", Ct);
 
         // The id is in the session record (v11, D5).
