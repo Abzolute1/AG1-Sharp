@@ -104,7 +104,8 @@ public sealed class ApprovalCardScreenshotTests
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, Ct);
         (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
         (await app.ElementAsync("settings.section.access", Ct)).Invoke();
-        await app.ElementAsync("settings.approval-cards", Ct);
+        await SettingsScroll.RevealAsync(app, "settings.approval-cards", Ct, whole: true);
+        await SettingsScroll.RevealAsync(app, "settings.approval-cards.full", Ct);
         Assert.NotNull(Element.Find(app.Uia, app.Window, "settings.approval-cards.small"));
         Assert.NotNull(Element.Find(app.Uia, app.Window, "settings.approval-cards.full"));
         Directory.CreateDirectory(output!);

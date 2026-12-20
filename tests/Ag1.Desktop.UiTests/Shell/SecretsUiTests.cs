@@ -29,11 +29,11 @@ public sealed class SecretsUiTests
         {
             (await app.ElementAsync("sidebar.settings", Ct)).Invoke();
             (await app.ElementAsync("settings.models", Ct)).Invoke();
-            await app.UntilAsync(static visible => visible.Any(static element => IsRow(element, "Anthropic, no key")), "the key not set", Ct);
+            await SettingsScroll.RevealAsync(app, static element => IsRow(element, "Anthropic, no key"), "the key not set", Ct);
 
-            (await app.ElementAsync(Row + ".add", Ct)).Invoke();
-            Type(await app.ElementAsync("secrets.provider.anthropic.value", Ct), "  " + Canary + " ");
-            (await app.ElementAsync("secrets.provider.anthropic.save", Ct)).Invoke();
+            (await SettingsScroll.RevealAsync(app, Row + ".add", Ct)).Invoke();
+            Type(await SettingsScroll.RevealAsync(app, "secrets.provider.anthropic.value", Ct), "  " + Canary + " ");
+            (await SettingsScroll.RevealAsync(app, "secrets.provider.anthropic.save", Ct)).Invoke();
 
             // A Host before the provider setup asks in the approval sheet (SI-11), whose fields name the key and its fingerprint, never the
             // key; since it, the owner typing the key into the owner's own window is the authorisation (provider.key.set).
@@ -46,16 +46,16 @@ public sealed class SecretsUiTests
 
             // A replacement never survives leaving Models. The saved key must still
             // be manageable when the independent provider and model reads finish again.
-            (await app.ElementAsync(Row + ".group.replace", Ct)).Invoke();
-            Type(await app.ElementAsync(Row + ".group.value", Ct), "discard-" + Canary);
+            (await SettingsScroll.RevealAsync(app, Row + ".group.replace", Ct)).Invoke();
+            Type(await SettingsScroll.RevealAsync(app, Row + ".group.value", Ct), "discard-" + Canary);
             (await app.ElementAsync("settings.section.general", Ct)).Invoke();
             await app.ElementAsync("settings.notifications", Ct);
             (await app.ElementAsync("settings.models", Ct)).Invoke();
-            await app.ElementAsync(Row + ".group.replace", Ct);
+            await SettingsScroll.RevealAsync(app, Row + ".group.replace", Ct);
             Assert.Null(Element.Find(app.Uia, app.Window, Row + ".group.value"));
             Assert.Equal(status.Fingerprint8, (await host.SecretStatusAsync("provider", "anthropic")).Fingerprint8);
 
-            (await app.ElementAsync(Row + ".group.remove", Ct)).Invoke();
+            (await SettingsScroll.RevealAsync(app, Row + ".group.remove", Ct)).Invoke();
             await ApproveIfAskedAsync(app, Canary, "Anthropic, no key");
             Assert.False((await host.SecretStatusAsync("provider", "anthropic")).Present);
         }
@@ -78,8 +78,8 @@ public sealed class SecretsUiTests
     /// </summary>
     private static async Task ApproveIfAskedAsync(DesktopApp app, string secret, string state)
     {
-        IReadOnlyList<Element> seen = await app.UntilAsync(visible => visible.Any(static element => element is { AutomationId: "approval.approve", Enabled: true }) || visible.Any(element => IsRow(element, state)), "the sheet or the row's new state", Ct);
-        if (seen.FirstOrDefault(static element => element is { AutomationId: "approval.approve", Enabled: true }) is not { } approve)
+        Element found = await SettingsScroll.RevealAsync(app, element => element is { AutomationId: "approval.approve", Enabled: true } || IsRow(element, state), "the sheet or the row's new state", Ct);
+        if (found is not { AutomationId: "approval.approve", Enabled: true } approve)
         {
             Assert.DoesNotContain(Texts(app), text => text.Contains(secret, StringComparison.Ordinal));
             return;
@@ -89,7 +89,7 @@ public sealed class SecretsUiTests
         Assert.DoesNotContain(Texts(app), text => text.Contains(secret, StringComparison.Ordinal));
         approve.Invoke();
         await app.Uia.UntilAsync(() => Element.Find(app.Uia, app.Window, "approval.deny") is null ? app.Window : null, TimeSpan.FromSeconds(30), "the sheet closed", Ct);
-        await app.UntilAsync(visible => visible.Any(element => IsRow(element, state)), state, Ct);
+        await SettingsScroll.RevealAsync(app, element => IsRow(element, state), state, Ct);
     }
 
     /// <summary>Whether <paramref name="element"/> is Anthropic's row, its name starting with <paramref name="start"/>.</summary>
