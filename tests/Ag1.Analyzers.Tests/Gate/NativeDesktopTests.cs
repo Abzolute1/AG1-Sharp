@@ -22,6 +22,12 @@ public sealed class NativeDesktopTests
         NativeDesktop native = NativeDesktop.Read(fixture.Root, Write(fixture), Commit);
         var context = new GateContext(fixture.Root, "P8", true, fixture.Process) { Desktop = native };
         Assert.Equal(2, native.Keyboard.Passed);
+        Assert.Equal(1, native.Screen.Passed);
+        TestStep security = Assert.IsType<TestStep>(Assert.Single(PhaseRegistry.CreateDefault().StepsFor("P8"),
+            static step => step.Title is "tests Ag1.Security.Windows.Tests"));
+        Assert.DoesNotContain("--filter-not-method", security.BuildCommand(fixture.NewContext("P8")).Display, StringComparison.Ordinal);
+        Assert.Contains("--filter-not-method " + NativeDesktop.PaintedControl, security.BuildCommand(context).Display, StringComparison.Ordinal);
+        Assert.DoesNotContain("--filter-not-class", security.BuildCommand(context).Display, StringComparison.Ordinal);
         TestStep suite = Assert.IsType<TestStep>(Assert.Single(PhaseRegistry.CreateDefault().StepsFor("P8"),
             static step => step.Title is "tests Ag1.Desktop.UiTests"));
         string here = suite.BuildCommand(fixture.NewContext("P8")).Display;
@@ -51,6 +57,10 @@ public sealed class NativeDesktopTests
     [InlineData("duplicate")]
     [InlineData("skipped")]
     [InlineData("missing-keyboard-case")]
+    [InlineData("wrong-screen")]
+    [InlineData("skipped-screen")]
+    [InlineData("duplicated-screen")]
+    [InlineData("changed-screen")]
     [InlineData("wrong-class")]
     [InlineData("over-budget")]
     [InlineData("wrong-median")]
@@ -63,6 +73,11 @@ public sealed class NativeDesktopTests
         if (fault is "changed")
         {
             fixture.Write("artifacts/native-desktop/keyboard.trx", "other");
+        }
+
+        if (fault is "changed-screen")
+        {
+            fixture.Write("artifacts/native-desktop/screen.trx", "other");
         }
 
         string revision = fault is "other-checkout" ? new string('a', 40) : Commit;
@@ -89,9 +104,16 @@ public sealed class NativeDesktopTests
             "missing-sample" => Second.Replace(";1630.0", string.Empty, StringComparison.Ordinal),
             _ => Second,
         };
+        string screen = fault switch
+        {
+            "wrong-screen" => Trx(4, false, NativeDesktop.PaintedControl + "_other"),
+            "skipped-screen" => Trx(4, true, NativeDesktop.PaintedControl),
+            "duplicated-screen" => Trx(4, false, NativeDesktop.PaintedControl, NativeDesktop.PaintedControl),
+            _ => Trx(4, false, NativeDesktop.PaintedControl),
+        };
         return string.Join('.', fault is "missing-run" ? "0" : "118", Commit,
             Save("keyboard.trx", fault is "missing-keyboard-case" ? Trx(1, false, Settings) : Trx(1, fault is "skipped", Settings, Tab)),
             Save("cold-start.trx", Trx(2, false, Cold)), Save("cold-start.txt", First),
-            Save("exam.trx", Trx(fault is "duplicate" ? 2 : 3, false, fault is "wrong-class" ? Tab : Cold)), Save("exam.txt", exam));
+            Save("exam.trx", Trx(fault is "duplicate" ? 2 : 3, false, fault is "wrong-class" ? Tab : Cold)), Save("exam.txt", exam), Save("screen.trx", screen));
     }
 }

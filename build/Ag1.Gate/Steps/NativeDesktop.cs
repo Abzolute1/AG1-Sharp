@@ -8,28 +8,35 @@ using System.Xml.Linq;
 namespace Ag1.Gate.Steps;
 
 /// <summary>
-/// The hosted Windows 11 runner emulates the x64 app. The same workflow runs keyboard input and both independent
-/// cold-start measurements on native x64. Import only the exact reports of that required job, before running any
+/// The hosted Windows 11 runner emulates the x64 app and keeps a system surface above test windows. The same workflow
+/// runs keyboard input, the painted-screen isolation control and both independent cold-start measurements on native
+/// x64. Import only the exact reports of that required job, before running any
 /// other steps. Regular developer gates always run the complete UI suite in place.
 /// </summary>
 internal sealed class NativeDesktop
 {
     public const string Project = "Ag1.Desktop.UiTests";
     public const string KeyboardClass = Project + ".Accessibility.KeyboardTests";
+    public const string SecurityProject = "Ag1.Security.Windows.Tests";
+    private const string ScreenClass = SecurityProject + ".Launcher.ScreenTests";
+    public const string PaintedControl = ScreenClass + ".A_contained_process_reads_nothing_of_the_painted_screen_that_the_user_reads";
     private const string Startup = PhaseRegistry.ColdStartClass + ".The_first_window_opens_within_1500_ms_at_the_median_of_five_launches";
     private const string Median = "desktop_cold_start_median_ms";
     private const string Samples = "desktop_cold_start_runs_ms";
     private readonly Measurement _startup;
     private readonly Measurement _exam;
 
-    private NativeDesktop(TestRunSummary keyboard, Measurement startup, Measurement exam)
+    private NativeDesktop(TestRunSummary keyboard, TestRunSummary screen, Measurement startup, Measurement exam)
     {
         Keyboard = keyboard;
+        Screen = screen;
         _startup = startup;
         _exam = exam;
     }
 
     public TestRunSummary Keyboard { get; }
+
+    public TestRunSummary Screen { get; }
 
     /// <summary>Only the temporary hosted P8 account can consume the required upstream job.</summary>
     public static NativeDesktop? ForGate(string root, string phase)
@@ -54,7 +61,7 @@ internal sealed class NativeDesktop
     internal static NativeDesktop Read(string root, string proof, string revision)
     {
         string[] parts = proof.Split('.');
-        if (parts.Length != 7 || !ulong.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out ulong run) || run == 0 ||
+        if (parts.Length != 8 || !ulong.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out ulong run) || run == 0 ||
             revision.Length != 40 || !revision.All(char.IsAsciiHexDigit) || !string.Equals(parts[1], revision, StringComparison.Ordinal))
         {
             throw new InvalidDataException("The native desktop job does not match this revision.");
@@ -82,7 +89,7 @@ internal sealed class NativeDesktop
         {
             using var content = new MemoryStream(Checked(name, index));
             XDocument xml = XDocument.Load(content);
-            TestRunSummary summary = TestStep.ReadCounters(Project, xml);
+            TestRunSummary summary = TestStep.ReadCounters(suite is ScreenClass ? SecurityProject : Project, xml);
             XElement[] cases = [.. xml.Descendants().Where(static element => element.Name.LocalName is "UnitTestResult")];
             string[] names = [.. cases.Select(static item => item.Attribute("testName")?.Value ?? string.Empty)];
             if (!Guid.TryParse(xml.Root?.Attribute("id")?.Value, out Guid id) || id == Guid.Empty || !runs.Add(id) ||
@@ -102,7 +109,13 @@ internal sealed class NativeDesktop
             KeyboardClass + ".Settings_opens_and_closes_from_the_keyboard_alone");
         Measurement startup = Measure(Results("cold-start.trx", 3, PhaseRegistry.ColdStartClass, Startup), Checked("cold-start.txt", 4));
         Measurement exam = Measure(Results("exam.trx", 5, PhaseRegistry.ColdStartClass, Startup), Checked("exam.txt", 6));
-        return new NativeDesktop(keyboard, startup, exam);
+        TestRunSummary screen = Results("screen.trx", 7, ScreenClass, PaintedControl);
+        if (screen.Total != 1)
+        {
+            throw new InvalidDataException("Expected one native screen isolation test.");
+        }
+
+        return new NativeDesktop(keyboard, screen, startup, exam);
     }
 
     /// <summary>Record G7 and EX-D4 independently, preserving the exit report's original G7 budget names.</summary>

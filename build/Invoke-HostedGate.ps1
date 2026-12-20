@@ -33,7 +33,7 @@ if (!$child) {
         $revision = git rev-parse HEAD
         $DesktopEvidence = $env:AG1_NATIVE_JOB
         if ($LASTEXITCODE -or $revision -cne $env:GITHUB_SHA -or
-            $DesktopEvidence -cnotmatch '^[0-9]+[.][a-f0-9]{40}([.][A-F0-9]{64}){5}$' -or
+            $DesktopEvidence -cnotmatch '^[0-9]+[.][a-f0-9]{40}([.][A-F0-9]{64}){6}$' -or
             !$DesktopEvidence.StartsWith("$env:GITHUB_RUN_ID.$revision.", [StringComparison]::Ordinal)) {
             throw 'Native x64 desktop results from this workflow run and commit are required.'
         }

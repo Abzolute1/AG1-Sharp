@@ -17,28 +17,33 @@ $env:RestoreLockedMode = 'true'
 $reports = (New-Item -ItemType Directory -Path 'artifacts/native-desktop').FullName
 $tests = 'tests/Ag1.Desktop.UiTests'
 $timing = 'artifacts/perf/P6-desktop.txt'
-foreach ($project in 'src/Ag1.Desktop', $tests) {
+$security = 'tests/Ag1.Security.Windows.Tests'
+foreach ($project in 'src/Ag1.Desktop', $tests, $security) {
     dotnet build $project -c Release --no-restore -v quiet -warnaserror
     if ($LASTEXITCODE) { throw "Native build failed for $project." }
 }
 
-function Test-DesktopClass([string]$Label, [string]$Class) {
+function Test-NativeCase([string]$Label, [string]$Class, [switch]$Screen) {
     $out = Join-Path (Get-Location).Path "artifacts/native-tests/$Label"
     "Testing $Class for $Label"
-    dotnet test --project $tests -c Release --no-build --report-trx --results-directory $out `
-        --timeout 8m --long-running 90 --no-ansi -- --filter-class "Ag1.Desktop.UiTests.$Class"
+    $project = if ($Screen) { $security } else { $tests }
+    $filter = if ($Screen) { '--filter-method' } else { '--filter-class' }
+    $selector = (Split-Path -Leaf $project) + '.' + $Class
+    dotnet test --project $project -c Release --no-build --report-trx --results-directory $out `
+        --timeout 8m --long-running 90 --no-ansi -- $filter $selector
     if ($LASTEXITCODE) { throw "Native $Label failed." }
     $files = @(Get-ChildItem -LiteralPath $out -File -Filter '*.trx')
     if ($files.Count -ne 1) { throw "Expected one TRX from $Label." }
     [IO.File]::Copy($files[0].FullName, (Join-Path $reports "$Label.trx"))
 }
 
-Test-DesktopClass 'keyboard' 'Accessibility.KeyboardTests'
+Test-NativeCase 'screen' 'Launcher.ScreenTests.A_contained_process_reads_nothing_of_the_painted_screen_that_the_user_reads' -Screen
+Test-NativeCase 'keyboard' 'Accessibility.KeyboardTests'
 # The acceptance exam measures again. Moving each sample ensures the next
 # evaluation cannot inherit a stale result from the first one.
 foreach ($label in 'cold-start', 'exam') {
     if (Test-Path -LiteralPath $timing) { throw 'Unexpected existing startup sample.' }
-    Test-DesktopClass $label 'Startup.ColdStartTests'
+    Test-NativeCase $label 'Startup.ColdStartTests'
     Get-Content -LiteralPath $timing
     Move-Item -LiteralPath $timing -Destination (Join-Path $reports "$label.txt")
 }

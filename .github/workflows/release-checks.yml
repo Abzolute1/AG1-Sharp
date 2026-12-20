@@ -14,6 +14,8 @@ permissions:
   actions: read
 
 jobs:
+  native-desktop:
+    uses: ./.github/workflows/native-desktop.yml
   check:
     name: Standard account / ${{ matrix.label }}
     strategy:
@@ -21,12 +23,9 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Contained
-            label: Observe command and SDK behavior on Windows 11
+          - phase: Gallery
+            label: Wait for the folders page to finish loading twice
             os: windows-11-arm
-          - phase: Contained
-            label: Compare command and SDK behavior on native x64
-            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

@@ -44,6 +44,8 @@ internal sealed class TestStep : GateStep
 
     private bool DesktopSuite => _project is NativeDesktop.Project && Id is "G5" && _resultsName is NativeDesktop.Project;
 
+    private bool SecuritySuite => _project is NativeDesktop.SecurityProject && Id is "G5" && _resultsName is NativeDesktop.SecurityProject;
+
     internal CommandSpec BuildCommand(GateContext context)
     {
         string results = context.Relative(Path.Combine(context.GateDirectory, "tests", _resultsName));
@@ -53,6 +55,12 @@ internal sealed class TestStep : GateStep
         if (DesktopSuite && context.Desktop is not null)
         {
             arguments = [.. arguments, "--filter-not-class", NativeDesktop.KeyboardClass];
+        }
+        else if (SecuritySuite && context.Desktop is not null)
+        {
+            // The native job has proved that the user could read this exact painted control before
+            // and after the sandbox probe. Keep every other station and desktop test on Windows 11.
+            arguments = [.. arguments, "--filter-not-method", NativeDesktop.PaintedControl];
         }
 
         // Keep a stuck suite from consuming the entire hosted job and losing every other test result.
@@ -106,6 +114,11 @@ internal sealed class TestStep : GateStep
         {
             context.TestRuns.Add(desktop.Keyboard);
             detail += $", {desktop.Keyboard.Passed} keyboard tests passed on native x64";
+        }
+        else if (SecuritySuite && context.Desktop is { } controls)
+        {
+            context.TestRuns.Add(controls.Screen);
+            detail += ", painted-screen isolation passed on native x64";
         }
 
         bool passed = run.ExitCode == 0 && summary.Total > 0 && summary.Failed == 0 && summary.Skipped == 0 && summary.Passed == summary.Total;
