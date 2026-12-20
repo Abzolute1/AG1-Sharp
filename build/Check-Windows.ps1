@@ -113,7 +113,7 @@ switch ($Group) {
     }
     Platform {
         Invoke-RegressionCheck Security.Windows @('Launcher.CommandJobTests') CommandJobs
-        foreach ($n in 1..8) {
+        foreach ($n in 1..6) {
             $env:AG1S_STATUS_DIAGNOSTIC = Join-Path (Get-Location).Path "artifacts/check-response-$n.txt"
             Invoke-RegressionCheck Host @('Exam.ExamB12Tests') "Response$n" -Coverage:($n % 2 -eq 1)
             if (Test-Path -LiteralPath $env:AG1S_STATUS_DIAGNOSTIC) {

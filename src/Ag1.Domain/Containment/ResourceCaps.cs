@@ -37,13 +37,6 @@ public sealed record ResourceCaps(long JobMemoryBytes, int ActiveProcesses)
     /// <inheritdoc cref="CommandsMemoryBytes"/>
     public static int CommandsProcesses(int activeProcesses) => activeProcesses - Math.Min(ToolHostReserveProcesses, activeProcesses / 4);
 
-    /// <summary>
-    /// Bound a burst of process starts and exits so that the Host can still answer and cancel work. Use 16
-    /// processes per logical processor with room for 64 on smaller machines, always subject to the tier and reserve.
-    /// </summary>
-    public static int CommandsProcesses(int activeProcesses, int processorCount) =>
-        (int)Math.Min(CommandsProcesses(activeProcesses), 16L * Math.Max(4, processorCount));
-
     /// <summary>Whether both limits are positive and no looser than <paramref name="ceiling"/>.</summary>
     public bool IsWithin(ResourceCaps ceiling) =>
         JobMemoryBytes > 0

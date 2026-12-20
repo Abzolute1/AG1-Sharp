@@ -17,6 +17,16 @@ namespace Ag1.Host.Pipes;
 internal sealed class ClientConnection : IAsyncDisposable
 {
     private const int MaxRequestsInFlight = 32;
+    internal static Action<int>? StatusPoint { get; set; }
+
+    private static void Observe(Envelope envelope, int point)
+    {
+        if (envelope.Method is UiMethods.HostStatus)
+        {
+            StatusPoint?.Invoke(point);
+        }
+    }
+
 
     /// <summary>The request being answered on this flow, and what is to run once its response is written.</summary>
     private static readonly AsyncLocal<StrongBox<Action?>?> Answering = new();
@@ -214,6 +224,7 @@ internal sealed class ClientConnection : IAsyncDisposable
 
             CancellationTokenSource owned = cancellation;
             cancellation = null;
+            Observe(request, 0);
             Task answering = Task.Run(() => AnswerAsync(request, owned));
             lock (_gate)
             {
@@ -253,7 +264,9 @@ internal sealed class ClientConnection : IAsyncDisposable
         {
             var after = new StrongBox<Action?>();
             Answering.Value = after;
+            Observe(request, 1);
             JsonElement body = await _router.DispatchAsync(this, request, cancellation.Token).ConfigureAwait(false);
+            Observe(request, 2);
             await TrySendAsync(new Envelope(EnvelopeKind.Response, request.Id, request.Method, body)).ConfigureAwait(false);
             after.Value?.Invoke();
         }

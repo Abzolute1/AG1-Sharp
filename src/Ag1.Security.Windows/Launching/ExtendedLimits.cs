@@ -23,10 +23,7 @@ internal sealed record ExtendedLimits(uint Flags, long JobMemoryBytes, int Activ
     /// close and die on an unhandled exception, and each limit the outer job has, less the tool host's reserve
     /// (audit 2026-12-02, C6). A limit the outer job does not have, the commands' job does not have either.
     /// </summary>
-    public static ExtendedLimits ForCommands(ExtendedLimits outer) => ForCommands(outer, Environment.ProcessorCount);
-
-    /// <inheritdoc cref="ForCommands(ExtendedLimits)"/>
-    internal static ExtendedLimits ForCommands(ExtendedLimits outer, int processorCount)
+    public static ExtendedLimits ForCommands(ExtendedLimits outer)
     {
         ArgumentNullException.ThrowIfNull(outer);
         bool memory = (outer.Flags & JobMemory) != 0 && outer.JobMemoryBytes > 0;
@@ -34,6 +31,6 @@ internal sealed record ExtendedLimits(uint Flags, long JobMemoryBytes, int Activ
         return new ExtendedLimits(
             KillOnJobClose | DieOnUnhandledException | (memory ? JobMemory : 0) | (processes ? ActiveProcess : 0),
             memory ? Domain.Containment.ResourceCaps.CommandsMemoryBytes(outer.JobMemoryBytes) : 0,
-            processes ? Domain.Containment.ResourceCaps.CommandsProcesses(outer.ActiveProcesses, processorCount) : 0);
+            processes ? Domain.Containment.ResourceCaps.CommandsProcesses(outer.ActiveProcesses) : 0);
     }
 }

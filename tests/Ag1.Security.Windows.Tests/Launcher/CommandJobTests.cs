@@ -31,31 +31,11 @@ public sealed class CommandJobTests
     {
         var outer = new ExtendedLimits(ExtendedLimits.KillOnJobClose | ExtendedLimits.JobMemory | ExtendedLimits.ActiveProcess | ExtendedLimits.DieOnUnhandledException, memory, processes);
 
-        ExtendedLimits commands = ExtendedLimits.ForCommands(outer, processorCount: 16);
+        ExtendedLimits commands = ExtendedLimits.ForCommands(outer);
 
         Assert.Equal(new ExtendedLimits(ExtendedLimits.KillOnJobClose | ExtendedLimits.DieOnUnhandledException | ExtendedLimits.JobMemory | ExtendedLimits.ActiveProcess, commandsMemory, commandsProcesses), commands);
         Assert.Equal(commandsMemory, ResourceCaps.CommandsMemoryBytes(memory));
         Assert.Equal(commandsProcesses, ResourceCaps.CommandsProcesses(processes));
-    }
-
-    [Theory]
-    [InlineData(256, 1, 64)]
-    [InlineData(256, 4, 64)]
-    [InlineData(256, 8, 128)]
-    [InlineData(256, 16, 248)]
-    [InlineData(256, int.MaxValue, 248)]
-    [InlineData(64, 2, 56)]
-    [InlineData(16, 4, 12)]
-    [InlineData(1, 1, 1)]
-    public void A_smaller_process_budget_preserves_every_tighter_job_limit(int outerCount, int processors, int expected)
-    {
-        var outer = new ExtendedLimits(ExtendedLimits.ActiveProcess | ExtendedLimits.JobMemory, 4 * Gibibyte, outerCount);
-        ExtendedLimits commands = ExtendedLimits.ForCommands(outer, processors);
-
-        Assert.Equal(expected, commands.ActiveProcesses);
-        Assert.Equal(expected, ResourceCaps.CommandsProcesses(outerCount, processors));
-        Assert.Equal(ResourceCaps.CommandsMemoryBytes(outer.JobMemoryBytes), commands.JobMemoryBytes);
-        Assert.Equal(ResourceCaps.CommandsProcesses(outerCount, Environment.ProcessorCount), ExtendedLimits.ForCommands(outer).ActiveProcesses);
     }
 
     [Fact]
