@@ -47,13 +47,16 @@ internal sealed partial class SessionPanelView : UserControl
             ShowOpen();
             if (_memory.ChangesOpen)
             {
-                // At short heights Review can be the last visible control. Reveal the heading and
-                // the start of its list without jumping to the bottom of a long change set.
-                ChangesSection.StartBringIntoView(new BringIntoViewOptions
+                // The old extent ends at Review on a short panel. Measure the expanded rows before
+                // scrolling, and keep the heading in view even when the list exceeds the viewport.
+                PanelScroll.UpdateLayout();
+                double top = ChangesSection.TransformToVisual(PanelScroll).TransformPoint(default).Y;
+                double height = Math.Min(ChangesSection.ActualHeight, PanelScroll.ViewportHeight);
+                double delta = top < 0 ? top : Math.Max(0, top + height - PanelScroll.ViewportHeight);
+                if (Math.Abs(delta) > 0.5)
                 {
-                    TargetRect = new Windows.Foundation.Rect(0, 0, 1, 152),
-                    AnimationDesired = Motion.Enabled,
-                });
+                    _ = PanelScroll.ChangeView(null, PanelScroll.VerticalOffset + delta, null, disableAnimation: !Motion.Enabled);
+                }
             }
         };
         OutputsMore.Click += (_, _) => context.Shell.TaskPane?.Outputs.ToggleMore();
