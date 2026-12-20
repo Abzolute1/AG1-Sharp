@@ -21,9 +21,12 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Interaction
-            label: Transcript navigation and Settings at four scales
+          - phase: Platform
+            label: Measure command priority and Host response on ARM
             os: windows-11-arm
+          - phase: Platform
+            label: Measure command priority and Host response on x64
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

@@ -68,6 +68,10 @@ public sealed class CommandJobTests
         {
             await ReadPidAsync(plain);
             await ReadPidAsync(own);
+            using var direct = System.Diagnostics.Process.GetProcessById(plain.ProcessId);
+            using var grouped = System.Diagnostics.Process.GetProcessById(own.ProcessId);
+            Assert.Equal(System.Diagnostics.ProcessPriorityClass.BelowNormal, direct.PriorityClass);
+            Assert.Equal(System.Diagnostics.ProcessPriorityClass.BelowNormal, grouped.PriorityClass);
 
             Assert.True(InJob(plain.ProcessId, CommandJob.Shared), "the command is not in the commands' job");
             Assert.True(InJob(own.ProcessId, CommandJob.Shared), "the command of its own job is not in the commands' job");

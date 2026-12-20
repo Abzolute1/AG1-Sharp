@@ -121,7 +121,8 @@ public sealed partial class ExamB12Tests
                 int at = (int)Math.Min(item.Head, events.Count);
                 int calls = events.Take(at).Count(static evt => evt is OpProposed);
                 int done = events.Take(at).Count(static evt => evt is OpSucceeded or OpFailed);
-                lines.Add(string.Create(CultureInfo.InvariantCulture, $"Timings head={item.Head} started={calls} ended={done} delay={item.Delay} gc={item.Pause} workers={item.Workers} pending={item.Pending}"));
+                int command = events.Take(at).OfType<OpProposed>().Count(static evt => evt.Kind is "shell");
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"Timings head={item.Head} started={calls} ended={done} shell={command} delay={item.Delay} gc={item.Pause} workers={item.Workers} pending={item.Pending}"));
             }
 
             await File.WriteAllLinesAsync(output, lines, Ct);

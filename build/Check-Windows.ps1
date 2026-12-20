@@ -112,9 +112,10 @@ switch ($Group) {
         Invoke-RegressionCheck Desktop.Ui @('Shell.InstalledFirstMessageTests') first-message
     }
     Platform {
-        foreach ($n in 1..5) {
+        Invoke-RegressionCheck Security.Windows @('Launcher.CommandJobTests') CommandJobs
+        foreach ($n in 1..6) {
             $env:AG1S_STATUS_DIAGNOSTIC = Join-Path (Get-Location).Path "artifacts/check-response-$n.txt"
-            Invoke-RegressionCheck Host @('Exam.ExamB12Tests') "Response$n" -Coverage:($n -le 2)
+            Invoke-RegressionCheck Host @('Exam.ExamB12Tests') "Response$n" -Coverage:($n % 2 -eq 1)
             if (Test-Path -LiteralPath $env:AG1S_STATUS_DIAGNOSTIC) {
                 foreach ($line in Get-Content -LiteralPath $env:AG1S_STATUS_DIAGNOSTIC) {
                     if ($line -match '^Timings [a-zA-Z0-9 .,=/-]+$') { Write-TestExcerpt $line } else { throw 'Unexpected numeric diagnostic' }
