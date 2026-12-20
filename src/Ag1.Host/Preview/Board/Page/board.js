@@ -214,12 +214,14 @@
    * whole at its left; only when it cannot does the label move left, no further than it must to stay in the pane.
    */
   function anchor(f, sx, sy, width) {
-    f.label.style.maxWidth = Math.max(160, width - 8) + 'px';
+    // Measure the actions before capping the selected label. Its padding belongs inside the pane.
+    f.label.style.maxWidth = '';
     const start = Math.max(4, Math.round(sx));
     const room = width - 4 - start;
     f.label.classList.remove('shed', 'folded');
     if (f.label.offsetWidth > room) f.label.classList.add('shed');
     if (f.label.offsetWidth > room) f.label.classList.add('folded');
+    f.label.style.maxWidth = Math.max(0, width - 8) + 'px';
     const need = f.label.offsetWidth;
     f.labelLeft = need <= room ? start : Math.max(4, width - 4 - need);
     f.labelTop = Math.round(sy - LABEL);
@@ -228,8 +230,10 @@
     // Only the first still layout after a selection may pan: a later Fit or zoom by the owner is left as they made it.
     if (!f.panned && !gesture && !animation) {
       f.panned = true;
-      const shift = need - room;
-      if (shift > 0 && sx - shift >= 4) requestAnimationFrame(() => go({ z: view.z, x: view.x - shift, y: view.y }, true));
+      const shift = sx - f.labelLeft;
+      if (shift > 0.5) requestAnimationFrame(() => {
+        if (selected === f && !gesture && !animation) go({ z: view.z, x: view.x - shift, y: view.y }, true);
+      });
     }
   }
 
@@ -311,7 +315,11 @@
     const open = button('act open', 'Open', 'Open ' + f.file + ' at full size');
     tryIt.addEventListener('click', (e) => { e.stopPropagation(); pick(f); use(f); });
     open.addEventListener('click', (e) => { e.stopPropagation(); pick(f); post({ type: 'open', file: f.file }); });
-    f.name.addEventListener('click', () => pick(f));
+    f.name.addEventListener('click', () => {
+      // Clicking the same frame again after Fit is a fresh request to see its actions.
+      if (selected === f) { f.panned = false; overlayDirty = true; schedule(); }
+      pick(f);
+    });
     f.name.addEventListener('focus', () => select(f));
     // A mockup's versions (2026-12-10): the label steps back and forth between them, and every version stays reachable.
     f.back = button('act step back', '‹', 'Version before, of ' + shownName(f.file));
@@ -339,7 +347,12 @@
       // The owner's answer to a mockup (2026-12-10), naming the version its frame shows: Approve sends it, Ask for changes names it in
       // the message box. Approve, the point of the board, comes first and stands out; Try, Open and Save are quieter.
       const approve = button('act approve', 'Approve', 'Approve ' + shownName(f.file));
-      const ask = button('act ask', 'Ask for changes', 'Ask for changes to ' + shownName(f.file));
+      const ask = button('act ask', 'Ask', 'Ask for changes to ' + shownName(f.file));
+      const rest = document.createElement('span');
+      rest.className = 'askWords';
+      rest.textContent = ' for changes';
+      ask.append(rest);
+      ask.title = 'Ask for changes';
       approve.addEventListener('click', (e) => { e.stopPropagation(); select(f); post({ type: 'approve', file: f.file, version: viewing(f) }); });
       ask.addEventListener('click', (e) => { e.stopPropagation(); select(f); post({ type: 'ask', file: f.file, version: viewing(f) }); });
       // Save keeps the version shown, as a page or a picture, where the owner chooses in the desktop's save dialog.

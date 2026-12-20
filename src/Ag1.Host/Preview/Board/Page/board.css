@@ -137,6 +137,7 @@ body {
 /* The selected frame's label shows all its actions (a mockup's has versions, Approve and Ask for changes besides Try and Open): wider
    than a small frame, it lies over its neighbours' labels rather than hiding its own actions (2026-12-10). */
 .label.selected {
+  box-sizing: border-box;
   width: max-content !important;
   min-width: 0;
   padding-right: 6px;
@@ -195,6 +196,20 @@ body {
 .label.folded .act.try, .label.folded .act.open, .label.folded .act.keep { display: none; }
 .label:not(.folded) .act.more { display: none; }
 .label .act.more[aria-expanded="true"] { color: var(--fg); }
+
+/* Keep the approval, version controls and overflow menu reachable in the narrow side pane. */
+.label.folded .name, .label.folded .mark { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 340px) {
+  .label.selected.folded { gap: 4px; padding-right: 2px; }
+  .label.folded .sep { display: none; }
+}
+@media (max-width: 280px) {
+  .label.folded .askWords { display: none; }
+}
+@media (max-width: 210px) {
+  .label.selected.folded { gap: 2px; }
+  .label.folded .act { padding: 0 1px; }
+}
 
 .menu {
   position: absolute;
