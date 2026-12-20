@@ -13,7 +13,7 @@ namespace Ag1.Testing.Providers;
 /// </summary>
 public sealed class FixtureServer : IAsyncDisposable
 {
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _gate = new();
     private readonly List<FixtureRequest> _requests = [];
@@ -22,8 +22,13 @@ public sealed class FixtureServer : IAsyncDisposable
     private FixtureAnswer _last = FixtureAnswer.Text(200, "ok");
     private Func<FixtureRequest, FixtureAnswer>? _responder;
 
-    public FixtureServer()
+    public FixtureServer() : this(0)
     {
+    }
+
+    public FixtureServer(int port)
+    {
+        _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
         _serving = ServeAsync();
     }
