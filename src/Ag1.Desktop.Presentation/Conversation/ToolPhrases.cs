@@ -28,7 +28,7 @@ public static class ToolPhrases
         ["task"] = ("Delegating", "Delegated"),
         ["submit_plan"] = ("Submitting a plan", "Submitted a plan"),
         ["submit_summary"] = ("Summarising", "Summarised"),
-        ["complete"] = ("Completing the goal", "Completed the goal"),
+        ["complete"] = ("Reporting the result", "Reported the result"),
         ["detect"] = ("Detecting the project's checks", "Detected the project's checks"),
         ["digest"] = ("Hashing", "Hashed"),
         ["identity"] = ("Checking the identity of", "Checked the identity of"),

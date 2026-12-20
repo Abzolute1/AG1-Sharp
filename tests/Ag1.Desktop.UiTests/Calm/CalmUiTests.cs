@@ -172,6 +172,8 @@ public sealed class CalmUiTests
         frame.Save(prefix + ".png");
         string position = string.Create(CultureInfo.InvariantCulture, $"vertical {scroll.CurrentVerticalScrollPercent:F3} height {scroll.CurrentVerticalViewSize:F3}\n");
         await File.WriteAllTextAsync(prefix + ".txt", position, Ct);
+        Assert.InRange(scroll.CurrentVerticalScrollPercent, 99.9, 100);
+        Assert.Null(Element.Find(app.Uia, app.Window, "conversation.jump"));
         scroll.SetScrollPercent(-1, 30);
         try
         {

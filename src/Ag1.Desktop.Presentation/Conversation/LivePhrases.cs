@@ -156,7 +156,7 @@ internal static class LivePhrases
         ToolKinds.Memory => "Checking memory",
         ToolKinds.Episode => "Noting the work so far",
         ToolKinds.Plan => "Submitting the plan",
-        ToolKinds.Goal => "Finishing the goal",
+        ToolKinds.Goal => "Reporting the result",
         ToolKinds.Summary => "Summarising the conversation",
         ToolKinds.Repo => "Reading the repository",
         ToolKinds.ConnectedSearch => "Searching the connected tools",
