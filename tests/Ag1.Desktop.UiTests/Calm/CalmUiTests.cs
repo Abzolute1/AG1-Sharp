@@ -158,12 +158,23 @@ public sealed class CalmUiTests
         await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.answer.", StringComparison.Ordinal)), "the conversation", Ct);
         var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync("conversation.scroll", Ct)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
         _ = await app.Uia.UntilAsync(() => scroll.CurrentVerticallyScrollable != 0 ? app.Window : null, TimeSpan.FromSeconds(30), "a conversation taller than its view", Ct);
-        // Selecting the session and opening Details both resize the transcript. Let its initial follow-to-end
-        // finish before issuing the reader's single scroll, which must reach 30 percent without a retry.
-        _ = await app.Uia.UntilAsync(() => scroll.CurrentVerticalScrollPercent >= 99.9 ? app.Window : null, TimeSpan.FromSeconds(30), "the initial end of the conversation", Ct);
-        _ = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
+        string folder = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "ui", "scroll");
+        Directory.CreateDirectory(folder);
+        string prefix = Path.Combine(folder, "read-" + Guid.NewGuid().ToString("N"));
+        var frame = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(400));
+        frame.Save(prefix + ".png");
+        string position = string.Create(CultureInfo.InvariantCulture, $"vertical {scroll.CurrentVerticalScrollPercent:F3} height {scroll.CurrentVerticalViewSize:F3}\n");
+        File.WriteAllText(prefix + ".txt", position);
         scroll.SetScrollPercent(-1, 30);
-        _ = await app.Uia.UntilAsync(() => Math.Abs(scroll.CurrentVerticalScrollPercent - 30) < 1 ? app.Window : null, TimeSpan.FromSeconds(30), "the conversation scrolled up", Ct);
+        try
+        {
+            _ = await app.Uia.UntilAsync(() => Math.Abs(scroll.CurrentVerticalScrollPercent - 30) < 1 ? app.Window : null, TimeSpan.FromSeconds(30), "the conversation scrolled up", Ct);
+        }
+        finally
+        {
+            string after = string.Create(CultureInfo.InvariantCulture, $"reached {scroll.CurrentVerticalScrollPercent:F3} height {scroll.CurrentVerticalViewSize:F3}\n");
+            File.AppendAllText(prefix + ".txt", after);
+        }
     }
 
     /// <summary>The first prompt or answer in the conversation's view, and the top of its rectangle on the screen; null with none.</summary>

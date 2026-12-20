@@ -72,6 +72,30 @@ public sealed class ChildCommandTests
     }
 
     [Fact]
+    public async Task A_requested_input_file_must_be_read_and_cannot_silently_become_empty()
+    {
+        string directory = TestManifest.CreateFolder("ag1s-child-");
+        try
+        {
+            string file = Path.Combine(directory, "stdin.txt");
+            await File.WriteAllTextAsync(file, "payload\r\n", Ct);
+            string line = "\"" + Cmd + "\" /d /s /c \"findstr payload\"";
+            using (ChildCommand command = ChildCommand.Start(Cmd, line, directory, variables: null, file))
+            {
+                Assert.Equal("payload", (await ReadAllAsync(command)).Trim());
+                await command.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            }
+
+            Assert.Throws<UnauthorizedAccessException>(() => ChildCommand.Start(Cmd, line, directory, variables: null, directory));
+            Assert.Throws<FileNotFoundException>(() => ChildCommand.Start(Cmd, line, directory, variables: null, Path.Combine(directory, "absent")));
+        }
+        finally
+        {
+            TestManifest.DeleteFolder(directory);
+        }
+    }
+
+    [Fact]
     public async Task The_standard_handles_of_a_command_are_an_empty_input_and_one_pipe()
     {
         using ChildCommand command = ChildCommand.Start(ProbeToolchain.ProbePath, "\"" + ProbeToolchain.ProbePath + "\" handles", Path.GetTempPath());

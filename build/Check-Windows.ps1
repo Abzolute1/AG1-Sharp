@@ -104,6 +104,7 @@ switch ($Group) {
         Invoke-RegressionCheck Host @() host -Coverage
     }
     Contained {
+        Invoke-RegressionCheck Security.Windows @('Launcher.ChildCommandTests') inputs
         Invoke-RegressionCheck ToolHost @() toolhost -Coverage
     }
     Desktop {

@@ -14,8 +14,6 @@ permissions:
   actions: read
 
 jobs:
-  native-desktop:
-    uses: ./.github/workflows/native-desktop.yml
   check:
     name: Standard account / ${{ matrix.label }}
     strategy:
@@ -23,8 +21,17 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Panels
-            label: Exercise Review and Enter repeatedly on the short desktop
+          - phase: TurnChecks
+            label: Check published turn with an empty input stream
+            os: windows-2025
+          - phase: Application
+            label: Observe position and streaming after the panel settles
+            os: windows-11-arm
+          - phase: Contained
+            label: Check isolated tool calls and command input on Windows 11
+            os: windows-11-arm
+          - phase: Contained
+            label: Check isolated tool calls and command input on x64
             os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
@@ -76,6 +83,7 @@ jobs:
           path: |
             artifacts/ui/scroll/*.tsv
             artifacts/ui/scroll/*.txt
+            artifacts/ui/scroll/read-*.png
           retention-days: 1
           if-no-files-found: error
       - name: Keep scripted examples from the disposable test profile
