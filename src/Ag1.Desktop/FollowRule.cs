@@ -40,6 +40,7 @@ internal sealed class FollowRule
                 Apply();
             }
         };
+        scroll.AnchorRequested += KeepReaderPosition;
         scroll.ViewChanging += (_, args) =>
         {
             if (_state.Moving(args.FinalView.VerticalOffset, _scroll.ScrollableHeight, Hand(), ContentChanged()))
@@ -139,6 +140,28 @@ internal sealed class FollowRule
 
     /// <summary>The bottom anchors the view of a reader who follows, the top that of one who reads.</summary>
     private void Anchor() => _scroll.VerticalAnchorRatio = _state.IsFollowing ? 1 : 0;
+
+    // A tall, still growing answer can start well above the viewport. The next block's top may
+    // then be closer to the viewport edge. Anchoring that block would move the reader by one
+    // line every time another line is appended to the answer they are reading.
+    private void KeepReaderPosition(ScrollViewer scroll, AnchorRequestedEventArgs args)
+    {
+        if (_state.IsFollowing || scroll.Content is not UIElement content)
+        {
+            return;
+        }
+
+        double offset = scroll.VerticalOffset;
+        foreach (UIElement candidate in args.AnchorCandidates)
+        {
+            double top = candidate.TransformToVisual(content).TransformPoint(default).Y - offset;
+            if (top <= 0 && top + candidate.ActualSize.Y > 0)
+            {
+                args.Anchor = candidate;
+                return;
+            }
+        }
+    }
 
     private void Show()
     {

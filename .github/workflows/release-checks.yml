@@ -21,12 +21,18 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Contained
-            label: Check offline restore and isolate npm startup
+          - phase: TurnChecks
+            label: Check selected file handle failure and retry on Windows 11
             os: windows-11-arm
-          - phase: Gallery
-            label: Recheck board layout after selection settles
+          - phase: TurnChecks
+            label: Check selected file handle failure on native x64
+            os: windows-2025
+          - phase: Application
+            label: Recheck reader position and model settings
             os: windows-11-arm
+          - phase: Panels
+            label: Measure native x64 approval and conversation keyboard focus
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

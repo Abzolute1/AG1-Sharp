@@ -32,7 +32,9 @@ internal static class ToolHostEntry
 
         try
         {
+            await Console.Error.WriteLineAsync("ci-tools").ConfigureAwait(false);
             ToolHostConfig config = ToolHostConfig.FromArgument(args[1]);
+            await Console.Error.WriteLineAsync("ci-config").ConfigureAwait(false);
             if (config.Contained && config.Tier != Domain.Containment.ContainmentTier.HostControl)
             {
                 // Before any command starts: Node's piped children would hang in this container (2026-12-10). A tool host with the
@@ -40,20 +42,24 @@ internal static class ToolHostEntry
                 Tools.NodeSandbox.InstallForCommands();
             }
 
+            await Console.Error.WriteLineAsync("ci-sandbox").ConfigureAwait(false);
             var random = new CryptoRandomSource();
             using WorkspaceHandle workspace = WorkspaceHandle.Open(config.ToGrant(), random);
+            await Console.Error.WriteLineAsync("ci-workspace").ConfigureAwait(false);
             var runner = new ToolRunner(workspace, config, TimeProvider.System, tools);
+            await Console.Error.WriteLineAsync("ci-runner").ConfigureAwait(false);
             using var server = new ToolHostServer(Console.OpenStandardInput(), Console.OpenStandardOutput(), runner, random, TimeProvider.System, BuildId());
+            await Console.Error.WriteLineAsync("ci-serve").ConfigureAwait(false);
             return await server.RunAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (FrameProtocolException malformed)
         {
-            await Console.Error.WriteLineAsync(malformed.Message).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync("ci-malformed " + malformed.Message).ConfigureAwait(false);
             return ExitUsage;
         }
         catch (WorkspacePathException refused)
         {
-            await Console.Error.WriteLineAsync(refused.Message).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync("ci-refused " + refused.Message).ConfigureAwait(false);
             return ExitWorkspace;
         }
     }

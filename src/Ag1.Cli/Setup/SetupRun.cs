@@ -196,10 +196,13 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
             }
         }
 
+        terminal.Write("ci-shortcut\n");
         bool shortcut = Delete(_layout.ShortcutPath);
         bool path = RemoveFromPath(install);
         bool entry = machine.DeleteUninstallEntry();
-        int files = DeleteInstallation(install);
+        terminal.Write("ci-delete\n");
+        int files = await DeleteInstallationAsync(install).ConfigureAwait(false);
+        terminal.Write("ci-data\n");
         terminal.Write($"Uninstalled {SetupLayout.DisplayName}: {files} program files{(shortcut ? ", the Start-menu shortcut" : string.Empty)}{(path ? ", the PATH entry" : string.Empty)}{(entry ? ", the uninstall entry" : string.Empty)}.\n");
         if (Directory.Exists(_layout.DataDirectory))
         {
@@ -373,7 +376,7 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
         return true;
     }
 
-    private int DeleteInstallation(string install)
+    private async Task<int> DeleteInstallationAsync(string install)
     {
         if (!Directory.Exists(install))
         {
@@ -391,17 +394,49 @@ internal sealed class SetupRun(ISetupMachine machine, ISetupOutput terminal, str
                 continue;
             }
 
-            File.Delete(file);
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Delete(file);
+                    if (attempt > 0)
+                    {
+                        terminal.Write("ci-released\n");
+                    }
+
+                    break;
+                }
+                catch (Exception failure) when (attempt < RenamePauses.Length && IsPassing(failure))
+                {
+                    terminal.Write("ci-filelocked " + (Path.GetExtension(file) switch
+                    {
+                        ".exe" => "ci-executable",
+                        ".dll" => "ci-library",
+                        _ => "ci-manifest",
+                    }) + "\n");
+                    await _files.PauseAsync(RenamePauses[attempt]).ConfigureAwait(false);
+                }
+            }
+
             deleted++;
         }
 
         foreach (string directory in Directory.EnumerateDirectories(install, "*", SearchOption.AllDirectories).OrderByDescending(static directory => directory.Length).ToList())
         {
-            Directory.Delete(directory);
+            try
+            {
+                Directory.Delete(directory);
+            }
+            catch (Exception failure) when (IsPassing(failure))
+            {
+                terminal.Write("ci-directorylocked\n");
+                throw;
+            }
         }
 
         if (self)
         {
+            terminal.Write("ci-selfdelete\n");
             machine.DeleteWhenExited(running, install);
             return deleted + 1;
         }

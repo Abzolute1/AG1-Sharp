@@ -148,7 +148,8 @@ public sealed class CalmUiTests
             try
             {
                 Element element = Element.Cached(all.GetElement(index));
-                if (element.AutomationId.StartsWith("conversation.live.", StringComparison.Ordinal) && char.IsDigit(element.AutomationId[^1]))
+                if (string.Equals(element.AutomationId, "conversation.live", StringComparison.Ordinal)
+                    || (element.AutomationId.StartsWith("conversation.live.", StringComparison.Ordinal) && char.IsDigit(element.AutomationId[^1])))
                 {
                     _ = live.Append(element.Name);
                 }
