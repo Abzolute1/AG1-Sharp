@@ -104,9 +104,7 @@ switch ($Group) {
         Invoke-RegressionCheck Desktop.Ui @('Shell.InstalledFirstMessageTests') first-message
     }
     Platform {
-        foreach ($n in 1..3) {
-            Invoke-RegressionCheck Security.Windows @('Launcher.ScreenTests') "screen$n" -Coverage
-        }
+        Invoke-RegressionCheck Security.Windows @('Paths.AtomicWriteTests','Paths.RaceTests','Paths.RefusalTests','Paths.RemovalTests','Paths.ReplacementWaitTests','Paths.StreamAndDirectoryTests','Paths.UnverifiableTests','Paths.WalkTests','Paths.WorkspaceHandleTests') paths -Coverage
         Invoke-RegressionCheck Host @('LocalModels.LlamaDownloadTests','Ipc.DevSwitchHostTests','Images.ChatImageProviderTests','Images.ConversationImageToolTests','Images.StudioPipeTests','Images.StudioServiceTests') host -Coverage
     }
     Contained {

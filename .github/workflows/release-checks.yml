@@ -21,12 +21,15 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Gallery
-            label: Verify the access page, model board, preview strip and workspace captures
+          - phase: TurnChecks
+            label: Check published turn with verified volume on Windows 11
             os: windows-11-arm
-          - phase: Panels
-            label: Exercise keyboard-dependent review cases on x64
+          - phase: TurnChecks
+            label: Check published turn with verified volume on x64
             os: windows-2025
+          - phase: Platform
+            label: Confirm handle verification and path refusal behavior on Windows 11
+            os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

@@ -33,15 +33,15 @@ public sealed class WorkspaceHandle : IDisposable
     private readonly ComponentResolver _resolver;
     private readonly IRandomSource _random;
 
-    private WorkspaceHandle(SafeFileHandle root, string rootPath, IRandomSource random)
+    private WorkspaceHandle(SafeFileHandle root, WorkspaceGrant grant, IRandomSource random)
     {
         _root = root;
-        _resolver = new ComponentResolver(root);
-        RootPath = rootPath;
+        _resolver = new ComponentResolver(root, grant);
+        RootPath = _resolver.FinalPath(root);
         _random = random;
     }
 
-    /// <summary>The final path the root had when it was opened, for messages. Never used to open anything.</summary>
+    /// <summary>The verified root path used for messages and as the working directory for child commands.</summary>
     public string RootPath { get; }
 
     /// <summary>Opens the root of a granted workspace and proves it is the directory that was granted (PA-1).</summary>
@@ -57,7 +57,7 @@ public sealed class WorkspaceHandle : IDisposable
                 throw new WorkspacePathException(ErrorCodes.WorkspaceIdentityMismatch, $"'{grant.RootPath}' is not the directory that was granted as workspace {grant.WorkspaceId}.");
             }
 
-            return new WorkspaceHandle(root, NtFile.FinalPath(root), random);
+            return new WorkspaceHandle(root, grant, random);
         }
         catch
         {
@@ -113,7 +113,7 @@ public sealed class WorkspaceHandle : IDisposable
         WorkspacePath parsed = WorkspacePath.Parse(path);
         using SafeFileHandle parent = _resolver.OpenParent(parsed, create: false);
         using SafeFileHandle directory = _resolver.OpenComponent(parent, parsed, parsed.Components.Count - 1, ComponentResolver.DirectoryAccess, ComponentResolver.ShareAll, directory: true);
-        return NtFile.FinalPath(directory);
+        return _resolver.FinalPath(directory);
     }
 
     /// <summary>The digest of a file's content, or null when the file does not exist.</summary>
