@@ -164,6 +164,14 @@ public sealed class GateChecksTests
         Assert.Contains("./build/Invoke-HostedGate.ps1 -Release", installer, StringComparison.Ordinal);
         Assert.Contains("AG1Sharp-Setup.exe", installer, StringComparison.Ordinal);
         Assert.Contains("SHA256SUMS.txt", installer, StringComparison.Ordinal);
+        int attest = installer.IndexOf("uses: actions/attest-build-provenance@", StringComparison.Ordinal);
+        int verify = installer.IndexOf("gh attestation verify ", StringComparison.Ordinal);
+        int publish = installer.IndexOf("gh release create ", StringComparison.Ordinal);
+        Assert.True(attest > 0 && attest < verify && verify < publish);
+        Assert.Contains("steps.provenance.outputs.bundle-path", installer[attest..verify], StringComparison.Ordinal);
+        Assert.Contains("$archive, 'AG1Sharp-Setup.exe', 'SHA256SUMS.txt', 'bom.json'", installer[attest..verify], StringComparison.Ordinal);
+        Assert.Contains("--signer-workflow $workflow --source-ref $env:GITHUB_REF --source-digest $env:GITHUB_SHA --deny-self-hosted-runners", installer[verify..publish], StringComparison.Ordinal);
+        Assert.Contains("if ($LASTEXITCODE) { throw", installer[verify..publish], StringComparison.Ordinal);
         Assert.Contains(GuidedFuzzStep.DriverSha256, File.ReadAllText(Path.Combine(RepositoryRoot.Path, "build", "Get-ReleaseTestDriver.ps1")), StringComparison.Ordinal);
     }
 

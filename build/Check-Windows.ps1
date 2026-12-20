@@ -103,8 +103,8 @@ switch ($Group) {
         $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         $installer = Get-Item -LiteralPath 'artifacts/candidate/AG1Sharp-Setup.exe'
-        if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine '3c8525c7ff2d3db3a96e73a14af3ad2762bc7c9f4b51d2db6a48dd7921d8edc1' -or
-            $installer.VersionInfo.ProductVersion -cne '0.1.1+4ccdcdc4971fcc875302c55e082ed3eaa06a0750') { throw 'Unexpected candidate installer.' }
+        if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine '7d407dc9c41c60e70334e1acae7d7d809ede20d4b88dd9434b1f20fd2ca67a88' -or
+            $installer.VersionInfo.ProductVersion -cne '0.1.1+508409425390061e25759a15326da29cf5345d91') { throw 'Unexpected candidate installer.' }
         if ((Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AG1Sharp') -or
             (Get-Process -Name 'ag1s-host','ag1s-desktop','ag1s-setup' -ErrorAction SilentlyContinue)) { throw 'An empty test VM is required.' }
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
@@ -112,16 +112,7 @@ switch ($Group) {
         Invoke-RegressionCheck Desktop.Ui @('Shell.InstalledFirstMessageTests') first-message
     }
     Platform {
-        Invoke-RegressionCheck Security.Windows @('Launcher.CommandJobTests') CommandJobs
-        foreach ($n in 1..8) {
-            $env:AG1S_STATUS_DIAGNOSTIC = Join-Path (Get-Location).Path "artifacts/check-response-$n.txt"
-            Invoke-RegressionCheck Host @('Exam.ExamB12Tests') "Response$n" -Coverage:($n % 2 -eq 1)
-            if (Test-Path -LiteralPath $env:AG1S_STATUS_DIAGNOSTIC) {
-                foreach ($line in Get-Content -LiteralPath $env:AG1S_STATUS_DIAGNOSTIC) {
-                    if ($line -match '^Timings [a-zA-Z0-9 .,=/-]+$') { Write-TestExcerpt $line } else { throw 'Unexpected numeric diagnostic' }
-                }
-            }
-        }
+        Invoke-RegressionCheck Host @() host -Coverage
     }
     Contained {
         Invoke-RegressionCheck Security.Windows @('Launcher.ChildCommandTests') inputs
@@ -154,7 +145,7 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
             'Motion' { @('Conversation.TranscriptScrollTests') }
-            'Interaction' { @('@Conversation.ConversationUiTests.Earlier_turns_are_read_on_request') }
+            'Interaction' { @('Conversation.ImageEditorUiTests','Conversation.ThinkingFoldUiTests','Shell.StartUiTests') }
             'Application' { @('Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
             'Panels' { @('Calm.CalmUiTests','@Evidence.PolishAuditTests.The_shell_at_every_size') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
@@ -165,10 +156,11 @@ switch ($Group) {
             Invoke-RegressionCheck Desktop.Ui @($class) $label
         }
         if ($Group -eq 'Interaction') {
-            foreach ($round in 1..4) {
-                Invoke-RegressionCheck Desktop.Ui @('@Conversation.ConversationUiTests.Earlier_turns_are_read_on_request') "ScrollEarlier$round"
+            $pair = @('@Conversation.ThinkingFoldUiTests.The_title_menu_can_hide_and_restore_model_thinking_during_a_reply',
+                '@Shell.StartUiTests.One_desktop_picture_can_be_the_first_message_without_a_special_composer')
+            foreach ($round in 1..6) {
+                Invoke-RegressionCheck Desktop.Ui $pair "FreshMenus$round"
             }
-            Invoke-RegressionCheck Desktop.Ui @('@Evidence.PolishAuditTests.Every_Settings_page_at_every_size') 'PolishAuditTests'
         }
         if ($Group -eq 'Gallery') {
             Invoke-RegressionCheck Desktop.Ui @('Preview.MockupUiTests') BoardSecondRun

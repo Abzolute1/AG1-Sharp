@@ -56,16 +56,7 @@ internal static class Program
         var process = new ChildProcess(ChildEnvironment.Build(ChildEnvironment.Current(), repositoryRoot), repositoryRoot);
         Steps.NativeDesktop? desktop = Steps.NativeDesktop.ForGate(repositoryRoot, phase);
         var runner = new GateRunner(
-            string.Equals(phase, "TurnChecks", StringComparison.Ordinal) ? new PhaseRegistry().Add("TurnChecks", static () =>
-            [
-                new Steps.BuildStep(),
-                new Steps.JournalToolStep(),
-                new Steps.ProbePublishStep(),
-                new Steps.ClientPublishStep(),
-                new Steps.FirstTurnStep(),
-                new Steps.DocumentationStep(),
-                new Steps.InstallStep(),
-            ]) : PhaseRegistry.CreateDefault(),
+            PhaseRegistry.CreateDefault(),
             (gatedPhase, isRelease) => new GateContext(repositoryRoot, gatedPhase, isRelease, process) { Desktop = desktop },
             Console.Out);
         return await runner.RunAsync(phase, release, keepGoing, cancellationToken).ConfigureAwait(false);
