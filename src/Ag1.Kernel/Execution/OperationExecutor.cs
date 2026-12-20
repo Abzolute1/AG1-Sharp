@@ -167,8 +167,9 @@ internal sealed class OperationExecutor
                 new TicketConsumed(ticketId, operation.Id, operation.ActionDigest),
                 new OpStarted(operation.Id, ticketId, request.TargetBefore, request.TargetIntended)).ConfigureAwait(false);
         }
-        catch (AuthorityException)
+        catch (AuthorityException rejected)
         {
+            _scope.Options.OfflineTrace?.Invoke(rejected);
             // The authority lapsed before it was used. Nothing was sent, so nothing happened.
             await _scope.Journal.AppendAsync(new TicketVoided(ticketId, VoidReason.OperationCancelled), new OpCancelled(operation.Id, EffectCertainty.None)).ConfigureAwait(false);
             return;
@@ -237,8 +238,9 @@ internal sealed class OperationExecutor
                 await SettleAsync(operation, request, result, streams, spool).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException stopped)
             {
+                _scope.Options.OfflineTrace?.Invoke(stopped);
                 // Stopped without a receipt. A tier that cannot write cannot have changed anything.
                 EffectCertainty effect = request.Tier == ContainmentTier.ReadOnly ? EffectCertainty.None : EffectCertainty.Unknown;
                 await _scope.Journal.AppendAsync(new OpCancelled(operation.Id, effect)).ConfigureAwait(false);
@@ -253,6 +255,7 @@ internal sealed class OperationExecutor
             }
             catch (Exception failed) when (!Turns.Unexpected.IsFatal(failed))
             {
+                _scope.Options.OfflineTrace?.Invoke(failed);
                 // The request left and no trustworthy answer came back, whatever the failure: the effect is not known (SI-12;
                 // audit 2026-12-02 K1, K2).
                 await _scope.Journal.AppendAsync(new OpInterrupted(operation.Id, EffectCertainty.Unknown)).ConfigureAwait(false);

@@ -31,12 +31,33 @@ internal static class FirstTurnEvidence
         string path = Path.Combine(root, "logs", "host.log");
         if (File.Exists(path))
         {
-            foreach (string line in File.ReadLines(path).Where(static line => line.Contains("ERROR", StringComparison.Ordinal) || line.Contains("Exception", StringComparison.Ordinal) || line.Contains("   at ", StringComparison.Ordinal)).Take(16))
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var lines = new StreamReader(stream);
+            for (int n = 0; n < 100 && lines.ReadLine() is { } line; n++)
             {
-                Console.WriteLine($"Isolated exception labels [{Labels(line)}]");
+                if (line.Contains("ERROR", StringComparison.Ordinal) || line.Contains("Exception", StringComparison.Ordinal))
+                {
+                    Console.WriteLine($"Isolated exception labels [{Labels(line)}]");
+                }
             }
         }
     }
+
+    private static readonly string[] Extra =
+        [
+            "ci-entry", "ci-tools", "ci-config", "ci-sandbox", "ci-workspace", "ci-runner", "ci-serve", "ci-refused",
+            "ci-malformed", "Unhandled exception", "Exception", "System.Type", "OutOfMemory", "ArgumentException", "InvalidOperationException", "workspace",
+            "volume", "InvalidDataException", "NativeAOT", "module", "not a valid", "wrong", "access", "denied",
+            "path", "FileNotFoundException", "not found", "identity", "Failed", "System.IO", "rules", "ToolHostConfig",
+            "grant", "FileId", "require", "version", "globalization", "FrameProtocol", "server", "Method",
+            "endpoint", "stale", "handle", "initialization", "COMException", "ag1s-host.exe", "ag1s-toolhost.exe", "ag1s-desktop.exe",
+            "ag1s-setup.exe", "ag1s-probe.exe", "ag1s-journal.exe", "ag1s.exe", "ci-shortcut", "ci-delete", "ci-data", "ci-exit",
+            "ci-wait", "not authorized", "did not complete", "0x8007007f", "0xc000001d", "0xc0000022", "0xc0000094", "0xc000000d",
+            "0xc0000139", "0xc0000374", "0xe0434352", "0x80000003", "0xC00000FD", "0xC000060A", "0xC000013A", "0xC000012F",
+            "0xC0000428", "0xc000014b", "0xc0000006", "0xc0000034", "0xC000007b", "0x00000000", "0x00000001", "0x00000002",
+            "0x00000003", "0x00000004", "0x00000005", "0x00000007", "0x00000008", "0x00000009", "0x0000000a", "0x0000000b",
+            "0x0000001f", "0x00000020", "0x00000057", "0x0000007b", "0x0000007e", "0x0000007f", "0x000000c1", "0x000000ff",
+        ];
 
     // Only labels from this fixed list make it into the test report. Never return any of the input.
     private static readonly string[] Known =
@@ -126,7 +147,7 @@ internal static class FirstTurnEvidence
         ];
 
     internal static string Labels(string text) =>
-        string.Join(", ", Known.Where(key => text.Contains(key, StringComparison.OrdinalIgnoreCase)));
+        string.Join(", ", Known.Concat(Extra).Where(key => text.Contains(key, StringComparison.OrdinalIgnoreCase)));
 
     private static string FileState(string path)
     {

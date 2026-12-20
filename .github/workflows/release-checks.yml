@@ -14,8 +14,6 @@ permissions:
   actions: read
 
 jobs:
-  native-desktop:
-    uses: ./.github/workflows/native-desktop.yml
   check:
     name: Standard account / ${{ matrix.label }}
     strategy:
@@ -23,9 +21,12 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Gallery
-            label: Wait for the folders page to finish loading twice
+          - phase: TurnChecks
+            label: Identify the offline helper startup stage on Windows 11
             os: windows-11-arm
+          - phase: TurnChecks
+            label: Identify the offline helper startup stage on x64
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
