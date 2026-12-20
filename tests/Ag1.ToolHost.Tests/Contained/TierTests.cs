@@ -170,6 +170,12 @@ public sealed class TierTests
 
         Assert.Equal("héllo ✓ 日本", powershell.Data<ShellData>().Tail.Trim());
         Assert.Equal("Zoë ✓ 日本", cmd.Data<ShellData>().Tail.Trim());
+
+        // A fresh child inherits the console's code page, even when the outer shell cannot open NUL.
+        // Its diagnostics and its exit code must still reach the model unchanged.
+        ToolRun child = await toolHost.Host.ExecuteAsync("shell", """{"command":"cmd /d /c echo Zoë ✓ 日本 & echo note 1>&2 & exit /b 23","shell":"cmd"}""");
+        Assert.Equal(23, child.ExitCode);
+        Assert.Equal(["Zoë ✓ 日本", "note"], child.Data<ShellData>().Tail.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]

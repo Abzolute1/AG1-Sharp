@@ -27,7 +27,7 @@ public sealed class MissingProgramTests
         foreach (ToolRun run in (ToolRun[])[powershell, cmd])
         {
             ShellData data = run.Data<ShellData>();
-            Assert.True(run.ExitCode is not 0, data.Tail);
+            Assert.True(run.ExitCode is not null and not 0, $"{(ReferenceEquals(run, cmd) ? "cmd" : "powershell")} {run.Status} {run.ErrorCode} {data.Tail}");
             Assert.Equal(SandboxHints.Program, data.Blocked);
             Assert.Equal(["tail"], data.Missing!);
             Assert.Equal("'tail' is a Unix command, and Windows has no program by that name: in PowerShell for tail -n N use Select-Object -Last N.", data.Note);

@@ -48,7 +48,7 @@ public sealed class CalmUiTests
         }
 
         await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false,
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_STREAM_PROBE"] = "1" }, Ct);
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_TEST_LAYOUT"] = TraceFile(), ["AG1S_DESKTOP_STREAM_PROBE"] = "1" }, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
         await ReadUpAsync(app);
 
@@ -124,7 +124,7 @@ public sealed class CalmUiTests
             await File.WriteAllTextAsync(path, "motion.reduced=True\n", Ct);
         }
 
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_DESKTOP_MOTION"] = motion }, Ct);
+        await using DesktopApp app = await DesktopApp.LaunchAsync(host.Options.DataDirectory, unseen: false, new Dictionary<string, string>(StringComparer.Ordinal) { ["AG1S_TEST_LAYOUT"] = TraceFile(), ["AG1S_DESKTOP_MOTION"] = motion }, Ct);
         (await app.ElementAsync("sidebar.session." + session, Ct)).Select();
 
         // The panel slides in when opened by a click, and Jump to latest fades in when the reader leaves the end (C32).
@@ -142,6 +142,13 @@ public sealed class CalmUiTests
         {
             Assert.Matches("^[1-9][0-9]* animations started$", count);
         }
+    }
+
+    private static string TraceFile()
+    {
+        string directory = Path.Combine(Ag1.Testing.RepositoryPaths.Root, "artifacts", "ui", "scroll");
+        Directory.CreateDirectory(directory);
+        return Path.Combine(directory, "layout-" + TimeProvider.System.GetTimestamp().ToString(CultureInfo.InvariantCulture) + ".txt");
     }
 
     private static void RecordBatch(int round, long start)

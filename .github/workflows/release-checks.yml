@@ -21,15 +21,15 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: TurnChecks
-            label: Check published turn and isolated uninstall with the new input handling
-            os: windows-2025
           - phase: Application
-            label: Check motion and live reply frames after the panel settles
+            label: Record how the reader reaches the last reply and then scrolls back
             os: windows-11-arm
-          - phase: Panels
-            label: Check desktop states across all four theme and scaling combinations
+          - phase: Contained
+            label: Run tools with a closed input and preserved UTF-8
             os: windows-11-arm
+          - phase: Contained
+            label: Check the same command setup in a restrictive x64 account
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
