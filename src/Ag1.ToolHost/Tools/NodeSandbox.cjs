@@ -215,10 +215,17 @@
     }
   }
 
+  function spawnFolder() {
+    sweep();
+    // The container's package directory can already be near MAX_PATH before
+    // mkdtemp appends its suffix. Keep the same private location and name.
+    const prefix = path.join(os.tmpdir(), 'ag1s-spawn-');
+    return fs.mkdtempSync(path.toNamespacedPath(prefix));
+  }
+
   // Runs the child with a file for every entry that would have been a pipe, then reads the files back into the result.
   function throughFiles(file, args, options, stdio) {
-    sweep();
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ag1s-spawn-'));
+    const folder = spawnFolder();
     const descriptors = [];
     try {
       const encoding = options.encoding;
@@ -641,8 +648,7 @@
   // input at once (an empty file), where a real pipe would stay open. A child that uses its open input as its reason to stay
   // alive (a watcher that quits when stdin closes) therefore ends early, with no marker and no note.
   function throughFilesLater(child, options, stdio) {
-    sweep();
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ag1s-spawn-'));
+    const folder = spawnFolder();
     const routed = stdio.slice();
     const writers = [];
     const tails = [null, null, null];

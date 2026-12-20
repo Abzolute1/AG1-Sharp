@@ -15,8 +15,13 @@ namespace Ag1.ToolHost.Tests.Contained;
 /// </summary>
 public sealed class VolumeRootTests
 {
-    private const string Realpath = "const fs=require('fs'),os=require('os'),path=require('path');console.log(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'t-'))).length>0)";
-    private const string Native = "const fs=require('fs'),os=require('os'),path=require('path');console.log('native',fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'t-'))).length>0,fs.realpathSync.native('.').length>0)";
+    // Only the temporary directory creation uses the extended path. The two realpath
+    // implementations still see the same ordinary, absolute DOS path under the profile.
+    private const string TempFolder = "const fs=require('fs'),os=require('os'),path=require('path');"
+        + "const folder=fs.mkdtempSync(path.toNamespacedPath(path.join(os.tmpdir(),'t-')));"
+        + "const target=path.join(os.tmpdir(),path.basename(folder));";
+    private const string Realpath = TempFolder + "console.log(fs.realpathSync(target).length>0)";
+    private const string Native = TempFolder + "console.log('native',fs.realpathSync.native(target).length>0,fs.realpathSync.native('.').length>0)";
 
     /// <summary>What CheckSpec adds to a check the sandbox stopped.</summary>
     private const string NeverRerun = "The sandbox stopped this check, at least in part, so its failure alone is no evidence against the code; a check is never run again with the user's full rights, so where shell passed only in such a rerun, the check fails until the work no longer needs what the sandbox blocks.";
