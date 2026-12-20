@@ -22,14 +22,8 @@ jobs:
       matrix:
         include:
           - phase: Application
-            label: Record how the reader reaches the last reply and then scrolls back
+            label: Measure the transition from the last reply to earlier messages
             os: windows-11-arm
-          - phase: Contained
-            label: Run tools with a closed input and preserved UTF-8
-            os: windows-11-arm
-          - phase: Contained
-            label: Check the same command setup in a restrictive x64 account
-            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

@@ -29,7 +29,7 @@ internal sealed class FollowRule
     {
         if (_traces++ < 350 && System.Environment.GetEnvironmentVariable("AG1S_TEST_LAYOUT") is { Length: > 0 } file)
         {
-            string fields = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{System.Environment.TickCount64} {mode} {_state.IsFollowing} pending={_layoutPending} input={Hand()} reflow={ContentChanged()} y={_scroll.VerticalOffset:F1} target={target:F1} max={_scroll.ScrollableHeight:F1} h={_scroll.ExtentHeight:F1} last={_extent:F1}\n");
+            string fields = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{System.TimeProvider.System.GetTimestamp()} {mode} {_state.IsFollowing} pending={_layoutPending} input={Hand()} reflow={ContentChanged()} y={_scroll.VerticalOffset:F1} target={target:F1} max={_scroll.ScrollableHeight:F1} h={_scroll.ExtentHeight:F1} last={_extent:F1}\n");
             System.IO.File.AppendAllText(file, fields);
         }
     }
