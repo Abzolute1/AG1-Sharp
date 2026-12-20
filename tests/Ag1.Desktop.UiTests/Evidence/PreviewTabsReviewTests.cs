@@ -106,16 +106,26 @@ public sealed class PreviewTabsReviewTests
         (await app.ElementAsync("preview.tabs.more.faq.html", Ct)).Invoke();
         await app.UntilAsync(static shown => !shown.Any(static element => element.AutomationId.StartsWith("preview.tabs.more.", StringComparison.Ordinal)) && shown.Any(static element => string.Equals(element.AutomationId, "preview.tab.faq.html", StringComparison.Ordinal) && element.Name.EndsWith(", shown", StringComparison.Ordinal)), "the FAQ page chosen from the list", Ct);
 
-        // 4. The pane at its narrowest: one row, the shown tab, "more", and every button of the header still there.
+        await VerifyHeaderAsync(app, scale, output!, name("narrowest"));
+    }
+
+    private static async Task VerifyHeaderAsync(DesktopApp app, int scale, string folder, string file)
+    {
+        // With room for two columns the width toggle must be available. In a narrow window the
+        // preview takes all available space and hides just that toggle. No saved choice should change.
+        await app.ElementAsync("preview.wide", Ct);
         HWND window = app.Window.CurrentNativeWindowHandle;
         Assert.True(UiNative.SetWindowPos(window, HWND.Null, 0, 0, scale == 150 ? 1100 : 860, 900, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOSENDCHANGING));
         await app.UntilAsync(_ => app.Window.CurrentBoundingRectangle.right - app.Window.CurrentBoundingRectangle.left <= (scale == 150 ? 1110 : 870), "the narrow window", Ct);
-        IReadOnlyList<Element> narrow = await app.UntilAsync(static shown => Has(shown, "preview.tabs.more") && Has(shown, "preview.close") && Has(shown, "preview.reload") && Has(shown, "preview.wide"), "the narrow header", Ct);
+        IReadOnlyList<Element> narrow = await app.UntilAsync(static shown => Has(shown, "preview.tabs.more") && Has(shown, "preview.close") && Has(shown, "preview.reload") && !Has(shown, "preview.wide") && Has(shown, "preview.tab.faq.html"), "the narrow header", Ct);
         Element pane = narrow.First(static element => string.Equals(element.AutomationId, "preview.pane", StringComparison.Ordinal));
         Element close = narrow.First(static element => string.Equals(element.AutomationId, "preview.close", StringComparison.Ordinal));
         Windows.Win32.Foundation.RECT inner = pane.Native.CurrentBoundingRectangle, button = close.Native.CurrentBoundingRectangle;
         Assert.True(button.right <= inner.right && button.left >= inner.left, "The close button left the pane at its narrowest.");
-        Keep(app, output!, name("narrowest"));
+        Keep(app, folder, file);
+        PolishCapture.Resize(app, ("restored", 1400 * scale / 100, 920 * scale / 100));
+        await app.UntilAsync(static shown => Has(shown, "preview.wide") && Has(shown, "preview.reload")
+            && Has(shown, "preview.close") && Has(shown, "preview.tab.faq.html"), "the restored header", Ct);
     }
 
     private static IReadOnlyList<Contracts.Model.ModelEvent> Open(string id, string file) =>

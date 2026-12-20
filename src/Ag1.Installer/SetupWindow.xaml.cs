@@ -7,7 +7,6 @@ using Ag1.Setup.Art;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
@@ -25,9 +24,7 @@ internal sealed partial class SetupWindow : Window
     private SetupPage? _lastPage;
     private readonly SetupWindowModel _model;
     private readonly SetupSandbox? _sandbox;
-    private readonly List<(StepRow Row, Grid Line, StepMark Mark, TextBlock Title, TextBlock Detail)> _rows = [];
-    private readonly Microsoft.UI.Xaml.Shapes.Rectangle _copyFill = new() { HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-    private readonly Grid _copyTrack = new() { Height = 3, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1), Visibility = Visibility.Collapsed };
+    private readonly SetupSteps _steps;
 
     public SetupWindow(SetupWindowModel model, ArtKind art, SetupSandbox? sandbox)
     {
@@ -73,8 +70,7 @@ internal sealed partial class SetupWindow : Window
             }
         };
 
-        BuildSteps();
-        Root.ActualThemeChanged += (_, _) => RefreshSteps();
+        _steps = new SetupSteps(StepsPanel, _model);
         Fill();
         _model.PropertyChanged += OnModelChanged;
         PrimaryButton.Click += async (_, _) => await PrimaryAsync().ConfigureAwait(true);
@@ -102,11 +98,7 @@ internal sealed partial class SetupWindow : Window
 
         // Escape is said in the note and the buttons; WinUI's own key tip for it would float outside the window.
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        Root.Loaded += (_, _) =>
-        {
-            RefreshSteps();
-            FocusMain();
-        };
+        Root.Loaded += (_, _) => FocusMain();
     }
 
     private void Fit(Size available)
@@ -127,10 +119,7 @@ internal sealed partial class SetupWindow : Window
         StepsPanel.Margin = new Thickness(0, compact ? 8 : 28, 0, 0);
         EndPanel.Margin = new Thickness(0, compact ? 12 : 24, 0, 0);
         ReasonScroll.MaxHeight = shortWindow ? 88 : 120;
-        foreach (var entry in _rows)
-        {
-            entry.Line.Height = compact ? 28 : 32;
-        }
+        _steps.Fit(compact);
 
         Footer.Padding = new Thickness(inset, compact ? 8 : 16, inset, compact ? 12 : 32);
         Footer.ColumnSpacing = compact ? 12 : 24;
@@ -151,88 +140,11 @@ internal sealed partial class SetupWindow : Window
         }
     }
 
-    private void BuildSteps()
-    {
-        foreach (StepRow row in _model.Steps)
-        {
-            var mark = new StepMark { VerticalAlignment = VerticalAlignment.Center };
-            var title = new TextBlock { Style = (Style)Application.Current.Resources["SetupText"], VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Text = row.Title };
-            var detail = new TextBlock { Style = (Style)Application.Current.Resources["SetupMeta"], VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 220 };
-            var line = new Grid { Height = 32, ColumnSpacing = 12 };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(title, 1);
-            Grid.SetColumn(detail, 2);
-            line.Children.Add(mark);
-            line.Children.Add(title);
-            line.Children.Add(detail);
-            if (row.Step == SetupStep.CopyFiles)
-            {
-                // Use the real share of copied files, including when the window is resized.
-                _copyTrack.Children.Add(_copyFill);
-                _copyTrack.SizeChanged += (_, _) => CopyShare = _model.CopiedShare;
-                Grid.SetColumn(_copyTrack, 1);
-                Grid.SetColumnSpan(_copyTrack, 2);
-                line.Children.Add(_copyTrack);
-            }
-
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(title, "setup.step." + row.Step);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(detail, "setup.step." + row.Step + ".detail");
-            StepsPanel.Children.Add(line);
-            _rows.Add((row, line, mark, title, detail));
-            row.PropertyChanged += (_, _) => ShowRow(row);
-            ShowRow(row);
-        }
-    }
-
-    private void RefreshSteps()
-    {
-        _copyTrack.Background = (Brush)Palette.Of(Root, "SetupBorderBrush");
-        _copyFill.Fill = (Brush)Palette.Of(Root, "SetupAccentBrush");
-        foreach (StepRow row in _model.Steps)
-        {
-            ShowRow(row);
-        }
-    }
-
-    private void ShowRow(StepRow row)
-    {
-        (StepRow _, Grid _, StepMark mark, TextBlock title, TextBlock detail) = _rows.Single(entry => ReferenceEquals(entry.Row, row));
-        mark.Show(row.State);
-        if (row.Step == SetupStep.CopyFiles)
-        {
-            _copyTrack.Visibility = Shown(row.State == StepState.Running);
-        }
-        string? status = row.State switch
-        {
-            StepState.Running => "SetupAccentBrush",
-            StepState.Failed => "SetupDestructiveBrush",
-            StepState.Waiting or StepState.Skipped => "SetupSubtleBrush",
-            _ => null,
-        };
-        title.Foreground = (Brush)Palette.Of(Root, status ?? "SetupForegroundBrush");
-        detail.Foreground = (Brush)Palette.Of(Root, status ?? "SetupSubtleBrush");
-        title.FontWeight = row.State == StepState.Running ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-        detail.Text = row.Detail;
-        string state = row.State switch
-        {
-            StepState.Running => "under way",
-            StepState.Done => "done",
-            StepState.Unchanged => "nothing to change",
-            StepState.Failed => "failed",
-            StepState.Skipped => "not done",
-            StepState.Removed => "undone",
-            _ => "waiting",
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(title, $"{row.Title}, {state}");
-    }
-
     private void OnModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (string.Equals(args.PropertyName, nameof(SetupWindowModel.CopiedShare), StringComparison.Ordinal))
         {
-            CopyShare = _model.CopiedShare;
+            _steps.UpdateCopy();
             return;
         }
 
@@ -260,7 +172,7 @@ internal sealed partial class SetupWindow : Window
             ? $"{SetupFacts.Size(facts.Needed)} needed, {SetupFacts.Size(free)} free on {SetupFacts.Drive(facts.Layout.InstallDirectory)}"
             : $"{SetupFacts.Size(facts.Needed)} needed";
         DataText.Text = facts.Existing
-            ? @"AG1 keeps your data. Before upgrading the journal on first launch, it saves a copy in journal\backups. Older versions can only open that copy."
+            ? @"Your data stays in place. If AG1 needs to upgrade the journal, it saves a copy in journal\backups first. Use that copy with older versions."
             : "Setup keeps your sessions, journal and settings.";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(DataText, facts.Layout.DataDirectory);
         bool running = facts.Blocker is null && facts.Running.Count > 0;
@@ -285,7 +197,7 @@ internal sealed partial class SetupWindow : Window
         AdviceText.Text = _model.Advice;
         NoteText.Text = (page, _model.Note) switch
         {
-            (SetupPage.Done, "") when _model.PathAdded => "Open a new terminal to use ag1s.",
+            (SetupPage.Done, "") when _model.PathAdded => "Use ag1s in a new terminal.",
             (SetupPage.Installing, "") when !_model.CanCancel => "Putting the new version in place. This part finishes on its own.",
             _ => _model.Note,
         };
@@ -327,7 +239,7 @@ internal sealed partial class SetupWindow : Window
         return page switch
         {
             SetupPage.Welcome when facts.Existing => "Setup will replace your current version of AG1 Sharp.",
-            SetupPage.Welcome => "Install the coding agent for your Windows account. No administrator access needed.",
+            SetupPage.Welcome => "Install for your Windows account. No administrator rights needed.",
             SetupPage.Installing => $"Installing version {facts.Version} in",
             SetupPage.Done => $"Version {facts.Version} is ready in",
             SetupPage.Failed => $"Setup stopped at “{SetupWindowModel.TitleOf(_model.FailedStep ?? SetupStep.CheckWindows)}”.",
@@ -382,17 +294,6 @@ internal sealed partial class SetupWindow : Window
     {
         Button target = PrimaryButton.Visibility == Visibility.Visible && PrimaryButton.IsEnabled ? PrimaryButton : CancelButton;
         _ = target.Focus(FocusState.Programmatic);
-    }
-
-    /// <summary>The share of the release copied, from the real count of files; the copy step's line is drawn from it.</summary>
-    private double CopyShare
-    {
-        get;
-        set
-        {
-            field = value;
-            _copyFill.Width = Math.Max(0, _copyTrack.ActualWidth * value);
-        }
     }
 
     /// <summary>

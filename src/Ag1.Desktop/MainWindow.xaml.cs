@@ -54,6 +54,7 @@ internal sealed partial class MainWindow : Window, IShellCommands, IDisposable
 #if DEBUG
         // The ScaleHost measures one child. Keep the test counter inside that child's layout.
         MotionCount.Attach(Root);
+        StreamFrames.Attach(Root, Shell);
 #endif
         var start = new ChatStartPresenter(Shell, Nav, preferences, StartScreen, ui, this, Composer);
         Context = new ShellContext(Shell, Nav, preferences, new Presentation.TaskPane.SessionOverview(), this) { Start = start };

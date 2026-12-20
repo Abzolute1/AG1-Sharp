@@ -90,7 +90,7 @@ internal sealed class DesktopApp : IAsyncDisposable
         // runs from a linked install whose ag1s-host.exe is this process's image (LinkedInstall).
         // These test-only features are compiled out of the shipping executable. All ordinary UI
         // checks, including keyboard navigation, theme changes and startup, use the Release binary.
-        bool probes = environment?.Keys.Any(static key => key is "AG1S_DESKTOP_SCROLL_PROBE" or "AG1S_DESKTOP_PASTE_PROBE"
+        bool probes = environment?.Keys.Any(static key => key is "AG1S_DESKTOP_SCROLL_PROBE" or "AG1S_DESKTOP_STREAM_PROBE" or "AG1S_DESKTOP_PASTE_PROBE"
             or "AG1S_DESKTOP_FOCUS_PROBE" or "AG1S_DESKTOP_BOARD_PROBE" or "AG1S_DESKTOP_SAMPLES"
             or "AG1S_DESKTOP_START_HOUR" or "AG1S_DESKTOP_FIRSTCHANCE" or "AG1S_DESKTOP_MOTION") == true;
         string built = Executable(probes);

@@ -21,9 +21,18 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Workflows
-            label: Review the installer in both themes at all five scales
+          - phase: Application
+            label: Verify reader position while live answers are virtualized
             os: windows-11-arm
+          - phase: Gallery
+            label: Confirm preview controls in one and two column layouts
+            os: windows-11-arm
+          - phase: Workflows
+            label: Verify final installer rendering at all five scales
+            os: windows-11-arm
+          - phase: TurnChecks
+            label: Check published turn and isolated uninstall on x64
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
