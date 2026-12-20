@@ -248,7 +248,7 @@ public sealed class SetupTests : IDisposable
 
         _ = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => UninstallAsync(purge: false, [], answer: true, files));
 
-        Assert.Equal(SetupRun.RenamePauses.Length, files.Pauses);
+        Assert.Equal(SetupFiles.RetryPauses.Length, files.Pauses);
         Assert.True(File.Exists(Path.Combine(Layout.InstallDirectory, "ag1s-host.exe")));
         Assert.True(File.Exists(Path.Combine(Layout.InstallDirectory, "ag1s.exe")));
         Assert.True(File.Exists(Layout.ShortcutPath));
@@ -305,7 +305,7 @@ public sealed class SetupTests : IDisposable
 
         public override Task PauseAsync(TimeSpan span)
         {
-            Assert.Equal(SetupRun.RenamePauses[Pauses++], span);
+            Assert.Equal(SetupFiles.RetryPauses[Pauses++], span);
             return Task.CompletedTask;
         }
     }

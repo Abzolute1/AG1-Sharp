@@ -126,7 +126,7 @@ public sealed class AllOrNothingTests : IDisposable
         {
             // Held past every try (five, about two seconds): exactly a failed rename.
             Assert.Equal(-1, exit);
-            Assert.Equal(SetupRun.RenamePauses.Length, held.Pauses);
+            Assert.Equal(SetupFiles.RetryPauses.Length, held.Pauses);
             Assert.Equal("1", WholeVersion());
             Assert.False(Directory.Exists(Layout.OldDirectory));
         }
@@ -137,14 +137,14 @@ public sealed class AllOrNothingTests : IDisposable
     [Fact]
     public void Only_access_denied_and_sharing_or_lock_violations_are_tried_again()
     {
-        Assert.True(SetupRun.IsPassing(new UnauthorizedAccessException()));
-        Assert.True(SetupRun.IsPassing(new IOException("sharing", unchecked((int)0x80070020))));
-        Assert.True(SetupRun.IsPassing(new IOException("lock", unchecked((int)0x80070021))));
-        Assert.True(SetupRun.IsPassing(new IOException("denied", unchecked((int)0x80070005))));
-        Assert.False(SetupRun.IsPassing(new IOException("exists", unchecked((int)0x800700B7))));
-        Assert.False(SetupRun.IsPassing(new IOException("not found", unchecked((int)0x80070003))));
-        Assert.False(SetupRun.IsPassing(new IOException("plain")));
-        Assert.False(SetupRun.IsPassing(new InvalidOperationException()));
+        Assert.True(SetupFiles.IsPassing(new UnauthorizedAccessException()));
+        Assert.True(SetupFiles.IsPassing(new IOException("sharing", unchecked((int)0x80070020))));
+        Assert.True(SetupFiles.IsPassing(new IOException("lock", unchecked((int)0x80070021))));
+        Assert.True(SetupFiles.IsPassing(new IOException("denied", unchecked((int)0x80070005))));
+        Assert.False(SetupFiles.IsPassing(new IOException("exists", unchecked((int)0x800700B7))));
+        Assert.False(SetupFiles.IsPassing(new IOException("not found", unchecked((int)0x80070003))));
+        Assert.False(SetupFiles.IsPassing(new IOException("plain")));
+        Assert.False(SetupFiles.IsPassing(new InvalidOperationException()));
     }
 
     [Fact]
