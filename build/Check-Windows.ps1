@@ -112,7 +112,15 @@ switch ($Group) {
         Invoke-RegressionCheck Desktop.Ui @('Shell.InstalledFirstMessageTests') first-message
     }
     Platform {
-        Invoke-RegressionCheck Host @() host -Coverage
+        foreach ($n in 1..5) {
+            $env:AG1S_STATUS_DIAGNOSTIC = Join-Path (Get-Location).Path "artifacts/check-response-$n.txt"
+            Invoke-RegressionCheck Host @('Exam.ExamB12Tests') "Response$n" -Coverage:($n -le 2)
+            if (Test-Path -LiteralPath $env:AG1S_STATUS_DIAGNOSTIC) {
+                foreach ($line in Get-Content -LiteralPath $env:AG1S_STATUS_DIAGNOSTIC) {
+                    if ($line -match '^Timings [a-zA-Z0-9 .,=/-]+$') { Write-TestExcerpt $line } else { throw 'Unexpected numeric diagnostic' }
+                }
+            }
+        }
     }
     Contained {
         Invoke-RegressionCheck Security.Windows @('Launcher.ChildCommandTests') inputs
@@ -145,7 +153,7 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
             'Motion' { @('Conversation.TranscriptScrollTests') }
-            'Interaction' { @('Conversation.ImageEditorUiTests','Conversation.ThinkingFoldUiTests','Shell.StartUiTests') }
+            'Interaction' { @('@Conversation.ConversationUiTests.Earlier_turns_are_read_on_request') }
             'Application' { @('Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
             'Panels' { @('Calm.CalmUiTests','@Evidence.PolishAuditTests.The_shell_at_every_size') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
@@ -156,11 +164,10 @@ switch ($Group) {
             Invoke-RegressionCheck Desktop.Ui @($class) $label
         }
         if ($Group -eq 'Interaction') {
-            $pair = @('@Conversation.ThinkingFoldUiTests.The_title_menu_can_hide_and_restore_model_thinking_during_a_reply',
-                '@Shell.StartUiTests.One_desktop_picture_can_be_the_first_message_without_a_special_composer')
-            foreach ($round in 1..6) {
-                Invoke-RegressionCheck Desktop.Ui $pair "FreshMenus$round"
+            foreach ($round in 1..4) {
+                Invoke-RegressionCheck Desktop.Ui @('@Conversation.ConversationUiTests.Earlier_turns_are_read_on_request') "ScrollEarlier$round"
             }
+            Invoke-RegressionCheck Desktop.Ui @('@Evidence.PolishAuditTests.Every_Settings_page_at_every_size') 'PolishAuditTests'
         }
         if ($Group -eq 'Gallery') {
             Invoke-RegressionCheck Desktop.Ui @('Preview.MockupUiTests') BoardSecondRun

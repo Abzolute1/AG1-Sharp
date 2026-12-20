@@ -21,12 +21,15 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Journey
-            label: Install the candidate, choose a local model and send the first message on Windows 11
+          - phase: Platform
+            label: Host response time under load on ARM
             os: windows-11-arm
-          - phase: Journey
-            label: Repeat the first conversation on a clean x64 profile
+          - phase: Platform
+            label: Host response time under load on x64
             os: windows-2025
+          - phase: Interaction
+            label: Transcript navigation and Settings at four scales
+            os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

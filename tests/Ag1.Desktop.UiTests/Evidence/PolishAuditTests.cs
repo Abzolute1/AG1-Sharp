@@ -99,7 +99,7 @@ public sealed class PolishAuditTests
             {
                 // One page that cannot be reached leaves the others' pictures standing; the run still fails at its end, with the app's own
                 // error log kept beside the pictures, and stops here when the app is gone.
-                failures.Add(page + ": " + failed.Message);
+                failures.Add(page + ": " + failed);
                 KeepErrors(host, theme, scale);
                 if (app.HasExited)
                 {

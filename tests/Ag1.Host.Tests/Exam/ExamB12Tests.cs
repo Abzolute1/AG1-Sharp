@@ -67,13 +67,16 @@ public sealed partial class ExamB12Tests
         }
 
         using var stop = new CancellationTokenSource();
-        Task<List<TimeSpan>> answers = WatchAsync(watcher, stop.Token);
+        var observations = new List<(long Head, int Delay, int Pause, int Workers, long Pending)>();
+        Task<List<TimeSpan>> answers = WatchAsync(watcher, stop.Token, observations);
         TurnResultBody result = await owner.PromptAsync(session.SessionId, "Follow NOTES.md.");
         await stop.CancelAsync();
         List<TimeSpan> waited = await answers;
 
         Assert.Equal(TurnOutcome.EndTurn, result.Outcome);
         IReadOnlyList<EventPayload> events = await bench.EventsAsync();
+        await MeasureAsync(observations, calm, waited, events);
+
         OpProposed[] shells = [.. events.OfType<OpProposed>().Where(static proposed => proposed.Kind is "shell")];
         Assert.Equal(Running.Length, shells.Length);
 
@@ -105,16 +108,42 @@ public sealed partial class ExamB12Tests
         Assert.True(waited.Max() < bound, string.Create(CultureInfo.InvariantCulture, $"the slowest of {waited.Count} status answers took {waited.Max().TotalMilliseconds:F0} ms; with nothing contained, the slowest of {calm.Count} took {calm.Max().TotalMilliseconds:F0} ms"));
     }
 
+    private static async Task MeasureAsync(List<(long Head, int Delay, int Pause, int Workers, long Pending)> observations, List<TimeSpan> calm, List<TimeSpan> waited, IReadOnlyList<EventPayload> events)
+    {
+        if (Environment.GetEnvironmentVariable("AG1S_STATUS_DIAGNOSTIC") is { } output)
+        {
+            var lines = new List<string>
+            {
+                string.Create(CultureInfo.InvariantCulture, $"Timings cpu={Environment.ProcessorCount} visibleMB={GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 20} samples={waited.Count} calmax={(long)calm.Max().TotalMilliseconds}"),
+            };
+            foreach (var item in observations.OrderByDescending(static row => row.Delay).Take(5))
+            {
+                int at = (int)Math.Min(item.Head, events.Count);
+                int calls = events.Take(at).Count(static evt => evt is OpProposed);
+                int done = events.Take(at).Count(static evt => evt is OpSucceeded or OpFailed);
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"Timings head={item.Head} started={calls} ended={done} delay={item.Delay} gc={item.Pause} workers={item.Workers} pending={item.Pending}"));
+            }
+
+            await File.WriteAllLinesAsync(output, lines, Ct);
+        }
+    }
+
     /// <summary>Asks the Host for its status every 100 ms until <paramref name="stop"/>, and returns how long each answer took.</summary>
-    private static async Task<List<TimeSpan>> WatchAsync(TestClient watcher, CancellationToken stop)
+    private static async Task<List<TimeSpan>> WatchAsync(TestClient watcher, CancellationToken stop, List<(long Head, int Delay, int Pause, int Workers, long Pending)>? observations = null)
     {
         var waited = new List<TimeSpan>();
         using var tick = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
         while (!stop.IsCancellationRequested)
         {
             long asked = TimeProvider.System.GetTimestamp();
-            _ = await watcher.StatusAsync();
-            waited.Add(TimeProvider.System.GetElapsedTime(asked));
+            TimeSpan pause = GC.GetTotalPauseDuration();
+            HostStatusBody response = await watcher.StatusAsync();
+            TimeSpan elapsed = TimeProvider.System.GetElapsedTime(asked);
+            waited.Add(elapsed);
+            if (observations is not null)
+            {
+                observations.Add((response.Head, (int)elapsed.TotalMilliseconds, (int)(GC.GetTotalPauseDuration() - pause).TotalMilliseconds, ThreadPool.ThreadCount, ThreadPool.PendingWorkItemCount));
+            }
             try
             {
                 _ = await tick.WaitForNextTickAsync(stop);
