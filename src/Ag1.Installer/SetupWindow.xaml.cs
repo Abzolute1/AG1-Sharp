@@ -172,7 +172,7 @@ internal sealed partial class SetupWindow : Window
             ? $"{SetupFacts.Size(facts.Needed)} needed, {SetupFacts.Size(free)} free on {SetupFacts.Drive(facts.Layout.InstallDirectory)}"
             : $"{SetupFacts.Size(facts.Needed)} needed";
         DataText.Text = facts.Existing
-            ? @"AG1 keeps your data. Before upgrading the journal on first launch, it saves a copy in journal\backups. Older versions can only open that copy."
+            ? @"Your data stays in place. If AG1 needs to upgrade the journal, it saves a copy in journal\backups first. Use that copy with older versions."
             : "Setup keeps your sessions, journal and settings.";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(DataText, facts.Layout.DataDirectory);
         bool running = facts.Blocker is null && facts.Running.Count > 0;
@@ -197,7 +197,7 @@ internal sealed partial class SetupWindow : Window
         AdviceText.Text = _model.Advice;
         NoteText.Text = (page, _model.Note) switch
         {
-            (SetupPage.Done, "") when _model.PathAdded => "Open a new terminal to use ag1s.",
+            (SetupPage.Done, "") when _model.PathAdded => "Use ag1s in a new terminal.",
             (SetupPage.Installing, "") when !_model.CanCancel => "Putting the new version in place. This part finishes on its own.",
             _ => _model.Note,
         };
@@ -239,7 +239,7 @@ internal sealed partial class SetupWindow : Window
         return page switch
         {
             SetupPage.Welcome when facts.Existing => "Setup will replace your current version of AG1 Sharp.",
-            SetupPage.Welcome => "Install the coding agent for your Windows account. No administrator access needed.",
+            SetupPage.Welcome => "Install for your Windows account. No administrator rights needed.",
             SetupPage.Installing => $"Installing version {facts.Version} in",
             SetupPage.Done => $"Version {facts.Version} is ready in",
             SetupPage.Failed => $"Setup stopped at “{SetupWindowModel.TitleOf(_model.FailedStep ?? SetupStep.CheckWindows)}”.",
