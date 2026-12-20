@@ -62,6 +62,9 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
         $report = @(dotnet @options 2>&1)
         $code = $LASTEXITCODE
     }
+    if ($Label -eq 'nodeconsole') {
+        foreach ($line in $report | Where-Object { "$_" -like '*Launch * seconds=*' } | Select-Object -First 12) { Write-TestExcerpt "$line" }
+    }
     $trx = Get-ChildItem -LiteralPath $out -File -Filter '*.trx' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($trx) {
         $result = ([xml](Get-Content -LiteralPath $trx.FullName -Raw)).TestRun.Results.UnitTestResult
@@ -104,7 +107,9 @@ switch ($Group) {
         Invoke-RegressionCheck Host @('LocalModels.LlamaDownloadTests','Ipc.DevSwitchHostTests','Images.ChatImageProviderTests','Images.ConversationImageToolTests','Images.StudioPipeTests','Images.StudioServiceTests') host -Coverage
     }
     Contained {
-        Invoke-RegressionCheck ToolHost @('Tools.RepoTests','Contained.StrengthCheckTests','Contained.StrengthSkillExampleTests','Contained.TierTests','Contained.ToolchainBuildTests','Contained.TestVerifierTests','Contained.NodeAsyncChildTests','Contained.NodeChildProcessTests') contained -Coverage
+        Invoke-RegressionCheck ToolHost @('Contained.ToolchainBuildTests','Contained.TestVerifierTests') dotnetcache -Coverage
+        Invoke-RegressionCheck ToolHost @('Contained.NodeConsoleChecks') nodeconsole -Coverage
+        Invoke-RegressionCheck ToolHost @('Tools.RepoTests','Contained.TierTests','Contained.NodeChildProcessTests') isolated -Coverage
     }
     Desktop {
         Invoke-RegressionCheck Desktop @() desktop -Coverage

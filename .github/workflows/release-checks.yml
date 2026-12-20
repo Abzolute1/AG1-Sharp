@@ -21,15 +21,12 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Application
-            label: Shell access conversations and scroll position
+          - phase: Contained
+            label: Observe command and SDK behavior on Windows 11
             os: windows-11-arm
-          - phase: Workflows
-            label: Ownership parity preview and setup
-            os: windows-11-arm
-          - phase: Panels
-            label: Settings approval and workspace views
-            os: windows-11-arm
+          - phase: Contained
+            label: Compare command and SDK behavior on native x64
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:

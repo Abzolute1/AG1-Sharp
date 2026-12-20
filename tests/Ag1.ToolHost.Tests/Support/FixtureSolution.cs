@@ -25,6 +25,9 @@ internal static class FixtureSolution
     /// <summary>Writes the solution into <paramref name="root"/>.</summary>
     public static void Write(string root)
     {
+        // Exercise a completely offline restore. The launcher supplies the read-only cache, and
+        // a missing package should be identified immediately, without a failed network request.
+        Put(root, "NuGet.Config", """<configuration><packageSources><clear /></packageSources></configuration>""");
         Put(root, "global.json", """{ "sdk": { "version": "10.0.100", "rollForward": "latestMajor" }, "test": { "runner": "Microsoft.Testing.Platform" } }""");
         Put(root, "Fx.slnx", """<Solution><Project Path="Calc/Calc.csproj" /><Project Path="Calc.Tests/Calc.Tests.csproj" /></Solution>""");
         Put(root, @"Calc\Calc.csproj", """
