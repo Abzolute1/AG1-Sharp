@@ -17,6 +17,18 @@ public sealed class GroupLineTests
 
     public static TheoryData<string> CatalogTools() => [.. ToolCatalog.CreateDefault().Entries.Select(static entry => entry.Name)];
 
+    [Fact]
+    public void Reporting_a_goal_result_does_not_claim_the_user_accepted_it()
+    {
+        // A successful complete call can leave the goal waiting for a human decision.
+        ToolCallItem report = new(Id, "c1", "complete", string.Empty, "{}", "done", null);
+
+        Assert.Equal("Reporting the result", LivePhrases.Running(report));
+        Assert.Equal("reported the result", GroupWords.Done([report]));
+        Assert.Equal("Reporting the result…", ToolPhrases.Running("complete", string.Empty));
+        Assert.Equal("Reported the result", ToolPhrases.Done("complete", string.Empty));
+    }
+
     [Theory]
     [MemberData(nameof(CatalogTools))]
     public void Every_tool_of_the_catalog_has_its_own_words_in_the_group_line_and_on_the_live_line(string tool)
