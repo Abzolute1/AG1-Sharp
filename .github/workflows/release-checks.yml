@@ -21,17 +21,14 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Application
-            label: Verify reader position while live answers are virtualized
+          - phase: Contained
+            label: Run the complete tool host suite with the npm cache fix
             os: windows-11-arm
-          - phase: Gallery
-            label: Confirm preview controls in one and two column layouts
+          - phase: Platform
+            label: Exercise sandbox boundaries and environment isolation
             os: windows-11-arm
-          - phase: Workflows
-            label: Verify final installer rendering at all five scales
-            os: windows-11-arm
-          - phase: TurnChecks
-            label: Check published turn and isolated uninstall on x64
+          - phase: Panels
+            label: Retest the twelve keyboard cases with workspace verification
             os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
