@@ -36,7 +36,7 @@ public sealed class ScreenTests
     {
         await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
         WorkspaceGrant grant = await fixture.GrantWorkspaceAsync();
-        using PaintedWindow painted = PaintedWindow.Show(0x3c, 0xa7, 0x5e, 416, 304, 112);
+        using PaintedWindow painted = PaintedWindow.Show(0x3c, 0xa7, 0x5e);
         string[] at = ["screen", "--x", painted.Centre.X.ToString(System.Globalization.CultureInfo.InvariantCulture), "--y", painted.Centre.Y.ToString(System.Globalization.CultureInfo.InvariantCulture)];
 
         await WaitForControlAsync(painted, at);
@@ -101,12 +101,10 @@ public sealed class ScreenTests
             {
                 return;
             }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(100), time, Ct);
         }
         while (time.GetElapsedTime(start) < TimeSpan.FromSeconds(10));
 
-        Assert.Fail($"Expected {expected}, got {control}, {painted.TestState()}");
+        Assert.Equal(expected, control);
     }
 
     /// <summary>The probe run as the user, outside every container: the control.</summary>

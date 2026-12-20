@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'Journey','Application','Workflows','Panels','Receipts')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Platform', 'Contained', 'Desktop', 'Gallery', 'Native', 'Journey','Application','Workflows','Panels','Receipts','Interaction','Motion','Standards')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -88,6 +88,10 @@ function Invoke-RegressionCheck([string]$Project,[string[]]$Classes,[string]$Lab
 }
 "Interactive $([Environment]::UserInteractive), session $([Diagnostics.Process]::GetCurrentProcess().SessionId), cores $([Environment]::ProcessorCount), Windows $([Environment]::OSVersion.Version)"
 switch ($Group) {
+    Standards {
+        Invoke-RegressionCheck Journal @('Architecture.SourceRulesTests') SourceChecks
+        Invoke-RegressionCheck Security.Windows @('Launcher.ScreenTests','Launcher.ChildCommandTests') ScreenChecks
+    }
     Receipts {
         Invoke-RegressionCheck ToolHost @('Tools.OutputStreamsTests','Tools.FileTests','Tools.ChangedFileTests') stream
         Invoke-RegressionCheck Host @('Ipc.UndoMethodTests') undo
@@ -120,7 +124,7 @@ switch ($Group) {
         if ($LASTEXITCODE) { throw 'Installer build.' }
         Invoke-RegressionCheck Setup.Ui @() SetupScreens
     }
-    { $_ -in 'Native', 'Gallery','Application','Panels' } {
+    { $_ -in 'Native', 'Gallery','Application','Panels','Interaction','Motion' } {
         # Windows 11 on a disposable VM. This child account has its own desktop data.
         $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
         foreach ($config in 'Release','Debug') {
@@ -138,6 +142,8 @@ switch ($Group) {
         dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
         if ($LASTEXITCODE) { throw 'Could not build the desktop tests.' }
         $classes = switch ($Group) {
+            'Motion' { @('Conversation.TranscriptScrollTests') }
+            'Interaction' { @('Conversation.ImageEditorUiTests','Conversation.ThinkingFoldUiTests','Shell.StartUiTests') }
             'Application' { @('Calm.CalmUiTests','Conversation.TranscriptScrollTests') }
             'Panels' { @('Calm.CalmUiTests','@Evidence.PolishAuditTests.The_shell_at_every_size') }
             'Gallery' { @('Evidence.ApprovalCardScreenshotTests','Evidence.PreviewTabsReviewTests','Evidence.SettingsScreenshotTests','@Evidence.ScreenshotTests.The_workspaces_page_lists_the_hosts_workspaces_and_the_tiers_and_a_window_that_is_not_an_owner_changes_nothing','Preview.MockupUiTests') }
@@ -146,6 +152,13 @@ switch ($Group) {
         foreach ($class in $classes) {
             $label = if ($class.StartsWith('@')) { ($class -split '\.')[1] + '-' + ($class -split '\.')[-1].Substring(0,15).TrimEnd('_') } else { ($class -split '\.')[-1] }
             Invoke-RegressionCheck Desktop.Ui @($class) $label
+        }
+        if ($Group -eq 'Interaction') {
+            $pair = @('@Conversation.ThinkingFoldUiTests.The_title_menu_can_hide_and_restore_model_thinking_during_a_reply',
+                '@Shell.StartUiTests.One_desktop_picture_can_be_the_first_message_without_a_special_composer')
+            foreach ($round in 1..4) {
+                Invoke-RegressionCheck Desktop.Ui $pair "FreshMenus$round"
+            }
         }
         if ($Group -eq 'Gallery') {
             Invoke-RegressionCheck Desktop.Ui @('Preview.MockupUiTests') BoardSecondRun
