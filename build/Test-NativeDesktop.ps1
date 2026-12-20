@@ -23,14 +23,24 @@ foreach ($project in 'src/Ag1.Desktop', $tests, $security) {
     if ($LASTEXITCODE) { throw "Native build failed for $project." }
 }
 
-function Test-NativeCase([string]$Label, [string]$Class, [switch]$Screen) {
+function Test-NativeCase([string]$Label, [string]$Class, [switch]$Screen, [switch]$Keyboard) {
     $out = Join-Path (Get-Location).Path "artifacts/native-tests/$Label"
-    "Testing $Class for $Label"
+    "Testing $Label"
     $project = if ($Screen) { $security } else { $tests }
-    $filter = if ($Screen) { '--filter-method' } else { '--filter-class' }
-    $selector = (Split-Path -Leaf $project) + '.' + $Class
+    $prefix = (Split-Path -Leaf $project) + '.'
+    if ($Keyboard) {
+        # The verifier embeds this same list and requires the individual theory rows.
+        $cases = Join-Path $PSScriptRoot 'Ag1.Gate/NativeKeyboardCases.txt'
+        $methods = @(Get-Content -LiteralPath $cases | Where-Object { $_.Trim() } |
+            ForEach-Object { $_.Trim().Split('(')[0] } | Sort-Object -Unique)
+        if (!$methods.Count) { throw 'Missing native keyboard tests.' }
+        $selection = foreach ($method in $methods) { '--filter-method'; $prefix + $method }
+    } else {
+        $filter = if ($Screen) { '--filter-method' } else { '--filter-class' }
+        $selection = @($filter, ($prefix + $Class))
+    }
     dotnet test --project $project -c Release --no-build --report-trx --results-directory $out `
-        --timeout 8m --long-running 90 --no-ansi -- $filter $selector
+        --timeout 14m --long-running 90 --no-ansi -- @selection
     if ($LASTEXITCODE) { throw "Native $Label failed." }
     $files = @(Get-ChildItem -LiteralPath $out -File -Filter '*.trx')
     if ($files.Count -ne 1) { throw "Expected one TRX from $Label." }
@@ -38,7 +48,7 @@ function Test-NativeCase([string]$Label, [string]$Class, [switch]$Screen) {
 }
 
 Test-NativeCase 'screen' 'Launcher.ScreenTests.A_contained_process_reads_nothing_of_the_painted_screen_that_the_user_reads' -Screen
-Test-NativeCase 'keyboard' 'Accessibility.KeyboardTests'
+Test-NativeCase 'keyboard' -Keyboard
 # The acceptance exam measures again. Moving each sample ensures the next
 # evaluation cannot inherit a stale result from the first one.
 foreach ($label in 'cold-start', 'exam') {
