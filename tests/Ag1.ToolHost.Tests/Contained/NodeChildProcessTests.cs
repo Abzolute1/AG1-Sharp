@@ -127,6 +127,34 @@ public sealed class NodeChildProcessTests
     }
 
     [Fact]
+    public async Task Both_child_process_paths_work_under_a_long_sandbox_profile()
+    {
+        await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();
+        await using NodeBench bench = await NodeBench.CreateAsync(fixture, NodeBench.Ordinary, ContainmentTier.Write);
+        await bench.WriteAsync("long-temp.js", """
+            const cp = require('node:child_process');
+            const fs = require('node:fs');
+            const os = require('node:os');
+            const path = require('node:path');
+            const dir = path.join(os.tmpdir(), 'x'.repeat(150), 'y'.repeat(115));
+            fs.mkdirSync(dir, { recursive: true });
+            process.env.TEMP = process.env.TMP = dir;
+            if (os.tmpdir().length <= 260) throw Error('Expected a long path');
+            const args = ['-e', 'process.stdout.write("ok")'];
+            const sync = cp.execFileSync(process.execPath, args, { encoding: 'utf8' });
+            cp.execFile(process.execPath, args, (err, stdout) => {
+              if (err) throw err;
+              console.log(sync, stdout);
+            });
+            """);
+
+        ToolRun run = await bench.ShellAsync("node long-temp.js", 60_000);
+        string output = run.Data<ShellData>().Tail;
+        Assert.True(run.ExitCode == 0, output);
+        Assert.Equal("ok ok", output.Trim());
+    }
+
+    [Fact]
     public async Task In_the_sandbox_spawnSync_execSync_and_execFileSync_answer_exactly_as_they_do_outside_it()
     {
         await using ContainmentFixture fixture = await ContainmentFixture.CreateAsync();

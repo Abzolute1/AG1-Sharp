@@ -21,8 +21,8 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Application
-            label: Require the latest reply on open and a stable reader while streaming
+          - phase: Contained
+            label: Exercise Node child I/O and git after the long-path fix on Windows 11
             os: windows-11-arm
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
