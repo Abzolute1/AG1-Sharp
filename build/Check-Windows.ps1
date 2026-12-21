@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Journey')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Journey','Board')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -13,6 +13,39 @@ $env:RestoreSources = (Resolve-Path build/offline-feed).Path
 $env:RestoreLockedMode = 'true'
 $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
 $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
+if ($Group -eq 'Board') {
+    foreach ($config in 'Release','Debug') {
+        dotnet build src/Ag1.Desktop/Ag1.Desktop.csproj -c $config --no-restore -warnaserror -v quiet
+        if ($LASTEXITCODE) { throw 'Desktop build failed.' }
+    }
+    dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
+    if ($LASTEXITCODE) { throw 'Desktop test build failed.' }
+    $class = 'Ag1.Desktop.UiTests.Preview.MockupUiTests'
+    $failures = 0
+    foreach ($pass in 1..5) {
+        $results = Join-Path (Get-Location).Path "artifacts/check-board-$pass"
+        $output = @(dotnet test --project tests/Ag1.Desktop.UiTests -c Release --no-build --report-trx --results-directory $results --no-ansi --timeout 10m --long-running 120 -- --filter-class $class 2>&1)
+        $code = $LASTEXITCODE
+        $files = @(Get-ChildItem -LiteralPath $results -File -Filter '*.trx')
+        if ($files.Count -ne 1) { throw 'Missing board report.' }
+        $cases = @(([xml](Get-Content -LiteralPath $files[0].FullName -Raw)).TestRun.Results.UnitTestResult)
+        $bad = @($cases | Where-Object { $_.outcome -ne 'Passed' })
+        "Board pass $pass with $($cases.Count) cases, $($bad.Count) failures, code $code"
+        foreach ($case in $bad) {
+            $stack = [string]$case.Output.ErrorInfo.StackTrace
+            foreach ($hit in [regex]::Matches($stack,'(BoardHand|MockupUiTests)\.cs:line (\d+)')) {
+                "Source $($hit.Groups[1].Value) line $($hit.Groups[2].Value)"
+            }
+            $message = [string]$case.Output.ErrorInfo.Message
+            if ($message -match 'board never showed [^;]+; its page is (\d+) by (\d+)') {
+                "Board condition timed out at $($Matches[1]) by $($Matches[2])"
+            }
+        }
+        if ($code -ne 0 -or $cases.Count -ne 1 -or $bad.Count -ne 0) { $failures++ }
+    }
+    if ($failures -ne 0) { throw "$failures board passes failed." }
+    return
+}
 $installer = Get-Item -LiteralPath 'artifacts/candidate/AG1Sharp-Setup.exe'
 if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine '8c43729f28e79983f1a35387c5e21596ec6dfd4a30d49fa70e108c31f6d43bc9' -or
     $installer.VersionInfo.ProductVersion -cne '0.1.2+fd92253b6b27843a5a80dad3ab732cec4a0a24a0') { throw 'Unexpected candidate installer.' }
