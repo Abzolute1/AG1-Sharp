@@ -87,6 +87,37 @@ public sealed class FollowingTests
     }
 
     [Fact]
+    public void Overlapping_wheel_steps_reach_the_end_before_the_final_notification()
+    {
+        var following = new Following();
+        _ = following.ReaderWentUp();
+
+        // An animated step is still in progress. A new line arrives before the rest notification.
+        Assert.False(following.ReachedDuringScroll(17_768.9, 17_770, towardEnd: true));
+        Assert.True(following.ReachedDuringScroll(17_769.7, 17_770, towardEnd: true));
+        Assert.False(following.ReachedDuringScroll(17_770, 17_770, towardEnd: true));
+        Assert.False(following.Moving(17_770, 17_794, readerHand: false, contentChanged: true));
+        Assert.True(following.IsFollowing);
+        Assert.True(following.ReaderWentUp());
+        Assert.False(following.ReachedDuringScroll(17_794, 17_794, towardEnd: false));
+        Assert.False(following.IsFollowing);
+    }
+
+    [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(992, 1_000, true)]
+    [InlineData(999.4, 1_000, true)]
+    [InlineData(1_000, 1_000, false)]
+    public void Intermediate_movement_alone_does_not_choose_the_end(double offset, double extent, bool down)
+    {
+        var following = new Following();
+        _ = following.ReaderWentUp();
+
+        Assert.False(following.ReachedDuringScroll(offset, extent, down));
+        Assert.False(following.IsFollowing);
+    }
+
+    [Fact]
     public void Resume_follows_again()
     {
         var following = new Following();

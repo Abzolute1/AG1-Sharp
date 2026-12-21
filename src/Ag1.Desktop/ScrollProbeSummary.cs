@@ -16,6 +16,8 @@ internal sealed class ScrollProbeSummary
 
     public bool Reached { get; set; }
 
+    public string? EndState { get; set; }
+
     private int Decreases { get; set; }
 
     private double WorstDecrease { get; set; }
@@ -109,6 +111,6 @@ internal sealed class ScrollProbeSummary
 
     public override string ToString() => string.Create(
         CultureInfo.InvariantCulture,
-        $"reached={Reached} drift={Drift:F1} endGap={EndGap:F1} following={Following} frames={Frames} stepErrors={StepErrors} worstStepError={WorstStepError:F1} decreases={Decreases} worstDecrease={WorstDecrease:F1} backMoves={BackMoves} worstBackMove={WorstBackMove:F1} shifted={Shifted} worstShift={WorstShift:F1} slowFrames={Slow} worstFrameMs={WorstFrame:F1}{FirstMismatch}");
+        $"reached={Reached} drift={Drift:F1} endGap={EndGap:F1} following={Following} frames={Frames} stepErrors={StepErrors} worstStepError={WorstStepError:F1} decreases={Decreases} worstDecrease={WorstDecrease:F1} backMoves={BackMoves} worstBackMove={WorstBackMove:F1} shifted={Shifted} worstShift={WorstShift:F1} slowFrames={Slow} worstFrameMs={WorstFrame:F1}{FirstMismatch}{EndState}");
 }
 #endif

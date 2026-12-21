@@ -61,12 +61,17 @@ public sealed class TranscriptScrollTests
             found.Add(await RecordAsync(host, scene, turns, running, prefix + mode.Split(' ')[0], mode));
         }
 
-        Assert.All(found, static line => Assert.Contains("reached=True", line, StringComparison.Ordinal));
-        Assert.All(found, static line => Assert.Contains(" decreases=0 ", line, StringComparison.Ordinal));
-        Assert.All(found, static line => Assert.Contains(" backMoves=0 ", line, StringComparison.Ordinal));
         foreach (string line in found)
         {
+            Assert.True(line.Contains("reached=True", StringComparison.Ordinal), line);
+            Assert.True(line.Contains(" decreases=0 ", StringComparison.Ordinal), line);
+            Assert.True(line.Contains(" backMoves=0 ", StringComparison.Ordinal), line);
             Assert.True(line.Contains(" stepErrors=0 ", StringComparison.Ordinal), line);
+            if (running && line.StartsWith(prefix + "wheel:", StringComparison.Ordinal))
+            {
+                // A growing reply can gain another line before the scroll animation settles.
+                Assert.True(line.Contains(" followsEnd=True ", StringComparison.Ordinal), line);
+            }
         }
 
         if (running)
