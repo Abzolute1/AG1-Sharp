@@ -176,8 +176,7 @@ public sealed class MockupDesk
         var wanted = new Wanted(file, request.Version);
         _showing = wanted;
 
-        // What an earlier version of this mockup logged is not this one's.
-        _ = Page.TakeConsole(file);
+        // The file list may have delivered this revision, including its diagnostics, before this request.
         if (Page is { IsOpen: true, Board: { } shown } && string.Equals(shown.Folder, folder, StringComparison.Ordinal) && string.Equals(Page.SessionId, session, StringComparison.Ordinal))
         {
             browser.Post(BoardMessages.Show(file, request.Version));

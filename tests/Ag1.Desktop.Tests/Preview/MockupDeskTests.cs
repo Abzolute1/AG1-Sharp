@@ -83,6 +83,25 @@ public sealed class MockupDeskTests
     }
 
     [Fact]
+    public async Task A_revision_that_loaded_before_the_show_request_keeps_its_own_diagnostics()
+    {
+        (PreviewDesk desk, _) = Desk(State(("home.html", 1, 1, true)));
+        _ = await desk.RunAsync(Show("home", 1), Ct);
+        desk.Page.Logged(new PreviewLine("error", "previous", Frame: "home.html"));
+        desk.Page.Logged(new PreviewLine("error", "another frame", Frame: "card.html"));
+
+        // The board follows the file list independently of the tool request. The new document can run first.
+        desk.Page.FrameLoading("home.html");
+        desk.Page.Logged(new PreviewLine("error", "from the revision", Frame: "home.html"));
+        Task<PreviewAnswerBody> revised = desk.RunAsync(Show("home", 2), Ct);
+        desk.Said(State(("home.html", 2, 2, true)));
+
+        PreviewAnswerBody answer = await revised;
+        Assert.Equal("It loaded with 1 script error; fix it and show it again:\n[error] from the revision", answer.Text!.ReplaceLineEndings("\n"));
+        Assert.Equal("another frame", Assert.Single(desk.Page.TakeConsole("card.html")).Text);
+    }
+
+    [Fact]
     public async Task A_mockup_that_does_not_load_in_time_is_said_and_the_call_still_answers()
     {
         var time = new FakeTimeProvider();
