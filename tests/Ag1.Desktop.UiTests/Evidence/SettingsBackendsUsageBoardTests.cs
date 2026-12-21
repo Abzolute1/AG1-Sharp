@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ag1.Desktop.UiTests.Support;
 using Ag1.Testing;
 using Windows.Win32.UI.Accessibility;
@@ -65,10 +66,33 @@ public sealed class SettingsBackendsUsageBoardTests
         await SettingsScroll.RevealAsync(app, "usage.limit.day", Ct);
         Keep(app, "usage-limits");
         await ScrollAsync(app, 0);
+        DateOnly selected = Today();
         (await app.ElementAsync("usage.period.week", Ct)).Select();
-        await app.UntilAsync(static visible => visible.Any(static element => string.Equals(element.AutomationId, "usage.days", StringComparison.Ordinal) && element.Name.StartsWith("Since Monday", StringComparison.Ordinal)), "the week", Ct);
+        await app.UntilAsync(visible => visible.Any(element => string.Equals(element.AutomationId, "usage.days", StringComparison.Ordinal) && IsWeek(element.Name, selected)), "the local week starting Monday", Ct);
         await app.ElementAsync("usage.cost", Ct);
         Keep(app, "usage-week");
+    }
+
+    private static DateOnly Today() => DateOnly.FromDateTime(TimeProvider.System.GetLocalNow().DateTime);
+
+    private static bool IsWeek(string name, DateOnly selected)
+    {
+        // Midnight can fall between selecting the week and reading the new label.
+        DateOnly observed = Today();
+        return string.Equals(name, WeekCaption(selected), StringComparison.Ordinal)
+            || (observed != selected && string.Equals(name, WeekCaption(observed), StringComparison.Ordinal));
+    }
+
+    private static string WeekCaption(DateOnly date)
+    {
+        DateOnly monday = date;
+        while (monday.DayOfWeek != DayOfWeek.Monday)
+        {
+            monday = monday.AddDays(-1);
+        }
+
+        string prefix = date == monday ? "This week began today, Monday " : "Since Monday, ";
+        return prefix + monday.ToString("d MMMM", CultureInfo.InvariantCulture);
     }
 
     private static async Task<DesktopApp> LaunchAsync(DesktopHost host)

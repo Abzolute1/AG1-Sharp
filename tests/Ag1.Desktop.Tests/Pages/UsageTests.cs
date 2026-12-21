@@ -44,6 +44,33 @@ public sealed class UsageTests
         Assert.Equal("at most $38.77", page.Cost);
     }
 
+    [Theory]
+    [InlineData(0, "2026-12-28", "2026-12-28", "This week began today, Monday 28 December", "at most $7.75")]
+    [InlineData(1, "2026-12-28", "2026-12-29", "Since Monday, 28 December", "at most $38.77")]
+    [InlineData(2, "2026-12-28", "2026-12-30", "Since Monday, 28 December", "at most $38.77")]
+    [InlineData(3, "2026-12-28", "2026-12-31", "Since Monday, 28 December", "at most $38.77")]
+    [InlineData(4, "2026-12-28", "2027-01-01", "Since Monday, 28 December", "at most $38.77")]
+    [InlineData(5, "2026-12-28", "2027-01-02", "Since Monday, 28 December", "at most $38.77")]
+    [InlineData(6, "2026-12-28", "2027-01-03", "Since Monday, 28 December", "at most $38.77")]
+    [InlineData(7, "2027-01-04", "2027-01-04", "This week began today, Monday 4 January", "at most $7.75")]
+    public async Task Weekly_usage_follows_the_local_Monday_across_new_year(int day, string since, string until, string caption, string cost)
+    {
+        // Local Monday at 00:30 is still Sunday in UTC.
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 27, 22, 30, 0, TimeSpan.Zero).AddDays(day));
+        time.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("UTC+02", TimeSpan.FromHours(2), "UTC+02", "UTC+02"));
+        var host = new SampleSettingsCalls(true);
+        UsageSamples.Install(host);
+        var page = new UsageViewModel(host, new InlineUi(), time);
+
+        await page.LoadAsync(Ct);
+        await page.ChooseAsync(UsagePeriod.Week, Ct);
+
+        Assert.Equal(UsagePeriod.Week, page.Period);
+        Assert.Equal(new UsageReadBody(Since: since, Until: until), host.Sent.Last(static sent => string.Equals(sent.Method, UiMethods.UsageRead, StringComparison.Ordinal)).Body);
+        Assert.Equal(caption, page.PeriodWords);
+        Assert.Equal(cost, page.Cost);
+    }
+
     [Fact]
     public async Task The_total_shows_exact_figures_and_its_cost_with_at_most_and_what_had_no_price()
     {
