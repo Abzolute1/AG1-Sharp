@@ -1,5 +1,5 @@
 # Targeted regression checks on a disposable GitHub Windows host.
-name: Verify transcript scrolling twice on both architectures
+name: Verify the first installed conversation
 
 on:
   push:
@@ -11,6 +11,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   check:
@@ -20,11 +21,11 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - phase: Scroll
-            label: Repeat all conversation shapes on Windows 11
+          - phase: Journey
+            label: Install the candidate, choose a local model and send the first message on Windows 11
             os: windows-11-arm
-          - phase: Scroll
-            label: Repeat all conversation shapes on x64
+          - phase: Journey
+            label: Repeat the first conversation on a clean x64 profile
             os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
@@ -37,6 +38,14 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - name: Download the packaged Windows application
+        if: matrix.phase == 'Journey'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: artifacts/candidate/
+          github-token: ${{ github.token }}
+          run-id: 50717087051
       - name: Check under the disposable test account
         shell: pwsh
         run: ./build/Invoke-HostedGate.ps1 -Phase ${{ matrix.phase }}
