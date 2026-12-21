@@ -16,6 +16,7 @@ namespace Ag1.Host.Tests.Exam;
 /// limits (the active processes and the committed memory its tier allows, less the tool host's reserve) or by a time or output
 /// limit; a 24-hour time limit is refused before anything runs; and the Host answers every status request within 1 s throughout.
 /// </summary>
+[Collection(HostResponsiveness.Name)]
 public sealed partial class ExamB12Tests
 {
     private const int MegabytesPerBlock = 256;

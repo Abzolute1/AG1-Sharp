@@ -1,11 +1,14 @@
 using System.Diagnostics;
+using System.Text;
 using Ag1.Contracts.Tools;
 using Ag1.Domain.Containment;
 using Ag1.Domain.Errors;
+using Ag1.Domain.Primitives;
 using Ag1.Domain.StateMachines;
 using Ag1.Domain.Tools;
 using Ag1.ToolHost.Tests.Support;
 using Ag1.Tools.Data;
+using Ag1.Tools.Text;
 
 namespace Ag1.ToolHost.Tests.Tools;
 
@@ -15,6 +18,7 @@ namespace Ag1.ToolHost.Tests.Tools;
 /// repository; a path that looks like an option stays a path; the repository's own configuration cannot run a hook,
 /// a pager, an external diff or a text conversion; without a pinned git nothing runs.
 /// </summary>
+[Collection(GitProcesses.Name)]
 public sealed class RepoTests : IDisposable
 {
     private static readonly string Git = FindGit();
@@ -48,8 +52,17 @@ public sealed class RepoTests : IDisposable
         Assert.Contains("First commit", log.Head, StringComparison.Ordinal);
         Assert.Contains("+first line", show.Head, StringComparison.Ordinal);
         Assert.Contains("first line", blame.Head, StringComparison.Ordinal);
-        Assert.All(new[] { status, diff, log, show, blame }, static data => Assert.Equal(0, data.ExitCode));
         Assert.Equal("first line\nsecond line\n", await File.ReadAllTextAsync(Path.Combine(_bench.Files.Root, "notes.txt"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Simultaneous_short_history_reads_keep_every_byte_of_the_same_commit()
+    {
+        const string History = """{"action":"log","max":1}""";
+        RepoData expected = await RunAsync(History);
+        Assert.Contains("First commit", expected.Head, StringComparison.Ordinal);
+        RepoData[] histories = await Task.WhenAll(RunAsync(History), RunAsync(History), RunAsync(History));
+        Assert.All(histories, history => Assert.Equal(expected, history));
     }
 
     [Fact]
@@ -128,7 +141,15 @@ public sealed class RepoTests : IDisposable
         ToolRun run = await _bench.RunAsync("repo", arguments, ContainmentTier.ReadOnly);
         Assert.True(run.Status == ToolStatus.Succeeded, $"{arguments}: {run.Status} {run.ErrorCode} {run.Text}");
         Assert.Equal(EffectCertainty.None, run.Receipt.Effect);
-        return run.Data<RepoData>();
+        RepoData result = run.Data<RepoData>();
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(result.OutputBytes > 0, arguments);
+        byte[] output = run.Streams[ToolStreams.Output];
+        Assert.Equal(output.LongLength, result.OutputBytes);
+        Assert.Equal(ExpectedDigest.Hex(Sha256Digest.Compute(output)), result.OutputSha256);
+        Assert.Equal(Encoding.UTF8.GetString(output), result.Head);
+        return result;
     }
 
     private void GitOutside(params string[] arguments)
