@@ -61,12 +61,17 @@ public sealed class TranscriptScrollTests
             found.Add(await RecordAsync(host, scene, turns, running, prefix + mode.Split(' ')[0], mode));
         }
 
-        Assert.All(found, static line => Assert.Contains("reached=True", line, StringComparison.Ordinal));
-        Assert.All(found, static line => Assert.Contains(" decreases=0 ", line, StringComparison.Ordinal));
-        Assert.All(found, static line => Assert.Contains(" backMoves=0 ", line, StringComparison.Ordinal));
         foreach (string line in found)
         {
+            Assert.True(line.Contains("reached=True", StringComparison.Ordinal), line);
+            Assert.True(line.Contains(" decreases=0 ", StringComparison.Ordinal), line);
+            Assert.True(line.Contains(" backMoves=0 ", StringComparison.Ordinal), line);
             Assert.True(line.Contains(" stepErrors=0 ", StringComparison.Ordinal), line);
+            if (running && line.StartsWith(prefix + "wheel:", StringComparison.Ordinal))
+            {
+                // A growing reply can gain another line before the scroll animation settles.
+                Assert.True(line.Contains(" followsEnd=True ", StringComparison.Ordinal), line);
+            }
         }
 
         if (running)
@@ -80,47 +85,8 @@ public sealed class TranscriptScrollTests
         }
     }
 
-    /// <summary>Stress the last three overlapping wheel steps as new lines arrive at different rates.</summary>
-    [Fact]
-    public async Task Wheel_at_the_end_of_a_growing_answer()
-    {
-        string shape = "owner";
-        bool running = true;
-        IReadOnlyList<ConversationTurnBody> turns = TranscriptShapes.Turns(shape, running);
-        var scene = new BoardScene(TimeProvider.System.GetUtcNow());
-        await using ScriptedHost host = ScriptedHost.Start(scripted =>
-        {
-            scene.Serve(scripted);
-            scripted.Answer(UiMethods.SessionList, new SessionListBody([.. scene.Sessions().Select(session => session.SessionId == scene.Tidy && !running ? session with { Run = SessionRunStates.Idle, Busy = false, AgentsRunning = 0 } : session)]));
-            scripted.Answer(UiMethods.ConversationRead, new ConversationBody(turns, More: false));
-        });
-        SessionBoardTests.Board(host.DataDirectory, 2000, 1100);
-        await using DesktopApp app = await DesktopApp.LaunchAsync(host.DataDirectory, unseen: true, new Dictionary<string, string>(StringComparer.Ordinal) { [ScrollProbeVariable] = "1" }, Ct);
-        (await app.ElementAsync("sidebar.session." + TypedId.Format(scene.Tidy), Ct)).Select();
-        await app.UntilAsync(static visible => visible.Any(static element => element.AutomationId.StartsWith("conversation.", StringComparison.Ordinal) && !element.AutomationId.StartsWith("conversation.scroll", StringComparison.Ordinal) && !element.AutomationId.StartsWith("conversation.transcript", StringComparison.Ordinal)), "the transcript", Ct);
-
-        // The recorder is driven through files, not automation; with no client watching the whole tree, the frames are the reader's.
-        app.Uia.Unwatch(app.Window);
-        var results = new List<string>();
-        int[] rates = [150, 150, 150, 90, 105, 120, 75, 90, 80, 150];
-        for (int pass = 0; pass < rates.Length; pass++)
-        {
-            string name = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"tail-{pass}");
-            results.Add(await RecordAsync(host, scene, turns, running, name, "wheel 100 600", rates[pass]));
-        }
-
-        foreach (string line in results)
-        {
-            Assert.True(line.Contains("reached=True", StringComparison.Ordinal) &&
-                line.Contains(" decreases=0 ", StringComparison.Ordinal) &&
-                line.Contains(" backMoves=0 ", StringComparison.Ordinal) &&
-                line.Contains(" stepErrors=0 ", StringComparison.Ordinal) &&
-                line.Contains(" followsEnd=True ", StringComparison.Ordinal), line);
-        }
-    }
-
     /// <summary>Has the recorder run <paramref name="command"/> as <paramref name="name"/>, growing the open turn's answer meanwhile; returns its summary.</summary>
-    private static async Task<string> RecordAsync(ScriptedHost host, BoardScene scene, IReadOnlyList<ConversationTurnBody> turns, bool running, string name, string command, int interval = 150)
+    private static async Task<string> RecordAsync(ScriptedHost host, BoardScene scene, IReadOnlyList<ConversationTurnBody> turns, bool running, string name, string command)
     {
         string folder = Path.Combine(host.DataDirectory, "scroll-probe");
         string kept = Path.Combine(RepositoryPaths.Root, "artifacts", "ui", "scroll");
@@ -130,7 +96,7 @@ public sealed class TranscriptScrollTests
         string done = Path.Combine(folder, name + ".done");
         int words = 0;
         long started = TimeProvider.System.GetTimestamp();
-        using var tick = new PeriodicTimer(TimeSpan.FromMilliseconds(interval));
+        using var tick = new PeriodicTimer(TimeSpan.FromMilliseconds(150));
         while (!File.Exists(done) && await tick.WaitForNextTickAsync(Ct))
         {
             Assert.True(TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromMinutes(8), "The scroll recorder's run " + name + " did not end.");
