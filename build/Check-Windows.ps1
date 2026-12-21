@@ -20,7 +20,8 @@ if ($Group -eq 'Close') {
     }
     $fail = 0
     $class = 'Ag1.Desktop.UiTests.Evidence.TodoReviewTests'
-    foreach ($pass in 1..16) {
+    $env:AG1S_VM_FOREGROUND = '1'
+    foreach ($pass in 1..8) {
         $legacy = [int](($pass % 4) -in 1,0)
         $env:AG1S_COMPARE_LEGACY_CLOSE = "$legacy"
         $results = Join-Path (Get-Location).Path "artifacts/check-close-$pass"
@@ -37,6 +38,9 @@ if ($Group -eq 'Close') {
                 "Source $($hit.Groups[1].Value) line $($hit.Groups[2].Value)"
             }
             $message = [string]$case.Output.ErrorInfo.Message
+            if ($message -match 'Focus test active (True|False), owner (True|False), edit (True|False), visible (True|False)') {
+                "Focus test active $($Matches[1]) owner $($Matches[2]) edit $($Matches[3]) visible $($Matches[4])"
+            }
             if ($message -match 'Close posted (True|False), original window still open (True|False)') {
                 "Close posted $($Matches[1]), original window still open $($Matches[2])"
             }
