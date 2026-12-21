@@ -33,6 +33,7 @@ internal sealed class FollowRule
         _jump = jump;
         _reader = new ReaderInput(scroll);
         _reader.Up += (_, _) => ReadEarlier();
+        _reader.Down += (_, _) => CheckEnd();
         scroll.AnchorRequested += KeepReaderPosition;
         scroll.ViewChanging += (_, args) =>
         {
@@ -45,6 +46,7 @@ internal sealed class FollowRule
         {
             if (args.IsIntermediate)
             {
+                CheckEnd();
                 return;
             }
 
@@ -117,6 +119,14 @@ internal sealed class FollowRule
 
         QueueEnd();
         ToEnd();
+    }
+
+    private void CheckEnd()
+    {
+        if (_state.ReachedDuringScroll(_scroll.VerticalOffset, _scroll.ScrollableHeight, _reader.TowardEnd && _reader.Since(_moment)))
+        {
+            Apply();
+        }
     }
 
     private void QueueEnd()

@@ -41,6 +41,12 @@ internal sealed class ReaderInput
     /// <summary>Whether a pointer is pressed on the view, as while its bar is dragged.</summary>
     public bool Pressed { get; private set; }
 
+    /// <summary>Whether the latest input was a downward wheel step or key.</summary>
+    public bool TowardEnd { get; private set; }
+
+    /// <summary>A downward step can arrive while an earlier animation is already at the end.</summary>
+    public event EventHandler? Down;
+
     /// <summary>Raised when the reader asked to go up: a wheel turned up or a key that scrolls up.</summary>
     public event EventHandler? Up;
 
@@ -70,7 +76,12 @@ internal sealed class ReaderInput
     private bool Moved(bool? up)
     {
         Count++;
-        if (up == true && _scroll.ScrollableHeight > 0)
+        TowardEnd = up == false;
+        if (TowardEnd)
+        {
+            Down?.Invoke(this, EventArgs.Empty);
+        }
+        else if (up == true && _scroll.ScrollableHeight > 0)
         {
             Up?.Invoke(this, EventArgs.Empty);
         }

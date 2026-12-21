@@ -35,6 +35,14 @@ public sealed class Following
     public bool Settled(double offset, double scrollable, bool readerHand, bool contentChanged) =>
         !IsFollowing && offset >= scrollable - Near && (readerHand || !contentChanged) && Set(following: true);
 
+    /// <summary>
+    /// Consecutive wheel steps can reach the bottom before WinUI sends a final view change.
+    /// Only a downward request at the actual end can start following during a movement.
+    /// The wider near-end allowance belongs to a view that has already come to rest.
+    /// </summary>
+    public bool ReachedDuringScroll(double offset, double scrollable, bool towardEnd) =>
+        !IsFollowing && towardEnd && scrollable > 0 && offset >= scrollable - 0.5 && Set(following: true);
+
     private bool Set(bool following)
     {
         bool changed = IsFollowing != following;
