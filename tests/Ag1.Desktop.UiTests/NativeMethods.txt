@@ -19,6 +19,8 @@ TreeScope
 SendInput
 SetForegroundWindow
 GetForegroundWindow
+GetWindowThreadProcessId
+PostMessage
 PrintWindow
 GetWindowRect
 GetDC

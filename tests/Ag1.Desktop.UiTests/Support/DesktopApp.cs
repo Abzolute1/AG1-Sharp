@@ -3,6 +3,8 @@ using System.Reflection;
 using Ag1.Contracts.Ipc;
 using Ag1.Desktop.Presentation.Pages;
 using Ag1.Testing;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 using Windows.Win32.UI.Accessibility;
 
 namespace Ag1.Desktop.UiTests.Support;
@@ -14,6 +16,7 @@ namespace Ag1.Desktop.UiTests.Support;
 internal sealed class DesktopApp : IAsyncDisposable
 {
     private readonly Process _process;
+    private readonly HWND _window;
     private readonly string? _linked;
 
     private DesktopApp(Process process, Uia uia, IUIAutomationElement window, TimeSpan startup, string? linked)
@@ -22,6 +25,7 @@ internal sealed class DesktopApp : IAsyncDisposable
         _linked = linked;
         Uia = uia;
         Window = window;
+        _window = window.CurrentNativeWindowHandle;
         Startup = startup;
     }
 
@@ -183,20 +187,44 @@ internal sealed class DesktopApp : IAsyncDisposable
     public Task<IReadOnlyList<Element>> UntilAsync(Func<IReadOnlyList<Element>, bool> holds, string what, CancellationToken cancellationToken) =>
         Uia.UntilAsync(() => Element.Visible(Uia, Window) is { } visible && holds(visible) ? visible : null, TimeSpan.FromSeconds(30), what, cancellationToken);
 
+    // Use the same close command as the title bar on the exact window
+    // observed at launch. An owned menu or temporary top-level surface may
+    // be around during teardown. It must never receive the close instead.
+    private unsafe bool OwnsWindow()
+    {
+        uint owner = 0;
+        return !_process.HasExited && !_window.IsNull && UiNative.GetWindowThreadProcessId(_window, &owner) != 0 && owner == (uint)_process.Id;
+    }
+
+    private bool RequestClose()
+    {
+        const uint systemCommand = 0x0112;
+        const nuint close = 0xF060;
+        return OwnsWindow() && UiNative.PostMessage(_window, systemCommand, new WPARAM(close), default);
+    }
+
     public async ValueTask DisposeAsync()
     {
         Uia.Dispose();
-        if (!_process.HasExited)
+        bool legacy = string.Equals(Environment.GetEnvironmentVariable("AG1S_COMPARE_LEGACY_CLOSE"), "1", StringComparison.Ordinal);
+        bool posted = false;
+        if (legacy && !_process.HasExited)
         {
             _process.Refresh();
-            _process.CloseMainWindow();
+            posted = _process.CloseMainWindow();
         }
+        else
+        {
+            posted = RequestClose();
+        }
+        bool stillOpen = false;
         bool forced = false;
         int id = _process.Id;
         using (_process)
         {
             if (!await Task.Run(() => _process.WaitForExit(10_000), CancellationToken.None))
             {
+                stillOpen = OwnsWindow();
                 forced = await Task.Run(() => End(_process), CancellationToken.None);
             }
         }
@@ -208,7 +236,7 @@ internal sealed class DesktopApp : IAsyncDisposable
 
         if (forced)
         {
-            throw new TimeoutException($"Desktop process {id} had to be stopped after its window did not close.");
+            throw new TimeoutException($"Desktop process {id} required forced cleanup. Close posted {posted}, original window still open {stillOpen}.");
         }
     }
 
