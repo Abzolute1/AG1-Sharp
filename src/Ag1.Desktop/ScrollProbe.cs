@@ -105,6 +105,8 @@ internal sealed class ScrollProbe
         ProbeTimes.On = true;
         double asked = 0;
         int atEnd = 0;
+        int steps = 0;
+        int firstReach = -1;
         bool wheel = string.Equals(mode, "wheel", StringComparison.Ordinal);
         int stuck = 0;
         for (int index = 0; index < most && atEnd < 3 && stuck < 20; index++)
@@ -155,14 +157,29 @@ internal sealed class ScrollProbe
             }
 
             atEnd = AtEnd() ? atEnd + 1 : 0;
+            steps++;
+            if (atEnd != 0 && firstReach < 0)
+            {
+                firstReach = index;
+            }
         }
 
         await SettleAsync(rows, summary, most, asked, 330).ConfigureAwait(true);
         summary.Reached = AtEnd();
+        summary.EndState = DescribeEnd(steps, firstReach, atEnd);
         ProbeTimes.On = false;
         await File.WriteAllTextAsync(Path.Combine(_folder, name + ".times"), ProbeTimes.Take()).ConfigureAwait(true);
         await File.WriteAllTextAsync(Path.Combine(_folder, name + ".tsv"), rows.ToString()).ConfigureAwait(true);
         await PublishAsync(name, summary).ConfigureAwait(true);
+    }
+
+    private string DescribeEnd(int steps, int firstReach, int atEnd)
+    {
+        int count = _repeater.ItemsSourceView?.Count ?? 0;
+        UIElement? tail = count == 0 ? null : _repeater.TryGetElement(count - 1);
+        double clipped = tail is null ? double.NaN : tail.TransformToVisual(_scroll).TransformPoint(default).Y + tail.ActualSize.Y - _scroll.ViewportHeight;
+        return string.Create(CultureInfo.InvariantCulture,
+            $" steps={steps} firstEnd={firstReach} consecutive={atEnd} followsEnd={_follow.IsFollowing} gap={_scroll.ScrollableHeight - _scroll.VerticalOffset:F2} clipped={clipped:F2} count={count} rested={_rested}");
     }
 
     /// <summary>

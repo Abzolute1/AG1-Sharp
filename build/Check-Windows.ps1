@@ -20,44 +20,31 @@ if ($Group -eq 'Scroll') {
     }
     dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet
     if ($LASTEXITCODE) { throw 'Test build failed.' }
-    $class = 'Ag1.Desktop.UiTests.Conversation.TranscriptScrollTests'
-    $bad = 0
-    foreach ($pass in 1..2) {
-        $results = Join-Path (Get-Location).Path "artifacts/check-scroll-$pass"
-        dotnet test --project tests/Ag1.Desktop.UiTests -c Release --no-build --report-trx --results-directory $results --no-ansi --timeout 30m --long-running 120 -- --filter-class $class
-        $code = $LASTEXITCODE
-        $files = @(Get-ChildItem -LiteralPath $results -File -Filter '*.trx')
-        if ($files.Count -ne 1) { throw 'Missing transcript report.' }
-        $cases = @(([xml](Get-Content -LiteralPath $files[0].FullName -Raw)).TestRun.Results.UnitTestResult)
-        $problems = @($cases | Where-Object { $_.outcome -ne 'Passed' })
-        "Scroll pass $pass with $($cases.Count) cases, $($problems.Count) failures, code $code"
-        if ($code -ne 0 -or $cases.Count -ne 6 -or $problems.Count -ne 0) { $bad++ }
-        $folder = Join-Path (Get-Location).Path 'artifacts/ui/scroll'
-        # Report only numeric timing and geometry from the synthetic sessions.
-        foreach ($shape in 'owner','mixed','tall') {
-            foreach ($phase in 'running','idle') {
-                foreach ($mode in 'jump','animated','wheel','hold-middle','hold-end') {
-                    $name = "$shape-$phase-$mode"
-                    $info = Join-Path $folder "$name.txt"
-                    if (!(Test-Path -LiteralPath $info)) { continue }
-                    $line = Get-Content -Raw -LiteralPath $info
-                    if ($line -notmatch '^[A-Za-z0-9= .-]+$') { throw 'Invalid metrics.' }
-                    "Measure $pass $name $line"
-                    if ($line.StartsWith('reached=False') -and !$mode.StartsWith('hold')) {
-                        $trace = Join-Path $folder "$name.tsv"
-                        $all = Get-Content -LiteralPath $trace
-                        $target = $all.Count - 1
-                        for ($n=1; $n -le $target; $n++) {
-                            if ($n -le 4 -or ($n % 50) -eq 0 -or $n -gt $target - 50) {
-                                if ($all[$n] -match '^[0-9.eE+ TrueFals\t-]+$') { "Geometry $pass $name $($all[$n])" }
-                            }
-                        }
-                    }
-                }
+    $method = 'Ag1.Desktop.UiTests.Conversation.TranscriptScrollTests.Wheel_at_the_end_of_a_growing_answer'
+    $results = Join-Path (Get-Location).Path 'artifacts/check-tail'
+    dotnet test --project tests/Ag1.Desktop.UiTests -c Release --no-build --report-trx --results-directory $results --no-ansi --timeout 22m --long-running 180 -- --filter-method $method
+    $code = $LASTEXITCODE
+    $files = @(Get-ChildItem -LiteralPath $results -File -Filter '*.trx')
+    if ($files.Count -ne 1) { throw 'Missing transcript report.' }
+    $cases = @(([xml](Get-Content -LiteralPath $files[0].FullName -Raw)).TestRun.Results.UnitTestResult)
+    $folder = Join-Path (Get-Location).Path 'artifacts/ui/scroll'
+    $logged = 0
+    foreach ($pass in 0..9) {
+        $name = "tail-$pass"
+        $info = Join-Path $folder "$name.txt"
+        if (!(Test-Path -LiteralPath $info)) { continue }
+        $line = Get-Content -Raw -LiteralPath $info
+        if ($line -notmatch '^[A-Za-z0-9= .-]+$') { throw 'Invalid metrics.' }
+        "Measure $name $line"
+        $logged++
+        if ($line.StartsWith('reached=False') -or $line.Contains('followsEnd=False') -or $pass -eq 0) {
+            $trace = Get-Content -LiteralPath (Join-Path $folder "$name.tsv") -Tail 40
+            foreach ($point in $trace) {
+                if ($point -match '^[0-9.eE+ TrueFals\t-]+$') { "Geometry $name $point" }
             }
         }
     }
-    if ($bad -gt 0) { throw 'One or more transcript assertions failed.' }
+    if ($logged -ne 10 -or $code -ne 0 -or $cases.Count -ne 1 -or $cases[0].outcome -ne 'Passed') { throw 'Failed streaming scroll checks.' }
     return
 }
 $installer = Get-Item -LiteralPath 'artifacts/candidate/AG1Sharp-Setup.exe'

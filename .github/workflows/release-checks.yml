@@ -1,5 +1,5 @@
 # Targeted regression checks on a disposable GitHub Windows host.
-name: Check transcript scrolling while a reply grows
+name: Trace the end of a growing reply during wheel scrolling
 
 on:
   push:
@@ -21,8 +21,11 @@ jobs:
       matrix:
         include:
           - phase: Scroll
-            label: Scroll long conversations on Windows 11
+            label: Check ten growing replies on Windows 11
             os: windows-11-arm
+          - phase: Scroll
+            label: Check ten growing replies on x64
+            os: windows-2025
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     steps:
