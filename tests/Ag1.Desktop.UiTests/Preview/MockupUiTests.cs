@@ -155,10 +155,22 @@ public sealed class MockupUiTests
     /// <summary>Clicks a part of a frame's label (<paramref name="part"/>, a selector such as <c>.act.approve</c>), as the owner's pointer would.</summary>
     internal static async Task ClickAsync(BoardHand hand, string file, string part)
     {
-        string box = await hand.EvaluateAsync($"(() => {{ const r = document.querySelector('.label[data-file=\"{file}\"] {part}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; }})()");
+        // Showing a version changes the iframe and label before the board finishes fitting the frame.
+        // Measure after the pan and zoom, then check what the pointer would actually hit.
+        await hand.RestAsync();
+        string box = await hand.EvaluateAsync($$"""
+            (() => {
+              const target = document.querySelector('.label[data-file="{{file}}"] {{part}}');
+              const r = target.getBoundingClientRect();
+              const x = r.left + r.width / 2;
+              const y = r.top + r.height / 2;
+              return [x, y, r.width, target.contains(document.elementFromPoint(x, y)) ? 1 : 0];
+            })()
+            """);
         using JsonDocument at = JsonDocument.Parse(box);
         double[] point = [.. at.RootElement.EnumerateArray().Select(static one => one.GetDouble())];
         Assert.True(point[2] > 0, "The " + part + " part is not drawn on " + file + "'s label.");
+        Assert.Equal(1, point[3]);
         await hand.ClickAsync(point[0], point[1]);
     }
 
