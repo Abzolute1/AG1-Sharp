@@ -123,6 +123,12 @@ public sealed partial class PreviewPage : ObservableObject
     {
         if (Board is { } board)
         {
+            if (board.IsMockups)
+            {
+                // Drop the previous document's console when its replacement starts, before the new scripts run.
+                _ = TakeConsole(file);
+            }
+
             board.Loading(file);
             MarksChanged?.Invoke(this, EventArgs.Empty);
         }

@@ -22,8 +22,8 @@ if ($Group -eq 'Board') {
     if ($LASTEXITCODE) { throw 'Desktop test build failed.' }
     $class = 'Ag1.Desktop.UiTests.Preview.MockupUiTests'
     $failures = 0
-    foreach ($pass in 1..9) {
-        if ($pass -eq 9) { $class = 'Ag1.Desktop.UiTests.Preview.MockupPromptUiTests' }
+    foreach ($pass in 1..13) {
+        if ($pass -eq 13) { $class = 'Ag1.Desktop.UiTests.Preview.MockupPromptUiTests' }
         $results = Join-Path (Get-Location).Path "artifacts/check-board-$pass"
         $output = @(dotnet test --project tests/Ag1.Desktop.UiTests -c Release --no-build --report-trx --results-directory $results --no-ansi --timeout 10m --long-running 120 -- --filter-class $class 2>&1)
         $code = $LASTEXITCODE
