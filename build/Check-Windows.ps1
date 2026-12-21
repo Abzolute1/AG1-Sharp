@@ -1,6 +1,6 @@
 # Run a small group of existing regression tests in the release account.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Journey','Close')][string]$Group)
+param([Parameter(Mandatory)][ValidateSet('Journey')][string]$Group)
 $ErrorActionPreference = 'Stop'
 if ((Get-Location).Path -ne (Split-Path -Parent $PSScriptRoot) -or $env:USERNAME -notmatch '^ag1ci[0-9a-f]{10}$') { throw 'Hosted test account required.' }
 $env:AG1S_OFFLINE = '1'
@@ -13,46 +13,9 @@ $env:RestoreSources = (Resolve-Path build/offline-feed).Path
 $env:RestoreLockedMode = 'true'
 $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
 $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
-if ($Group -eq 'Close') {
-    foreach ($project in 'src/Ag1.Desktop','tests/Ag1.Desktop.UiTests') {
-        dotnet build $project -c Release --no-restore -warnaserror -v quiet
-        if ($LASTEXITCODE) { throw 'Close regression build failed.' }
-    }
-    $fail = 0
-    $class = 'Ag1.Desktop.UiTests.Evidence.TodoReviewTests'
-    $env:AG1S_VM_FOREGROUND = '1'
-    foreach ($pass in 1..8) {
-        $legacy = [int](($pass % 4) -in 1,0)
-        $env:AG1S_COMPARE_LEGACY_CLOSE = "$legacy"
-        $results = Join-Path (Get-Location).Path "artifacts/check-close-$pass"
-        $output = @(dotnet test --project tests/Ag1.Desktop.UiTests -c Release --no-build --report-trx --results-directory $results --no-ansi --timeout 5m --long-running 90 -- --filter-class $class 2>&1)
-        $code = $LASTEXITCODE
-        $files = @(Get-ChildItem -LiteralPath $results -File -Filter '*.trx')
-        if ($files.Count -ne 1) { throw 'Missing close report.' }
-        $cases = @(([xml](Get-Content -LiteralPath $files[0].FullName -Raw)).TestRun.Results.UnitTestResult)
-        $bad = @($cases | Where-Object { $_.outcome -ne 'Passed' })
-        "Close pass $pass legacy $legacy with $($cases.Count) cases, $($bad.Count) failures, code $code"
-        foreach ($case in $bad) {
-            $stack = [string]$case.Output.ErrorInfo.StackTrace
-            foreach ($hit in [regex]::Matches($stack,'(TodoReviewTests|DesktopApp)\.cs:line (\d+)')) {
-                "Source $($hit.Groups[1].Value) line $($hit.Groups[2].Value)"
-            }
-            $message = [string]$case.Output.ErrorInfo.Message
-            if ($message -match 'Focus test active (True|False), owner (True|False), edit (True|False), visible (True|False)') {
-                "Focus test active $($Matches[1]) owner $($Matches[2]) edit $($Matches[3]) visible $($Matches[4])"
-            }
-            if ($message -match 'Close posted (True|False), original window still open (True|False)') {
-                "Close posted $($Matches[1]), original window still open $($Matches[2])"
-            }
-        }
-        if ($code -ne 0 -or $cases.Count -ne 2 -or $bad.Count -ne 0) { $fail++ }
-    }
-    if ($fail -ne 0) { throw "$fail close comparisons failed." }
-    return
-}
 $installer = Get-Item -LiteralPath 'artifacts/candidate/AG1Sharp-Setup.exe'
-if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine 'e33c27e6008c0af6d5a26040cc04b76894c84505910d3925da1c10ea09c15039' -or
-    $installer.VersionInfo.ProductVersion -cne '0.1.2+12fdbb5ea2bf7629d854214a5c1699ca93059952') { throw 'Unexpected candidate installer.' }
+if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine 'eddc6e8bffbc6d67ecddfe56dd0a352f9141a434e62323a6a3a9d584f8697747' -or
+    $installer.VersionInfo.ProductVersion -cne '0.1.2+ed320b71b1702ede5a4e247f055a9985ba88f6f1') { throw 'Unexpected candidate installer.' }
 if ((Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AG1Sharp') -or
     (Get-Process -Name 'ag1s-host','ag1s-desktop','ag1s-setup' -ErrorAction SilentlyContinue)) { throw 'An empty test VM is required.' }
 dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet

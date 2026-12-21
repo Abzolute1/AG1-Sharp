@@ -206,17 +206,7 @@ internal sealed class DesktopApp : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Uia.Dispose();
-        bool legacy = string.Equals(Environment.GetEnvironmentVariable("AG1S_COMPARE_LEGACY_CLOSE"), "1", StringComparison.Ordinal);
-        bool posted = false;
-        if (legacy && !_process.HasExited)
-        {
-            _process.Refresh();
-            posted = _process.CloseMainWindow();
-        }
-        else
-        {
-            posted = RequestClose();
-        }
+        bool posted = RequestClose();
         bool stillOpen = false;
         bool forced = false;
         int id = _process.Id;

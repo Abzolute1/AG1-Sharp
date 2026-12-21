@@ -135,19 +135,7 @@ public sealed class TodoReviewTests
         DesktopApp app = run.App;
         Element input = await app.ElementAsync("composer.input", Ct);
         input.Focus();
-        try
-        {
-            await app.Uia.UntilAsync(() => WithinInput(app, input) ? input : null, TimeSpan.FromSeconds(15), "keyboard focus in the message box before the update", Ct);
-        }
-        catch (TimeoutException error)
-        {
-            IUIAutomationElement? focused = app.Uia.Automation.GetFocusedElement();
-            bool active = UiNative.GetForegroundWindow() == app.Window.CurrentNativeWindowHandle;
-            bool own = focused?.CurrentProcessId == app.Window.CurrentProcessId;
-            bool edit = input.HasKeyboardFocus;
-            bool shown = !input.Native.CurrentIsOffscreen;
-            throw new TimeoutException($"Focus test active {active}, owner {own}, edit {edit}, visible {shown}.", error);
-        }
+        await app.Uia.UntilAsync(() => WithinInput(app, input) ? input : null, TimeSpan.FromSeconds(15), "keyboard focus in the message box before the update", Ct);
         Still(app);
         Assert.True(WithinInput(app, input), "The message box lost focus before the update.");
         string before = Focused(app);
