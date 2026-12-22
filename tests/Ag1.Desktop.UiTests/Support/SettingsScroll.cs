@@ -9,6 +9,7 @@ namespace Ag1.Desktop.UiTests.Support;
 internal static class SettingsScroll
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ScrollStep = TimeSpan.FromSeconds(1);
 
     // Folder grants and toolchain discovery run independently. The page can still be showing
     // a progress ring below the grants. The ready list can also be below the fold.
@@ -48,25 +49,31 @@ internal static class SettingsScroll
             return present;
         }
 
-        var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync(column, cancellationToken)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
         long start = TimeProvider.System.GetTimestamp();
         while (TimeProvider.System.GetElapsedTime(start) < Patience)
         {
+            var scroll = (IUIAutomationScrollPattern)(await app.ElementAsync(column, cancellationToken)).Native.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
             Element? found = null;
             for (int percent = 0; percent <= 100; percent += 10)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                TimeSpan left = Patience - TimeProvider.System.GetElapsedTime(start);
+                if (left <= TimeSpan.Zero)
+                {
+                    break;
+                }
+
                 if (scroll.CurrentVerticallyScrollable != 0)
                 {
                     scroll.SetScrollPercent(-1, percent);
-                    // The session's elapsed time and progress ring can change while this column is stationary.
-                    // Use the scroll property's UIA event, then locate the target again in the visible tree.
-                    _ = await app.Uia.UntilAsync(
+                    // Focus and row expansion can supersede a scroll request. Give each position a bounded
+                    // event wait, then inspect the actual visible tree even if the column settled elsewhere.
+                    _ = await app.Uia.TryUntilAsync(
                         () => scroll.CurrentVerticallyScrollable == 0 || Math.Abs(scroll.CurrentVerticalScrollPercent - percent) < 1
+                            || (!whole && Element.Visible(app.Uia, app.Window).Any(match))
                             ? app.Window
                             : null,
-                        Patience,
-                        $"the scroll position of {column} at {percent} %",
+                        left < ScrollStep ? left : ScrollStep,
                         cancellationToken);
                 }
 
