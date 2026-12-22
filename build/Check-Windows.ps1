@@ -14,8 +14,8 @@ $env:RestoreLockedMode = 'true'
 $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
 $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
 $installer = Get-Item -LiteralPath 'artifacts/candidate/AG1Sharp-Setup.exe'
-if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine 'c4b7196b646cf710072a8b344fd30a8ca9aa55d47cc100429f55b36801a5f274' -or
-    $installer.VersionInfo.ProductVersion -cne '0.1.3+0a28f475eb339e7da1b95c89d1d23bd9a55c25bd') { throw 'Unexpected candidate installer.' }
+if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine 'd0191a29770fe9d963d2af8e1cd5394872f4db1b9ebdee988d464e7e9df0fa32' -or
+    $installer.VersionInfo.ProductVersion -cne '0.1.3+85c2941c2d92bab0099674085723058acb54dc68') { throw 'Unexpected candidate installer.' }
 if ((Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AG1Sharp') -or
     (Get-Process -Name 'ag1s-host','ag1s-desktop','ag1s-setup' -ErrorAction SilentlyContinue)) { throw 'An empty test VM is required.' }
 dotnet build tests/Ag1.Desktop.UiTests -c Release --no-restore -warnaserror -v quiet

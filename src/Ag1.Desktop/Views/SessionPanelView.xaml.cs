@@ -99,15 +99,7 @@ internal sealed partial class SessionPanelView : UserControl
     {
         if (sender is FrameworkElement { Tag: OutputRow row } && Context?.Shell.TaskPane?.Outputs is { } outputs)
         {
-            Faults.Run(() => OutputActions.OpenAsync(row, outputs, XamlRoot, () => PreviewOpened(outputs)));
-        }
-    }
-
-    private void PreviewOpened(OutputList outputs)
-    {
-        if (Context is { } context && ReferenceEquals(context.Shell.TaskPane?.Outputs, outputs))
-        {
-            context.Commands.CloseOverlays();
+            Faults.Run(() => OutputActions.OpenAsync(row, outputs, XamlRoot));
         }
     }
 
@@ -139,7 +131,7 @@ internal sealed partial class SessionPanelView : UserControl
             };
         }
 
-        return OutputActions.Menu(row, outputs, anchor, Context.Shell.SelectedSession?.WorkspacePath, () => PreviewOpened(outputs), review);
+        return OutputActions.Menu(row, outputs, anchor, Context.Shell.SelectedSession?.WorkspacePath, review);
     }
 
     /// <summary>Right click, Shift+F10 and the visible menu button offer the same actions.</summary>

@@ -20,15 +20,14 @@ internal static class OutputActions
     private const string Unreadable = "This picture can no longer be read.";
 
     /// <summary>Opens what <paramref name="row"/> names.</summary>
-    public static async Task OpenAsync(OutputRow row, OutputList outputs, XamlRoot? root, Action opened)
+    public static async Task OpenAsync(OutputRow row, OutputList outputs, XamlRoot? root)
     {
         if (row.IsFile)
         {
-            if (await outputs.OpenAsync(row, CancellationToken.None).ConfigureAwait(true))
-            {
-                opened();
-            }
-
+            // SessionPanel follows the actual preview visibility and size.
+            // The asynchronous open can finish before layout, or after a
+            // quick close. Dismissing overlays here loses the user's choice.
+            _ = await outputs.OpenAsync(row, CancellationToken.None).ConfigureAwait(true);
             return;
         }
 
@@ -43,10 +42,10 @@ internal static class OutputActions
     }
 
     /// <summary>The menu of <paramref name="row"/>: a file's Show in folder and Copy path; a picture's Copy and Save as; each with Open first.</summary>
-    public static MenuFlyout Menu(OutputRow row, OutputList outputs, FrameworkElement anchor, string? workspace, Action opened, Action? review)
+    public static MenuFlyout Menu(OutputRow row, OutputList outputs, FrameworkElement anchor, string? workspace, Action? review)
     {
         var menu = new MenuFlyout();
-        menu.Items.Add(Item(row.IsFile ? "Open in preview" : "Open larger", "details.outputs.menu.open", () => OpenAsync(row, outputs, anchor.XamlRoot, opened)));
+        menu.Items.Add(Item(row.IsFile ? "Open in preview" : "Open larger", "details.outputs.menu.open", () => OpenAsync(row, outputs, anchor.XamlRoot)));
         if (row.IsFile)
         {
             if (review is not null)
