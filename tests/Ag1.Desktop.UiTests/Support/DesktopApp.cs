@@ -196,17 +196,21 @@ internal sealed class DesktopApp : IAsyncDisposable
         return !_process.HasExited && !_window.IsNull && UiNative.GetWindowThreadProcessId(_window, &owner) != 0 && owner == (uint)_process.Id;
     }
 
-    private bool RequestClose()
+    private bool RequestClose(bool direct = false)
     {
         const uint systemCommand = 0x0112;
+        const uint windowClose = 0x0010;
         const nuint close = 0xF060;
-        return OwnsWindow() && UiNative.PostMessage(_window, systemCommand, new WPARAM(close), default);
+        return OwnsWindow() && (direct
+            ? UiNative.PostMessage(_window, windowClose, default, default)
+            : UiNative.PostMessage(_window, systemCommand, new WPARAM(close), default));
     }
 
     public async ValueTask DisposeAsync()
     {
         Uia.Dispose();
         bool posted = RequestClose();
+        bool direct = false;
         bool stillOpen = false;
         bool forced = false;
         int id = _process.Id;
@@ -214,8 +218,16 @@ internal sealed class DesktopApp : IAsyncDisposable
         {
             if (!await Task.Run(() => _process.WaitForExit(10_000), CancellationToken.None))
             {
-                stillOpen = OwnsWindow();
-                forced = await Task.Run(() => End(_process), CancellationToken.None);
+                // The app can still be draining a large stream or a window
+                // command can be deferred. Give the original window one
+                // direct WM_CLOSE, only after rechecking its process. If it
+                // has already closed, allow time for the process to drain.
+                direct = RequestClose(direct: true);
+                if (!await Task.Run(() => _process.WaitForExit(20_000), CancellationToken.None))
+                {
+                    stillOpen = OwnsWindow();
+                    forced = await Task.Run(() => End(_process), CancellationToken.None);
+                }
             }
         }
 
@@ -226,7 +238,7 @@ internal sealed class DesktopApp : IAsyncDisposable
 
         if (forced)
         {
-            throw new TimeoutException($"Desktop process {id} required forced cleanup. Close posted {posted}, original window still open {stillOpen}.");
+            throw new TimeoutException($"Desktop process {id} required forced cleanup. Caption close posted {posted}, direct close posted {direct}, original window still open {stillOpen}.");
         }
     }
 

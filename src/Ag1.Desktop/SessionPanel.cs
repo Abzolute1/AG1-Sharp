@@ -254,7 +254,7 @@ internal sealed class SessionPanel
 
         // Preview shares this grid. Preserve the saved choice while making room for the file
         // and composer, and let an explicit request to see details still open an overlay.
-        if (preview && _cramped && !_manualOverPreview)
+        if (preview && (_narrow || _cramped) && !_manualOverPreview)
         {
             if (IsOpen && _preferences.PanelOpen)
             {

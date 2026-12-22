@@ -110,7 +110,9 @@ public sealed class OutputsPanelTests
 
         (await app.ElementAsync("details.outputs.row", Ct)).Invoke();
         Assert.Equal("src/review.txt", (await app.ElementAsync("preview.title", Ct)).Name);
+        await app.UntilAsync(static visible => visible.All(static item => !string.Equals(item.AutomationId, "details.pane", StringComparison.Ordinal)), "the panel to yield to the second preview", Ct);
         (await app.ElementAsync("preview.close", Ct)).Invoke();
+        await app.UntilAsync(static visible => visible.All(static item => !string.Equals(item.AutomationId, "preview.title", StringComparison.Ordinal)), "the second preview to close", Ct);
         await app.ElementAsync("details.pane", Ct);
         var review = await app.ElementAsync("details.changes.review", Ct);
         Assert.Equal("Review changed files", review.Name);
