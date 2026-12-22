@@ -59,7 +59,15 @@ internal static class SettingsScroll
                 if (scroll.CurrentVerticallyScrollable != 0)
                 {
                     scroll.SetScrollPercent(-1, percent);
-                    _ = WindowCapture.Settled(app.Window.CurrentNativeWindowHandle, TimeSpan.FromMilliseconds(300));
+                    // The session's elapsed time and progress ring can change while this column is stationary.
+                    // Use the scroll property's UIA event, then locate the target again in the visible tree.
+                    _ = await app.Uia.UntilAsync(
+                        () => scroll.CurrentVerticallyScrollable == 0 || Math.Abs(scroll.CurrentVerticalScrollPercent - percent) < 1
+                            ? app.Window
+                            : null,
+                        Patience,
+                        $"the scroll position of {column} at {percent} %",
+                        cancellationToken);
                 }
 
                 Element? current = Element.Visible(app.Uia, app.Window).FirstOrDefault(match);

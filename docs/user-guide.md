@@ -733,7 +733,7 @@ jobs in Full access, or MCP servers configured for full rights. A remote MCP ser
 - If the journal is damaged, the Host still starts and shows your sessions read-only, and says so. With the Host stopped,
   `ag1s-journal salvage` rebuilds the journal up to the damage and keeps the damaged file in `backups`. Before a new version
   changes the journal format it keeps a copy in the same folder.
-- When upgrading from 0.1.0 to 0.1.2, AG1 updates the journal on first use so it can distinguish usage
+- When upgrading from 0.1.0 to 0.1.3, AG1 updates the journal on first use so it can distinguish usage
   from answers, summaries and other calls. Version 0.1.0 cannot open the upgraded journal. Keep the
   pre-upgrade backup if you plan to switch back. It only contains work recorded before the upgrade.
 - The source code and its tests: `src/` and `tests/`.
