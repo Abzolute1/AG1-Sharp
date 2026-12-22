@@ -86,6 +86,12 @@ internal sealed class Uia : IDisposable, IUIAutomationEventHandler, IUIAutomatio
     /// <exception cref="TimeoutException">No event made it non-null within <paramref name="timeout"/>.</exception>
     public async Task<T> UntilAsync<T>(Func<T?> probe, TimeSpan timeout, string what, CancellationToken cancellationToken)
         where T : class
+        => await TryUntilAsync(probe, timeout, cancellationToken)
+            ?? throw new TimeoutException($"No automation event brought {what} within {timeout.TotalSeconds:F0} s.");
+
+    /// <summary>Wait for an intermediate condition. A missed event deadline returns null. Cancellation and probe failures propagate.</summary>
+    public async Task<T?> TryUntilAsync<T>(Func<T?> probe, TimeSpan timeout, CancellationToken cancellationToken)
+        where T : class
     {
         long started = TimeProvider.System.GetTimestamp();
         while (true)
@@ -115,7 +121,8 @@ internal sealed class Uia : IDisposable, IUIAutomationEventHandler, IUIAutomatio
             TimeSpan left = timeout - TimeProvider.System.GetElapsedTime(started);
             if (left <= TimeSpan.Zero)
             {
-                throw new TimeoutException($"No automation event brought {what} within {timeout.TotalSeconds:F0} s.");
+                cancellationToken.ThrowIfCancellationRequested();
+                return null;
             }
 
             try
