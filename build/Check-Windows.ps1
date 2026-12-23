@@ -14,7 +14,7 @@ $env:RestoreLockedMode = 'true'
 $env:AG1S_DISPOSABLE_TEST_ACCOUNT = $env:USERNAME
 $env:AG1S_UITESTS_OVER_FULL_SCREEN = '1'
 $installer = Get-Item -LiteralPath 'artifacts/candidate/AG1Sharp-Setup.exe'
-if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine 'd0191a29770fe9d963d2af8e1cd5394872f4db1b9ebdee988d464e7e9df0fa32' -or
+if ((Get-FileHash -LiteralPath $installer.FullName).Hash -ine '797cf689184bc0b7eb8005da7605ce17d4c00b1076aefb46cf698da3f60969f5' -or
     $installer.VersionInfo.ProductVersion -cne '0.1.3+85c2941c2d92bab0099674085723058acb54dc68') { throw 'Unexpected candidate installer.' }
 if ((Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AG1Sharp') -or
     (Get-Process -Name 'ag1s-host','ag1s-desktop','ag1s-setup' -ErrorAction SilentlyContinue)) { throw 'An empty test VM is required.' }
